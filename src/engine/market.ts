@@ -155,7 +155,8 @@ export function stepPrices(s: GameState, rng: Rng) {
     let r = 0;
     if (f?.foreign) {
       // 海外企業：所属国の株式市場（景気・金利・センチメント）と為替（円換算）が共通要因
-      r += c.alpha / TICKS_PER_DAY + f.macro * c.beta + f.fx;
+      // 国の株価指数への感応度（ベータ）は大型株ほど1に近い
+      r += c.alpha / TICKS_PER_DAY + f.macro * Math.min(c.beta, 0.9 + 0.4 * sizeDamp(c)) + f.fx;
     } else {
       r += (cyc.drift * c.beta + (cyc.bias[c.sector] ?? 0) + c.alpha) / TICKS_PER_DAY;
       // 投資家心理：楽観時は高リスク株に資金が向かう
@@ -168,8 +169,9 @@ export function stepPrices(s: GameState, rng: Rng) {
     // 資源価格の影響
     r += ((e.oil - 100) / 100) * sec.oilSens * 0.0006 / TICKS_PER_DAY;
     // セクター・個別ノイズ
-    r += (sectorShock[c.sector] ?? 0);
-    const sigma = c.vol * dif.volMult * cyc.volMult * (c.status === 'distressed' ? 1.8 : 1) / sq;
+    r += (sectorShock[c.sector] ?? 0) * (isHome(c) ? 1 : sizeDamp(c));
+    // 個別の値動きの大きさは、時価総額が大きいほど小さい（1兆円を超える海外の大型株）
+    const sigma = c.vol * dif.volMult * cyc.volMult * (c.status === 'distressed' ? 1.8 : 1) * (isHome(c) ? 1 : sizeDamp(c)) / sq;
     r += sigma * 0.65 * fatTail(rng);
     // ニュースショックを数ティックかけて織り込む
     const take = c.pendingShock * 0.45;
@@ -259,6 +261,20 @@ function sig3(v: number) {
   return Math.round(v / p) * p;
 }
 
+/** 時価総額による値動きの抑制（1兆円で1、10兆円で0.75、100兆円で0.5） */
+export function sizeDamp(c: Company): number {
+  const cap = c.price * c.shares;
+  return cap <= 1e12 ? 1 : Math.max(0.45, 1 - 0.25 * Math.log10(cap / 1e12));
+}
+
+const MATURE_G = 0.055;
+/** 企業の規模に応じた長期の成長率の目標 */
+export function matureGrowth(c: Company, sectorG: number): number {
+  if (sectorG <= MATURE_G) return sectorG;
+  const youth = Math.max(0, Math.min(1, Math.log(3e12 / Math.max(1, c.revenue)) / Math.log(100)));
+  return MATURE_G + (sectorG - MATURE_G) * youth;
+}
+
 /** 日次のファンダメンタルズ更新 */
 export function stepFundamentals(s: GameState, rng: Rng) {
   const e = s.economy;
@@ -276,8 +292,9 @@ export function stepFundamentals(s: GameState, rng: Rng) {
     c.revenue *= Math.exp(g);
     c.margin += gauss(rng) * 0.0015 + (0.12 - c.margin) * 0.0008 * (c.growth > 0.3 ? 1 : 0.2) + (fu?.margin ?? 0);
     c.margin = Math.max(-1.2, Math.min(0.6, c.margin));
-    // 成長率はセクター平均へゆっくり回帰
-    c.growth += (sec.growth - c.growth) * 0.0015 + gauss(rng) * 0.0008;
+    // 成長率はセクター平均へゆっくり回帰。ただし企業が大きくなるほど成熟した企業の成長率（名目GDP並み）に近づく
+    // （売上300億円以下は業界の成長率、3兆円以上は年5.5%。何十年も高成長が続いて株価が際限なく上がるのを防ぐ）
+    c.growth += (matureGrowth(c, sec.growth) - c.growth) * 0.0015 + gauss(rng) * 0.0008;
     // 個別の超過トレンド（数十日単位で変化）
     c.alpha = c.alpha * 0.985 + gauss(rng) * 0.00012 * c.risk;
   }

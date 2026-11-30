@@ -246,19 +246,22 @@ export function AssetChart({ assets, index, height = 260 }: { assets: { t: numbe
 
 /** 日付つきの系列（世界経済の四半期データなど）を描く汎用の折れ線 */
 export interface DaySeries { name: string; color: string; data: { d: number; v: number }[]; area?: boolean; scale?: 'left' | 'right' }
-export function SeriesChart({ series, height = 220, fmt = (v: number) => v.toFixed(2), base }: { series: DaySeries[]; height?: number; fmt?: (v: number) => string; base?: number }) {
+export function SeriesChart({ series, height = 220, fmt = (v: number) => v.toFixed(2), base, xfmt }: { series: DaySeries[]; height?: number; fmt?: (v: number) => string; base?: number; /** 横軸の表示（日付以外の軸に使う。d は data の d） */ xfmt?: (d: number) => string }) {
   const el = useRef<HTMLDivElement>(null);
   const st = useRef<{ chart: IChartApi; s: ISeriesApi<any>[]; key: string } | null>(null);
   const fmtRef = useRef(fmt);
   fmtRef.current = fmt;
+  const xRef = useRef(xfmt);
+  xRef.current = xfmt;
   const shape = series.map((x) => `${x.name}:${x.area ? 1 : 0}:${x.scale ?? 'r'}`).join('|');
   useEffect(() => {
     const node = el.current!;
     const chart = createChart(node, {
       ...baseOptions(node, false), height,
-      localization: { timeFormatter: (t: Time) => timeLabel(t as number, false), priceFormatter: (p: number) => fmtRef.current(p) },
+      localization: { timeFormatter: (t: Time) => (xRef.current ? xRef.current(Math.round(((t as number) - EPOCH) / 86400)) : timeLabel(t as number, false)), priceFormatter: (p: number) => fmtRef.current(p) },
       handleScroll: false, handleScale: false,
     } as any);
+    if (xRef.current) chart.applyOptions({ timeScale: { tickMarkFormatter: (t: Time) => xRef.current!(Math.round(((t as number) - EPOCH) / 86400)) } } as any);
     const s = series.map((x) => x.area
       ? chart.addSeries(AreaSeries, { lineColor: x.color, topColor: x.color + '33', bottomColor: x.color + '00', lineWidth: 2, priceLineVisible: false, priceScaleId: x.scale ?? 'right' })
       : chart.addSeries(LineSeries, { color: x.color, lineWidth: 2, priceLineVisible: false, priceScaleId: x.scale ?? 'right' }));

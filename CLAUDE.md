@@ -16,6 +16,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 
 - `src/engine/`：UI に依存しないシミュレーション。残高を変える処理はすべて `Game`（`game.ts`）経由
 - `src/engine/wx/`：世界経済。`WorldEconomy` が `Game.step()` から呼ばれる（`wx.day()` は国内経済の後、`wx.tick()` は株価の前）。設計は `docs/WORLD_ECONOMY.md`
+- `src/engine/funds/`：投資信託・ETF・積立（`FundSim` は Extension。基準価額は組入企業から計算）。設計は `docs/FUNDS_AND_PLANS.md`
 - `src/casino/`：カジノの抽選と配当（純関数）
 - `src/audio/`：Web Audio による実行時合成の BGM・効果音
 - `src/ui/`：画面。ルートはハッシュ（`'/a/b'` ⇔ `'#a-b'`、セグメント内に `-` を使わない）
@@ -36,6 +37,13 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 1. `npx vitest run tests/wx_shock.test.ts tests/wx_long.test.ts` を回す（長期は約40秒、`docs/sim/wx_long.json` を更新）
 2. 結果の表と経緯を `docs/ECONOMY_SIM_REPORT.md` に反映
 3. 値は `soft()`／`clamp()` で範囲を決め、イベントの効果は日々の受け皿に足す（状態に直接積み上げない）
+
+## ファンド・積立を変えるとき
+
+- ファンドに独自の値動き（乱数）を足さない。世界経済の効果は企業の株価を通して届く（二重にかけない）
+- 売買・分配で資金が増えないこと（購入で基準価額が変わらない、売却は切り捨て）を `tests/funds.test.ts` で確認する
+- 積立は日付が変わるときに1日1回。二重購入の防止はプランの `lastDay` と実行ID（`プランID@日`）
+- 長期の検証：`FUNDS_LONG=1 npx vitest run tests/funds_long.test.ts`（約8分）→ `docs/sim/funds_long.json`
 
 ## 企業・国を追加するとき
 

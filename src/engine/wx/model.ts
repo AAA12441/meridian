@@ -287,7 +287,7 @@ export function stepIndexTick(c: CountryState, inp: MacroInputs, acc: DayAcc, r:
   const target = Math.exp(-0.07 * (c.rateEff - c.inflExp - rStar) + 0.25 * c.senti - 0.6 * c.stress + c.qe * 0.0015 + c.inst * 0.05 + c.foreign * 0.06);
   const mom = (c.retail * 0.0004) / ticksPerDay;
   // ショック（イベント・ノイズ）は評価の側に入り、時間とともに目標水準へ戻る。利益の指数は名目成長で伸びる
-  const sigma = 0.0105 * d.amp * (1 + c.stress * 1.5) * (1 - d.safe * 0.2) / Math.sqrt(ticksPerDay);
+  const sigma = 0.0088 * d.amp * (1 + c.stress * 1.5) * (1 - d.safe * 0.2) / Math.sqrt(ticksPerDay);
   const ev = (acc.stk[c.id] ?? 0) / ticksPerDay;
   const dv = (Math.log(target) - Math.log(c.stkVal)) * 0.003 / ticksPerDay + mom + ev + sigma * gauss(r);
   c.stkVal = clamp(c.stkVal * Math.exp(dv), 0.25, 4);

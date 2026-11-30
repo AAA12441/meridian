@@ -40,18 +40,21 @@ export const goldBid = (g: GoldState) => Math.round(g.price * (1 - GOLD_SPREAD /
 
 /** 景気・金利・インフレから見た金の日次ドリフト */
 export function goldDrift(e: Economy, g: GoldState): number {
-  let d = 0.00015;                                   // 長期的な緩やかな上昇
+  let d = 0.00004;                                   // 長期的な緩やかな上昇（実質で年1%程度。物価の分は適正水準が上がる）
   d += ({ expansion: -0.0002, boom: -0.0006, bubble: -0.0008, bust: 0.0016, slowdown: 0.0004, recession: 0.0008, crisis: 0.002, recovery: 0 } as Record<string, number>)[e.state] ?? 0;
-  d += (e.inflation - 2) * 0.0003;                   // インフレヘッジ
+  d += (e.inflation - 2) * 0.00012;                  // インフレヘッジ（物価が目標より高いときに買われる）
   d -= e.sentiment * 0.0004;                         // リスクオフで買われる
   return d;
 }
 
 /** 1ティック分の値動き */
-export function stepGold(g: GoldState, r: Rng, e: Economy) {
+export function stepGold(g: GoldState, r: Rng, e: Economy, fair?: number) {
   const vm = CYCLES[e.state].volMult;
   const sq = Math.sqrt(TICKS_PER_DAY);
   let ret = goldDrift(e, g) / TICKS_PER_DAY + gauss(r) * GOLD_DAILY_VOL * (0.8 + 0.2 * vm) / sq;
+  // 長期の適正水準（物価と為替で決まる）へゆっくり戻る（半減期 約2年）。危機やインフレで一時的に大きく外れても、
+  // 何十年も上がり続けることはない
+  if (fair && fair > 0) ret -= Math.log(g.price / fair) * 0.0015 / TICKS_PER_DAY;
   // 金利が上がると金利の付かない金は売られる
   if (e.rate !== g.prevRate) { ret -= (e.rate - g.prevRate) * 0.04; g.prevRate = e.rate; }
   g.price = Math.max(1000, g.price * Math.exp(ret));

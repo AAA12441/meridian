@@ -6,6 +6,7 @@
 npm test                      # すべてのユニット・シミュレーションテスト（約3分）
 npx vitest run tests/wx_long.test.ts    # 世界経済の長期試験（1か月〜100年）→ docs/sim/wx_long.json
 npx vitest run tests/wx_shock.test.ts   # 世界経済のショック試験
+FUNDS_LONG=1 npx vitest run tests/funds_long.test.ts  # 積立投資の1〜50年（約8分）→ docs/sim/funds_long.json
 npx tsc --noEmit -p .         # 型検査
 npm run build && npx vite preview --port 4173
 python3 scripts/e2e.py        # ブラウザでの総合テスト（Playwright・Chrome）
@@ -16,6 +17,8 @@ python3 scripts/e2e_audio.py  # 音（PC・スマホ・オフライン測定）
 
 | 種類 | ファイル | 内容 |
 |---|---|---|
+| 投資信託・積立 | `tests/funds.test.ts` | 基準価額＝純資産÷口数、組入比率の合計、1銘柄の上限、購入で基準価額が変わらない・即時売買で資金が増えない、端数口数・平均取得単価・売却損益、信託報酬（純資産から日割り・現金から取らない）、株式分割・倒産・TOB、リバランス、債券の金利感応度、バランス型、分配金（受取・再投資・二重計上なし）、積立日の判定（7種）・配分の検証・端数・二重購入防止（同日再実行・セーブ読み込み後）・高速時の抜けと重複・残高不足3種・最低現金残高・収入連動・個別株・解除後の保有、重複分析・試算・モンテカルロ・一括と積立の比較、v8 セーブからの移行と保存・読み込み |
+| 投資信託：長期 | `tests/funds_long.test.ts`（`FUNDS_LONG=1`） | 1・5・10・20・30・50年×2シード、金融危機・ハイパーインフレ・半導体バブル崩壊・強制イベントのシナリオ。年率リターンの範囲、50年で一度は大きく下がる、債券の値動きは株式より小さい、構成銘柄の入れ替わり、一括投資と積立の勝率が0・100%でない |
 | 世界経済：長期 | `tests/wx_long.test.ts`・`tests/wx_harness.ts` | 1か月・1年・5年・10年・25年・50年・100年（シード違い）、ゲーム全体での5年×2。範囲・発散・独占・同調・NaN を検査（条件は `docs/ECONOMY_SIM_REPORT.md`） |
 | 世界経済：ショック | `tests/wx_shock.test.ts` | 原油・金利・半導体・金融危機・食料・不動産・景気後退・新技術の8種。同じシードの「ショックなし」と比べて方向と時間差を確認 |
 | 世界経済：接続 | `tests/world.test.ts` | ニュース（中央銀行・指標の予想と結果）、表示用の為替がエンジンと一致、実在の国名・機関名・通貨記号を使わない |

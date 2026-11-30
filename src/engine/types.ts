@@ -190,6 +190,8 @@ export interface GameState {
   world?: import('./world').WorldState;
   /** 世界経済エンジン（国家・産業・資源・為替） */
   wx?: import('./wx/types').WxState;
+  /** 投資信託・積立投資（v9） */
+  funds?: import('./funds/types').FundsState;
   gold?: import('./gold').GoldState;
   /** 特定口座（源泉徴収あり）の年間損益と源泉徴収額 */
   tax?: { year: number; gain: number; withheld: number; on: boolean; paidTotal: number; history: { year: number; gain: number; tax: number }[] };

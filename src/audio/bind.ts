@@ -124,6 +124,14 @@ function onGameEvent(e: GameEvent) {
       break;
     }
     case 'delist': play('nt.bad'); break;
+    // 投資信託・積立：控えめな音。積立・分配は同じ日にまとめて届くので1.5秒に1回まで
+    case 'fund':
+      if (e.kind === 'buy') play('st.buy');
+      else if (e.kind === 'sell') play('st.sell');
+      else if (e.kind === 'plan') play('ui.save');
+      else if (e.kind === 'goal') play('nt.achieve');
+      else if (audio.cooldown(`fund-${e.kind}`, 1500)) play(e.kind === 'dist' ? 'st.dividend' : 'st.order');
+      break;
   }
 }
 

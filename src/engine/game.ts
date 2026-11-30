@@ -15,6 +15,7 @@ import type { CalEvent } from './calendar';
 import { EstateSim } from './estate';
 import { LotterySim } from './lottery';
 import { RacingSim } from './racing';
+import { FundSim, type FundHost } from './funds/sim';
 import { setConvCommodityCost, setConvEventTraffic } from './conv/sim';
 import { setEstateItDemand } from './estate/calc';
 import { wxOf } from './wx/registry';
@@ -29,7 +30,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -39,6 +40,7 @@ export type GameEvent =
   | { type: 'change' }
   | { type: 'trade'; side: Side; ticker: string; qty: number; price: number; orderType: OrderType; realized?: number }
   | { type: 'dividend'; amount: number }
+  | { type: 'fund'; kind: 'buy' | 'sell' | 'plan' | 'run' | 'dist' | 'goal' }
   | { type: 'rank'; index: number }
   | { type: 'achievement'; id: string; name: string }
   | { type: 'news'; title: string; importance: number; cat?: import('./wx/types').NewsCat }
@@ -110,6 +112,8 @@ export class Game implements ConvHost {
   estate!: EstateSim;
   lottery!: LotterySim;
   racing!: RacingSim;
+  /** 投資信託・ETF・積立投資 */
+  funds!: FundSim;
   /** 追加システムから本体を操作する窓口 */
   host!: ExtHost;
   wx!: WorldEconomy;
@@ -173,6 +177,27 @@ export class Game implements ConvHost {
     this.estate = new EstateSim(this.host);
     this.lottery = new LotterySim(this.host);
     this.racing = new RacingSim(this.host);
+    // 投資信託・積立（旧セーブには新規項目だけを追加。ファンドはこの日に設定される）
+    const fh: FundHost = {
+      get s() { return g.s; },
+      get day() { return g.day; },
+      get tick() { return g.s.tick; },
+      get rng() { return g.rng; },
+      get casinoRng() { return g.casinoRng; },
+      pay: (amount, cat, label) => g.payCash(amount, cat, label),
+      earn: (amount, cat, label) => g.earnCash(amount, cat, label),
+      notify: (text, tone) => g.emit({ type: 'notice', text, tone }),
+      news: (n) => { pushNews(g.s, n); },
+      changed: () => g.afterChange(),
+      company: (id) => g.byId.get(id),
+      goldPrice: () => g.s.gold?.price ?? 24_000,
+      tax: (gain) => g.applyTax(gain),
+      buyStock: (id, budget) => g.buyStockWithin(id, budget),
+      reserveNeeds: () => g.reserveNeeds(),
+      sound: (kind) => g.emit({ type: 'fund', kind }),
+      allocBase: () => ({ stock: g.stockValue(), bond: g.bondValue(), estate: Math.max(0, g.estate.assets() - g.estate.liabilities()), gold: g.goldValue(), cash: g.s.cash }),
+    };
+    this.funds = new FundSim(fh);
     // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
     setConvEventTraffic((st, d) => {
       let m = st === g.s && g.racing.isBigRaceDay(d) ? 1.06 : 1;
@@ -233,6 +258,7 @@ export class Game implements ConvHost {
     for (const o of s.orders) if (o.companyId === c.id) { o.qty *= n; o.price = d(o.price); }
     const f = s.flow;
     if (f) { if (f.buy[c.id]) f.buy[c.id] *= n; if (f.sell[c.id]) f.sell[c.id] *= n; }
+    this.funds?.onSplit(c, n);
     if (h?.shares) this.emit({ type: 'notice', text: `${c.name}が1株→${n}株の株式分割。保有株は${h.shares.toLocaleString()}株になりました`, tone: 'gold' });
   }
 
@@ -254,6 +280,24 @@ export class Game implements ConvHost {
     return true;
   }
 
+  /** 予算内で買える株数だけ成行で買う（積立用）。実際に払った額を返す */
+  buyStockWithin(id: string, budget: number): { qty: number; amt: number; error?: string } {
+    const qty = this.maxBuyQty(id, budget);
+    if (qty <= 0) return { qty: 0, amt: 0, error: '予算で買える株数がありません' };
+    const before = this.s.cash;
+    const r = this.marketOrder(id, 'buy', qty);
+    if (!r.ok) return { qty: 0, amt: 0, error: r.error };
+    return { qty, amt: before - this.s.cash };
+  }
+  /** 積立に使わない資金：コンビニの運転資金（直近の日次経費の3日分）と不動産ローンの1か月分の返済 */
+  reserveNeeds(): number {
+    const ch = this.s.conv.chainHistory;
+    const last = ch[ch.length - 1];
+    const conv = last ? (last.cogs + last.wages + last.rent + last.util + last.logi + last.maint + last.other) * 3 : 0;
+    const loans = this.estate ? this.estate.st.loans.reduce((a: number, l: { payment: number; overdue: number }) => a + l.payment + l.overdue, 0) : 0;
+    return Math.max(0, conv) + loans + this.s.conv.arrears;
+  }
+
   // ===== 資産集計 =====
   stockValue(): number {
     let v = 0;
@@ -269,7 +313,7 @@ export class Game implements ConvHost {
   grossAssets(): number { return this.s.cash + this.s.reservedCash + this.stockValue() + this.bondValue() + this.goldValue() + this.conv.valuation() + this.exts().reduce((a, x) => a + x.assets(), 0); }
   /** 負債の合計（不動産ローンなど） */
   liabilities(): number { return this.exts().reduce((a, x) => a + x.liabilities(), 0); }
-  exts(): Extension[] { return this.estate ? [this.estate, this.lottery, this.racing] : []; }
+  exts(): Extension[] { return this.estate ? (this.funds ? [this.estate, this.lottery, this.racing, this.funds] : [this.estate, this.lottery, this.racing]) : []; }
   extCalendar(from: number, to: number): CalEvent[] { return this.exts().flatMap((x) => x.calendar(from, to)); }
 
   // ===== 共通ウォレットの取引履歴 =====
@@ -277,6 +321,7 @@ export class Game implements ConvHost {
     const s = this.s;
     if (!amount) return;
     this.wx?.onLedger(cat, amount);
+    this.funds?.onLedger(cat, amount);
     const L = (s.ledger ??= []);
     L.unshift({ id: s.nextId++, tick: s.tick, day: this.day, cat, label, amount: Math.round(amount), balance: Math.round(s.cash) });
     if (L.length > MAX_LEDGER) L.length = MAX_LEDGER;
@@ -394,7 +439,7 @@ export class Game implements ConvHost {
     return s.tax;
   }
   /** 譲渡損益・配当を年間で通算し、源泉徴収額との差額を徴収（または還付）する。戻り値は今回の徴収額（還付はマイナス） */
-  private applyTax(amount: number): number {
+  applyTax(amount: number): number {
     const t = this.taxState();
     if (!t.on) return 0;
     t.gain += amount;
@@ -727,7 +772,7 @@ export class Game implements ConvHost {
     }
     this.wx.tick();
     stepPrices(s, this.rng);
-    stepGold(gold, this.rng, s.economy);
+    stepGold(gold, this.rng, s.economy, this.goldFair());
     this.processOrders();
     this.conv.tick();
     for (const x of this.exts()) x.stepTick();
@@ -879,6 +924,14 @@ export class Game implements ConvHost {
   // ===== 金 =====
   get gold() { return goldState(this.s, this.rng, this.day); }
   goldValue() { const g = this.s.gold; return g ? g.grams * g.price : 0; }
+  /** 金の長期の適正価格（円/g）：国内の物価水準 × アルム円の変化 × 実質で年1%の上昇 */
+  goldFair(): number | undefined {
+    const wx = this.wx;
+    if (!wx?.ready) return undefined;
+    const m = wx.country('mizuho'), a = wx.country('armelia');
+    const years = (this.day - (this.s.wx?.start ?? 0)) / DAYS_PER_YEAR;
+    return 24_000 * (m.cpi / 100) * Math.pow(a.fx / COUNTRY_MAP.armelia.fx0, 0.9) * Math.exp(0.01 * years);
+  }
   buyGold(grams: number): Result {
     if (!this.guard('gold:buy')) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
     if (!Number.isInteger(grams) || grams <= 0) return { ok: false, error: '1グラム単位で入力してください' };
@@ -1069,6 +1122,7 @@ export class Game implements ConvHost {
         this.emit({ type: 'notice', text: `${c.name}の上場廃止により保有株${h.shares.toLocaleString()}株を${gross.toLocaleString()}円で精算しました（損益${realized >= 0 ? '+' : ''}${Math.round(realized).toLocaleString()}円）`, tone: realized >= 0 ? 'pos' : 'neg' });
       }
     }
+    this.funds?.onDelist(c, reason, settle, into, a?.ratio);
     delete s.holdings[c.id];
     c.status = 'delisted';
     s.delistedLog.unshift({ id: c.id, ticker: c.ticker, name: c.name, sector: c.sector, day: this.day, reason, price: reason === 'bankrupt' ? 0 : settle, note });
