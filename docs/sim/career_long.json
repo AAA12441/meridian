@@ -1,0 +1,1276 @@
+{
+ "years": 30,
+ "seed": 101,
+ "styles": {
+  "stay": {
+   "name": "学習せずに初級職を継続",
+   "marks": [
+    {
+     "year": 1,
+     "job": "製造スタッフ",
+     "rank": "社員",
+     "monthly": 283300,
+     "lifeGross": 4389823,
+     "sideTotal": 0,
+     "edu": 0,
+     "assets": 2669938,
+     "wageIdx": 1.02,
+     "cash": 2669938,
+     "funds": 0,
+     "stores": 0,
+     "certs": [],
+     "degree": "高校卒",
+     "top": [
+      "mech:31",
+      "inventory:24",
+      "comm:15",
+      "math:15"
+     ],
+     "fi": 0,
+     "jobs": 1
+    },
+    {
+     "year": 5,
+     "job": "配送スタッフ",
+     "rank": "社員",
+     "monthly": 293200,
+     "lifeGross": 22660356,
+     "sideTotal": 0,
+     "edu": 0,
+     "assets": 9175012,
+     "wageIdx": 1.16,
+     "cash": 9175012,
+     "funds": 0,
+     "stores": 0,
+     "certs": [],
+     "degree": "高校卒",
+     "top": [
+      "mech:40",
+      "logistics:40",
+      "service:35",
+      "inventory:30"
+     ],
+     "fi": 0,
+     "jobs": 2
+    },
+    {
+     "year": 10,
+     "job": "配送スタッフ",
+     "rank": "社員",
+     "monthly": 350300,
+     "lifeGross": 47399586,
+     "sideTotal": 0,
+     "edu": 0,
+     "assets": 17053596,
+     "wageIdx": 1.39,
+     "cash": 17053596,
+     "funds": 0,
+     "stores": 0,
+     "certs": [],
+     "degree": "高校卒",
+     "top": [
+      "mech:40",
+      "logistics:40",
+      "service:35",
+      "inventory:30"
+     ],
+     "fi": 0,
+     "jobs": 2
+    },
+    {
+     "year": 20,
+     "job": "配送スタッフ",
+     "rank": "社員",
+     "monthly": 498800,
+     "lifeGross": 111549570,
+     "sideTotal": 0,
+     "edu": 0,
+     "assets": 35976931,
+     "wageIdx": 2.04,
+     "cash": 35976931,
+     "funds": 0,
+     "stores": 0,
+     "certs": [],
+     "degree": "高校卒",
+     "top": [
+      "mech:40",
+      "logistics:40",
+      "service:35",
+      "inventory:30"
+     ],
+     "fi": 0,
+     "jobs": 2
+    },
+    {
+     "year": 30,
+     "job": "介護職員",
+     "rank": "新入社員",
+     "monthly": 730600,
+     "lifeGross": 202083396,
+     "sideTotal": 0,
+     "edu": 0,
+     "assets": 77461967,
+     "wageIdx": 2.89,
+     "cash": 77461967,
+     "funds": 0,
+     "stores": 0,
+     "certs": [],
+     "degree": "高校卒",
+     "top": [
+      "mech:40",
+      "logistics:40",
+      "service:37",
+      "inventory:30"
+     ],
+     "fi": 0,
+     "jobs": 3
+    }
+   ]
+  },
+  "it": {
+   "name": "IT専門職を目指す",
+   "marks": [
+    {
+     "year": 1,
+     "job": "製造スタッフ",
+     "rank": "社員",
+     "monthly": 283300,
+     "lifeGross": 4446823,
+     "sideTotal": 0,
+     "edu": 347500,
+     "assets": 2366770,
+     "wageIdx": 1.02,
+     "cash": 2366770,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "itp"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "itbasic:54",
+      "prog:37",
+      "mech:31",
+      "inventory:24"
+     ],
+     "fi": 0,
+     "jobs": 1
+    },
+    {
+     "year": 5,
+     "job": "データベースエンジニア",
+     "rank": "上級社員",
+     "monthly": 481344,
+     "lifeGross": 37312759,
+     "sideTotal": 0,
+     "edu": 1969000,
+     "assets": 18621725,
+     "wageIdx": 1.16,
+     "cash": 16546436,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "fe",
+      "na"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "prog:75",
+      "itbasic:68",
+      "db:58",
+      "network:45"
+     ],
+     "fi": 0.04,
+     "jobs": 4
+    },
+    {
+     "year": 10,
+     "job": "データベースエンジニア",
+     "rank": "専門職",
+     "monthly": 998474,
+     "lifeGross": 119996099,
+     "sideTotal": 0,
+     "edu": 3786000,
+     "assets": 66326092,
+     "wageIdx": 1.39,
+     "cash": 57436439,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "fe",
+      "na"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "prog:85",
+      "network:77",
+      "db:76",
+      "itbasic:68"
+     ],
+     "fi": 0.14,
+     "jobs": 5
+    },
+    {
+     "year": 20,
+     "job": "ITアーキテクト",
+     "rank": "専門職",
+     "monthly": 3060528,
+     "lifeGross": 540182175,
+     "sideTotal": 0,
+     "edu": 8012500,
+     "assets": 336409663,
+     "wageIdx": 2.04,
+     "cash": 266963462,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "fe",
+      "na",
+      "ap",
+      "ca",
+      "np",
+      "da"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "cloud:86",
+      "prog:85",
+      "network:85",
+      "db:82"
+     ],
+     "fi": 0.76,
+     "jobs": 6
+    },
+    {
+     "year": 30,
+     "job": "ITアーキテクト",
+     "rank": "主幹専門職",
+     "monthly": 5474040,
+     "lifeGross": 1494221531,
+     "sideTotal": 0,
+     "edu": 11943500,
+     "assets": 775412706,
+     "wageIdx": 2.89,
+     "cash": 737699901,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "fe",
+      "na",
+      "ap",
+      "ca",
+      "np",
+      "da",
+      "aie"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "cloud:92",
+      "prog:85",
+      "network:85",
+      "security:85"
+     ],
+     "fi": 0.29,
+     "jobs": 6
+    }
+   ]
+  },
+  "fin": {
+   "name": "金融専門職を目指す",
+   "marks": [
+    {
+     "year": 1,
+     "job": "製造スタッフ",
+     "rank": "社員",
+     "monthly": 283500,
+     "lifeGross": 4403823,
+     "sideTotal": 0,
+     "edu": 344000,
+     "assets": 2336826,
+     "wageIdx": 1.02,
+     "cash": 2336826,
+     "funds": 0,
+     "stores": 0,
+     "certs": [],
+     "degree": "高校卒",
+     "top": [
+      "finance:53",
+      "office:43",
+      "mech:31",
+      "inventory:24"
+     ],
+     "fi": 0,
+     "jobs": 1
+    },
+    {
+     "year": 5,
+     "job": "銀行事務",
+     "rank": "上級社員",
+     "monthly": 435708,
+     "lifeGross": 29853206,
+     "sideTotal": 0,
+     "edu": 1793500,
+     "assets": 12658457,
+     "wageIdx": 1.16,
+     "cash": 12658457,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "bk"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "finance:70",
+      "office:68",
+      "accounting:63",
+      "mech:40"
+     ],
+     "fi": 0,
+     "jobs": 2
+    },
+    {
+     "year": 10,
+     "job": "銀行事務",
+     "rank": "上級社員",
+     "monthly": 548226,
+     "lifeGross": 76017650,
+     "sideTotal": 0,
+     "edu": 3809500,
+     "assets": 34151789,
+     "wageIdx": 1.39,
+     "cash": 34151789,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "bk"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "accounting:82",
+      "finance:70",
+      "office:68",
+      "invest:67"
+     ],
+     "fi": 0,
+     "jobs": 2
+    },
+    {
+     "year": 20,
+     "job": "税務アドバイザー",
+     "rank": "専門職",
+     "monthly": 1690751,
+     "lifeGross": 300375375,
+     "sideTotal": 0,
+     "edu": 7272500,
+     "assets": 146775051,
+     "wageIdx": 2.04,
+     "cash": 146775051,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "bk",
+      "fp",
+      "sec"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "invest:85",
+      "accounting:85",
+      "law:84",
+      "finance:70"
+     ],
+     "fi": 0,
+     "jobs": 3
+    },
+    {
+     "year": 30,
+     "job": "税務アドバイザー",
+     "rank": "主幹専門職",
+     "monthly": 3299520,
+     "lifeGross": 837568020,
+     "sideTotal": 0,
+     "edu": 10449400,
+     "assets": 398615457,
+     "wageIdx": 2.89,
+     "cash": 398615457,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "bk",
+      "fp",
+      "sec"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "invest:85",
+      "accounting:85",
+      "econ:84",
+      "law:84"
+     ],
+     "fi": 0,
+     "jobs": 3
+    }
+   ]
+  },
+  "mgmt": {
+   "name": "管理職を目指す",
+   "marks": [
+    {
+     "year": 1,
+     "job": "製造スタッフ",
+     "rank": "社員",
+     "monthly": 283500,
+     "lifeGross": 4413823,
+     "sideTotal": 0,
+     "edu": 312000,
+     "assets": 2376604,
+     "wageIdx": 1.02,
+     "cash": 2376604,
+     "funds": 0,
+     "stores": 0,
+     "certs": [],
+     "degree": "高校卒",
+     "top": [
+      "comm:54",
+      "sales:39",
+      "mech:31",
+      "inventory:24"
+     ],
+     "fi": 0,
+     "jobs": 1
+    },
+    {
+     "year": 5,
+     "job": "営業職",
+     "rank": "上級社員",
+     "monthly": 499548,
+     "lifeGross": 36637218,
+     "sideTotal": 0,
+     "edu": 1662000,
+     "assets": 17157097,
+     "wageIdx": 1.16,
+     "cash": 17157097,
+     "funds": 0,
+     "stores": 0,
+     "certs": [],
+     "degree": "高校卒",
+     "top": [
+      "comm:69",
+      "sales:68",
+      "leadership:61",
+      "negotiation:55"
+     ],
+     "fi": 0,
+     "jobs": 3
+    },
+    {
+     "year": 10,
+     "job": "営業職",
+     "rank": "係長",
+     "monthly": 728376,
+     "lifeGross": 107131940,
+     "sideTotal": 0,
+     "edu": 3363200,
+     "assets": 54031825,
+     "wageIdx": 1.39,
+     "cash": 54031825,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "bk"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "accounting:73",
+      "leadership:70",
+      "comm:69",
+      "office:68"
+     ],
+     "fi": 0,
+     "jobs": 3
+    },
+    {
+     "year": 20,
+     "job": "事業プロジェクトマネージャー",
+     "rank": "課長",
+     "monthly": 2131220,
+     "lifeGross": 411824511,
+     "sideTotal": 0,
+     "edu": 6744200,
+     "assets": 210519673,
+     "wageIdx": 2.04,
+     "cash": 210519673,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "bk",
+      "pmp",
+      "bm",
+      "mc"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "accounting:85",
+      "pm:85",
+      "leadership:78",
+      "comm:69"
+     ],
+     "fi": 0,
+     "jobs": 4
+    },
+    {
+     "year": 30,
+     "job": "Webデザイナー",
+     "rank": "一般社員",
+     "monthly": 1234688,
+     "lifeGross": 725901626,
+     "sideTotal": 0,
+     "edu": 8168900,
+     "assets": 366708386,
+     "wageIdx": 2.89,
+     "cash": 365503847,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "bk",
+      "pmp",
+      "bm",
+      "mc"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "accounting:85",
+      "mgmt:85",
+      "pm:85",
+      "leadership:78"
+     ],
+     "fi": 0.01,
+     "jobs": 12
+    }
+   ]
+  },
+  "school": {
+   "name": "大学（夜間）に進学して金融職へ",
+   "marks": [
+    {
+     "year": 1,
+     "job": "製造スタッフ",
+     "rank": "社員",
+     "monthly": 283300,
+     "lifeGross": 4413823,
+     "sideTotal": 0,
+     "edu": 1149000,
+     "assets": 1539604,
+     "wageIdx": 1.02,
+     "cash": 1539604,
+     "funds": 0,
+     "stores": 0,
+     "certs": [],
+     "degree": "高校卒",
+     "top": [
+      "finance:36",
+      "office:36",
+      "mech:31",
+      "marketing:26"
+     ],
+     "fi": 0,
+     "jobs": 1
+    },
+    {
+     "year": 5,
+     "job": "介護職員",
+     "rank": "一般社員",
+     "monthly": 310474,
+     "lifeGross": 24935008,
+     "sideTotal": 0,
+     "edu": 4001000,
+     "assets": 6915912,
+     "wageIdx": 1.16,
+     "cash": 6915912,
+     "funds": 0,
+     "stores": 0,
+     "certs": [],
+     "degree": "高校卒",
+     "top": [
+      "marketing:58",
+      "mgmt:55",
+      "accounting:54",
+      "service:53"
+     ],
+     "fi": 0,
+     "jobs": 2
+    },
+    {
+     "year": 10,
+     "job": "介護職員",
+     "rank": "主任",
+     "monthly": 449692,
+     "lifeGross": 62345442,
+     "sideTotal": 0,
+     "edu": 6735500,
+     "assets": 21363171,
+     "wageIdx": 1.39,
+     "cash": 21363171,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "bk",
+      "bm"
+     ],
+     "degree": "学士（経営学）",
+     "top": [
+      "marketing:60",
+      "finance:57",
+      "office:56",
+      "leadership:56"
+     ],
+     "fi": 0,
+     "jobs": 2
+    },
+    {
+     "year": 20,
+     "job": "ファイナンシャルアドバイザー",
+     "rank": "一般社員",
+     "monthly": 810794,
+     "lifeGross": 169991830,
+     "sideTotal": 0,
+     "edu": 10389500,
+     "assets": 70964226,
+     "wageIdx": 2.04,
+     "cash": 70964226,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "bk",
+      "bm",
+      "sec",
+      "fp"
+     ],
+     "degree": "学士（経営学）",
+     "top": [
+      "accounting:84",
+      "invest:78",
+      "finance:72",
+      "office:68"
+     ],
+     "fi": 0,
+     "jobs": 3
+    },
+    {
+     "year": 30,
+     "job": "株式アナリスト",
+     "rank": "上席専門職",
+     "monthly": 2701446,
+     "lifeGross": 604125022,
+     "sideTotal": 0,
+     "edu": 13825500,
+     "assets": 275027957,
+     "wageIdx": 2.89,
+     "cash": 275027957,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "bk",
+      "bm",
+      "sec",
+      "fp"
+     ],
+     "degree": "学士（経営学）",
+     "top": [
+      "invest:88",
+      "econ:85",
+      "law:85",
+      "accounting:84"
+     ],
+     "fi": 0,
+     "jobs": 4
+    }
+   ]
+  },
+  "side": {
+   "name": "副業中心",
+   "marks": [
+    {
+     "year": 1,
+     "job": "製造スタッフ",
+     "rank": "社員",
+     "monthly": 277900,
+     "lifeGross": 4328376,
+     "sideTotal": 619000,
+     "edu": 169000,
+     "assets": 3077064,
+     "wageIdx": 1.02,
+     "cash": 3077064,
+     "funds": 0,
+     "stores": 0,
+     "certs": [],
+     "degree": "高校卒",
+     "top": [
+      "office:55",
+      "mech:31",
+      "inventory:24",
+      "comm:15"
+     ],
+     "fi": 0,
+     "jobs": 1
+    },
+    {
+     "year": 5,
+     "job": "製造スタッフ",
+     "rank": "社員",
+     "monthly": 353300,
+     "lifeGross": 28198843,
+     "sideTotal": 4369000,
+     "edu": 527000,
+     "assets": 17070531,
+     "wageIdx": 1.16,
+     "cash": 17070531,
+     "funds": 0,
+     "stores": 0,
+     "certs": [],
+     "degree": "高校卒",
+     "top": [
+      "office:70",
+      "comm:68",
+      "leadership:51",
+      "mech:40"
+     ],
+     "fi": 0,
+     "jobs": 2
+    },
+    {
+     "year": 10,
+     "job": "UI/UXデザイナー",
+     "rank": "上級社員",
+     "monthly": 832215,
+     "lifeGross": 85191134,
+     "sideTotal": 11993500,
+     "edu": 1020500,
+     "assets": 55686467,
+     "wageIdx": 1.39,
+     "cash": 53294972,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "web"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "design:74",
+      "comm:70",
+      "office:70",
+      "leadership:66"
+     ],
+     "fi": 0.04,
+     "jobs": 4
+    },
+    {
+     "year": 20,
+     "job": "UI/UXデザイナー",
+     "rank": "上席専門職",
+     "monthly": 1740636,
+     "lifeGross": 351814676,
+     "sideTotal": 29872000,
+     "edu": 2432500,
+     "assets": 222715672,
+     "wageIdx": 2.04,
+     "cash": 199855372,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "web"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "design:88",
+      "prog:82",
+      "db:70",
+      "comm:70"
+     ],
+     "fi": 0.25,
+     "jobs": 4
+    },
+    {
+     "year": 30,
+     "job": "Webデザイナー",
+     "rank": "上席専門職",
+     "monthly": 3442670,
+     "lifeGross": 833125542,
+     "sideTotal": 50396000,
+     "edu": 3461300,
+     "assets": 506324108,
+     "wageIdx": 2.89,
+     "cash": 503344265,
+     "funds": 0,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "web",
+      "eng"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "design:88",
+      "prog:85",
+      "db:70",
+      "comm:70"
+     ],
+     "fi": 0.02,
+     "jobs": 5
+    }
+   ]
+  },
+  "invest": {
+   "name": "IT職＋給与の30%を積立投資",
+   "marks": [
+    {
+     "year": 1,
+     "job": "製造スタッフ",
+     "rank": "社員",
+     "monthly": 283300,
+     "lifeGross": 4446823,
+     "sideTotal": 0,
+     "edu": 347500,
+     "assets": 2281994,
+     "wageIdx": 1.02,
+     "cash": 1315394,
+     "funds": 966600,
+     "stores": 0,
+     "certs": [
+      "itp"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "itbasic:54",
+      "prog:37",
+      "mech:31",
+      "inventory:24"
+     ],
+     "fi": 0.02,
+     "jobs": 1
+    },
+    {
+     "year": 5,
+     "job": "データベースエンジニア",
+     "rank": "上級社員",
+     "monthly": 481344,
+     "lifeGross": 37312759,
+     "sideTotal": 0,
+     "edu": 1969000,
+     "assets": 21807912,
+     "wageIdx": 1.16,
+     "cash": 7885487,
+     "funds": 11847136,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "fe",
+      "na"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "prog:75",
+      "itbasic:68",
+      "db:58",
+      "network:45"
+     ],
+     "fi": 0.27,
+     "jobs": 4
+    },
+    {
+     "year": 10,
+     "job": "データベースエンジニア",
+     "rank": "専門職",
+     "monthly": 998474,
+     "lifeGross": 119996099,
+     "sideTotal": 0,
+     "edu": 3786000,
+     "assets": 69825851,
+     "wageIdx": 1.39,
+     "cash": 30930935,
+     "funds": 30005263,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "fe",
+      "na"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "prog:85",
+      "network:77",
+      "db:76",
+      "itbasic:68"
+     ],
+     "fi": 0.62,
+     "jobs": 5
+    },
+    {
+     "year": 20,
+     "job": "ITアーキテクト",
+     "rank": "専門職",
+     "monthly": 3060528,
+     "lifeGross": 540182175,
+     "sideTotal": 0,
+     "edu": 8012500,
+     "assets": 406985638,
+     "wageIdx": 2.04,
+     "cash": 163371481,
+     "funds": 174167956,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "fe",
+      "na",
+      "ap",
+      "ca",
+      "np",
+      "da"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "cloud:86",
+      "prog:85",
+      "network:85",
+      "db:82"
+     ],
+     "fi": 2.65,
+     "jobs": 6
+    },
+    {
+     "year": 30,
+     "job": "ITアーキテクト",
+     "rank": "主幹専門職",
+     "monthly": 5474040,
+     "lifeGross": 1494221531,
+     "sideTotal": 0,
+     "edu": 11943500,
+     "assets": 1080977139,
+     "wageIdx": 2.89,
+     "cash": 484866855,
+     "funds": 558397479,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "fe",
+      "na",
+      "ap",
+      "ca",
+      "np",
+      "da",
+      "aie"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "cloud:92",
+      "prog:85",
+      "network:85",
+      "security:85"
+     ],
+     "fi": 4.59,
+     "jobs": 6
+    }
+   ]
+  },
+  "conv": {
+   "name": "IT職＋給与でコンビニ経営",
+   "marks": [
+    {
+     "year": 1,
+     "job": "製造スタッフ",
+     "rank": "社員",
+     "monthly": 286500,
+     "lifeGross": 4399823,
+     "sideTotal": 0,
+     "edu": 347500,
+     "assets": 6250903,
+     "wageIdx": 1.03,
+     "cash": 3981193,
+     "funds": 0,
+     "stores": 4,
+     "certs": [
+      "itp"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "itbasic:54",
+      "prog:39",
+      "mech:31",
+      "inventory:24"
+     ],
+     "fi": 2.15,
+     "jobs": 1
+    },
+    {
+     "year": 5,
+     "job": "アプリ開発者",
+     "rank": "上級社員",
+     "monthly": 633420,
+     "lifeGross": 47760020,
+     "sideTotal": 0,
+     "edu": 1941000,
+     "assets": 45092515,
+     "wageIdx": 1.15,
+     "cash": 42738695,
+     "funds": 0,
+     "stores": 4,
+     "certs": [
+      "itp",
+      "fe",
+      "na"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "prog:77",
+      "itbasic:69",
+      "network:50",
+      "db:50"
+     ],
+     "fi": 0.02,
+     "jobs": 3
+    },
+    {
+     "year": 10,
+     "job": "クラウドエンジニア",
+     "rank": "専門職",
+     "monthly": 972693,
+     "lifeGross": 128383331,
+     "sideTotal": 0,
+     "edu": 3997000,
+     "assets": 4842646,
+     "wageIdx": 1.36,
+     "cash": 1079630,
+     "funds": 0,
+     "stores": 4,
+     "certs": [
+      "itp",
+      "fe",
+      "na"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "prog:84",
+      "network:78",
+      "itbasic:69",
+      "db:68"
+     ],
+     "fi": 0.04,
+     "jobs": 6
+    },
+    {
+     "year": 20,
+     "job": "SRE（信頼性エンジニア）",
+     "rank": "上席専門職",
+     "monthly": 1929224,
+     "lifeGross": 476554876,
+     "sideTotal": 0,
+     "edu": 8087000,
+     "assets": 170834397,
+     "wageIdx": 2.02,
+     "cash": 160601500,
+     "funds": 0,
+     "stores": 4,
+     "certs": [
+      "itp",
+      "fe",
+      "na",
+      "ca",
+      "np",
+      "da"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "cloud:86",
+      "network:85",
+      "prog:84",
+      "security:84"
+     ],
+     "fi": 0.17,
+     "jobs": 9
+    },
+    {
+     "year": 30,
+     "job": "SRE（信頼性エンジニア）",
+     "rank": "主幹専門職",
+     "monthly": 3230370,
+     "lifeGross": 1061733178,
+     "sideTotal": 0,
+     "edu": 12217500,
+     "assets": 434487583,
+     "wageIdx": 2.96,
+     "cash": 389902648,
+     "funds": 0,
+     "stores": 4,
+     "certs": [
+      "itp",
+      "fe",
+      "na",
+      "ca",
+      "np",
+      "da",
+      "aie",
+      "ap"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "cloud:90",
+      "prog:85",
+      "network:85",
+      "security:84"
+     ],
+     "fi": 0.37,
+     "jobs": 9
+    }
+   ]
+  },
+  "fire": {
+   "name": "積立投資→経済的自立で退職",
+   "marks": [
+    {
+     "year": 1,
+     "job": "製造スタッフ",
+     "rank": "社員",
+     "monthly": 283300,
+     "lifeGross": 4446823,
+     "sideTotal": 0,
+     "edu": 347500,
+     "assets": 2281994,
+     "wageIdx": 1.02,
+     "cash": 1315394,
+     "funds": 966600,
+     "stores": 0,
+     "certs": [
+      "itp"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "itbasic:54",
+      "prog:37",
+      "mech:31",
+      "inventory:24"
+     ],
+     "fi": 0.02,
+     "jobs": 1
+    },
+    {
+     "year": 5,
+     "job": "データベースエンジニア",
+     "rank": "上級社員",
+     "monthly": 481344,
+     "lifeGross": 37312759,
+     "sideTotal": 0,
+     "edu": 1969000,
+     "assets": 21807912,
+     "wageIdx": 1.16,
+     "cash": 7885487,
+     "funds": 11847136,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "fe",
+      "na"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "prog:75",
+      "itbasic:68",
+      "db:58",
+      "network:45"
+     ],
+     "fi": 0.27,
+     "jobs": 4
+    },
+    {
+     "year": 10,
+     "job": "データベースエンジニア",
+     "rank": "専門職",
+     "monthly": 998474,
+     "lifeGross": 119996099,
+     "sideTotal": 0,
+     "edu": 3786000,
+     "assets": 69825851,
+     "wageIdx": 1.39,
+     "cash": 30930935,
+     "funds": 30005263,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "fe",
+      "na"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "prog:85",
+      "network:77",
+      "db:76",
+      "itbasic:68"
+     ],
+     "fi": 0.62,
+     "jobs": 5
+    },
+    {
+     "year": 20,
+     "job": "retired",
+     "rank": "—",
+     "monthly": 0,
+     "lifeGross": 169837207,
+     "sideTotal": 0,
+     "edu": 5012000,
+     "assets": 165760506,
+     "wageIdx": 2.04,
+     "cash": 51763259,
+     "funds": 75326653,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "fe",
+      "na"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "prog:85",
+      "network:83",
+      "db:80",
+      "itbasic:68"
+     ],
+     "fi": 1.24,
+     "jobs": 5
+    },
+    {
+     "year": 30,
+     "job": "retired",
+     "rank": "—",
+     "monthly": 0,
+     "lifeGross": 169837207,
+     "sideTotal": 0,
+     "edu": 5072000,
+     "assets": 225278391,
+     "wageIdx": 2.89,
+     "cash": 78507556,
+     "funds": 146770835,
+     "stores": 0,
+     "certs": [
+      "itp",
+      "fe",
+      "na"
+     ],
+     "degree": "高校卒",
+     "top": [
+      "prog:85",
+      "network:83",
+      "db:80",
+      "itbasic:68"
+     ],
+     "fi": 1.13,
+     "jobs": 5
+    }
+   ]
+  }
+ }
+}

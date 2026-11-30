@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import {
   LayoutDashboard, CandlestickChart, Layers, Briefcase, Newspaper, Dices, CircleDot, Cherry, Trophy, History, Settings as Cog,
   Pause, Play, Spade, Club, Dice5, Menu, Crown, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart,
-  Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank,
+  Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
 } from 'lucide-preact';
 import { RANKS } from '../engine/data';
 import { CYCLES } from '../engine/data';
@@ -42,6 +42,7 @@ import { ConvStores } from './pages/conv/ConvStores';
 import { ConvAnalytics } from './pages/conv/ConvAnalytics';
 import { WORLD_NAV, WorldApp, worldActive } from './pages/world';
 import { FundsApp, fundsActive } from './pages/funds';
+import { CareerApp, LearnApp, careerActive, learnActive } from './pages/career';
 
 const NAV = [
   { group: '投資', items: [
@@ -56,6 +57,10 @@ const NAV = [
     { path: '/calendar', label: 'イベントカレンダー', icon: CalendarDays },
   ] },
   { group: '世界経済', items: WORLD_NAV },
+  { group: 'キャリア', items: [
+    { path: '/career', label: '仕事・キャリア', icon: BriefcaseBusiness },
+    { path: '/learn', label: '学習・スキル', icon: GraduationCap },
+  ] },
   { group: '事業（コンビニ経営）', items: [
     { path: '/conv', label: '店舗ビュー', icon: StoreIcon },
     { path: '/conv/products', label: '商品・仕入れ', icon: ShoppingBasket },
@@ -89,6 +94,8 @@ function isActive(path: string, cur: string) {
   if (path === '/world' || path.startsWith('/world/')) return worldActive(path, cur);
   if (path === '/market') return cur === '/market' || cur.startsWith('/stock/');
   if (path === '/funds') return fundsActive(cur);
+  if (path === '/career') return careerActive(cur);
+  if (path === '/learn') return learnActive(cur);
   if (path === '/casino') return cur === '/casino';
   if (path === '/conv') return cur === '/conv';
   return cur === path || cur.startsWith(path + '/');
@@ -154,6 +161,7 @@ function TopBar() {
     ['負債', g.liabilities() > 0 ? `−${yen(Math.round(g.liabilities()))}` : yen(0), g.liabilities() > 0 ? 'down' : '', true],
     ['投資損益', signedYen(inv), tone(inv)],
     ['娯楽損益', signedYen(Math.round(fun)), tone(fun)],
+    ['月給（額面）', g.career.st.job ? yen(g.career.monthlyPay()) : '—', '', true],
     ['店舗事業損益', signedYen(Math.round(s.conv.cumOpProfit)), tone(s.conv.cumOpProfit)],
     ['店舗評価額', yen(g.bizValue()), '', true],
     ['累計利益', yen(s.stats.cumProfit), 'up', true],
@@ -200,6 +208,7 @@ function BottomNav() {
   const items = [
     { path: '/', label: 'ホーム', icon: LayoutDashboard, on: cur === '/' },
     { path: '/market', label: '投資', icon: CandlestickChart, on: ['/market', '/stock', '/funds', '/fund', '/sectors', '/portfolio', '/bonds', '/estate', '/world', '/news', '/calendar'].some((p) => cur === p || cur.startsWith(p + '/')) },
+    { path: '/career', label: 'キャリア', icon: BriefcaseBusiness, on: cur.startsWith('/career') || cur.startsWith('/learn') },
     { path: '/conv', label: '事業', icon: StoreIcon, on: cur.startsWith('/conv') },
     { path: '/casino', label: '娯楽', icon: Dices, on: ['/casino', '/lottery', '/racing'].some((p) => cur === p || cur.startsWith(p + '/')) },
   ];
@@ -279,6 +288,8 @@ function Page() {
   if (parts[0] === 'funds' || parts[0] === 'fund') return <FundsApp path={r} />;
   if (parts[0] === 'lottery') return <LotteryApp path={r} />;
   if (parts[0] === 'racing') return <RacingApp path={r} />;
+  if (parts[0] === 'career') return <CareerApp path={r} />;
+  if (parts[0] === 'learn') return <LearnApp path={r} />;
   switch (r) {
     case '/': return <Dashboard />;
     case '/market': return <Market />;

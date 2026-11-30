@@ -364,6 +364,55 @@ for (const k of ['normal', 'big'] as const) {
   } });
 }
 
+// ===== 仕事・キャリア・学習（すべてオリジナルの短いモチーフ） =====
+def('cr.enroll', { bus: 'sfx', len: 0.6, cool: 300, max: 1, cache: true, rev: 0.25, build: (c, o, t) => {
+  // ページをめくる音＋上向きの2音
+  noise(c, o, { t, dur: 0.18, gain: 0.03, filter: 'bandpass', freq: 3000, q: 0.8, a: 0.06, color: 'pink' });
+  inst.bell(c, o, 79, t + 0.12, 0.5, 0.035); inst.bell(c, o, 86, t + 0.22, 0.6, 0.03);
+} });
+def('cr.level', { bus: 'notify', len: 0.9, cool: 800, max: 1, cache: true, rev: 0.3, build: (c, o, t) => {
+  [72, 79, 84, 88].forEach((n, i) => inst.bell(c, o, n, t + i * 0.06, 0.7, 0.035));
+  tone(c, o, { f: midi(96), t: t + 0.25, dur: 0.5, gain: 0.012, type: 'sine' });
+} });
+def('cr.course', { bus: 'notify', len: 1.3, cool: 600, max: 1, cache: true, rev: 0.35, build: (c, o, t) => {
+  [67, 72, 76, 79, 84].forEach((n, i) => inst.bell(c, o, n, t + i * 0.08, 0.9, 0.04));
+  inst.strings(c, o, [60, 64, 67, 72], t + 0.35, 0.8, 0.008);
+} });
+def('cr.cert', { bus: 'notify', len: 2.0, cool: 1200, max: 1, cache: true, rev: 0.4, build: (c, o, t) => {
+  // 認定証の授与：金管の短いファンファーレ
+  const seq: [number, number, number][] = [[67, 0, 0.12], [72, 0.13, 0.12], [76, 0.26, 0.12], [84, 0.4, 0.8]];
+  for (const [n, d, l] of seq) inst.brass(c, o, n, t + d, l, 0.045);
+  [88, 91, 96].forEach((n, i) => inst.bell(c, o, n, t + 0.42 + i * 0.07, 1, 0.025));
+} });
+def('cr.offer', { bus: 'notify', len: 1.2, cool: 800, max: 1, cache: true, rev: 0.35, build: (c, o, t) => {
+  [[76, 0], [83, 0.12], [88, 0.24]].forEach(([n, d]) => inst.bell(c, o, n, t + d, 0.9, 0.045));
+  inst.strings(c, o, [64, 71, 76], t + 0.2, 0.9, 0.01);
+} });
+def('cr.hired', { bus: 'notify', len: 1.8, cool: 1200, max: 1, cache: true, rev: 0.4, build: (c, o, t) => {
+  // 扉が開く→明るい和音
+  noise(c, o, { t, dur: 0.35, gain: 0.02, filter: 'lowpass', freq: 900, a: 0.1, color: 'brown' });
+  const seq: [number, number, number][] = [[72, 0.2, 0.18], [76, 0.36, 0.18], [79, 0.52, 0.7]];
+  for (const [n, d, l] of seq) { inst.brass(c, o, n, t + d, l, 0.04); inst.bell(c, o, n + 12, t + d, 0.6, 0.02); }
+  inst.strings(c, o, [60, 64, 67, 72], t + 0.5, 1.1, 0.012);
+} });
+def('cr.promo', { bus: 'notify', len: 2.2, cool: 1500, max: 1, cache: true, rev: 0.4, build: (c, o, t) => {
+  const seq: [number, number, number][] = [[65, 0, 0.14], [69, 0.15, 0.14], [72, 0.3, 0.14], [77, 0.45, 0.5], [76, 0.97, 0.12], [77, 1.1, 0.8]];
+  for (const [n, d, l] of seq) { inst.brass(c, o, n, t + d, l, 0.045); inst.brass(c, o, n - 12, t + d, l, 0.02); }
+  inst.kick(c, o, t + 1.1, 0.18);
+} });
+def('cr.pay', { bus: 'sfx', len: 0.8, cool: 1500, max: 1, cache: true, rev: 0.2, build: (c, o, t) => {
+  // 通帳に記帳される音（機械的なカチカチ）＋小さなベル
+  for (let i = 0; i < 5; i++) tone(c, o, { f: 1400 + i * 80, t: t + i * 0.045, dur: 0.02, gain: 0.03, type: 'square', lp: 3500 });
+  inst.bell(c, o, 84, t + 0.28, 0.5, 0.035); inst.bell(c, o, 91, t + 0.36, 0.6, 0.025);
+} });
+def('cr.goal', { bus: 'notify', len: 1.8, cool: 1500, max: 1, cache: true, rev: 0.45, build: (c, o, t) => {
+  [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => inst.bell(c, o, n, t + i * 0.07, 1, 0.03));
+  inst.strings(c, o, [48, 55, 60, 64, 67], t + 0.5, 1.2, 0.012);
+} });
+def('cr.fail', { bus: 'notify', len: 0.6, cool: 800, max: 1, cache: true, rev: 0.2, build: (c, o, t) => {
+  tone(c, o, { f: midi(64), t, dur: 0.25, gain: 0.05, type: 'triangle' }); tone(c, o, { f: midi(60), t: t + 0.18, dur: 0.35, gain: 0.045, type: 'triangle' });
+} });
+
 // ===== 再生 =====
 const cache = new Map<string, AudioBuffer>();
 const rendering = new Set<string>();

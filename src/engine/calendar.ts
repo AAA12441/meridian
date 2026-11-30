@@ -29,7 +29,7 @@ export const isSeasonEnd = (day: number) => day % 60 === 59;
 export interface CalEvent {
   day: number;
   tick?: number;           // その日の何ティック目か（0〜7）
-  kind: 'earnings' | 'dividend' | 'indicator' | 'world' | 'conv' | 'rent' | 'loan' | 'lottery' | 'lotterySale' | 'race' | 'g1' | 'bond' | 'ipo' | 'event';
+  kind: 'earnings' | 'dividend' | 'indicator' | 'world' | 'conv' | 'rent' | 'loan' | 'lottery' | 'lotterySale' | 'race' | 'g1' | 'bond' | 'ipo' | 'event' | 'career';
   label: string;
   sub?: string;
   route: string;           // 関連画面のパス（例 '/estate/owned'）

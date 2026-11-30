@@ -23,6 +23,7 @@ export const KIND_META: Record<CalEvent['kind'], { name: string; color: string }
   bond: { name: '国債', color: '#5b8def' },
   ipo: { name: 'IPO', color: '#c38bff' },
   event: { name: 'イベント', color: '#aab4c4' },
+  career: { name: '仕事・学習', color: '#6fd3c6' },
 };
 
 /** 本体（株式・経済・国債・コンビニ）と追加システムの予定をまとめる */

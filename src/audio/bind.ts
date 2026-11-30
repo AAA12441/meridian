@@ -36,6 +36,8 @@ export function screenOf(path: string): { pool: string | null; scene: Scene } | 
   if (a === 'racing') return p[1] === 'watch' ? { pool: null, scene: 'raceWatch' } : { pool: 'racing', scene: 'race' };
   if (a === 'achievements') return { pool: 'achievements', scene: null };
   if (a === 'world') return { pool: 'world', scene: 'office' };
+  if (a === 'career') return { pool: 'career', scene: null };
+  if (a === 'learn') return { pool: 'study', scene: null };
   return { pool: 'dashboard', scene: null };
 }
 
@@ -125,6 +127,12 @@ function onGameEvent(e: GameEvent) {
     }
     case 'delist': play('nt.bad'); break;
     // 投資信託・積立：控えめな音。積立・分配は同じ日にまとめて届くので1.5秒に1回まで
+    // 仕事・キャリア・学習：給与・スキル上昇は日次でまとめて届くことがあるので間隔をあける
+    case 'career':
+      if (e.kind === 'level' && !audio.cooldown('cr-level', 2500)) break;
+      if (e.kind === 'pay' && !audio.cooldown('cr-pay', 2000)) break;
+      play(`cr.${e.kind}`);
+      break;
     case 'fund':
       if (e.kind === 'buy') play('st.buy');
       else if (e.kind === 'sell') play('st.sell');

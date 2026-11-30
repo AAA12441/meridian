@@ -469,7 +469,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   .clock-day { display: none; }
   .tb-mobile { display: grid !important; }
   .span-3, .span-4, .span-6 { grid-column: span 12; }
-  .bottom-nav { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: rgba(11, 17, 28, 0.96); backdrop-filter: blur(10px); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  .bottom-nav { display: grid; grid-template-columns: repeat(6, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: rgba(11, 17, 28, 0.96); backdrop-filter: blur(10px); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   .bottom-nav a, .bottom-nav button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 7px; font-size: 10.5px; color: var(--sub); background: none; border: 0; cursor: pointer; }
   .bottom-nav svg { width: 20px; height: 20px; }
   .bottom-nav .on { color: var(--gold-2); }

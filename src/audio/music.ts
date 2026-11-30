@@ -191,6 +191,21 @@ const T: TrackDef[] = [
     arp: { pat: 'x.x.x.x.x.x.x.x.', inst: 'pluck', oct: 1, g: 0.018, order: 'up' }, pad: { inst: 'pad', g: 0.009, lp: 1200 },
     bass: { pat: 'r...r...r...r...', inst: 'sub', oct: -1, g: 0.15 }, drums: { k: 'x.......x.......', h: '..x...x...x...x.', g: 0.3, from: 0.5 }, rev: 0.4 },
 
+  // 学習（集中しやすい落ち着いた曲：テンポ遅め・ドラムなし・ゆったりした和音）
+  { id: 'st-a', name: '静かな自習室', bpm: 64, key: 50, scale: MAJ, prog: ['0maj9', '9m9', '5maj9', '7sus', '0maj9', '4m7', '5maj9', '2m9'],
+    pad: { inst: 'warm', g: 0.014, lp: 1200 }, arp: { pat: 'x.....x.....x...', inst: 'epiano', oct: 0, g: 0.022, order: 'up' },
+    bass: { pat: 'r...............', inst: 'sub', oct: -1, g: 0.1 }, mel: { inst: 'vibes', oct: 1, g: 0.018, density: 0.18, seed: 211 }, rev: 0.55 },
+  { id: 'st-b', name: '夜の図書館', bpm: 58, key: 53, scale: MAJ, prog: ['0add9', '5maj7', '9m7', '7sus', '0add9', '5maj7', '2m7', '7sus'],
+    pad: { inst: 'strings', g: 0.01, lp: 1500 }, comp: { pat: 'x.......x.......', inst: 'piano', g: 0.028 },
+    bass: { pat: 'r.......r.......', inst: 'sub', oct: -1, g: 0.09 }, mel: { inst: 'bell', oct: 1, g: 0.014, density: 0.15, seed: 223 }, rev: 0.6 },
+  // 仕事・キャリア（前向きなオフィス・ローファイ）
+  { id: 'cr-a', name: '朝の通勤電車', bpm: 88, swing: 0.25, key: 55, scale: MAJ, prog: ['0maj9', '2m9', '4m7', '5maj9', '0maj9', '9m9', '2m9', '7sus'],
+    comp: { pat: 'x.....x...x.....', inst: 'epiano', g: 0.04 }, bass: { pat: 'r.....r...f.....', oct: -1, g: 0.15 },
+    drums: { k: 'x.........x.....', r: '....x.......x...', h: '..x...x...x...x.', g: 0.4 }, mel: { inst: 'pluck', oct: 1, g: 0.028, density: 0.4, seed: 227 }, rev: 0.4 },
+  { id: 'cr-b', name: '次のキャリアへ', bpm: 100, key: 52, scale: MAJ, prog: ['0add9', '7add9', '9m7', '5maj7', '0add9', '7add9', '5maj7', '7sus'],
+    comp: { pat: 'x.x...x.x.x...x.', inst: 'marimba', g: 0.025 }, pad: { inst: 'warm', g: 0.008, lp: 1600 }, bass: { pat: 'r.......f...r...', oct: -1, g: 0.14 },
+    drums: { k: 'x.......x.......', r: '....x.......x...', sh: 'x.x.x.x.x.x.x.x.', g: 0.38 }, mel: { inst: 'vibes', oct: 1, g: 0.03, density: 0.4, seed: 229 }, rev: 0.35 },
+
   // 実績
   { id: 'ach-a', name: '栄光の記録', bpm: 80, key: 48, scale: MAJ, prog: ['0maj', '7maj', '9m', '5maj', '0maj', '7maj', '5maj', '7sus'],
     pad: { inst: 'strings', g: 0.014, lp: 2600 }, arp: { pat: 'x...x...x...x...', inst: 'bell', oct: 1, g: 0.025 },
@@ -216,6 +231,8 @@ export const POOLS: Record<string, string[]> = {
   racing: ['rc-a', 'rc-b'],
   achievements: ['ach-a', 'pf-a'],
   world: ['wx-a', 'wx-b', 'wx-c'],
+  career: ['cr-a', 'cr-b'],
+  study: ['st-a', 'st-b'],
 };
 
 // ===== 旋律の生成（曲ごとに決定的） =====

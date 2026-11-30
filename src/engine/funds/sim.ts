@@ -39,7 +39,7 @@ export function newFundsState(): FundsState {
   return {
     v: 1, funds: {}, hold: {}, plans: [], runs: [], trades: [], distLog: [],
     target: { on: false, stockFund: 60, stock: 15, bond: 10, estate: 10, gold: 0, cash: 5 },
-    income: { conv: 0, rent: 0, dividend: 0 }, planPrincipal: 0, nextPlanId: 1, track: [],
+    income: { conv: 0, rent: 0, dividend: 0, salary: 0, bonus: 0, side: 0 }, planPrincipal: 0, nextPlanId: 1, track: [],
   };
 }
 
@@ -62,7 +62,8 @@ export class FundSim implements Extension {
     s.funds ??= newFundsState();
     const st = s.funds;
     st.target ??= newFundsState().target;
-    st.income ??= { conv: 0, rent: 0, dividend: 0 };
+    st.income ??= { conv: 0, rent: 0, dividend: 0, salary: 0, bonus: 0, side: 0 };
+    st.income.salary ??= 0; st.income.bonus ??= 0; st.income.side ??= 0;
     st.track ??= [];
     for (const id of FUND_ORDER) if (!st.funds[id]) this.launch(FUND_MAP[id]);
     for (const h of Object.values(st.hold)) h.paid ??= h.cost;
@@ -418,6 +419,9 @@ export class FundSim implements Extension {
     if (cat === 'conv') inc.conv += amount;
     else if (cat === 'rent' || cat === 'estateOp') inc.rent += amount;
     else if (cat === 'dividend') inc.dividend += amount;
+    else if (cat === 'salary') inc.salary += amount;
+    else if (cat === 'bonus') inc.bonus += amount;
+    else if (cat === 'side') inc.side += amount;
   }
 
   // ===================== 売買 =====================
@@ -486,12 +490,14 @@ export class FundSim implements Extension {
       case 'quarterly': return day % 60 === (clamp(p.mon, 0, 2) * 20 + dom);
       case 'yearly': return day % 240 === (clamp(p.mon, 0, 11) * 20 + dom);
       case 'custom': return (day - p.start) % Math.max(1, Math.round(p.every)) === 0;
+      // 給料日：月末の給与・賞与の入金後に runPayday から実行する（ここでは扱わない）
+      case 'payday': return false;
     }
   }
   nextDue(p: Plan, from = this.h.day + 1): number | null {
     for (let d = Math.max(from, p.start); d < from + 500; d++) {
       if (p.end !== null && d > p.end) return null;
-      if (this.isDue(p, d)) return d;
+      if (this.isDue(p, d) || (p.freq === 'payday' && d % 20 === 0)) return d;
     }
     return null;
   }
@@ -513,7 +519,7 @@ export class FundSim implements Extension {
   /** 1か月あたりの積立予定額（固定金額のみ正確） */
   monthlyAmount(p: Plan): number {
     const per = p.mode === 'fixed' ? p.amount : p.cap;
-    const n = p.freq === 'daily' ? 20 : p.freq === 'weekly' ? 20 / 7 : p.freq === 'biweekly' ? 10 / 7 : p.freq === 'monthly' ? 1 : p.freq === 'quarterly' ? 1 / 3 : p.freq === 'yearly' ? 1 / 12 : 20 / Math.max(1, p.every);
+    const n = p.freq === 'daily' ? 20 : p.freq === 'weekly' ? 20 / 7 : p.freq === 'biweekly' ? 10 / 7 : p.freq === 'monthly' ? 1 : p.freq === 'quarterly' ? 1 / 3 : p.freq === 'yearly' ? 1 / 12 : p.freq === 'payday' ? 1 : 20 / Math.max(1, p.every);
     return per * n;
   }
 
@@ -678,10 +684,13 @@ export class FundSim implements Extension {
     return v;
   }
 
-  runPlans(day: number) {
+  /** 給料日の積立：給与・賞与が共通ウォレットに入金された後に呼ばれる */
+  runPayday(day: number) { this.runPlans(day, true); }
+  runPlans(day: number, payday = false) {
     const done: PlanRun[] = [];
     for (const p of this.st.plans) {
-      if (!p.enabled || !this.isDue(p, day)) continue;
+      if (!p.enabled) continue;
+      if (payday ? !(p.freq === 'payday' && day >= p.start && (p.end === null || day <= p.end)) : !this.isDue(p, day)) continue;
       const r = this.runPlan(p, day);
       if (r) done.push(r);
     }

@@ -16,7 +16,7 @@ import { FundLogo, rp, rTone, YenInput } from './shared';
 /** 他の画面から「この銘柄で積立」を始めるときの下書き */
 export const planDraft = signal<Partial<Plan> | null>(null);
 
-const FREQ_NAME: Record<PlanFreq, string> = { daily: '毎日', weekly: '毎週', biweekly: '隔週', monthly: '毎月', quarterly: '3か月ごと', yearly: '毎年', custom: 'カスタム' };
+const FREQ_NAME: Record<PlanFreq, string> = { daily: '毎日', weekly: '毎週', biweekly: '隔週', monthly: '毎月', quarterly: '3か月ごと', yearly: '毎年', custom: 'カスタム', payday: '給料日（入金後）' };
 const MODE_NAME: Record<PlanMode, string> = { fixed: '固定金額', income: '収入連動', cash: '現金残高連動', surplus: '余剰資金' };
 const SHORT_NAME: Record<ShortRule, string> = { skip: '今回はスキップ', partial: '使える額の範囲で積立', pause: '積立を一時停止' };
 const STATUS: Record<string, { l: string; c: string }> = { ok: { l: '実行', c: 'pos' }, partial: { l: '一部実行', c: 'gold' }, skip: { l: '見送り', c: '' }, paused: { l: '一時停止', c: 'neg' }, fail: { l: '失敗', c: 'neg' } };
@@ -30,6 +30,7 @@ export function freqLabel(p: Plan) {
     case 'quarterly': return `3か月ごと（${p.mon + 1}か月目の${p.dom}日）`;
     case 'yearly': return `毎年${((p.mon + 3) % 12) + 1}月${p.dom}日`;
     case 'custom': return `${p.every}日ごと`;
+    case 'payday': return '給料日・賞与日（入金後）';
     default: return '毎日';
   }
 }
@@ -293,7 +294,7 @@ function PlanEditor({ init, onClose }: { init: Partial<Plan>; onClose: () => voi
             {(p.mode === 'income' || p.mode === 'cash') && <div class="field"><label for="pl-pct">{p.mode === 'income' ? '前回の積立日からの収入のうち' : '積立日の現金残高のうち'}</label><div class="input-group"><input id="pl-pct" class="input num" inputMode="decimal" value={p.pct} onInput={(e) => set({ pct: Number(e.currentTarget.value.replace(/[^\d.]/g, '')) || 0 })} /><span class="suffix">%</span></div></div>}
             {p.mode === 'income' && (
               <div class="field"><span class="lab">対象の収入</span>
-                <div class="chips">{([['conv', 'コンビニの純利益'], ['rent', '不動産の純家賃収入'], ['dividend', '配当・分配金']] as const).map(([k, l]) => {
+                <div class="chips">{([['salary', '給与（手取り）'], ['bonus', '賞与（手取り）'], ['side', '副業収入'], ['conv', 'コンビニの純利益'], ['rent', '不動産の純家賃収入'], ['dividend', '配当・分配金']] as const).map(([k, l]) => {
                   const on = (p.incomeSrc ?? []).includes(k);
                   return <button class={cls('chip', on && 'on')} aria-pressed={on} onClick={() => set({ incomeSrc: on ? (p.incomeSrc ?? []).filter((x) => x !== k) : [...(p.incomeSrc ?? []), k] })}>{l}</button>;
                 })}</div>

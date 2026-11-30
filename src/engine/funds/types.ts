@@ -52,7 +52,9 @@ export interface FundHolding {
   distTotal: number;
 }
 
-export type PlanFreq = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly' | 'custom';
+export type PlanFreq = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly' | 'custom' | 'payday';
+/** 収入連動の対象（給与・賞与・副業は仕事・キャリアの入金） */
+export type IncomeSrc = 'conv' | 'rent' | 'dividend' | 'salary' | 'bonus' | 'side';
 export type PlanMode = 'fixed' | 'income' | 'cash' | 'surplus';
 export type ShortRule = 'skip' | 'partial' | 'pause';
 export interface PlanItem { t: 'fund' | 'stock'; id: string; w: number }
@@ -67,7 +69,7 @@ export interface Plan {
   /** 収入連動・残高連動の割合（%） */
   pct: number;
   /** 収入連動に使う収入の種類 */
-  incomeSrc: ('conv' | 'rent' | 'dividend')[];
+  incomeSrc: IncomeSrc[];
   /** 1回あたりの上限（円、0=なし） */
   cap: number;
   /** この金額は手元に残す（円） */
@@ -128,7 +130,7 @@ export interface FundsState {
   distLog: { d: number; f: string; u: number; per: number; gross: number; net: number; mode: 'cash' | 'reinvest' }[];
   target: TargetAlloc & { on: boolean };
   /** 収入の累計（積立の収入連動用） */
-  income: { conv: number; rent: number; dividend: number };
+  income: { conv: number; rent: number; dividend: number; salary: number; bonus: number; side: number };
   /** 積立で買った資産の元本（円）と分配金の累計 */
   planPrincipal: number;
   nextPlanId: number;

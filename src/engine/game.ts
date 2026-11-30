@@ -16,7 +16,8 @@ import { EstateSim } from './estate';
 import { LotterySim } from './lottery';
 import { RacingSim } from './racing';
 import { FundSim, type FundHost } from './funds/sim';
-import { setConvCommodityCost, setConvEventTraffic } from './conv/sim';
+import { CareerSim, type CareerHost } from './career/sim';
+import { setConvCommodityCost, setConvEventTraffic, setConvSkillLogi } from './conv/sim';
 import { setEstateItDemand } from './estate/calc';
 import { wxOf } from './wx/registry';
 import { pushNews, randomNews, stepDistress, stepEarnings, stepEconomy, stepScheduled } from './news';
@@ -30,7 +31,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -46,7 +47,8 @@ export type GameEvent =
   | { type: 'news'; title: string; importance: number; cat?: import('./wx/types').NewsCat }
   | { type: 'delist'; name: string; loss: number }
   | { type: 'notice'; text: string; tone?: 'pos' | 'neg' | 'neu' | 'gold' }
-  | { type: 'conv' };
+  | { type: 'conv' }
+  | { type: 'career'; kind: import('./career/sim').CareerSound };
 
 export interface Quote {
   qty: number;
@@ -114,6 +116,8 @@ export class Game implements ConvHost {
   racing!: RacingSim;
   /** 投資信託・ETF・積立投資 */
   funds!: FundSim;
+  /** 仕事・キャリア・学習 */
+  career!: CareerSim;
   /** 追加システムから本体を操作する窓口 */
   host!: ExtHost;
   wx!: WorldEconomy;
@@ -198,23 +202,48 @@ export class Game implements ConvHost {
       allocBase: () => ({ stock: g.stockValue(), bond: g.bondValue(), estate: Math.max(0, g.estate.assets() - g.estate.liabilities()), gold: g.goldValue(), cash: g.s.cash }),
     };
     this.funds = new FundSim(fh);
+    // 仕事・キャリア・学習（旧セーブには新規項目だけを追加。初期スキルの求職中から始まる）
+    const ch: CareerHost = {
+      get s() { return g.s; },
+      get day() { return g.day; },
+      get tick() { return g.s.tick; },
+      get rng() { return g.rng; },
+      get casinoRng() { return g.casinoRng; },
+      pay: (amount, cat, label) => g.payCash(amount, cat, label),
+      earn: (amount, cat, label) => g.earnCash(amount, cat, label),
+      notify: (text, tone) => g.emit({ type: 'notice', text, tone }),
+      news: (n) => { pushNews(g.s, n); },
+      changed: () => g.afterChange(),
+      company: (id) => g.byId.get(id),
+      buyStock: (id, budget) => g.buyStockWithin(id, budget),
+      afterPay: (day) => g.funds.runPayday(day),
+      sound: (kind) => g.emit({ type: 'career', kind }),
+      investAssets: () => g.stockValue() + (g.funds ? g.funds.assets() : 0) + g.bondValue() + g.goldValue(),
+    };
+    this.career = new CareerSim(ch);
     // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
     setConvEventTraffic((st, d) => {
       let m = st === g.s && g.racing.isBigRaceDay(d) ? 1.06 : 1;
       // 観光客の増減と消費者心理（世界経済エンジン）。好景気は客足が増え、不況では節約志向になる
       const wx = wxOf(st);
       if (wx?.ready) { const h = wx.country('mizuho'); m *= 1 + (h.tourism - 1) * 0.25 + (h.conf - 50) / 50 * 0.03; }
+      // マーケティングのスキル（上限+3%）
+      if (st === g.s && g.career) m *= g.career.trafficMult();
       return m;
     });
     // 原料（小麦・米・コーヒー）の国際価格を仕入れ原価へ（円安・円高も含む円建ての変化）
     const CAT_COMM: Record<string, 'wheat' | 'rice' | 'coffee'> = { bread: 'wheat', sandwich: 'wheat', noodle: 'wheat', onigiri: 'rice', bento: 'rice', coffee: 'coffee' };
     setConvCommodityCost((st, cat) => {
       const k = CAT_COMM[cat]; const wx = wxOf(st);
-      if (!k || !wx?.ready) return 1;
+      // 交渉・在庫管理のスキルによる仕入れ条件の改善（上限−3%）
+      const sk = st === g.s && g.career ? g.career.purchaseMult() : 1;
+      if (!k || !wx?.ready) return sk;
       const c = wx.commodity(k);
       const fxr = wx.fx('armelia') / 150;
-      return Math.max(0.85, Math.min(1.4, 1 + 0.3 * Math.log((c.price / c.cost) * fxr)));
+      return Math.max(0.85, Math.min(1.4, 1 + 0.3 * Math.log((c.price / c.cost) * fxr))) * sk;
     });
+    // 物流管理のスキルによる配送の最適化（上限−8%）
+    setConvSkillLogi((st) => (st === g.s && g.career ? g.career.logiMult() : 1));
     setEstateItDemand((st) => { const wx = wxOf(st); if (!wx?.ready) return 1; const dc = wx.industry('datacenter'); return Math.max(0.8, Math.min(1.5, 1 + (dc.g - 10) * 0.012)); });
     // 中断されたカジノの払い戻しを確定させる（クラッシュ・リロード対策）
     for (const p of [...state.pendingCasino]) this.casinoResolve(p.id, true);
@@ -313,7 +342,13 @@ export class Game implements ConvHost {
   grossAssets(): number { return this.s.cash + this.s.reservedCash + this.stockValue() + this.bondValue() + this.goldValue() + this.conv.valuation() + this.exts().reduce((a, x) => a + x.assets(), 0); }
   /** 負債の合計（不動産ローンなど） */
   liabilities(): number { return this.exts().reduce((a, x) => a + x.liabilities(), 0); }
-  exts(): Extension[] { return this.estate ? (this.funds ? [this.estate, this.lottery, this.racing, this.funds] : [this.estate, this.lottery, this.racing]) : []; }
+  exts(): Extension[] {
+    if (!this.estate) return [];
+    const x: Extension[] = [this.estate, this.lottery, this.racing];
+    if (this.funds) x.push(this.funds);
+    if (this.career) x.push(this.career);
+    return x;
+  }
   extCalendar(from: number, to: number): CalEvent[] { return this.exts().flatMap((x) => x.calendar(from, to)); }
 
   // ===== 共通ウォレットの取引履歴 =====
@@ -322,6 +357,7 @@ export class Game implements ConvHost {
     if (!amount) return;
     this.wx?.onLedger(cat, amount);
     this.funds?.onLedger(cat, amount);
+    this.career?.onLedger(cat, amount);
     const L = (s.ledger ??= []);
     L.unshift({ id: s.nextId++, tick: s.tick, day: this.day, cat, label, amount: Math.round(amount), balance: Math.round(s.cash) });
     if (L.length > MAX_LEDGER) L.length = MAX_LEDGER;

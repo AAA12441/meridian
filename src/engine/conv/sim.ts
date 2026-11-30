@@ -51,6 +51,9 @@ let eventTraffic: (s: GameState, day: number) => number = () => 1;
 let commodityCost: (s: GameState, cat: string) => number = () => 1;
 export function setConvCommodityCost(fn: (s: GameState, cat: string) => number) { commodityCost = fn; }
 export function setConvEventTraffic(fn: (s: GameState, day: number) => number) { eventTraffic = fn; }
+/** プレイヤーの物流管理スキルによる物流費の倍率（Game が登録） */
+let skillLogi: (s: GameState) => number = () => 1;
+export function setConvSkillLogi(fn: (s: GameState) => number) { skillLogi = fn; }
 
 export interface Basket { seg: SegmentId; items: number[]; amount: number }
 export interface ConvVisual { storeId: number; slot: number; customers: number; lost: number; baskets: Basket[]; trucks: number; revenue: number }
@@ -137,7 +140,7 @@ export class ConvSim {
     const oil = this.h.s.economy.oil / 100;
     const size = st ? Math.max(0.6, Math.min(3, TYPE_MAP[st.type].traffic / 480)) : 1;
     const own = st ? estateHooks.logiFor?.(this.h.s, st) ?? 1 : 1;
-    return Math.round(1_800 * size * (0.6 + 0.4 * oil) * this.c.priceLevel * (this.c.logistics ? 0.6 : 1) * own);
+    return Math.round(1_800 * size * (0.6 + 0.4 * oil) * this.c.priceLevel * (this.c.logistics ? 0.6 : 1) * own * skillLogi(this.h.s));
   }
 
   // ===== 店舗の能力 =====

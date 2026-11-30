@@ -17,6 +17,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - `src/engine/`：UI に依存しないシミュレーション。残高を変える処理はすべて `Game`（`game.ts`）経由
 - `src/engine/wx/`：世界経済。`WorldEconomy` が `Game.step()` から呼ばれる（`wx.day()` は国内経済の後、`wx.tick()` は株価の前）。設計は `docs/WORLD_ECONOMY.md`
 - `src/engine/funds/`：投資信託・ETF・積立（`FundSim` は Extension。基準価額は組入企業から計算）。設計は `docs/FUNDS_AND_PLANS.md`
+- `src/engine/career/`：仕事・キャリア・学習（`CareerSim` は Extension。独自の乱数 `career.rs`）。設計は `docs/CAREER_SYSTEM.md`
 - `src/casino/`：カジノの抽選と配当（純関数）
 - `src/audio/`：Web Audio による実行時合成の BGM・効果音
 - `src/ui/`：画面。ルートはハッシュ（`'/a/b'` ⇔ `'#a-b'`、セグメント内に `-` を使わない）
@@ -49,3 +50,11 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 
 - 企業：`src/engine/wx/companies.ts`（海外は `FOREIGN_SEEDS`、国内は `HOME_PROFILES`）。id は海外 `w<ティッカー>`、ティッカーは一意。既存の id は変えない
 - 国：`src/engine/wx/countries.ts`（`CountryId` 型にも追加）。旧セーブには `WorldEconomy.ensure()` が自動で補う
+
+## 仕事・キャリアを変えるとき
+
+- 職業・スキル・講座・資格・学校はデータ定義（`src/engine/career/*.ts`）に1行足せば増える。id は変えない（セーブに保存される）
+- 日次処理は `stepDay` で前日分を1回だけ（`lastDay`）。給与・経験値の二重加算がないことを `tests/career.test.ts` で確認
+- スキルの事業効果は上限付き。投資・ギャンブルの結果をスキルで変えない
+- 長期の検証：`CAREER_LONG=1 npx vitest run tests/career_long.test.ts`（約10分）→ `docs/sim/career_long.json`、結果は `docs/CAREER_SIM_REPORT.md`
+- ブラウザ確認：`python3 scripts/e2e_career.py http://localhost:4185/`
