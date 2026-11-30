@@ -30,7 +30,7 @@ export function Dice() {
       setShown(r.roll);
       if (pending.current !== null) { game.casinoResolve(pending.current); pending.current = null; }
       setBusy(false); setLast({ win: r.win, payout: r.payout, bet, roll: r.roll });
-      sfx.play(r.win ? 'win' : 'lose');
+      sfx.play(r.payout > bet ? 'win' : 'lose');
     };
     if (settings.value.skipAnimations || settings.value.reduceMotion) { end(); return; }
     const start = performance.now();

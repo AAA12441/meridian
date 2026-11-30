@@ -1,73 +1,41 @@
-// 競馬観戦の効果音（Web Audio で合成したオリジナル。音量・ミュートは共通設定に従う）
-import { sfx } from '../../sfx';
-
-function out() { return sfx.output(); }
-
-function note(f: number, at: number, dur: number, type: OscillatorType, gain: number, cutoff = 2400) {
-  const o = out(); if (!o) return;
-  const { ctx, dest } = o;
-  const t0 = ctx.currentTime + at;
-  const osc = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
-  osc.type = type; osc.frequency.setValueAtTime(f, t0);
-  lp.type = 'lowpass'; lp.frequency.value = cutoff;
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(gain, t0 + 0.03);
-  g.gain.setValueAtTime(gain, t0 + Math.max(0.04, dur - 0.08));
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(lp).connect(g).connect(dest);
-  osc.start(t0); osc.stop(t0 + dur + 0.05);
-}
-function noise(at: number, dur: number, gain: number, freq: number, q = 1, type: BiquadFilterType = 'bandpass') {
-  const o = out(); if (!o) return null;
-  const { ctx, dest } = o;
-  const t0 = ctx.currentTime + at;
-  const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-  const src = ctx.createBufferSource(); src.buffer = buf;
-  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(gain, t0 + Math.min(0.02, dur / 3));
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  src.connect(f).connect(g).connect(dest);
-  src.start(t0);
-  return g;
-}
+// 競馬観戦の音（すべてオリジナル合成）。ファンファーレ・ゲート・蹄・歓声・ゴール・実況を src/audio 経由で鳴らす。
+// 蹄と歓声は連続する環境音の層で、レース展開（速さ・残り距離・ゴール）から強さを与える。
+import { play } from '../../../audio/sounds';
+import { ambience } from '../../../audio/ambience';
+import { voice } from '../../../audio/voice';
+import { audio } from '../../../audio/engine';
+import { audioSettings } from '../../../audio/settings';
 
 export const raceAudio = {
-  /** ファンファーレ（金管風の短い旋律・約3秒） */
-  fanfare(big = false) {
-    const seq: [number, number, number][] = big
-      ? [[392, 0, 0.18], [523, 0.2, 0.18], [659, 0.4, 0.18], [784, 0.6, 0.5], [659, 1.15, 0.18], [784, 1.35, 0.9], [523, 2.35, 0.2], [659, 2.55, 0.2], [784, 2.75, 0.2], [1047, 2.95, 1.0]]
-      : [[523, 0, 0.16], [659, 0.18, 0.16], [784, 0.36, 0.4], [659, 0.8, 0.16], [784, 0.98, 0.16], [1047, 1.16, 0.9]];
-    for (const [f, at, d] of seq) { note(f, at, d, 'sawtooth', 0.09, 2200); note(f / 2, at, d, 'square', 0.03, 900); }
-  },
+  /** ファンファーレ（オリジナル旋律。重賞は長いもの） */
+  fanfare(big = false) { play(big ? 'rc.fanfare:big' : 'rc.fanfare:normal'); },
   /** ゲートが開く音 */
-  gate() { noise(0, 0.16, 0.35, 1800, 0.8); note(180, 0, 0.12, 'square', 0.08, 1200); note(120, 0.03, 0.15, 'square', 0.06, 800); },
-  /** 蹄の音（intensity 0〜1） */
-  hoof(intensity: number) { if (intensity <= 0) return; noise(0, 0.07, 0.06 + 0.18 * intensity, 160 + Math.random() * 120, 1.2, 'lowpass'); },
-  /** 歓声（level 0〜1、約1秒の塊を重ねる） */
-  cheer(level: number) { if (level <= 0) return; noise(0, 1.1, 0.02 + 0.12 * level, 900 + Math.random() * 500, 0.6); noise(0.1, 1.0, 0.015 + 0.08 * level, 2200, 0.8); },
+  gate() { play('rc.gate'); ambience.param('cheer', 0.35); },
+  /**
+   * 蹄の音を更新する（毎フレーム呼んでよい）。
+   * @param level 近さ・頭数による大きさ 0〜1
+   * @param speed 速さ 0〜1（歩調が速くなる）
+   */
+  hooves(level: number, speed: number) { ambience.param('hoof', level); ambience.param('hoofRate', speed); },
+  /** 歓声の強さ 0〜1（毎フレーム呼んでよい） */
+  crowd(level: number) { ambience.param('cheer', level); },
   /** ゴールの鐘 */
-  goal() { note(1319, 0, 0.9, 'sine', 0.14, 6000); note(1976, 0.02, 0.7, 'sine', 0.07, 6000); },
+  goal() { play('rc.goal'); ambience.param('cheer', 1); },
   /** 結果確定 */
-  confirm() { note(784, 0, 0.12, 'triangle', 0.1); note(1047, 0.13, 0.3, 'triangle', 0.1); },
+  confirm() { play('rc.confirm'); },
+  /** 観戦を離れる・止めるとき */
+  quiet() { ambience.param('hoof', 0); ambience.param('cheer', 0); },
+  // 旧API（互換）
+  hoof(intensity: number) { ambience.param('hoof', intensity); },
+  cheer(level: number) { ambience.param('cheer', level); },
 };
 
-// ===== 音声合成の実況（既定オフ） =====
-const VOICE_KEY = 'rc-voice';
-export const voiceEnabled = () => { try { return localStorage.getItem(VOICE_KEY) === '1'; } catch { return false; } };
-export const setVoice = (on: boolean) => { try { localStorage.setItem(VOICE_KEY, on ? '1' : '0'); } catch { /* noop */ } if (!on) stopVoice(); };
-export function speak(text: string, rate = 1.2) {
-  if (!voiceEnabled() || typeof speechSynthesis === 'undefined' || sfx.volume <= 0) return;
-  try {
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ja-JP'; u.rate = rate; u.volume = Math.min(1, sfx.volume + 0.2);
-    const v = speechSynthesis.getVoices().find((x) => x.lang.startsWith('ja'));
-    if (v) u.voice = v;
-    speechSynthesis.speak(u);
-  } catch { /* noop */ }
+// ===== 音声合成の実況（設定の「実況」スイッチと連動） =====
+export const voiceEnabled = () => audioSettings.value.commentary;
+export const setVoice = (on: boolean) => { audio.setSettings({ commentary: on }); if (!on) voice.stop(); };
+/** 実況を読み上げる。古くなった行は読み飛ばし、ゴール前後は割り込みで先に読む */
+export function speak(text: string, rate?: number) {
+  const urgent = /ゴール|1着|先頭でゴール|写真判定|確定/.test(text);
+  voice.say(text, { ttl: urgent ? 6000 : 3000, prio: urgent ? 2 : 1, rate });
 }
-export function stopVoice() { try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch { /* noop */ } }
+export function stopVoice() { voice.stop(); }

@@ -69,17 +69,17 @@ export const cloudReady = signal(false);
 
 function onEvent(e: GameEvent) {
   if (e.type !== 'tick' && e.type !== 'conv') scheduleQuickSave();
+  sfx.event(e);
   switch (e.type) {
     case 'tick': tickRev.value++; bump(); bankrupt.value = game.isBankrupt(); break;
     case 'change': bump(); bankrupt.value = game.isBankrupt(); break;
     case 'trade':
-      sfx.play('trade');
       toast(`${e.ticker} ${e.qty.toLocaleString()}株を${e.side === 'buy' ? '購入' : '売却'}しました`, e.side === 'buy' ? 'neu' : (e.realized ?? 0) >= 0 ? 'pos' : 'neg',
         `${e.orderType === 'market' ? '成行' : e.orderType === 'limit' ? '指値' : '逆指値'}・約定 ¥${e.price.toLocaleString(undefined, { maximumFractionDigits: 1 })}${e.realized !== undefined ? `・確定損益 ${e.realized >= 0 ? '+' : ''}¥${Math.round(e.realized).toLocaleString()}` : ''}`);
       break;
-    case 'dividend': sfx.play('coin'); toast(`配当金 ¥${e.amount.toLocaleString()} を受け取りました`, 'gold'); break;
-    case 'rank': sfx.play('rank'); rankUp.value = e.index; break;
-    case 'achievement': sfx.play('achieve'); toast(`実績を解除：${e.name}`, 'gold'); break;
+    case 'dividend': toast(`配当金 ¥${e.amount.toLocaleString()} を受け取りました`, 'gold'); break;
+    case 'rank': rankUp.value = e.index; break;
+    case 'achievement': toast(`実績を解除：${e.name}`, 'gold'); break;
     case 'news': if (e.importance >= 3) toast(e.title, 'neu', '重要ニュース'); break;
     case 'delist': toast(`${e.name}の上場廃止で ¥${Math.round(e.loss).toLocaleString()} の損失`, 'neg'); break;
     case 'notice': toast(e.text, e.tone ?? 'neu'); break;

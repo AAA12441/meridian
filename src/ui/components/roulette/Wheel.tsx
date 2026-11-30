@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef } from 'preact/hooks';
 import { forwardRef } from 'preact/compat';
 import { WHEEL_ORDER, colorOf } from '../../../casino/roulette';
-import { sfx } from '../../sfx';
+import { play as playSfx, ballRoll, type LoopHandle } from '../../../audio/sounds';
 
 const STEP = (Math.PI * 2) / 37;
 const POCKET_COLOR = { red: '#a8242f', black: '#14191f', green: '#0d6b45' };
@@ -10,7 +10,7 @@ interface WheelAnim { start: number; dur: number; w0: number; phi0: number; phiE
 
 /** ホイールとボールの描画。結果のポケットに正確に停止するよう相対角で補間する */
 function useWheel(canvas: { current: HTMLCanvasElement | null }) {
-  const state = useRef({ w: 0, phi: 0, ballR: 0, anim: null as WheelAnim | null, onDone: null as null | (() => void), result: -1, lastPocket: -1, lastBounce: -1 });
+  const state = useRef({ w: 0, phi: 0, ballR: 0, anim: null as WheelAnim | null, onDone: null as null | (() => void), result: -1, lastPocket: -1, lastBounce: -1, roll: null as LoopHandle | null });
   useEffect(() => {
     const cv = canvas.current!;
     const ctx = cv.getContext('2d')!;
@@ -41,10 +41,15 @@ function useWheel(canvas: { current: HTMLCanvasElement | null }) {
         const bounce = Math.abs(Math.sin(u * Math.PI * 3.5)) * 0.22 * (1 - u) * (1 - u);
         st.ballR = u >= 1 ? 1 : Math.max(0, Math.min(1, u - bounce));
         const bIdx = Math.floor(u * 3.5);
-        if (u > 0 && u < 1 && bIdx !== st.lastBounce) { st.lastBounce = bIdx; sfx.play('chip'); }
+        // 球の転がる音：角速度（イージングの微分）に追従し、落ちてからは小さくなる
+        if (!st.roll && k < 0.97) st.roll = ballRoll();
+        const speed = Math.pow(1 - k, 3);
+        st.roll?.set(Math.max(0.05, speed), u <= 0 ? 1 : u < 1 ? 0.7 - u * 0.4 : 0.25 * Math.max(0, 1 - (k - 0.88) / 0.12));
+        // はね返りはアニメーションの跳ね（bounce）の山に合わせ、だんだん弱く
+        if (u > 0 && u < 1 && bIdx !== st.lastBounce) { st.lastBounce = bIdx; playSfx('cs.ball_bounce', { gain: 1 - u * 0.6, rate: 1 + (1 - u) * 0.1 }); }
         const pocketNow = Math.round(((((st.phi % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / STEP)) % 37;
-        if (k > 0.62 && pocketNow !== st.lastPocket) { st.lastPocket = pocketNow; if (k < 0.95) sfx.play('tick'); }
-        if (k >= 1) { st.anim = null; st.result = a.result; const fn = st.onDone; st.onDone = null; fn?.(); }
+        if (k > 0.62 && pocketNow !== st.lastPocket) { st.lastPocket = pocketNow; if (k < 0.95) playSfx('cs.pocket', { gain: 0.5 + speed * 3 }); }
+        if (k >= 1) { st.roll?.stop(0.2); st.roll = null; playSfx('cs.settle'); st.anim = null; st.result = a.result; const fn = st.onDone; st.onDone = null; fn?.(); }
       } else {
         st.w -= dt * 0.12; // 待機中のゆっくりした回転
       }
@@ -105,7 +110,7 @@ function useWheel(canvas: { current: HTMLCanvasElement | null }) {
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); state.current.roll?.stop(0.1); state.current.roll = null; };
   }, []);
 
   const run = (result: number, dur: number, onDone: () => void) => {

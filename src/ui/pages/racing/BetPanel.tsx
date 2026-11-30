@@ -4,6 +4,7 @@ import { game, toast } from '../../store';
 import { Modal, Stepper } from '../../components/common';
 import { cls, yen } from '../../format';
 import { sfx } from '../../sfx';
+import { play as playSfx } from '../../../audio/sounds';
 import { BET_NAME, ORDERED, PICKS, TAKEOUT, type BetType } from '../../../engine/racing/data';
 import { isSold, nCr, nPr } from '../../../engine/racing/bets';
 import type { BetSpec, Method, Race } from '../../../engine/racing';
@@ -188,7 +189,7 @@ export function ConfirmModal({ items, onClose, onDone, fromCart }: { items: Cart
     const res = R.buy(items);
     setBusy(false);
     if (!res.ok) { toast(res.error ?? '購入できませんでした', 'neg'); sfx.play('error'); return; }
-    sfx.play('coin');
+    playSfx('rc.bet');
     toast(`馬券を購入しました（${res.tickets.length}件・${yen(total)}）`, 'pos');
     if (fromCart) cart.value = [];
     onDone?.();

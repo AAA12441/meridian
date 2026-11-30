@@ -6,6 +6,7 @@ import { comb, lotoExpected, lotoTierProbs } from '../../../engine/lottery/math'
 import { game, hrefOf, rev, toast } from '../../store';
 import { cls, yen } from '../../format';
 import { sfx } from '../../sfx';
+import { play as playSfx } from '../../../audio/sounds';
 import { Ball, GamePicker, Note, closeWhen, drawWhen, jpYen, odds, pct1, untilLabel } from './parts';
 
 function tierCond(t: { main: number; bonusMin?: number; bonusMax?: number }, bonusN: number): string {
@@ -53,7 +54,7 @@ function LotoInner({ gid }: { gid: LotteryId }) {
     if (!game.guard('lt-loto', 400)) return;
     const r = lt.buyLoto(gid, lines, 'manual');
     if (!r.ok) { sfx.play('error'); toast(r.msg, 'neg'); return; }
-    sfx.play('coin');
+    playSfx('lt.buy');
     toast(`${d.name} 第${s.n + 1}回を${lines.length}口購入しました`, 'neu', `${yen(lines.length * d.price)}・抽選 ${drawWhen(drawDay(d, s.n))}`);
     setLines([]);
   };

@@ -5,6 +5,7 @@ import { currentStore, game, rev, toast } from '../../store';
 import { Empty, Modal, Toggle, isMobile } from '../../components/common';
 import { cls, yen } from '../../format';
 import { sfx } from '../../sfx';
+import { play as playSfx } from '../../../audio/sounds';
 import { ConvShell, ManagerCard } from './common';
 
 function Meter({ v, bad }: { v: number; bad?: boolean }) {
@@ -23,7 +24,7 @@ export function ConvStaff() {
         const need = conv.shiftNeed(st);
         const have = [0, 1, 2].map((k) => conv.workforce(st, k));
         const wages = conv.wagesOf(st);
-        const act = (fn: () => any, ok: string) => { const r = fn(); if (r && r.ok === false) { toast(r.error ?? 'できませんでした', 'neg'); sfx.play('error'); return; } sfx.play('click'); toast(ok, 'pos'); game.afterChange(); };
+        const act = (fn: () => any, ok: string) => { const r = fn(); if (r && r.ok === false) { toast(r.error ?? 'できませんでした', 'neg'); sfx.play('error'); return; } playSfx('cv.hire'); toast(ok, 'pos'); game.afterChange(); };
         const fireTarget = st.staff.find((x) => x.id === fireId);
         return (
           <div class="stack">

@@ -3,6 +3,7 @@ import { EQUIPMENT, LAYOUTS, TYPE_MAP, type EquipId, type LayoutId } from '../..
 import { currentStore, game, rev, toast } from '../../store';
 import { cls, yen } from '../../format';
 import { sfx } from '../../sfx';
+import { play as playSfx } from '../../../audio/sounds';
 import { ConvShell } from './common';
 
 export function ConvEquipment() {
@@ -19,7 +20,7 @@ export function ConvEquipment() {
           if (!game.guard(`eq:${id}`, 400)) return;
           const r = conv.upgrade(st, id);
           if (!r.ok) { toast(r.error ?? '購入できませんでした', 'neg'); sfx.play('error'); return; }
-          sfx.play('coin'); toast('設備を導入しました', 'pos'); game.afterChange();
+          playSfx('cv.equip'); toast('設備を導入しました', 'pos'); game.afterChange();
         };
         return (
           <div class="stack">

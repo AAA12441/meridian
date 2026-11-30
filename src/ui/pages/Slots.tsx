@@ -9,6 +9,7 @@ import { game, navigate, rev, settings, toast } from '../store';
 import { CasinoHeader, GameHistory, SlotSymbol } from '../components/casino';
 import { cls, short, yen } from '../format';
 import { sfx } from '../sfx';
+import { play as playSfx, reelSpin, type LoopHandle } from '../../audio/sounds';
 
 const statsCache = new Map<string, { hitRate: number; sd: number }>();
 function themeStats(t: ThemeDef) {
@@ -39,7 +40,8 @@ function BonusWheel({ t, index, bet, onDone }: { t: ThemeDef; index: number; bet
     const dur = s.skipAnimations ? 10 : s.reduceMotion ? 1200 : 4200;
     sfx.play('spin');
     const a = ref.current!.animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${target}deg)` }], { duration: dur, easing: 'cubic-bezier(.12,.75,.15,1)', fill: 'forwards' });
-    a.onfinish = () => { sfx.play(t.wheel[index] === 0 ? 'bigwin' : 'win'); setTimeout(onDone, s.skipAnimations ? 0 : 1100); };
+    // 盤面の停止は中立の音。当否の音は払い戻しと賭け金を比べて finishRound で鳴らす
+    a.onfinish = () => { playSfx('cs.settle'); setTimeout(onDone, s.skipAnimations ? 0 : 1100); };
     return () => a.cancel();
   }, []);
   const pal = t.palette;
@@ -89,6 +91,8 @@ export function Slots({ theme: tid }: { theme?: string }) {
   const reelEls = useRef<(HTMLDivElement | null)[]>([]);
   const anims = useRef<Animation[]>([]);
   const pending = useRef<number | null>(null);
+  const freeRef = useRef(false);
+  const spinLoop = useRef<LoopHandle | null>(null);
   const autoRef = useRef(0);
   autoRef.current = auto;
   const lbRef = useRef(lineBet);
@@ -105,16 +109,21 @@ export function Slots({ theme: tid }: { theme?: string }) {
   // テーマ変更時はリールを初期化
   useEffect(() => { setGrid(st.map((s, i) => windowAt(s, (i * 7) % s.length))); setRes(null); setBanner(null); setAuto(0); }, [t.id]);
   // 画面を離れたら保留中の払い戻しを確定
-  useEffect(() => () => { anims.current.forEach((a) => a.cancel()); if (pending.current !== null) { game.casinoResolve(pending.current); pending.current = null; } }, []);
+  useEffect(() => () => { spinLoop.current?.stop(); anims.current.forEach((a) => a.cancel()); if (pending.current !== null) { game.casinoResolve(pending.current); pending.current = null; } }, []);
 
   const finishRound = (r: SpinResult, payout: number, jackpotWin: number) => {
     if (pending.current !== null) { game.casinoResolve(pending.current); pending.current = null; }
     setBusy(false);
     const big = payout >= r.totalBet * 20;
-    if (payout > 0) {
+    // 実際に支払った額（フリースピンは0）。払い戻しが賭け金以下なら「勝ち」の演出はしない
+    const cost = freeRef.current ? 0 : r.totalBet;
+    if (payout > cost) {
       setBanner({ amount: payout, big, label: jackpotWin > 0 ? 'JACKPOT' : big ? 'BIG WIN' : r.mult > 1 ? `FREE SPIN ×${r.mult}` : 'WIN' });
       sfx.play(big ? 'bigwin' : 'win');
       if (big && !settings.value.reduceMotion && !settings.value.noFlash) setCoins((c) => c + 1);
+    } else if (payout > 0) {
+      setBanner({ amount: payout, big: false, label: `払い戻し（賭け金 ${yen(cost)} を下回る）` });
+      playSfx('cs.return');
     }
     if (r.freeSpinsAwarded) toast(`フリースピン ${r.freeSpinsAwarded}回を獲得（配当×${t.freeMult}）`, 'gold');
     // オートプレイ継続
@@ -154,6 +163,7 @@ export function Slots({ theme: tid }: { theme?: string }) {
     }
     const detail = `${fs ? 'フリースピン・' : ''}${r.lineWins.length}ライン当選${r.scatters >= 3 ? `・スキャッター${r.scatters}個` : ''}${r.bonus ? '・ボーナス' : ''}${jackpotWin ? '・ジャックポット' : ''}`;
     pending.current = game.casinoPending(`slot:${t.name}`, fs ? 0 : bet, payout, detail, jackpotWin > 0);
+    freeRef.current = !!fs;
     setBusy(true); setRes(null); setBanner(null);
     sfx.play('spin');
 
@@ -175,6 +185,8 @@ export function Slots({ theme: tid }: { theme?: string }) {
       return [...windowAt(strip, r.stops[i]), ...mid.reverse(), ...gridRef.current[i]];
     });
     setAnim(seqs);
+    spinLoop.current?.stop();
+    spinLoop.current = reelSpin(t.sound);
     requestAnimationFrame(() => {
       let doneCount = 0;
       anims.current = seqs.map((seq, i) => {
@@ -185,7 +197,13 @@ export function Slots({ theme: tid }: { theme?: string }) {
           [{ transform: `translateY(${-dist}px)` }, { transform: `translateY(${cell * 0.08}px)`, offset: 0.92 }, { transform: 'translateY(0)' }],
           { duration: (sv.reduceMotion ? 500 : 900) + i * (sv.reduceMotion ? 120 : 260), easing: 'cubic-bezier(.3,.05,.3,1)', fill: 'forwards' },
         );
-        a.onfinish = () => { sfx.play('reel'); doneCount++; if (doneCount === seqs.length) after(); };
+        // 各リールの停止音は左から右へ定位させる（停止は全リール同じ音で、外れの惜しさは強調しない）
+        a.onfinish = () => {
+          sfx.play('reel', (i - (seqs.length - 1) / 2) * 0.35);
+          doneCount++;
+          spinLoop.current?.set(1 - doneCount / seqs.length);
+          if (doneCount === seqs.length) { spinLoop.current?.stop(); spinLoop.current = null; after(); }
+        };
         return a;
       });
     });

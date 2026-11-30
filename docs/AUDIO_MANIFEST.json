@@ -1,0 +1,1141 @@
+{
+ "generated": "2026-11-30",
+ "note": "すべてオリジナルの実行時合成音源。外部ファイル・第三者素材なし。詳細は AUDIO_LICENSES.md",
+ "totalFileBytes": 0,
+ "bgm": [
+  {
+   "id": "title-a",
+   "title": "MERIDIAN 序曲",
+   "bpm": 72,
+   "meter": "4/4",
+   "screens": [
+    "title"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "title-b",
+   "title": "夜明けの取引所",
+   "bpm": 84,
+   "meter": "4/4",
+   "screens": [
+    "title"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "dash-a",
+   "title": "朝のブリーフィング",
+   "bpm": 78,
+   "meter": "4/4",
+   "screens": [
+    "dashboard"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "dash-b",
+   "title": "デスクの窓辺",
+   "bpm": 86,
+   "meter": "4/4",
+   "screens": [
+    "dashboard"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "dash-c",
+   "title": "数字の向こう側",
+   "bpm": 92,
+   "meter": "4/4",
+   "screens": [
+    "dashboard"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "mkt-a",
+   "title": "ティッカー・パルス",
+   "bpm": 112,
+   "meter": "4/4",
+   "screens": [
+    "market"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "mkt-b",
+   "title": "板寄せ",
+   "bpm": 104,
+   "meter": "4/4",
+   "screens": [
+    "market"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "mkt-c",
+   "title": "マーケット・アワー",
+   "bpm": 120,
+   "meter": "4/4",
+   "screens": [
+    "market"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "pf-a",
+   "title": "資産の地図",
+   "bpm": 70,
+   "meter": "4/4",
+   "screens": [
+    "portfolio",
+    "achievements"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "pf-b",
+   "title": "長期保有",
+   "bpm": 76,
+   "meter": "3/4",
+   "screens": [
+    "portfolio"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "cv-a",
+   "title": "いらっしゃいませ",
+   "bpm": 116,
+   "meter": "4/4",
+   "screens": [
+    "conv"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "cv-b",
+   "title": "品出しの午後",
+   "bpm": 104,
+   "meter": "4/4",
+   "screens": [
+    "conv",
+    "convNight"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "cv-c",
+   "title": "夜勤シフト",
+   "bpm": 88,
+   "meter": "4/4",
+   "screens": [
+    "convNight"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "hq-a",
+   "title": "本部会議",
+   "bpm": 100,
+   "meter": "4/4",
+   "screens": [
+    "convHq"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "hq-b",
+   "title": "チェーン展開",
+   "bpm": 108,
+   "meter": "4/4",
+   "screens": [
+    "convHq"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "es-a",
+   "title": "物件めぐり",
+   "bpm": 92,
+   "meter": "4/4",
+   "screens": [
+    "estate"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "es-b",
+   "title": "家賃日和",
+   "bpm": 84,
+   "meter": "4/4",
+   "screens": [
+    "estate"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "cl-a",
+   "title": "ラウンジ・メリディアン",
+   "bpm": 120,
+   "meter": "4/4",
+   "screens": [
+    "casino"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "cl-b",
+   "title": "ベルベット・ルーム",
+   "bpm": 96,
+   "meter": "4/4",
+   "screens": [
+    "casino",
+    "table"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "cl-c",
+   "title": "ミッドナイト・テーブル",
+   "bpm": 84,
+   "meter": "4/4",
+   "screens": [
+    "casino",
+    "table"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "tb-a",
+   "title": "緑のフェルト",
+   "bpm": 104,
+   "meter": "4/4",
+   "screens": [
+    "table"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "rl-a",
+   "title": "回転盤のタンゴ",
+   "bpm": 116,
+   "meter": "4/4",
+   "screens": [
+    "roulette"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "rl-b",
+   "title": "ゼロの円舞曲",
+   "bpm": 138,
+   "meter": "3/4",
+   "screens": [
+    "roulette"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "sl-bell",
+   "title": "クラシック・リール",
+   "bpm": 120,
+   "meter": "4/4",
+   "screens": [
+    "slot:bell"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "sl-synth",
+   "title": "ネオン・サーキット",
+   "bpm": 108,
+   "meter": "4/4",
+   "screens": [
+    "slot:synth"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "sl-pad",
+   "title": "星間ドリフト",
+   "bpm": 80,
+   "meter": "4/4",
+   "screens": [
+    "slot:pad"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "sl-gong",
+   "title": "龍の回廊",
+   "bpm": 96,
+   "meter": "4/4",
+   "screens": [
+    "slot:gong"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "sl-ticker",
+   "title": "ウォール街の鼓動",
+   "bpm": 124,
+   "meter": "4/4",
+   "screens": [
+    "slot:ticker"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "lt-a",
+   "title": "夢の売り場",
+   "bpm": 112,
+   "meter": "4/4",
+   "screens": [
+    "lottery"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "lt-b",
+   "title": "当せん番号を待ちながら",
+   "bpm": 96,
+   "meter": "4/4",
+   "screens": [
+    "lottery"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "rc-a",
+   "title": "パドックの朝",
+   "bpm": 108,
+   "meter": "4/4",
+   "screens": [
+    "racing"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "rc-b",
+   "title": "芝の香り",
+   "bpm": 96,
+   "meter": "4/4",
+   "screens": [
+    "racing"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "ach-a",
+   "title": "栄光の記録",
+   "bpm": 80,
+   "meter": "4/4",
+   "screens": [
+    "achievements"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  }
+ ],
+ "sfx": [
+  {
+   "id": "ui.click",
+   "bus": "ui",
+   "seconds": 0.06,
+   "cooldownMs": 35,
+   "maxVoices": 3,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.tab",
+   "bus": "ui",
+   "seconds": 0.12,
+   "cooldownMs": 60,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.page",
+   "bus": "ui",
+   "seconds": 0.26,
+   "cooldownMs": 120,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.menu_open",
+   "bus": "ui",
+   "seconds": 0.25,
+   "cooldownMs": 80,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.menu_close",
+   "bus": "ui",
+   "seconds": 0.25,
+   "cooldownMs": 80,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.modal_open",
+   "bus": "ui",
+   "seconds": 0.35,
+   "cooldownMs": 100,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.modal_close",
+   "bus": "ui",
+   "seconds": 0.25,
+   "cooldownMs": 100,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.confirm",
+   "bus": "ui",
+   "seconds": 0.35,
+   "cooldownMs": 60,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.cancel",
+   "bus": "ui",
+   "seconds": 0.3,
+   "cooldownMs": 60,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.error",
+   "bus": "ui",
+   "seconds": 0.32,
+   "cooldownMs": 250,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.toggle_on",
+   "bus": "ui",
+   "seconds": 0.1,
+   "cooldownMs": 40,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.toggle_off",
+   "bus": "ui",
+   "seconds": 0.1,
+   "cooldownMs": 40,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.save",
+   "bus": "ui",
+   "seconds": 0.5,
+   "cooldownMs": 400,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.purchase",
+   "bus": "sfx",
+   "seconds": 0.55,
+   "cooldownMs": 80,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.upgrade",
+   "bus": "sfx",
+   "seconds": 0.8,
+   "cooldownMs": 200,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "ui.preview",
+   "bus": "ui",
+   "seconds": 0.2,
+   "cooldownMs": 60,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.info",
+   "bus": "notify",
+   "seconds": 0.45,
+   "cooldownMs": 350,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.good",
+   "bus": "notify",
+   "seconds": 0.55,
+   "cooldownMs": 350,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.bad",
+   "bus": "notify",
+   "seconds": 0.5,
+   "cooldownMs": 400,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.gold",
+   "bus": "notify",
+   "seconds": 0.8,
+   "cooldownMs": 400,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.tutorial",
+   "bus": "notify",
+   "seconds": 0.6,
+   "cooldownMs": 500,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.news",
+   "bus": "notify",
+   "seconds": 0.2,
+   "cooldownMs": 900,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.news_flash",
+   "bus": "notify",
+   "seconds": 1.2,
+   "cooldownMs": 3000,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.achieve",
+   "bus": "notify",
+   "seconds": 1.4,
+   "cooldownMs": 600,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.rank",
+   "bus": "notify",
+   "seconds": 2.6,
+   "cooldownMs": 1500,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "st.order",
+   "bus": "sfx",
+   "seconds": 0.18,
+   "cooldownMs": 120,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "st.buy",
+   "bus": "sfx",
+   "seconds": 0.45,
+   "cooldownMs": 150,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "st.sell",
+   "bus": "sfx",
+   "seconds": 0.45,
+   "cooldownMs": 150,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "st.limit_fill",
+   "bus": "sfx",
+   "seconds": 0.5,
+   "cooldownMs": 200,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "st.stop_fill",
+   "bus": "sfx",
+   "seconds": 0.45,
+   "cooldownMs": 200,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "st.cancel",
+   "bus": "sfx",
+   "seconds": 0.25,
+   "cooldownMs": 120,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "st.dividend",
+   "bus": "sfx",
+   "seconds": 0.8,
+   "cooldownMs": 600,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "st.earnings",
+   "bus": "notify",
+   "seconds": 0.6,
+   "cooldownMs": 1500,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "st.open",
+   "bus": "sfx",
+   "seconds": 2.2,
+   "cooldownMs": 5000,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "st.close",
+   "bus": "sfx",
+   "seconds": 2.4,
+   "cooldownMs": 5000,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "st.surge",
+   "bus": "notify",
+   "seconds": 0.6,
+   "cooldownMs": 8000,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "st.plunge",
+   "bus": "notify",
+   "seconds": 0.6,
+   "cooldownMs": 8000,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cv.door",
+   "bus": "amb",
+   "seconds": 1.4,
+   "cooldownMs": 1200,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cv.scan",
+   "bus": "amb",
+   "seconds": 0.12,
+   "cooldownMs": 140,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cv.drawer",
+   "bus": "amb",
+   "seconds": 0.45,
+   "cooldownMs": 900,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cv.restock",
+   "bus": "sfx",
+   "seconds": 0.5,
+   "cooldownMs": 250,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cv.open",
+   "bus": "sfx",
+   "seconds": 1.6,
+   "cooldownMs": 1000,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cv.sell",
+   "bus": "sfx",
+   "seconds": 1,
+   "cooldownMs": 800,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cv.campaign",
+   "bus": "sfx",
+   "seconds": 0.8,
+   "cooldownMs": 600,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cv.hire",
+   "bus": "sfx",
+   "seconds": 0.5,
+   "cooldownMs": 300,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cv.equip",
+   "bus": "sfx",
+   "seconds": 0.8,
+   "cooldownMs": 400,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "es.rent",
+   "bus": "notify",
+   "seconds": 0.6,
+   "cooldownMs": 1500,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.chip",
+   "bus": "sfx",
+   "seconds": 0.09,
+   "cooldownMs": 25,
+   "maxVoices": 4,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.chips",
+   "bus": "sfx",
+   "seconds": 0.3,
+   "cooldownMs": 120,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.card",
+   "bus": "sfx",
+   "seconds": 0.12,
+   "cooldownMs": 40,
+   "maxVoices": 3,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.shuffle",
+   "bus": "sfx",
+   "seconds": 0.7,
+   "cooldownMs": 600,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.dice",
+   "bus": "sfx",
+   "seconds": 0.6,
+   "cooldownMs": 300,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.spin",
+   "bus": "sfx",
+   "seconds": 0.6,
+   "cooldownMs": 300,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.ball_bounce",
+   "bus": "sfx",
+   "seconds": 0.1,
+   "cooldownMs": 40,
+   "maxVoices": 3,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.pocket",
+   "bus": "sfx",
+   "seconds": 0.05,
+   "cooldownMs": 30,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.settle",
+   "bus": "sfx",
+   "seconds": 0.3,
+   "cooldownMs": 300,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.return",
+   "bus": "sfx",
+   "seconds": 0.4,
+   "cooldownMs": 200,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.lose",
+   "bus": "sfx",
+   "seconds": 0.3,
+   "cooldownMs": 200,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.step",
+   "bus": "sfx",
+   "seconds": 0.25,
+   "cooldownMs": 120,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.tick",
+   "bus": "sfx",
+   "seconds": 0.04,
+   "cooldownMs": 30,
+   "maxVoices": 2,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.reel:bell",
+   "bus": "sfx",
+   "seconds": 0.22,
+   "cooldownMs": 30,
+   "maxVoices": 5,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.win:bell",
+   "bus": "sfx",
+   "seconds": 0.9,
+   "cooldownMs": 300,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.bigwin:bell",
+   "bus": "sfx",
+   "seconds": 2.2,
+   "cooldownMs": 800,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.reel:synth",
+   "bus": "sfx",
+   "seconds": 0.22,
+   "cooldownMs": 30,
+   "maxVoices": 5,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.win:synth",
+   "bus": "sfx",
+   "seconds": 0.9,
+   "cooldownMs": 300,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.bigwin:synth",
+   "bus": "sfx",
+   "seconds": 2.2,
+   "cooldownMs": 800,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.reel:pad",
+   "bus": "sfx",
+   "seconds": 0.22,
+   "cooldownMs": 30,
+   "maxVoices": 5,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.win:pad",
+   "bus": "sfx",
+   "seconds": 0.9,
+   "cooldownMs": 300,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.bigwin:pad",
+   "bus": "sfx",
+   "seconds": 2.2,
+   "cooldownMs": 800,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.reel:gong",
+   "bus": "sfx",
+   "seconds": 0.22,
+   "cooldownMs": 30,
+   "maxVoices": 5,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.win:gong",
+   "bus": "sfx",
+   "seconds": 0.9,
+   "cooldownMs": 300,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.bigwin:gong",
+   "bus": "sfx",
+   "seconds": 2.2,
+   "cooldownMs": 800,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.reel:ticker",
+   "bus": "sfx",
+   "seconds": 0.22,
+   "cooldownMs": 30,
+   "maxVoices": 5,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.win:ticker",
+   "bus": "sfx",
+   "seconds": 0.9,
+   "cooldownMs": 300,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "cs.bigwin:ticker",
+   "bus": "sfx",
+   "seconds": 2.2,
+   "cooldownMs": 800,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "lt.buy",
+   "bus": "sfx",
+   "seconds": 0.4,
+   "cooldownMs": 150,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "lt.done",
+   "bus": "sfx",
+   "seconds": 0.7,
+   "cooldownMs": 400,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "lt.win",
+   "bus": "sfx",
+   "seconds": 1,
+   "cooldownMs": 300,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "lt.bigwin",
+   "bus": "sfx",
+   "seconds": 2.4,
+   "cooldownMs": 800,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "rc.bet",
+   "bus": "sfx",
+   "seconds": 0.4,
+   "cooldownMs": 150,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "rc.gate",
+   "bus": "sfx",
+   "seconds": 0.45,
+   "cooldownMs": 500,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "rc.goal",
+   "bus": "sfx",
+   "seconds": 1.2,
+   "cooldownMs": 1000,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "rc.confirm",
+   "bus": "sfx",
+   "seconds": 0.6,
+   "cooldownMs": 500,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "rc.fanfare:normal",
+   "bus": "sfx",
+   "seconds": 2.6,
+   "cooldownMs": 2000,
+   "maxVoices": 1,
+   "cached": false,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "rc.fanfare:big",
+   "bus": "sfx",
+   "seconds": 4.6,
+   "cooldownMs": 2000,
+   "maxVoices": 1,
+   "cached": false,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  }
+ ]
+}

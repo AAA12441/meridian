@@ -10,6 +10,7 @@ import { game, rev, route, navigate, hrefOf, settings, setSettings, toasts, rank
 import { CountUp, Modal } from './components/common';
 import { cls, elapsedLabel, gameDate, signedYen, tone, yen, shortYen } from './format';
 import { sfx } from './sfx';
+import { MuteButton, TitleScreen } from './components/audio';
 import { Dashboard } from './pages/Dashboard';
 import { Market } from './pages/Market';
 import { StockDetail } from './pages/StockDetail';
@@ -173,6 +174,7 @@ function TopBar() {
             <span class="cd-ym"><b>{gd.year}</b>年目 <b>{gd.month}</b>月</span>
             <span class="cd-d">{gd.dom}日（{gd.wd}）・{CYCLES[s.economy.state].name}</span>
           </div>
+          <MuteButton />
           <div class="speed" role="group" aria-label="時間の速さ">
             <button class={cls(sp === 0 && 'on')} onClick={() => setSettings({ speed: 0 })} aria-label="一時停止" aria-pressed={sp === 0}><Pause /></button>
             {([1, 2, 4] as const).map((v) => (
@@ -310,6 +312,7 @@ export function App() {
       <Toasts />
       <RankUp />
       <Bankrupt />
+      <TitleScreen />
     </div>
   );
 }

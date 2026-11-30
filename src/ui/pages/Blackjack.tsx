@@ -9,6 +9,7 @@ import { CasinoHeader, ChipTray, GameHistory } from '../components/casino';
 import { Toggle } from '../components/common';
 import { cls, signedYen, yen } from '../format';
 import { sfx } from '../sfx';
+import { play as playSfx } from '../../audio/sounds';
 
 export function PlayingCard({ c, hidden }: { c: Card; hidden?: boolean }) {
   if (hidden) return <div class="pcard back" aria-label="伏せられたカード" />;
@@ -52,7 +53,7 @@ export function Blackjack() {
       game.casinoResolve(session.pending);
       session.pending = null;
     }
-    sfx.play(payout > session.wager ? 'win' : payout < session.wager ? 'lose' : 'card');
+    if (payout > session.wager) sfx.play('win'); else if (payout > 0) playSfx('cs.return'); else sfx.play('lose');
   };
 
   const after = () => { if (session.round!.phase === 'dealer') settle(); rerender(); };

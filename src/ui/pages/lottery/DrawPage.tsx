@@ -7,6 +7,7 @@ import { game, hrefOf, rev, toast } from '../../store';
 import { Stepper } from '../../components/common';
 import { cls, yen } from '../../format';
 import { sfx } from '../../sfx';
+import { play as playSfx } from '../../../audio/sounds';
 import { CodeTicket, GamePicker, Note, TicketArt, closeWhen, dayTime, drawWhen, jpYen, odds, pct1, untilLabel } from './parts';
 
 type Mode = 'bara' | 'renban' | 'free';
@@ -35,7 +36,7 @@ export function DrawPage({ id }: { id?: string }) {
     if (!game.guard('lt-buy', 400)) return;
     const r = L.buyDraw(gid, mode, q);
     if (!r.ok) { sfx.play('error'); toast(r.msg, 'neg'); return; }
-    sfx.play('coin');
+    playSfx('lt.buy');
     toast(`${d.name} 第${s.n + 1}回を${q.toLocaleString()}枚購入しました`, 'neu', `${yen(cost)}・抽選 ${drawWhen(drawDay(d, s.n))}`);
     setLast(r.p);
   };

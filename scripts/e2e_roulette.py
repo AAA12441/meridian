@@ -42,6 +42,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     # ===== PC =====
     ctx = b.new_context(viewport={'width': 1440, 'height': 900})
+    ctx.add_init_script("localStorage.setItem('meridian.audio', JSON.stringify({asked:true,titleScreen:false,muteAll:true}))")
     pg = ctx.new_page()
     errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -116,6 +117,7 @@ with sync_playwright() as p:
 
     # ===== スマホ =====
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2)
+    ctx.add_init_script("localStorage.setItem('meridian.audio', JSON.stringify({asked:true,titleScreen:false,muteAll:true}))")
     pg = ctx.new_page()
     pg.goto(URL + '#options'); pg.wait_for_timeout(1200)
     pg.click('button[aria-label="一時停止"]')

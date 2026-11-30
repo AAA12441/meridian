@@ -6,6 +6,7 @@ import { game, navigate, rev } from '../../store';
 import { isMobile } from '../../components/common';
 import { cls, yen } from '../../format';
 import { sfx } from '../../sfx';
+import { play as playSfx } from '../../../audio/sounds';
 import { Ball, ballColor, DigitDrum, GamePicker, Note, drawWhen, jpYen, motion } from './parts';
 import { PurchaseCard } from './TicketsPage';
 import { ballSound, drumSound, rollSound, stopSound } from './sound';
@@ -113,7 +114,7 @@ function DrawShow({ d, rec, play, onDone }: { d: LotteryDef; rec: DrawRecord; pl
     const n = (cur.group ? cur.group.length : 0) + cur.digits.length;
     if (++stopped.current === n) {
       setTimeout(() => {
-        if (k + 1 >= items.length) { sfx.play('win'); onDone(); }
+        if (k + 1 >= items.length) { playSfx('lt.done'); onDone(); }
         setK(k + 1);
       }, m === 'reduce' ? 250 : 700);
     }
@@ -196,7 +197,7 @@ function BallShow({ d, rec, play, onDone }: { d: LotteryDef; rec: DrawRecord; pl
       k++;
       setOut(k);
       ballSound(k > L.pick);
-      if (k >= seq.length) { clearInterval(t); setTimeout(() => { sfx.play('win'); onDone(); }, 600); }
+      if (k >= seq.length) { clearInterval(t); setTimeout(() => { playSfx('lt.done'); onDone(); }, 600); }
     }, interval);
     return () => clearInterval(t);
   }, []);

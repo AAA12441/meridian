@@ -6,6 +6,7 @@ import { game, rev, toast } from '../store';
 import { CasinoHeader, ChipTray, GameHistory } from '../components/casino';
 import { cls, signedYen, yen } from '../format';
 import { sfx } from '../sfx';
+import { play as playSfx } from '../../audio/sounds';
 import { PlayingCard } from './Blackjack';
 
 // 進行中のゲームはページを離れても保持。リロード時は今の獲得額で確定
@@ -40,7 +41,8 @@ export function HiLo() {
       ses.steps++;
       ses.card = next;
       game.casinoUpdatePending(ses.pending!, ses.bet, ses.value, `${ses.steps}連続正解（${RANK_LABEL[next.r]}）`);
-      sfx.play('win');
+      // 途中の正解は未確定なので、勝利音ではなく控えめな音にする
+      playSfx('cs.step');
     } else {
       game.casinoUpdatePending(ses.pending!, ses.bet, 0, `${ses.steps}連続正解のあと不正解（${RANK_LABEL[ses.card!.r]}→${RANK_LABEL[next.r]}）`);
       game.casinoResolve(ses.pending!);
@@ -53,7 +55,7 @@ export function HiLo() {
     if (!active) return;
     game.casinoResolve(ses.pending!);
     ses.pending = null; ses.last = { win: ses.value > ses.bet, net: ses.value - ses.bet };
-    sfx.play(ses.value > ses.bet ? 'win' : 'chip'); redraw();
+    if (ses.value > ses.bet) sfx.play('win'); else playSfx('cs.return'); redraw();
   };
 
   const c = ses.card;

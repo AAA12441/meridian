@@ -4,7 +4,7 @@ import { DIFFICULTY } from '../../engine/data';
 import type { Difficulty } from '../../engine/types';
 import { exportSave, game, importSave, newGame, resetSave, rev, saveNow, setSettings, settings, toast } from '../store';
 import { Modal, Toggle } from '../components/common';
-import { sfx } from '../sfx';
+import { AudioPanel } from '../components/audio';
 
 function Row({ title, desc, children }: { title: string; desc?: string; children: any }) {
   return (
@@ -57,11 +57,7 @@ export function SettingsPage() {
         <section class="panel span-6">
           <div class="panel-head"><h2><Volume2 />サウンド</h2></div>
           <div class="panel-body">
-            <Row title="ミュート" desc="すべての効果音を止めます"><Toggle checked={s.muted} onChange={(v) => setSettings({ muted: v })} label="ミュート" /></Row>
-            <Row title="音量" desc={`${Math.round(s.volume * 100)}%`}>
-              <input class="range" style={{ width: 180 }} type="range" min={0} max={1} step={0.05} value={s.volume} disabled={s.muted} aria-label="音量"
-                onInput={(e) => setSettings({ volume: Number((e.target as HTMLInputElement).value) })} onChange={() => sfx.play('coin')} />
-            </Row>
+            <AudioPanel />
           </div>
         </section>
         <section class="panel span-6">

@@ -8,6 +8,7 @@ def check(c,m):
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     pg = b.new_page(viewport={'width':1440,'height':900})
+    pg.add_init_script("localStorage.setItem('meridian.audio', JSON.stringify({asked:true,titleScreen:false,muteAll:true}))")
     errs=[]
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.on('console', lambda m: errs.append(m.text) if m.type=='error' and 'fonts.g' not in m.text else None)
@@ -92,6 +93,7 @@ with sync_playwright() as p:
     check(rows2 == 2 and pg.locator('.tb-total .value').inner_text() == t0, f'リロード後も店舗と資産が維持 {t0}')
     # モバイル
     m = b.new_context(viewport={'width':390,'height':844}, is_mobile=True, has_touch=True).new_page()
+    m.add_init_script("localStorage.setItem('meridian.audio', JSON.stringify({asked:true,titleScreen:false,muteAll:true}))")
     m.goto(URL+'#conv'); m.wait_for_timeout(1000)
     m.click('button:has-text("最初の店舗を出店する")'); m.wait_for_timeout(300)
     m.screenshot(path='shots/cv_m_modal.png')

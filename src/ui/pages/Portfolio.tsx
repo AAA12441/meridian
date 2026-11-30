@@ -1,4 +1,5 @@
 import { Briefcase, ClipboardList, PieChart, ShieldAlert, X } from 'lucide-preact';
+import { play as playSfx } from '../../audio/sounds';
 import { SECTOR_MAP, SECTORS } from '../../engine/data';
 import { dayChange } from '../../engine/market';
 import { game, hrefOf, navigate, rev, toast } from '../store';
@@ -106,7 +107,7 @@ export function Portfolio() {
                       <td class="num">{px(c.price)}</td>
                       <td class="num sub">{pct(o.price / c.price - 1)}</td>
                       <td class="num">{o.side === 'buy' ? yen(o.reservedCash) : `${qty(o.qty)}株`}</td>
-                      <td class="right"><button class="btn sm ghost" onClick={() => { g.cancelOrder(o.id); toast('注文を取り消しました'); }}><X />取消</button></td>
+                      <td class="right"><button class="btn sm ghost" onClick={() => { g.cancelOrder(o.id); playSfx('st.cancel'); toast('注文を取り消しました'); }}><X />取消</button></td>
                     </tr>
                   );
                 })}

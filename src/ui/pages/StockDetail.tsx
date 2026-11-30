@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { play as playSfx } from '../../audio/sounds';
 import { signal } from '@preact/signals';
 import { OrderBook, TimeSales } from '../components/orderbook';
 import { ArrowLeft, BarChart3, Building2, Clock, ListOrdered, Newspaper, ShoppingCart, Star, X } from 'lucide-preact';
@@ -71,7 +72,7 @@ function OrderPanel({ c }: { c: Company }) {
     if (!res.ok) { setErr(res.error ?? '注文できませんでした'); sfx.play('error'); }
     else {
       setQty('');
-      if (type !== 'market') { sfx.play('chip'); toast(`${c.ticker}の${type === 'limit' ? '指値' : '逆指値'}${side === 'buy' ? '買い' : '売り'}注文を受け付けました`, 'neu', `${fq(qty)}株・${px(price)}円`); }
+      if (type !== 'market') { playSfx('st.order'); toast(`${c.ticker}の${type === 'limit' ? '指値' : '逆指値'}${side === 'buy' ? '買い' : '売り'}注文を受け付けました`, 'neu', `${fq(qty)}株・${px(price)}円`); }
     }
     setTimeout(() => { busyRef.current = false; setBusy(false); }, 350);
   };
@@ -181,7 +182,7 @@ function Position({ c }: { c: Company }) {
             <tr>
               <td><span class={cls('tag', o.side === 'buy' ? 'pos' : 'neg')}>{o.type === 'limit' ? '指値' : '逆指値'}{o.side === 'buy' ? '買' : '売'}</span></td>
               <td class="num">{fq(o.qty)}</td><td class="num">{px(o.price)}</td>
-              <td class="right"><button class="btn sm ghost" onClick={() => { game.cancelOrder(o.id); toast('注文を取り消しました'); }}><X />取消</button></td>
+              <td class="right"><button class="btn sm ghost" onClick={() => { game.cancelOrder(o.id); playSfx('st.cancel'); toast('注文を取り消しました'); }}><X />取消</button></td>
             </tr>
           ))}
         </tbody></table>

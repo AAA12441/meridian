@@ -8,6 +8,7 @@ import { commentary, decodeReplay, posAt, standings, type CallLine } from '../..
 import { timeLabel, type Race } from '../../../engine/racing';
 import { RaceRenderer, H, W, type Runner } from './render';
 import { raceAudio, setVoice, speak, stopVoice, voiceEnabled } from './audio';
+import { voice as speechVoice } from '../../../audio/voice';
 import { Frame, Grade, Section, dayShort, postClock, raceHref, raceTitle, rs, surfDist, untilLabel, wxLabel } from './parts';
 
 function pickRace(): Race | undefined {
@@ -77,7 +78,7 @@ function Player({ r }: { r: Race }) {
   const tFirst = res.t[res.ord[0]] / 1000;
   const tEnd = Math.max(...runners.map((x) => rp.cp[x.i][rp.cp[x.i].length - 1])) + 1.5;
   const skip0 = settings.value.skipAnimations;
-  const S = useRef({ t: skip0 ? tEnd : -1.2, intro: skip0 ? 0 : 3.2, playing: !skip0, speed: 3, lineI: 0, hoofAcc: 0, cheerAcc: 0, goal: false, done: skip0, gate: false, last: 0 });
+  const S = useRef({ t: skip0 ? tEnd : -1.2, intro: skip0 ? 0 : 3.2, playing: !skip0, speed: 3, lineI: 0, goal: false, done: skip0, gate: false, last: 0, prevT: undefined as number | undefined, prevLead: undefined as number | undefined, lastV: undefined as number | undefined });
   const [, setFrame] = useState(0);
   const [log, setLog] = useState<CallLine[]>(skip0 ? [...lines].reverse() : []);
   const [speed, setSpeed] = useState(3);
@@ -109,14 +110,20 @@ function Player({ r }: { r: Race }) {
           const prev = st.t;
           st.t = Math.min(tEnd, st.t + dt * rate);
           if (prev < 0 && st.t >= 0 && !st.gate) { st.gate = true; raceAudio.gate(); }
-          // 蹄の音・歓声
-          if (st.t > 0 && st.t < tFirst + 2) {
-            st.hoofAcc += dt;
-            if (st.hoofAcc > 0.13) { st.hoofAcc = 0; raceAudio.hoof(Math.min(1, runners.length / 14)); }
-            const lead = rr.leaderPos(st.t);
+          // 蹄の音・歓声：先頭の速さ・残り距離・頭数から連続的に決める（再生速度・スロー再生にも追従）
+          if (st.t > 0) {
+            const lead = rr.leaderPos(Math.min(st.t, tFirst));
             const rem = r.ds - lead;
-            st.cheerAcc += dt;
-            if (st.cheerAcc > 0.9 && rem < 600) { st.cheerAcc = 0; raceAudio.cheer(Math.min(1, (600 - rem) / 500)); }
+            const dT = st.t - (st.prevT ?? st.t);
+            const v = dT > 0.001 && st.t < tFirst ? (lead - (st.prevLead ?? lead)) / dT : (st.lastV ?? 16);
+            st.prevT = st.t; st.prevLead = lead; st.lastV = v;
+            const sp = Math.max(0, Math.min(1, (v - 12) / 6));
+            const field = Math.min(1, 0.45 + runners.length / 26);
+            const near = rem < 600 ? 1 : st.t < 4 ? 0.9 : 0.7;
+            const after = st.t > tFirst ? Math.max(0, 1 - (st.t - tFirst) / 2.2) : 1;
+            raceAudio.hooves(field * near * after, sp * Math.min(1, rate / st.speed));
+            const cheer = st.t > tFirst ? Math.max(0.3, 1 - (st.t - tFirst) / 5) : rem < 600 ? 0.18 + 0.82 * ((600 - rem) / 600) : 0.18;
+            raceAudio.crowd(cheer);
           }
           if (!st.goal && st.t >= tFirst) { st.goal = true; raceAudio.goal(); }
           // 実況
@@ -128,6 +135,7 @@ function Player({ r }: { r: Race }) {
           if (st.t >= tEnd && !st.done) { st.done = true; st.playing = false; setPlaying(false); raceAudio.confirm(); }
         }
       }
+      if (!st.playing || st.intro > 0) raceAudio.hooves(0, 0);
       if (res.photo && st.t > tFirst - 0.15 && st.t < tFirst + 0.35) photo = 1;
       rr.update(Math.max(0, st.t), dt, reduce);
       rr.draw(st.intro > 0 ? -1 : st.t, { photo: reduce ? 0 : photo });
@@ -135,7 +143,7 @@ function Player({ r }: { r: Race }) {
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    return () => { cancelAnimationFrame(raf); stopVoice(); };
+    return () => { cancelAnimationFrame(raf); stopVoice(); raceAudio.quiet(); };
   }, [r.id]);
 
   const st = S.current;
@@ -178,6 +186,8 @@ function Player({ r }: { r: Race }) {
           <div class="seg" aria-label="再生速度">{[1, 3, 6].map((v) => <button class={cls(speed === v && 'on')} onClick={() => setSp(v)}>×{v}</button>)}</div>
           <button class="btn" onClick={skip} disabled={ended}>結果までスキップ</button>
           <label class="rc-check"><Toggle checked={voice} onChange={(v) => { setVoice(v); setVoiceS(v); }} label="音声実況" />音声実況</label>
+          {voice && !speechVoice.available && <span class="tiny sub">この端末は音声読み上げに対応していないため、実況は文字で表示します</span>}
+          {voice && speechVoice.available && !speechVoice.hasJapanese && <span class="tiny sub">日本語の読み上げ音声が見つからないため、実況は文字で表示します</span>}
           <a class="link" href={hrefOf(`/racing/result/${r.id}`)}>結果・払戻</a>
         </div>
         <p class="tiny sub">映像は発走時に確定した保存データ（100mごとの通過時刻とコース取り）を補間して再生しています。表示される順位は確定着順と一致します。{settings.value.reduceMotion ? '（モーション軽減：カメラの追従を簡略化）' : ''}</p>

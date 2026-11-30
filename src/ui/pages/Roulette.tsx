@@ -14,6 +14,7 @@ import { BetList, PnlPanel, PreviewPanel, StatsPanel, type PreviewData } from '.
 import type { Spot } from '../components/roulette/geometry';
 import { cls, signedYen, yen } from '../format';
 import { sfx } from '../sfx';
+import { play as playSfx } from '../../audio/sounds';
 import '../../styles/roulette.css';
 
 // ページを移動しても未確定のベットを保持（引き落としはスピン時なので資金は動かない）
@@ -87,7 +88,7 @@ export function Roulette() {
     setSpinning(false);
     setResult({ n: p.n, payout: p.payout, total: p.total });
     const net = p.payout - p.total;
-    if (net > 0) sfx.play(net >= p.total * 10 ? 'bigwin' : 'win'); else if (p.payout > 0) sfx.play('chip'); else sfx.play('lose');
+    if (net > 0) sfx.play(net >= p.total * 10 ? 'bigwin' : 'win'); else if (p.payout > 0) playSfx('cs.return'); else sfx.play('lose');
     const won = new Set(p.bets.filter((b) => wins(b, p.n)).map(betKey));
     const fast = settings.value.skipAnimations;
     setSettle(won);

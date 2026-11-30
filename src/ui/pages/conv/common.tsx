@@ -8,6 +8,7 @@ import { convStoreId, currentStore, game, hrefOf, navigate, rev, route, toast } 
 import { Modal, Toggle, isMobile } from '../../components/common';
 import { cls, signedYen, shortYen, tone, yen } from '../../format';
 import { sfx } from '../../sfx';
+import { play as playSfx } from '../../../audio/sounds';
 
 export const CONV_TABS = [
   { path: '/conv', label: '店舗ビュー' },
@@ -149,7 +150,7 @@ export function OpenStoreModal({ onClose }: { onClose: () => void }) {
     if (!game.guard('open-store', 600)) return;
     const r = conv.openStore(type, area, { name, initialStock: stock, hireStaff: hire, manager: mgr });
     if (!r.ok) { setErr(r.error ?? '出店できませんでした'); sfx.play('error'); return; }
-    sfx.play('coin');
+    playSfx('cv.open');
     convStoreId.value = r.store!.id;
     game.afterChange();
     toast(`${r.store!.name}を開店しました`, 'gold');
@@ -314,7 +315,7 @@ export function CampaignPanel() {
   const conv = game.conv;
   const run = st.campRun && st.campRun.until >= game.day ? st.campRun : null;
   const runDef = run ? CAMPAIGN_MAP[run.id] : null;
-  const act = (id: string) => { const r = conv.runCampaign(st, id); if (!r.ok) { toast(r.error ?? 'できませんでした', 'neg'); sfx.play('error'); } else { sfx.play('coin'); } game.afterChange(); };
+  const act = (id: string) => { const r = conv.runCampaign(st, id); if (!r.ok) { toast(r.error ?? 'できませんでした', 'neg'); sfx.play('error'); } else { playSfx('cv.campaign'); } game.afterChange(); };
   const hasMgr = conv.hasManager(st) && st.delegated;
   return (
     <section class="panel camp-panel">
@@ -351,7 +352,7 @@ export function SellStoreModal({ st, onClose }: { st: Store; onClose: () => void
   const sell = () => {
     conv.sellStore(st.id);
     if (convStoreId.value === st.id) convStoreId.value = null;
-    sfx.play('coin');
+    playSfx('cv.sell');
     game.afterChange();
     onClose();
   };

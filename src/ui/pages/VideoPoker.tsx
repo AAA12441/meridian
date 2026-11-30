@@ -7,6 +7,7 @@ import { CasinoHeader, ChipTray, GameHistory } from '../components/casino';
 import { Toggle } from '../components/common';
 import { cls, signedYen, yen } from '../format';
 import { sfx } from '../sfx';
+import { play as playSfx } from '../../audio/sounds';
 import { PlayingCard } from './Blackjack';
 
 // ページを移動しても手札を保持（リロード時は保留記録の払い戻しで確定）
@@ -44,7 +45,7 @@ export function VideoPoker() {
     game.casinoUpdatePending(ses.pending, ses.bet, payout, `${nameOf(r)}（${ses.held.filter(Boolean).length}枚キープ）`);
     game.casinoResolve(ses.pending);
     ses.pending = null; ses.phase = 'done'; ses.result = r; ses.payout = payout;
-    sfx.play(payout > ses.bet ? (payout >= ses.bet * 25 ? 'bigwin' : 'win') : payout === ses.bet ? 'chip' : 'lose');
+    if (payout > ses.bet) sfx.play(payout >= ses.bet * 25 ? 'bigwin' : 'win'); else if (payout > 0) playSfx('cs.return'); else sfx.play('lose');
     redraw();
   };
 

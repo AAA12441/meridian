@@ -10,6 +10,7 @@ def check(cond, msg):
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ctx = b.new_context(viewport={'width':1440,'height':900})
+    ctx.add_init_script("localStorage.setItem('meridian.audio', JSON.stringify({asked:true,titleScreen:false,muteAll:true}))")
     pg = ctx.new_page()
     errs=[]
     pg.on('pageerror', lambda e: errs.append(str(e)))

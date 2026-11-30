@@ -7,6 +7,7 @@ import { SCRATCH_SET, SCRATCH_SYMBOLS, SCRATCH_TIERS } from '../../../engine/lot
 import { game, rev, toast } from '../../store';
 import { cls, yen } from '../../format';
 import { sfx } from '../../sfx';
+import { play as playSfx } from '../../../audio/sounds';
 import { jpYen, motion, Note, odds, pct1, ScratchSymbol } from './parts';
 import { scratchSound } from './sound';
 
@@ -24,13 +25,16 @@ export function ScratchPage() {
     if (!game.guard('lt-scratch', 300)) return;
     const r = L.buyScratch(n);
     if (!r.ok) { sfx.play('error'); toast(r.msg, 'neg'); return; }
-    sfx.play('card');
+    playSfx('lt.buy');
     setCurId(r.cards[0].id);
   };
   const revealAll = () => {
     let total = 0;
     for (const c of [...unopened]) { const x = L.revealScratch(c.id); if (x) total += x.prize; }
-    if (total > 0) { sfx.play(total >= 100000 ? 'bigwin' : 'win'); toast(`${unopened.length}枚をまとめて開示：当選合計 ${yen(total)}`, 'gold'); }
+    // まとめて開けた合計が購入額を超えたときだけ当選音（下回るときは中立の音）
+    const cost = unopened.length * LOTTERY_MAP.scratch.price;
+    if (total > cost) playSfx(total >= 100000 ? 'lt.bigwin' : 'lt.win'); else if (total > 0) playSfx('cs.return');
+    if (total > 0) { toast(`${unopened.length}枚をまとめて開示：当選合計 ${yen(total)}`, 'gold'); }
     else toast(`${unopened.length}枚をまとめて開示：当選はありませんでした`, 'neu');
   };
   const claim = (c: ScratchCard) => { const v = L.claim(c.id); if (v) { sfx.play('coin'); toast(`当選金 ${yen(v)} を受け取りました`, 'gold'); } };
@@ -169,8 +173,10 @@ function ScratchCardView({ card, onClaim, onNext, hasNext }: { card: ScratchCard
     const c = game.lottery.revealScratch(card.id);
     setRevealed(true);
     down.current = false;
-    if (c && c.prize > 0) sfx.play(c.prize >= 100000 ? 'bigwin' : 'win');
-    else sfx.play('tick');
+    const price = LOTTERY_MAP.scratch.price;
+    if (c && c.prize > price) playSfx(c.prize >= 100000 ? 'lt.bigwin' : 'lt.win');
+    else if (c && c.prize > 0) playSfx('cs.return');
+    else playSfx('lt.done', { gain: 0.5 });
   };
   const pos = (e: PointerEvent) => {
     const r = cv.current!.getBoundingClientRect();

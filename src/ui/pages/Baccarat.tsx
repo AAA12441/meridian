@@ -5,6 +5,7 @@ import { CasinoHeader, ChipTray, GameHistory } from '../components/casino';
 import { PlayingCard } from './Blackjack';
 import { cls, signedYen, yen } from '../format';
 import { sfx } from '../sfx';
+import { play as playSfx } from '../../audio/sounds';
 
 let shoe: Shoe | null = null;
 const road: BacSide[] = [];
@@ -38,7 +39,7 @@ export function Baccarat() {
       if (pending.current !== null) { game.casinoResolve(pending.current); pending.current = null; }
       road.unshift(r.winner); if (road.length > 48) road.length = 48;
       setBusy(false); setLast({ bet, payout });
-      sfx.play(payout > bet ? 'win' : payout < bet ? 'lose' : 'chip');
+      if (payout > bet) sfx.play('win'); else if (payout > 0) playSfx('cs.return'); else sfx.play('lose');
     }, fast ? 10 : (order + 1) * step));
   };
 

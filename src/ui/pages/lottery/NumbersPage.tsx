@@ -8,6 +8,7 @@ import { game, hrefOf, rev, toast } from '../../store';
 import { Stepper } from '../../components/common';
 import { cls, yen } from '../../format';
 import { sfx } from '../../sfx';
+import { play as playSfx } from '../../../audio/sounds';
 import { GamePicker, Note, closeWhen, drawWhen, jpYen, odds, untilLabel } from './parts';
 
 const BET_DESC: Record<NumBet, string> = {
@@ -55,7 +56,7 @@ function NumbersInner({ gid }: { gid: LotteryId }) {
     if (!game.guard('lt-num', 400)) return;
     const r = lt.buyNumbers(gid, cart);
     if (!r.ok) { sfx.play('error'); toast(r.msg, 'neg'); return; }
-    sfx.play('coin');
+    playSfx('lt.buy');
     const qty = cart.reduce((a, p) => a + p.q, 0);
     toast(`${d.name} 第${s.n + 1}回を${qty}口購入しました`, 'neu', `${yen(qty * d.price)}・抽選 ${drawWhen(drawDay(d, s.n))}`);
     setCart([]);

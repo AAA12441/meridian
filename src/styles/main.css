@@ -860,3 +860,31 @@ button.mkt-card:hover { border-color: var(--gold); }
   .biz-cards.five .biz-card .s { font-size: 11px; }
   .biz-cards.five .biz-card.fun { grid-column: 1 / -1; }
 }
+
+/* ===== サウンド ===== */
+.tb-sound { background: none; border: 1px solid var(--line-2); border-radius: var(--r-1); color: var(--sub); padding: 5px 7px; display: grid; place-items: center; cursor: pointer; }
+.tb-sound svg { width: 14px; height: 14px; }
+.tb-sound:hover { color: var(--text); }
+.tb-sound.off { color: var(--down); border-color: var(--down-dim); }
+@media (max-width: 900px) { .tb-sound { padding: 8px 9px; } }
+.title-screen { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 24px; background: radial-gradient(ellipse at 50% 38%, #18202c 0%, #0a0e15 62%, #05070b 100%); color: var(--text); cursor: default; }
+.title-screen:focus { outline: none; }
+.ts-inner { text-align: center; max-width: 560px; width: 100%; }
+.ts-arc { width: min(420px, 90%); color: var(--gold); opacity: 0.55; margin-bottom: -18px; }
+.ts-logo { font-family: var(--display); font-weight: 600; font-size: clamp(38px, 9vw, 68px); letter-spacing: 0.22em; margin: 0; padding-left: 0.22em; color: var(--gold-2); }
+.ts-sub { color: var(--sub); font-size: 13px; letter-spacing: 0.08em; margin: 6px 0 28px; }
+.ts-tap { color: var(--gold); font-size: 14px; letter-spacing: 0.12em; animation: tsPulse 2.4s ease-in-out infinite; cursor: pointer; }
+@keyframes tsPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+.reduce-motion .ts-tap { animation: none; }
+.ts-panel { background: rgba(17, 24, 34, 0.7); border: 1px solid var(--line-2); border-radius: var(--r-2); padding: 18px 20px; }
+.ts-panel .btn.lg svg { width: 16px; height: 16px; }
+@media (max-width: 480px) {
+  .tb-clock { gap: 6px; padding-left: 6px; }
+  .speed button { padding: 8px 6px; }
+  .tb-sound { padding: 8px 6px; }
+  .tb-mobile { padding-right: 6px !important; }
+}
+@media (max-width: 420px) {
+  .tb-total .rank-chip { display: none; }
+  .tb-total .value { font-size: 17px; }
+}
