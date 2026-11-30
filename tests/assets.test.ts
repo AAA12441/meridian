@@ -9,11 +9,11 @@ import { limitBand } from '../src/engine/market';
 const mk = (seed = 3, cash = 1e8) => { const g = new Game(newState('normal', seed), new SeededRng(1)); g.guardMs = 0; g.s.cash = cash; return g; };
 const days = (g: Game, n: number) => { for (let i = 0; i < n * 8; i++) g.step(); };
 
-test('株式：100株単位・1日の買付上限・保有上限', () => {
+test('株式：1株単位・1日の買付上限・保有上限', () => {
   const g = mk();
   const c = g.s.companies.filter((x) => x.status === 'listed').sort((a, b) => a.shares * a.price - b.shares * b.price)[0]; // 最も小さい銘柄
   c.health = 5; // テスト中に破綻・上場廃止されないように
-  expect(g.marketOrder(c.id, 'buy', 150).ok).toBe(false);
+  expect(g.marketOrder(c.id, 'buy', 1.5).ok).toBe(false); // 端数は不可
   const L = g.limits(c.id);
   expect(L.dayBuy % TRADE_UNIT).toBe(0);
   expect(L.own).toBeLessThanOrEqual(c.shares * 0.05);
@@ -131,4 +131,16 @@ test('税金：特定口座で譲渡益に20.315%、損失と通算して還付�
   while (g.day < DAYS_PER_YEAR) g.step();
   expect(g.taxState().gain).toBe(0);
   expect(g.taxState().history.length).toBe(1);
+});
+
+test('株式：1株だけでも売買できる', () => {
+  const g = mk();
+  const c = g.s.companies.find((x) => x.status === 'listed')!;
+  c.health = 5;
+  expect(g.marketOrder(c.id, 'buy', 1).ok).toBe(true);
+  expect(g.s.holdings[c.id].shares).toBe(1);
+  expect(g.marketOrder(c.id, 'buy', 37).ok).toBe(true);
+  expect(g.s.holdings[c.id].shares).toBe(38);
+  expect(g.marketOrder(c.id, 'sell', 5).ok).toBe(true);
+  expect(g.s.holdings[c.id].shares).toBe(33);
 });

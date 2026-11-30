@@ -108,12 +108,14 @@ function OrderPanel({ c }: { c: Company }) {
         <div class="field">
           <label for="ord-qty">数量 <span class="mute">（{side === 'buy' ? `現金 ${yen(g.s.cash)}` : `売却可能 ${fq(avail)}株`}）</span></label>
           <div class="qty-row">
-            <button class="btn sm ghost" type="button" aria-label="100株減らす" onClick={() => stepQty(-TRADE_UNIT)}>−100</button>
-            <div class="input-group"><input id="ord-qty" class="input num" inputMode="numeric" value={qtyStr} onInput={(e) => setQty((e.target as HTMLInputElement).value.replace(/[^\d]/g, ''))} placeholder="100" /><span class="suffix">株</span></div>
-            <button class="btn sm ghost" type="button" aria-label="100株増やす" onClick={() => stepQty(TRADE_UNIT)}>＋100</button>
+            <button class="btn sm ghost" type="button" aria-label="100株減らす" onClick={() => stepQty(-100)}>−100</button>
+            <button class="btn sm ghost" type="button" aria-label="1株減らす" onClick={() => stepQty(-1)}>−1</button>
+            <div class="input-group"><input id="ord-qty" class="input num" inputMode="numeric" value={qtyStr} onInput={(e) => setQty((e.target as HTMLInputElement).value.replace(/[^\d]/g, ''))} placeholder="1" /><span class="suffix">株</span></div>
+            <button class="btn sm ghost" type="button" aria-label="1株増やす" onClick={() => stepQty(1)}>＋1</button>
+            <button class="btn sm ghost" type="button" aria-label="100株増やす" onClick={() => stepQty(100)}>＋100</button>
           </div>
           <div class="tiny sub lim-line">
-            売買単位 {TRADE_UNIT}株・{side === 'buy'
+            1株から売買できます・{side === 'buy'
               ? <>本日あと <b>{fq(lim.buyable)}</b>株まで買付可（1日上限 {fq(lim.dayBuy)}株・保有上限 {fq(lim.own)}株＝発行済の{MAX_OWNERSHIP * 100}%）</>
               : <>本日あと <b>{fq(lim.sellable)}</b>株まで売却可</>}
           </div>

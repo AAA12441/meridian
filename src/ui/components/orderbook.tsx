@@ -1,5 +1,7 @@
 import { liquidity } from '../../engine/market';
-import { TRADE_UNIT, tickSize } from '../../engine/data';
+import { tickSize } from '../../engine/data';
+/** 板の表示上の株数の刻み（見やすさのため100株単位で表示） */
+const TRADE_UNIT = 100;
 import type { Company, PendingOrder } from '../../engine/types';
 import { cls, px, qty as fq } from '../format';
 

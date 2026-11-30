@@ -190,8 +190,8 @@ export const DIFFICULTY = {
 } as const;
 
 export const START_CASH = 1_000_000;
-/** 売買単位（単元株） */
-export const TRADE_UNIT = 100;
+/** 売買単位（1株から売買できる） */
+export const TRADE_UNIT = 1;
 /** 1銘柄・1日あたりに売買できる上限（平均出来高に対する割合） */
 export const DAILY_BUY_SHARE = 0.1;
 export const DAILY_SELL_SHARE = 0.25;

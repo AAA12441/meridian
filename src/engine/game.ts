@@ -447,7 +447,7 @@ export class Game implements ConvHost {
     if (!this.guard(`mkt:${id}:${side}`)) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
     const c = this.byId.get(id);
     if (!c || c.status === 'delisted') return { ok: false, error: 'この銘柄は取引できません' };
-    if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: `数量は${TRADE_UNIT}株単位で入力してください` };
+    if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: '数量は1株以上の整数で入力してください' };
     return this.execute(c, side, qty, 'market');
   }
 
@@ -455,7 +455,7 @@ export class Game implements ConvHost {
     if (!this.guard(`ord:${id}:${side}:${type}`)) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
     const c = this.byId.get(id);
     if (!c || c.status !== 'listed') return { ok: false, error: 'この銘柄には予約注文を出せません' };
-    if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: `数量は${TRADE_UNIT}株単位で入力してください` };
+    if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: '数量は1株以上の整数で入力してください' };
     if (!(price > 0) || !Number.isFinite(price)) return { ok: false, error: '価格を正しく入力してください' };
     if (qty % TRADE_UNIT !== 0 && !(side === 'sell' && qty === this.availableShares(id))) return { ok: false, error: `株式は${TRADE_UNIT}株単位（単元株）で売買します` };
     if (side === 'buy') {

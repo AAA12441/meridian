@@ -49,7 +49,7 @@ describe('共通ウォレットと株式取引', () => {
     expect(g.marketOrder(c.id, 'buy', -5).ok).toBe(false);
     expect(g.marketOrder(c.id, 'buy', 1.5).ok).toBe(false);
     expect(g.marketOrder(c.id, 'sell', 1).ok).toBe(false);
-    expect(g.marketOrder(c.id, 'buy', 50).ok).toBe(false); // 単元未満
+    expect(g.marketOrder(c.id, 'buy', 0).ok).toBe(false); // 0株は不可
     const max = g.maxBuyQty(c.id, g.s.cash);
     expect(g.marketOrder(c.id, 'buy', max).ok).toBe(true);
     expect(g.s.cash).toBeGreaterThanOrEqual(0);

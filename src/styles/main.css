@@ -634,8 +634,8 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .sale-dl .total dt { color: var(--text); }
 .support-note { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; padding: 6px 8px; border-radius: 4px; background: var(--up-dim); color: var(--up); }
 .support-note svg { flex: none; margin-top: 2px; }
-.qty-row { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: stretch; }
-.qty-row .btn { min-width: 52px; }
+.qty-row { display: grid; grid-template-columns: auto auto 1fr auto auto; gap: 6px; align-items: stretch; }
+.qty-row .btn { min-width: 44px; padding-left: 6px; padding-right: 6px; }
 .lim-line { margin-top: 4px; line-height: 1.5; }
 .lim-line b { color: var(--text); font-family: var(--mono); }
 
