@@ -1,0 +1,43 @@
+# CLAUDE.md — MERIDIAN 開発メモ
+
+ブラウザで動く日本語の経済ゲーム（株式投資・コンビニ経営・不動産・カジノ・宝くじ・競馬・世界経済）。Vite + Preact + @preact/signals + TypeScript、単一 HTML にビルドする。
+
+## コマンド
+
+```bash
+npm run dev            # 開発サーバー
+npm test               # Vitest（約3分）
+npx tsc --noEmit -p .  # 型検査
+npm run build          # dist/index.html（単一ファイル）
+npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テスト
+```
+
+## 構成
+
+- `src/engine/`：UI に依存しないシミュレーション。残高を変える処理はすべて `Game`（`game.ts`）経由
+- `src/engine/wx/`：世界経済。`WorldEconomy` が `Game.step()` から呼ばれる（`wx.day()` は国内経済の後、`wx.tick()` は株価の前）。設計は `docs/WORLD_ECONOMY.md`
+- `src/casino/`：カジノの抽選と配当（純関数）
+- `src/audio/`：Web Audio による実行時合成の BGM・効果音
+- `src/ui/`：画面。ルートはハッシュ（`'/a/b'` ⇔ `'#a-b'`、セグメント内に `-` を使わない）
+- `tests/`：Vitest。`wx_harness.ts` は世界経済の長期試験用
+
+## 守ること
+
+- **架空の世界**：実在の国名・企業名・ロゴ・国旗・通貨記号・中央銀行名を画面に出さない。着想元の対応表は `docs/COUNTRY_DATABASE.md`・`docs/COMPANY_INSPIRATIONS.md`（開発専用）にだけ書く
+- **現実のお金を扱わない**：入金・出金・換金・決済の機能は作らない
+- **ギャンブルの公平性**：カジノ・宝くじ・競馬の確率と配当を、世界経済・資産・過去の結果・賭け方で変えない。抽選は `casinoRng`。自動ベットは作らない。差し引きで負けたときに勝ちの音を鳴らさない。ニアミスを強調しない
+- **セーブ**：既存のセーブを勝手に初期化しない。企業 id を変えない。移行は「足りない項目を追加する」だけにする（`save.ts` の `migrate`、`Game` のコンストラクタ）。形式を変えたら `SAVE_VERSION` を上げ、`tests/wx_migrate.test.ts` のような移行テストを足す
+- **乱数**：世界経済は独自の乱数（`s.wx.rs`）。既存の乱数列を変える変更は、既存テストの期待値を壊すので避ける
+- **未実装を完成済みとして見せない**：準備中の機能はラベルで明示する
+- **ゲーム時間**：1ティック＝3時間（1日8ティック）、1か月20日、1年240日
+
+## 世界経済を調整するとき
+
+1. `npx vitest run tests/wx_shock.test.ts tests/wx_long.test.ts` を回す（長期は約40秒、`docs/sim/wx_long.json` を更新）
+2. 結果の表と経緯を `docs/ECONOMY_SIM_REPORT.md` に反映
+3. 値は `soft()`／`clamp()` で範囲を決め、イベントの効果は日々の受け皿に足す（状態に直接積み上げない）
+
+## 企業・国を追加するとき
+
+- 企業：`src/engine/wx/companies.ts`（海外は `FOREIGN_SEEDS`、国内は `HOME_PROFILES`）。id は海外 `w<ティッカー>`、ティッカーは一意。既存の id は変えない
+- 国：`src/engine/wx/countries.ts`（`CountryId` 型にも追加）。旧セーブには `WorldEconomy.ensure()` が自動で補う

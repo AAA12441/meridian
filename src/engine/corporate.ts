@@ -29,6 +29,12 @@ const STEMS: Record<SectorId, [string, string][]> = {
   biotech: [['ゲノミクス', 'GN'], ['セルテック', 'CT'], ['プロテオ', 'PR'], ['ミトコ', 'MT']],
   space: [['ルナ', 'LN'], ['オリオン', 'OR'], ['コメット', 'CM'], ['アストロ', 'AO']],
   startup: [['スマイル', 'SM'], ['ポケット', 'PK'], ['ワンダー', 'WD'], ['リンク', 'LK']],
+  auto: [['ハヤブサ', 'HB'], ['ツバサ', 'TB'], ['ミライ', 'MI'], ['ヴォルテ', 'VT']],
+  industrial: [['イワオ', 'IW'], ['ハガネ', 'HG'], ['テツジン', 'TJ'], ['アトラス', 'AL']],
+  consumer: [['マルシェ', 'MS'], ['ヒナタ', 'HN'], ['ココロ', 'KK'], ['ミセ', 'ME']],
+  materials: [['アカツキ', 'AK'], ['コウザン', 'KO'], ['テラ', 'TE'], ['ミネラ', 'MA']],
+  logistics: [['ハコブ', 'HO'], ['カイウン', 'KU'], ['ソウコ', 'SO'], ['ビン', 'BN']],
+  telecom: [['ツナグ', 'TN'], ['コネクト', 'CN'], ['ファイバ', 'FB'], ['ネッツ', 'NZ']],
 };
 const SUFFIX: [string, string][] = [['ホールディングス', 'HD'], ['テクノロジーズ', 'TC'], ['ラボ', 'LB'], ['システムズ', 'SY'], ['ワークス', 'WK'], ['インダストリー', 'IN']];
 const DESC: Record<SectorId, string[]> = {
@@ -45,7 +51,21 @@ const DESC: Record<SectorId, string[]> = {
   biotech: ['遺伝子検査サービスを提供する。', '培養肉の量産技術を開発する。'],
   space: ['衛星画像の解析サービスを提供する。', '小型衛星の部品を製造する。'],
   startup: ['副業マッチングのアプリを運営する。', '中古家電のサブスクリプションを手がける。'],
+  auto: ['軽自動車向けの電動化部品を製造する。', '自動運転のバス運行サービスを手がける。'],
+  industrial: ['工場向けの省エネ設備を設計・施工する。', '建設機械のレンタルを全国で展開する。'],
+  consumer: ['地方発のカフェチェーンを運営する。', 'アウトドア用品の専門店を展開する。'],
+  materials: ['電池向けの高純度素材を精製する。', '都市鉱山から金属を回収する。'],
+  logistics: ['冷凍食品の共同配送網を運営する。', '中古船の売買と運航管理を行う。'],
+  telecom: ['地方向けの光回線サービスを提供する。', '工場向けの専用無線網を構築する。'],
 };
+
+/** 既存の企業・IPO予定と重ならない企業id（以前は通し番号が小さいうちに国内企業の id と重なることがあった） */
+export function freshCompanyId(s: GameState): string {
+  const used = new Set(s.companies.map((c) => c.id).concat((s.ipos ?? []).map((i) => i.company.id), (s.delistedLog ?? []).map((d) => d.id)));
+  let id = `c${s.nextId++}`;
+  while (used.has(id)) id = `c${s.nextId++}`;
+  return id;
+}
 
 const listedCos = (s: GameState) => s.companies.filter((c) => c.status === 'listed' && !c.action);
 
@@ -78,7 +98,7 @@ export function announceIpo(s: GameState, r: Rng, day: number): Ipo {
   const price = Math.round((600 + r.next() * 3400) / 10) * 10;
   const revenue = 120 + r.next() * 900;
   const health = margin < 0 ? 2 : 3;
-  const c = makeCompany(`c${s.nextId++}`, sector.id, ticker, name, desc, price, revenue, margin, growth, r.next() < 0.25 ? 0.005 + r.next() * 0.01 : 0, health, r, e);
+  const c = makeCompany(freshCompanyId(s), sector.id, ticker, name, desc, price, revenue, margin, growth, r.next() < 0.25 ? 0.005 + r.next() * 0.01 : 0, health, r, e);
   // 公募価格は理論株価より少し安く設定される（IPOディスカウント）
   const offer = Math.max(100, Math.round((fairValue(c, e) * (0.78 + r.next() * 0.14)) / 10) * 10);
   c.price = offer; c.prevClose = offer; c.dayOpen = c.dayHigh = c.dayLow = offer;
@@ -107,7 +127,8 @@ export const allotRate = (hype: number) => Math.max(0.08, Math.min(0.85, 0.78 - 
 
 /** TOB・MBO・経営統合・上場基準割れの発生判定（日次） */
 export function maybeStartDelisting(s: GameState, r: Rng, day: number, list: Company[]): { c: Company; action: CorpAction } | null {
-  const active = s.companies.filter((c) => c.status !== 'delisted').length;
+  // 国内市場の上場数で判定（海外企業は世界経済エンジンが新規上場を補う）
+  const active = s.companies.filter((c) => c.status !== 'delisted' && (!c.cty || c.cty === 'mizuho')).length;
   // 上場基準割れ：時価総額が小さく赤字の会社
   for (const c of list) {
     if (c.action || c.status !== 'listed') continue;

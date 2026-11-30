@@ -4,6 +4,7 @@ import { DIFFICULTY } from '../../engine/data';
 import type { Difficulty } from '../../engine/types';
 import { exportSave, game, importSave, newGame, resetSave, rev, saveNow, setSettings, settings, toast } from '../store';
 import { Modal, Toggle } from '../components/common';
+import { SCENARIOS } from '../../engine/wx/scenarios';
 import { AudioPanel } from '../components/audio';
 
 function Row({ title, desc, children }: { title: string; desc?: string; children: any }) {
@@ -21,6 +22,7 @@ export function SettingsPage() {
   const file = useRef<HTMLInputElement>(null);
   const [confirm, setConfirm] = useState<null | { kind: 'new'; d: Difficulty } | { kind: 'reset' }>(null);
   const [err, setErr] = useState('');
+  const [scenario, setScenario] = useState('standard');
   const [textMode, setTextMode] = useState<null | 'export' | 'import'>(null);
   const [text, setText] = useState('');
 
@@ -78,6 +80,13 @@ export function SettingsPage() {
           <div class="panel-head"><h2><RotateCcw />ニューゲーム</h2></div>
           <div class="panel-body">
             <p class="small sub" style={{ marginBottom: 10 }}>現在の進行を破棄して100万円から始めます。難易度で手数料・値動きの激しさ・危機の起こりやすさが変わります。現在：{DIFFICULTY[game.s.difficulty].name}</p>
+            <div class="field" style={{ marginBottom: 10 }}>
+              <label for="scenario">世界経済のシナリオ</label>
+              <select id="scenario" class="input" value={scenario} onChange={(e) => setScenario((e.target as HTMLSelectElement).value)}>
+                {SCENARIOS.map((x) => <option value={x.id}>{x.name}</option>)}
+              </select>
+              <p class="tiny sub">{SCENARIOS.find((x) => x.id === scenario)?.desc}{game.wx?.w.scenario ? `（現在：${SCENARIOS.find((x) => x.id === game.wx.w.scenario)?.name ?? '標準世界経済'}）` : ''}</p>
+            </div>
             <div class="stack" style={{ gap: 8 }}>
               {(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => (
                 <div class="row between" style={{ padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 4 }}>
@@ -120,10 +129,17 @@ export function SettingsPage() {
       )}
       {confirm && (
         <Modal title={confirm.kind === 'new' ? 'ニューゲームを始めますか？' : 'セーブデータを初期化しますか？'} onClose={() => setConfirm(null)}>
+          {confirm.kind === 'new' && (
+            <div class="wx-confirm">
+              <div><span class="sub small">難易度</span><b>{DIFFICULTY[confirm.d].name}</b></div>
+              <div><span class="sub small">シナリオ</span><b>{SCENARIOS.find((x) => x.id === scenario)?.name}</b></div>
+              <p class="tiny sub">{SCENARIOS.find((x) => x.id === scenario)?.desc}</p>
+            </div>
+          )}
           <p>現在の資産・保有株・履歴・実績はすべて消え、元に戻せません。必要なら先にセーブデータを書き出してください。</p>
           <div class="row" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
             <button class="btn" onClick={() => setConfirm(null)}>やめる</button>
-            <button class="btn gold" onClick={async () => { const c = confirm; setConfirm(null); if (c.kind === 'new') await newGame(c.d); else await resetSave(); }}>{confirm.kind === 'new' ? '始める' : '初期化する'}</button>
+            <button class="btn gold" onClick={async () => { const c = confirm; setConfirm(null); if (c.kind === 'new') await newGame(c.d, scenario); else await resetSave(); }}>{confirm.kind === 'new' ? '始める' : '初期化する'}</button>
           </div>
         </Modal>
       )}

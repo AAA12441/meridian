@@ -1,6 +1,11 @@
 // 音量の正規化係数（自動生成：scripts/e2e_audio.py のオフライン測定から算出）。
 // 効果音はピーク、BGM は RMS を目標値にそろえる。目標：効果音 -19dBFS（操作音・小さな音は -22〜-30、大当たり等は -14〜-17）、BGM -27dBFS RMS。
 export const SFX_NORM: Record<string, number> = {
+ "nt.cb": 1.245,
+ "nt.crisis": 1.313,
+ "nt.tech": 1.485,
+ "nt.ipo": 0.988,
+ "nt.govt": 1.405,
  "cs.ball_bounce": 1.594,
  "cs.bigwin:bell": 1.622,
  "cs.bigwin:gong": 1.455,
@@ -88,6 +93,9 @@ export const SFX_NORM: Record<string, number> = {
  "ui.upgrade": 0.869
 };
 export const TRACK_NORM: Record<string, number> = {
+ "wx-a": 0.593,
+ "wx-b": 1.521,
+ "wx-c": 0.461,
  "ach-a": 0.553,
  "cl-a": 1.22,
  "cl-b": 1.47,

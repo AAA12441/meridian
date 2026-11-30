@@ -360,6 +360,39 @@
    "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
   },
   {
+   "id": "wx-a",
+   "title": "グローバル・レジャー",
+   "bpm": 76,
+   "meter": "4/4",
+   "screens": [
+    "world"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "wx-b",
+   "title": "子午線の地図",
+   "bpm": 88,
+   "meter": "4/4",
+   "screens": [
+    "world"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
+   "id": "wx-c",
+   "title": "市場の夜明け",
+   "bpm": 96,
+   "meter": "4/4",
+   "screens": [
+    "world"
+   ],
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）",
+   "license": "プロジェクト本体と同じ（第三者の権利を含まない）"
+  },
+  {
    "id": "ach-a",
    "title": "栄光の記録",
    "bpm": 80,
@@ -593,6 +626,51 @@
    "bus": "notify",
    "seconds": 2.6,
    "cooldownMs": 1500,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.cb",
+   "bus": "notify",
+   "seconds": 1.4,
+   "cooldownMs": 2500,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.crisis",
+   "bus": "notify",
+   "seconds": 1.6,
+   "cooldownMs": 6000,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.tech",
+   "bus": "notify",
+   "seconds": 1.1,
+   "cooldownMs": 3000,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.ipo",
+   "bus": "notify",
+   "seconds": 0.9,
+   "cooldownMs": 3000,
+   "maxVoices": 1,
+   "cached": true,
+   "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"
+  },
+  {
+   "id": "nt.govt",
+   "bus": "notify",
+   "seconds": 0.8,
+   "cooldownMs": 3000,
    "maxVoices": 1,
    "cached": true,
    "source": "MERIDIAN オリジナル（Web Audio API による実行時合成。外部音源・サンプル不使用）"

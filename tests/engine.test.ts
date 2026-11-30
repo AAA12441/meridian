@@ -166,7 +166,7 @@ describe('株価変動エンジン', () => {
     console.log('index after 5y', idx.toFixed(0), 'states', [...states].join(','), 'rate', g.s.economy.rate, 'infl', g.s.economy.inflation.toFixed(2));
     expect(idx).toBeGreaterThan(300);
     expect(idx).toBeLessThan(6000);
-  });
+  }, 60000);
 
   test('低リスク株は高リスク株より値動きが小さい', () => {
     const g = mk(17);

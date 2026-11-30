@@ -178,6 +178,19 @@ const T: TrackDef[] = [
     comp: { pat: 'x.x...x.x.x...x.', inst: 'pluck', g: 0.028 }, bass: { pat: 'r.....r...f.....', oct: -1, g: 0.15 },
     drums: { k: 'x.......x.......', r: '....x.......x...', sh: 'x.x.x.x.x.x.x.x.', g: 0.4 }, mel: { inst: 'marimba', oct: 1, g: 0.045, density: 0.4, seed: 173 }, rev: 0.35 },
 
+  // 世界経済（落ち着いた金融・アンビエント）
+  { id: 'wx-a', name: 'グローバル・レジャー', bpm: 76, key: 50, scale: DOR, prog: ['0m9', '0m9', '10maj7', '5m7', '3maj9', '3maj9', '10maj7', '7sus'],
+    pad: { inst: 'warm', g: 0.014, lp: 1300 }, arp: { pat: 'x..x..x...x..x..', inst: 'bell', oct: 1, g: 0.022, order: 'updown' },
+    bass: { pat: 'r.......f.......', inst: 'sub', oct: -1, g: 0.13 }, drums: { k: 'x.........x.....', sh: '..x...x...x...x.', g: 0.35, from: 0.4 },
+    mel: { inst: 'vibes', oct: 1, g: 0.03, density: 0.3, seed: 191 }, rev: 0.55 },
+  { id: 'wx-b', name: '子午線の地図', bpm: 88, swing: 0.2, key: 55, scale: MAJ, prog: ['0maj9', '4m7', '9m9', '5maj9', '0maj9', '4m7', '2m9', '7sus'],
+    comp: { pat: 'x.....x.....x...', inst: 'epiano', g: 0.035 }, pad: { inst: 'strings', g: 0.008, lp: 1800 },
+    bass: { pat: 'r.....r...f.....', oct: -1, g: 0.14 }, drums: { k: 'x.......x.......', r: '....x.......x...', h: '..x...x...x...x.', g: 0.35, from: 0.35 },
+    mel: { inst: 'pluck', oct: 1, g: 0.025, density: 0.35, seed: 197 }, rev: 0.45 },
+  { id: 'wx-c', name: '市場の夜明け', bpm: 96, key: 52, scale: MIN, prog: ['0m7', '8maj7', '3maj7', '10:7'],
+    arp: { pat: 'x.x.x.x.x.x.x.x.', inst: 'pluck', oct: 1, g: 0.018, order: 'up' }, pad: { inst: 'pad', g: 0.009, lp: 1200 },
+    bass: { pat: 'r...r...r...r...', inst: 'sub', oct: -1, g: 0.15 }, drums: { k: 'x.......x.......', h: '..x...x...x...x.', g: 0.3, from: 0.5 }, rev: 0.4 },
+
   // 実績
   { id: 'ach-a', name: '栄光の記録', bpm: 80, key: 48, scale: MAJ, prog: ['0maj', '7maj', '9m', '5maj', '0maj', '7maj', '5maj', '7sus'],
     pad: { inst: 'strings', g: 0.014, lp: 2600 }, arp: { pat: 'x...x...x...x...', inst: 'bell', oct: 1, g: 0.025 },
@@ -202,6 +215,7 @@ export const POOLS: Record<string, string[]> = {
   lottery: ['lt-a', 'lt-b'],
   racing: ['rc-a', 'rc-b'],
   achievements: ['ach-a', 'pf-a'],
+  world: ['wx-a', 'wx-b', 'wx-c'],
 };
 
 // ===== 旋律の生成（曲ごとに決定的） =====

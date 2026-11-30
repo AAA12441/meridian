@@ -35,6 +35,7 @@ export function screenOf(path: string): { pool: string | null; scene: Scene } | 
   if (a === 'lottery') return { pool: 'lottery', scene: 'lottery' };
   if (a === 'racing') return p[1] === 'watch' ? { pool: null, scene: 'raceWatch' } : { pool: 'racing', scene: 'race' };
   if (a === 'achievements') return { pool: 'achievements', scene: null };
+  if (a === 'world') return { pool: 'world', scene: 'office' };
   return { pool: 'dashboard', scene: null };
 }
 
@@ -109,8 +110,15 @@ function onGameEvent(e: GameEvent) {
     case 'rank': play('nt.rank'); break;
     case 'achievement': play('nt.achieve'); break;
     case 'news': {
-      const onMarket = screenOf(route.value)?.pool === 'market';
-      if (/決算/.test(e.title) && onMarket) play('st.earnings');
+      const onMarket = screenOf(route.value)?.pool === 'market' || screenOf(route.value)?.pool === 'world';
+      // 世界経済ニュースは種類ごとの音。大量に届いても通知音は2.5秒に1回まで
+      if (!audio.cooldown('wx-news', 2500)) break;
+      if (e.cat === 'crisis') play('nt.crisis');
+      else if (e.cat === 'policy') play('nt.cb');
+      else if (e.cat === 'tech' && e.importance >= 2) play('nt.tech');
+      else if (e.cat === 'govt') play('nt.govt');
+      else if (/新規上場/.test(e.title)) play('nt.ipo');
+      else if (/決算/.test(e.title) && onMarket) play('st.earnings');
       else if (e.importance >= 3) play('nt.news_flash');
       else if (onMarket) play('nt.news');
       break;

@@ -28,6 +28,13 @@ export const SECTORS: SectorDef[] = [
   { id: 'biotech', name: 'バイオテクノロジー', risk: 5, vol: 0.038, basePE: 45, cycleBeta: 1.1, rateSens: 1.0, oilSens: 0, growth: 0.18, hue: 130, feature: '研究結果で急騰・急落' },
   { id: 'space', name: '宇宙開発', risk: 5, vol: 0.04, basePE: 50, cycleBeta: 1.3, rateSens: 1.0, oilSens: -0.2, growth: 0.22, hue: 280, feature: '打ち上げ結果や大型契約' },
   { id: 'startup', name: '新興企業', risk: 5, vol: 0.045, basePE: 40, cycleBeta: 1.6, rateSens: 1.2, oilSens: 0, growth: 0.3, hue: 330, feature: '急成長・倒産リスク' },
+  // 世界経済の拡張で追加したセクター（主に海外企業）
+  { id: 'auto', name: '自動車・EV', risk: 3, vol: 0.02, basePE: 12, cycleBeta: 1.3, rateSens: 0.8, oilSens: -0.2, growth: 0.05, hue: 0, feature: '景気・為替・資源価格に敏感' },
+  { id: 'industrial', name: '資本財・重工業', risk: 2, vol: 0.015, basePE: 18, cycleBeta: 1.1, rateSens: 0.5, oilSens: -0.1, growth: 0.04, hue: 25, feature: '設備投資と受注に連動' },
+  { id: 'consumer', name: '小売・外食・レジャー', risk: 2, vol: 0.014, basePE: 22, cycleBeta: 0.8, rateSens: 0.5, oilSens: -0.15, growth: 0.04, hue: 340, feature: '消費者の購買力に連動' },
+  { id: 'materials', name: '資源・素材', risk: 3, vol: 0.021, basePE: 10, cycleBeta: 1.2, rateSens: 0.2, oilSens: 0.3, growth: 0.02, hue: 55, feature: '商品価格に連動' },
+  { id: 'logistics', name: '物流・海運', risk: 3, vol: 0.02, basePE: 13, cycleBeta: 1.2, rateSens: 0.4, oilSens: -0.5, growth: 0.03, hue: 195, feature: '貿易量と燃料費に左右される' },
+  { id: 'telecom', name: '通信・ネットワーク', risk: 2, vol: 0.016, basePE: 20, cycleBeta: 0.8, rateSens: 0.6, oilSens: 0, growth: 0.06, hue: 230, feature: 'データ通信量の増加に連動' },
 ];
 
 export const SECTOR_MAP = Object.fromEntries(SECTORS.map((s) => [s.id, s])) as Record<SectorId, SectorDef>;
@@ -148,6 +155,8 @@ const C: Record<SectorId, Row[]> = {
     ['DRON', 'ドローン配送便', '都市部でドローン配送網を構築するベンチャー。', 2120, 70, 90, -0.9, 0.7, 0, 1],
     ['METV', 'メタバース横丁', '仮想空間の商店街プラットフォーム。話題性は高いが収益化は途上。', 540, 300, 180, -0.4, 0.55, 0, 1],
   ],
+  // 追加セクターの国内企業はなし（海外企業は src/engine/wx/companies.ts）
+  auto: [], industrial: [], consumer: [], materials: [], logistics: [], telecom: [],
 };
 
 export const COMPANY_SEEDS = C;

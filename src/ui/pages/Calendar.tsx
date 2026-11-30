@@ -3,7 +3,6 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-preact';
 import { DAYS_PER_MONTH, WEEKDAY_JA, gameDate, weekdayOf, type CalEvent } from '../../engine/calendar';
 import { DAYS_PER_QUARTER } from '../../engine/data';
 import { BOND_MAP } from '../../engine/bonds';
-import { worldState } from '../../engine/world';
 import { marketCap } from '../../engine/market';
 import { game, navigate, rev } from '../store';
 import { Empty } from '../components/common';
@@ -40,9 +39,13 @@ export function collectEvents(from: number, to: number): CalEvent[] {
   for (let d = from; d <= to; d++) if (d % DAYS_PER_QUARTER === 30) ev.push({ day: d, kind: 'dividend', label: '配当金の支払い', sub: '保有株に応じて入金', route: '/portfolio' });
   const IND = { cpi: '消費者物価指数', rate: '金融政策会合', gdp: '四半期GDP' } as const;
   for (const e of s.economy.scheduled) if (inR(e.day)) ev.push({ day: e.day, kind: 'indicator', label: IND[e.kind], route: '/news', important: e.kind === 'rate' });
-  const w = worldState(s);
-  if (inR(w.fomc.day)) ev.push({ day: w.fomc.day, kind: 'world', label: 'FOMC（米国の金融政策）', route: '/news', important: true });
-  if (inR(w.nfp.day)) ev.push({ day: w.nfp.day, kind: 'world', label: '米国雇用統計', route: '/news' });
+  // 世界経済（各国の中央銀行・主要国の物価とGDPの発表・政策の期限）
+  try {
+    for (const it of g.wx.calendar(from, to - from)) {
+      if (!inR(it.d)) continue;
+      ev.push({ day: it.d, kind: 'world', label: it.title, sub: it.forecast, route: it.country ? `/world/country/${it.country}` : '/world', important: it.importance >= 2 });
+    }
+  } catch { /* 世界経済が未準備でも本体の予定は表示する */ }
   for (const l of s.bonds?.lots ?? []) {
     if (inR(l.nextCoupon) && l.nextCoupon <= l.maturityDay) ev.push({ day: l.nextCoupon, kind: 'bond', label: `${BOND_MAP[l.bond].short} 利払い`, route: '/bonds' });
     if (inR(l.maturityDay)) ev.push({ day: l.maturityDay, kind: 'bond', label: `${BOND_MAP[l.bond].short} 満期償還`, route: '/bonds', important: true });

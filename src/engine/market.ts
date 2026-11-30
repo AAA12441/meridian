@@ -1,6 +1,10 @@
 import { COMPANY_SEEDS, CYCLES, DIFFICULTY, EPOCH, MAX_CANDLES, MAX_TICKS, SECTOR_MAP, SECTORS, TICKS_PER_DAY, priceLimit } from './data';
 import { fatTail, gauss, type Rng } from './rng';
 import type { Company, Difficulty, Economy, GameState, SectorId } from './types';
+import { wxOf } from './wx/registry';
+
+/** 国内企業か（所属国家が未設定＝瑞穂国） */
+export const isHome = (c: Pick<Company, 'cty'>) => !c.cty || c.cty === 'mizuho';
 
 /** 収益力（赤字企業でも成長性からみた潜在的な利益率を使う） */
 function earningPower(c: Company): number {
@@ -139,22 +143,32 @@ export function stepPrices(s: GameState, rng: Rng) {
   for (const sec of SECTORS) sectorShock[sec.id] = gauss(rng) * sec.vol * 0.45 * cyc.volMult / sq;
 
   const byId = new Map(s.companies.map((c) => [c.id, c]));
+  const wx = wxOf(s);
   for (const c of s.companies) {
     if (c.status === 'delisted') continue;
     const sec = SECTOR_MAP[c.sector];
     const pin = actionTarget(c, byId);
-    const fair = fairValue(c, e);
+    const f = wx?.factor(c) ?? null;
+    const fair = fairValue(c, e) * (f?.foreign ? f.fair : 1);
     const gap = Math.log(c.price / fair);
     const overheat = Math.abs(gap) > 0.35 ? 0.05 : 0.012;
     let r = 0;
-    r += (cyc.drift * c.beta + (cyc.bias[c.sector] ?? 0) + c.alpha) / TICKS_PER_DAY;
+    if (f?.foreign) {
+      // 海外企業：所属国の株式市場（景気・金利・センチメント）と為替（円換算）が共通要因
+      r += c.alpha / TICKS_PER_DAY + f.macro * c.beta + f.fx;
+    } else {
+      r += (cyc.drift * c.beta + (cyc.bias[c.sector] ?? 0) + c.alpha) / TICKS_PER_DAY;
+      // 投資家心理：楽観時は高リスク株に資金が向かう
+      r += e.sentiment * (c.risk - 3) * 0.00025 / TICKS_PER_DAY;
+      r += common * c.beta;
+    }
+    // 業界の需給・評価（世界の産業サイクル）
+    if (f) r += f.ind * (f.foreign ? 1 : 0.6);
     r += (-gap * overheat) / TICKS_PER_DAY;
-    // 金利・原油の影響
+    // 資源価格の影響
     r += ((e.oil - 100) / 100) * sec.oilSens * 0.0006 / TICKS_PER_DAY;
-    // 投資家心理：楽観時は高リスク株に資金が向かう
-    r += e.sentiment * (c.risk - 3) * 0.00025 / TICKS_PER_DAY;
-    // 共通・セクター・個別ノイズ
-    r += common * c.beta + (sectorShock[c.sector] ?? 0);
+    // セクター・個別ノイズ
+    r += (sectorShock[c.sector] ?? 0);
     const sigma = c.vol * dif.volMult * cyc.volMult * (c.status === 'distressed' ? 1.8 : 1) / sq;
     r += sigma * 0.65 * fatTail(rng);
     // ニュースショックを数ティックかけて織り込む
@@ -192,8 +206,9 @@ export function stepPrices(s: GameState, rng: Rng) {
       last.l = Math.min(last.l, c.price);
       last.v += vol;
     }
-    c.ticks.push({ t: tickTime(s.tick), p: c.price, v: vol });
-    if (c.ticks.length > MAX_TICKS) c.ticks.splice(0, c.ticks.length - MAX_TICKS);
+    c.ticks.push({ t: tickTime(s.tick), p: Math.round(c.price * 100) / 100, v: vol });
+    const maxT = isHome(c) ? MAX_TICKS : 40;
+    if (c.ticks.length > maxT) c.ticks.splice(0, c.ticks.length - maxT);
   }
 }
 
@@ -203,7 +218,7 @@ export function limitBand(c: Company): [number, number] {
   return [Math.max(1, c.prevClose - w), c.prevClose + w];
 }
 /** 上場初日は公開価格の4倍まで（ここでは制限なしとして扱う） */
-export const limitFree = (c: Company, tick: number) => c.listedDay !== undefined && c.listedDay === Math.floor(tick / TICKS_PER_DAY);
+export const limitFree = (c: Company, tick: number) => !isHome(c) || (c.listedDay !== undefined && c.listedDay === Math.floor(tick / TICKS_PER_DAY));
 export function limitState(c: Company): 'up' | 'down' | null {
   const [lo, hi] = limitBand(c);
   return c.price >= hi - 1e-6 ? 'up' : c.price <= lo + 1e-6 ? 'down' : null;
@@ -220,8 +235,15 @@ export function actionTarget(c: Company, byId: Map<string, Company>): number | n
 
 /** 日付が変わった時のローソク足・前日終値の更新 */
 export function rollDay(s: GameState, day: number) {
+  const r2 = (x: number) => Math.round(x * 100) / 100;
   for (const c of s.companies) {
     if (c.status === 'delisted') continue;
+    // 確定した足は小数2桁に丸めて保存容量を節約
+    const lc = c.candles[c.candles.length - 1];
+    if (lc) { lc.o = r2(lc.o); lc.h = r2(lc.h); lc.l = r2(lc.l); lc.c = r2(lc.c); lc.v = sig3(lc.v); }
+    // 海外企業はチャートの保存期間を短くする（セーブデータの容量対策）
+    const maxC = isHome(c) ? MAX_CANDLES : 60;
+    if (c.candles.length > maxC) c.candles.splice(0, c.candles.length - maxC);
     c.prevClose = c.price;
     c.dayOpen = c.dayHigh = c.dayLow = c.price;
     c.dayVolume = 0;
@@ -230,19 +252,29 @@ export function rollDay(s: GameState, day: number) {
   }
 }
 
+/** 出来高は有効数字3桁で保存する（表示は万株単位なので精度は足りる） */
+function sig3(v: number) {
+  if (!(v > 1000)) return Math.round(v);
+  const p = 10 ** (Math.floor(Math.log10(v)) - 2);
+  return Math.round(v / p) * p;
+}
+
 /** 日次のファンダメンタルズ更新 */
 export function stepFundamentals(s: GameState, rng: Rng) {
   const e = s.economy;
   const cyc = CYCLES[e.state];
   const byId = new Map(s.companies.map((c) => [c.id, c]));
+  const wx = wxOf(s);
   for (const c of s.companies) {
     if (c.status === 'delisted') continue;
     const sec = SECTOR_MAP[c.sector];
     const pin = actionTarget(c, byId);
-    const demand = (cyc.gdp - 2) * 0.012 * sec.cycleBeta + (cyc.bias[c.sector] ?? 0) * 40;
+    const fu = wx?.fundamentals(c);
+    // 国内企業は国内の景気、海外企業は所属国の景気（世界経済エンジン）。どちらも業界の需給を加える
+    const demand = (isHome(c) ? (cyc.gdp - 2) * 0.012 * sec.cycleBeta + (cyc.bias[c.sector] ?? 0) * 40 : 0) + (fu?.demand ?? 0);
     const g = (c.growth + demand) / 240 + gauss(rng) * 0.002;
     c.revenue *= Math.exp(g);
-    c.margin += gauss(rng) * 0.0015 + (0.12 - c.margin) * 0.0008 * (c.growth > 0.3 ? 1 : 0.2);
+    c.margin += gauss(rng) * 0.0015 + (0.12 - c.margin) * 0.0008 * (c.growth > 0.3 ? 1 : 0.2) + (fu?.margin ?? 0);
     c.margin = Math.max(-1.2, Math.min(0.6, c.margin));
     // 成長率はセクター平均へゆっくり回帰
     c.growth += (sec.growth - c.growth) * 0.0015 + gauss(rng) * 0.0008;
@@ -251,9 +283,10 @@ export function stepFundamentals(s: GameState, rng: Rng) {
   }
 }
 
+/** 国内の株価指数（MERIDIAN総合）。海外企業は含めない */
 export function marketIndex(s: GameState): number {
   let cap = 0;
-  for (const c of s.companies) if (c.status !== 'delisted') cap += marketCap(c);
+  for (const c of s.companies) if (c.status !== 'delisted' && isHome(c)) cap += marketCap(c);
   if (!s.economy.indexBase) s.economy.indexBase = cap;
   return (cap / s.economy.indexBase) * 1000;
 }
@@ -272,7 +305,9 @@ export function addMissingCompanies(s: GameState, rng: Rng): Company[] {
     for (const row of COMPANY_SEEDS[sec.id]) {
       const [ticker, name, desc, price, , rev, margin, growth, div, health] = row;
       if (have.has(ticker)) continue;
-      const c = makeCompany(`c${s.nextId++}`, sec.id, ticker, name, desc, price, rev, margin, growth, div, health, rng, s.economy);
+      let id = `c${s.nextId++}`;
+      while (s.companies.some((x) => x.id === id)) id = `c${s.nextId++}`;
+      const c = makeCompany(id, sec.id, ticker, name, desc, price, rev, margin, growth, div, health, rng, s.economy);
       const day = Math.floor(s.tick / TICKS_PER_DAY);
       c.earningsDay = day + 10 + ((n * 11) % 50);
       // 過去60日分の値動きを生成（現在値で終わる）
@@ -288,7 +323,7 @@ export function addMissingCompanies(s: GameState, rng: Rng): Company[] {
   }
   if (added.length) {
     let cap = 0;
-    for (const x of s.companies) if (x.status !== 'delisted') cap += marketCap(x);
+    for (const x of s.companies) if (x.status !== 'delisted' && isHome(x)) cap += marketCap(x);
     s.economy.indexBase = (cap / before) * 1000;
   }
   return added;

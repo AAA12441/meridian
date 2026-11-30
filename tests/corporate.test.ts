@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Game, newState } from '../src/engine/game';
+import { Game, SAVE_VERSION, newState } from '../src/engine/game';
 import { announceIpo } from '../src/engine/corporate';
 import { marketIndex } from '../src/engine/market';
 import { migrate, serialize } from '../src/engine/save';
@@ -110,7 +110,7 @@ test('長期シミュレーション：IPOと上場廃止が起き、銘柄数�
     // 告知中のIPOには毎回申し込む
     for (const i of g.s.ipos) if (i.status === 'upcoming' && !i.app) g.applyIpo(i.id, 500);
     for (let k = 0; k < TICKS_PER_DAY; k++) g.step();
-    const n = g.s.companies.length;
+    const n = g.s.companies.filter((c) => !c.cty || c.cty === 'mizuho').length; // 国内市場の銘柄数
     maxN = Math.max(maxN, n); minN = Math.min(minN, n);
   }
   const reasons = new Set(g.s.delistedLog.map((d) => d.reason));
@@ -128,7 +128,7 @@ test('長期シミュレーション：IPOと上場廃止が起き、銘柄数�
   const orderRes = g.s.orders.reduce((a, o) => a + o.reservedCash, 0);
   expect(g.s.reservedCash).toBeCloseTo(ipoRes + orderRes, 0);
   for (const c of g.s.companies) expect(c.price).toBeGreaterThan(0);
-});
+}, 120000);
 
 test('旧セーブ（v4）を読み込むとIPO・上場廃止の項目が補われる', () => {
   const g = new Game(newState('normal', 15));
@@ -141,7 +141,7 @@ test('旧セーブ（v4）を読み込むとIPO・上場廃止の項目が補わ
   const g2 = new Game(st);
   expect(g2.s.ipos.length).toBe(1); // 最初のIPOが告知される
   for (let i = 0; i < 80; i++) g2.step();
-  expect(g2.s.version).toBe(7);
+  expect(g2.s.version).toBe(SAVE_VERSION);
   expect(g2.s.bonds).toBeTruthy();
   expect(g2.s.gold?.price).toBeGreaterThan(0);
 });

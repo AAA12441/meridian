@@ -1,15 +1,18 @@
 import { useMemo, useState } from 'preact/hooks';
 import { ArrowDown, ArrowUp, Search, Star } from 'lucide-preact';
 import { SECTOR_MAP, SECTORS } from '../../engine/data';
-import { dayChange, marketCap, marketIndex, per } from '../../engine/market';
+import { dayChange, isHome, marketCap, marketIndex, per } from '../../engine/market';
+import { COUNTRY_DEFS, COUNTRY_MAP } from '../../engine/wx';
+import type { CountryId } from '../../engine/wx/types';
+import { CoLogo } from '../components/wx/CompanyLogo';
+import { Flag } from '../components/wx/Flag';
 import type { Company } from '../../engine/types';
-import { game, navigate, rev, settings, toggleFavorite } from '../store';
-import { Dots, Empty, FlashNum, Logo, Spark } from '../components/common';
+import { game, hrefOf, navigate, rev, settings, toggleFavorite } from '../store';
+import { Dots, Empty, FlashNum, Spark } from '../components/common';
 import { cls, pct, px, short, tone, yen } from '../format';
 import { ActionTag, CorporatePanel } from './Corporate';
 import { BondsPanel, GoldPanel } from './Bonds';
 import { goldAsk } from '../../engine/gold';
-import { worldState } from '../../engine/world';
 
 type Tab = 'all' | 'fav' | 'gainers' | 'losers' | 'volume' | 'held' | 'corp' | 'bonds';
 type SortKey = 'ticker' | 'price' | 'change' | 'volume' | 'cap' | 'per' | 'div' | 'risk';
@@ -18,6 +21,8 @@ export function Market() {
   rev.value;
   const [q, setQ] = useState('');
   const [sector, setSector] = useState<string>('all');
+  const [region, setRegion] = useState<'all' | 'home' | 'foreign' | CountryId>('all');
+  const [limit, setLimit] = useState(60);
   const [tab, setTab] = useState<Tab>(() => (location.hash.includes('ipo') ? 'corp' : 'all'));
   const [sort, setSort] = useState<{ k: SortKey; d: 1 | -1 }>({ k: 'cap', d: -1 });
   const favs = settings.value.favorites;
@@ -26,7 +31,7 @@ export function Market() {
   const idxPrev = s.indexHistory[s.indexHistory.length - 1]?.v ?? idx;
   const turnover = s.companies.reduce((a, c) => a + c.dayVolume * c.price, 0);
   const gold = game.gold;
-  const w = worldState(s);
+  const A = game.wx.country('armelia');
 
   const val = (c: Company, k: SortKey): number | string => {
     switch (k) {
@@ -43,8 +48,11 @@ export function Market() {
 
   let list = s.companies.filter((c) => c.status !== 'delisted');
   const ql = q.trim().toLowerCase();
-  if (ql) list = list.filter((c) => c.ticker.toLowerCase().includes(ql) || c.name.toLowerCase().includes(ql) || SECTOR_MAP[c.sector].name.includes(q.trim()));
+  if (ql) list = list.filter((c) => c.ticker.toLowerCase().includes(ql) || c.name.toLowerCase().includes(ql) || SECTOR_MAP[c.sector].name.includes(q.trim()) || (!!c.cty && COUNTRY_MAP[c.cty].short.includes(q.trim())));
   if (sector !== 'all') list = list.filter((c) => c.sector === sector);
+  if (region === 'home') list = list.filter((c) => isHome(c));
+  else if (region === 'foreign') list = list.filter((c) => !isHome(c));
+  else if (region !== 'all') list = list.filter((c) => c.cty === region);
   if (tab === 'fav') list = list.filter((c) => favs.includes(c.id));
   if (tab === 'held') list = list.filter((c) => (s.holdings[c.id]?.shares ?? 0) > 0);
   let k = sort.k, d = sort.d;
@@ -56,6 +64,15 @@ export function Market() {
     return (typeof x === 'string' ? x.localeCompare(y as string) : x - (y as number)) * d;
   });
   if (tab === 'gainers' || tab === 'losers' || tab === 'volume') list = list.slice(0, 15);
+  const total = list.length;
+  list = list.slice(0, limit);
+  // 銘柄のある国（チップ表示用）
+  const ctyCount = useMemo(() => {
+    const m = new Map<CountryId, number>();
+    for (const c of s.companies) if (c.status !== 'delisted' && c.cty && c.cty !== 'mizuho') m.set(c.cty, (m.get(c.cty) ?? 0) + 1);
+    return m;
+  }, [s.companies.length]);
+  const fxOf = (c: Company) => game.wx.fx(c.cty);
 
   const th = (label: string, key: SortKey, num = true) => (
     <th class={cls('sortable', num && 'num')} onClick={() => setSort({ k: key, d: sort.k === key ? (sort.d === 1 ? -1 : 1) : -1 })} aria-sort={sort.k === key ? (sort.d === 1 ? 'ascending' : 'descending') : 'none'}>
@@ -82,7 +99,7 @@ export function Market() {
       <div class="mkt-strip">
         <div class="mkt-card"><span class="tiny sub">MERIDIAN総合指数</span><b>{idx.toFixed(2)}</b><span class={cls('small num', tone(idx - idxPrev))}>{idx - idxPrev >= 0 ? '+' : ''}{(idx - idxPrev).toFixed(2)}（{pct(idx / idxPrev - 1)}）</span></div>
         <div class="mkt-card"><span class="tiny sub">売買代金（本日）</span><b>{short(turnover)}円</b><span class="small sub">値上がり{counts.up}・値下がり{counts.down}</span></div>
-        <div class="mkt-card"><span class="tiny sub">ドル円</span><b>{w.fx.toFixed(2)}円</b><span class="small num sub">{w.fx >= w.fxPrevClose ? '円安' : '円高'} {pct(w.fx / w.fxPrevClose - 1)}</span></div>
+        <a class="mkt-card" href={hrefOf('/world/fx')}><span class="tiny sub">アルム円</span><b>{A.fx.toFixed(2)}円</b><span class="small num sub">{A.fx >= A.fxPrev ? '円安' : '円高'} {pct(A.fx / A.fxPrev - 1)}・為替市場</span></a>
         <button class="mkt-card" onClick={() => setTab('bonds')}><span class="tiny sub">10年国債利回り</span><b>{game.bondYield(10).toFixed(3)}%</b><span class="small sub">政策金利 {s.economy.rate.toFixed(2)}%・国債を買う</span></button>
         <button class="mkt-card" onClick={() => setTab('bonds')}><span class="tiny sub">金 店頭価格（1g）</span><b>{yen(goldAsk(gold))}</b><span class={cls('small num', tone(gold.price - gold.prevClose))}>{pct(gold.price / gold.prevClose - 1)}・金を買う</span></button>
       </div>
@@ -94,9 +111,23 @@ export function Market() {
         </div>
         {tab === 'bonds' ? <div class="grid g-12" style={{ padding: 12 }}><div class="span-7"><BondsPanel /></div><div class="span-5"><GoldPanel /></div></div> : tab === 'corp' ? <CorporatePanel /> : <>
         <div class="panel-body" style={{ borderBottom: '1px solid var(--line)' }}>
-          <div class="chips">
-            <button class={cls('chip', sector === 'all' && 'on')} onClick={() => setSector('all')}>すべてのセクター</button>
-            {SECTORS.map((sec) => <button class={cls('chip', sector === sec.id && 'on')} onClick={() => setSector(sec.id)}>{sec.name}</button>)}
+          <div class="mkt-filters">
+            <div class="row wrap" style={{ gap: 8 }}>
+              <div class="seg" role="group" aria-label="市場">
+                {([['all', 'すべて'], ['home', '国内'], ['foreign', '海外']] as const).map(([k, l]) => <button class={cls((region === k || (k === 'foreign' && region !== 'all' && region !== 'home')) && 'on')} onClick={() => { setRegion(k); setLimit(60); }} aria-pressed={region === k}>{l}</button>)}
+              </div>
+              {region !== 'all' && region !== 'home' && (
+                <div class="chips cty-chips">
+                  {COUNTRY_DEFS.filter((d) => ctyCount.has(d.id)).map((d) => (
+                    <button class={cls('chip cty', region === d.id && 'on')} onClick={() => { setRegion(region === d.id ? 'foreign' : d.id); setLimit(60); }} aria-pressed={region === d.id}><Flag spec={d.flag} size={14} />{d.short}<span class="mute num">{ctyCount.get(d.id)}</span></button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div class="chips">
+              <button class={cls('chip', sector === 'all' && 'on')} onClick={() => { setSector('all'); setLimit(60); }}>すべてのセクター</button>
+              {SECTORS.map((sec) => <button class={cls('chip', sector === sec.id && 'on')} onClick={() => { setSector(sec.id); setLimit(60); }}>{sec.name}</button>)}
+            </div>
           </div>
         </div>
         {list.length === 0 ? (
@@ -126,9 +157,9 @@ export function Market() {
                   return (
                     <tr class="click" key={c.id} onClick={() => navigate(`/stock/${c.id}`)}>
                       <td><button class={cls('icon-btn', fav && 'fav-on')} aria-label={fav ? 'お気に入りから外す' : 'お気に入りに追加'} aria-pressed={fav} onClick={(e) => { e.stopPropagation(); toggleFavorite(c.id); }}><Star fill={fav ? 'currentColor' : 'none'} /></button></td>
-                      <td><div class="sym"><Logo c={c} /><div style={{ minWidth: 0 }}><div class="tk">{c.ticker}{held && (() => { const h = s.holdings[c.id]; const r = (h.shares * c.price) / h.cost - 1; return <span class={cls('tag', r >= 0 ? 'pos' : 'neg')} style={{ marginLeft: 6 }} title="取得来の損益率">保有 {pct(r, 1)}</span>; })()}<ActionTag c={c} /></div><div class="nm ellipsis">{c.name}</div></div></div></td>
+                      <td><div class="sym"><CoLogo c={c} /><div style={{ minWidth: 0 }}><div class="tk">{!isHome(c) && <Flag spec={COUNTRY_MAP[c.cty!].flag} size={14} title={COUNTRY_MAP[c.cty!].short} />}{c.ticker}{held && (() => { const h = s.holdings[c.id]; const r = (h.shares * c.price) / h.cost - 1; return <span class={cls('tag', r >= 0 ? 'pos' : 'neg')} style={{ marginLeft: 6 }} title="取得来の損益率">保有 {pct(r, 1)}</span>; })()}<ActionTag c={c} /></div><div class="nm ellipsis">{c.name}</div></div></div></td>
                       <td class="sub small hide-sm">{SECTOR_MAP[c.sector].name}</td>
-                      <td class="num"><FlashNum value={c.price} text={px(c.price)} /></td>
+                      <td class="num"><FlashNum value={c.price} text={px(c.price)} />{!isHome(c) && <div class="tiny sub">{COUNTRY_MAP[c.cty!].ccy.sym}{px(c.price / fxOf(c))}</div>}</td>
                       <td class={cls('num', tone(ch))}>{pct(ch)}</td>
                       <td class="hide-sm"><Spark data={c.ticks.slice(-24).map((x) => x.p)} w={72} h={22} /></td>
                       <td class="num sub">{short(c.dayVolume * c.price)}</td>
@@ -141,6 +172,12 @@ export function Market() {
                 })}
               </tbody>
             </table>
+            {total > list.length && (
+              <div class="panel-body row between" style={{ borderTop: '1px solid var(--line)' }}>
+                <span class="tiny sub">{list.length}／{total}銘柄を表示</span>
+                <button class="btn sm" onClick={() => setLimit(limit + 60)}>さらに表示</button>
+              </div>
+            )}
           </div>
         )}
         </>}

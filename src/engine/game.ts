@@ -2,7 +2,7 @@ import { ACHIEVEMENTS } from './achievements';
 import { DAILY_BUY_SHARE, DAILY_SELL_SHARE, DAYS_PER_QUARTER, DAYS_PER_YEAR, TAX_RATE, DIFFICULTY, MAX_OWNERSHIP, RANKS, TRADE_UNIT, START_CASH, TICKS_PER_DAY, rankIndexFor } from './data';
 import { ConvSim, newConvState, type ConvHost } from './conv/sim';
 import {
-  addMissingCompanies, bidAsk, limitBand, limitFree, createCompanies, dayOf, dayTime, initialEconomy, liquidity, marketCap, marketIndex,
+  addMissingCompanies, bidAsk, isHome, limitBand, limitFree, createCompanies, dayOf, dayTime, initialEconomy, liquidity, marketCap, marketIndex,
   rollDay, stepFundamentals, stepPrices, warmup,
 } from './market';
 import { IPO_LOT, MAX_LISTED, MIN_LISTED, REASON_NAME, REASON_SHORT, allotRate, announceDelisting, announceIpo, firstDayPop, maybeStartDelisting } from './corporate';
@@ -15,12 +15,21 @@ import type { CalEvent } from './calendar';
 import { EstateSim } from './estate';
 import { LotterySim } from './lottery';
 import { RacingSim } from './racing';
-import { setConvEventTraffic } from './conv/sim';
+import { setConvCommodityCost, setConvEventTraffic } from './conv/sim';
+import { setEstateItDemand } from './estate/calc';
+import { wxOf } from './wx/registry';
 import { pushNews, randomNews, stepDistress, stepEarnings, stepEconomy, stepScheduled } from './news';
 import { CryptoRng, SeededRng, type Rng } from './rng';
 import type { Company, DelistReason, Difficulty, GameState, Ipo, OrderType, PendingOrder, Side, Stats } from './types';
+import { WorldEconomy, newWx } from './wx';
+import { registerWx } from './wx/registry';
+import { addForeignCompanies, makeForeignListing, tagCompanies } from './wx/seed';
+import { applyScenario } from './wx/scenarios';
+import { COUNTRY_MAP } from './wx/countries';
+import { changeCycle } from './news';
+import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -32,7 +41,7 @@ export type GameEvent =
   | { type: 'dividend'; amount: number }
   | { type: 'rank'; index: number }
   | { type: 'achievement'; id: string; name: string }
-  | { type: 'news'; title: string; importance: number }
+  | { type: 'news'; title: string; importance: number; cat?: import('./wx/types').NewsCat }
   | { type: 'delist'; name: string; loss: number }
   | { type: 'notice'; text: string; tone?: 'pos' | 'neg' | 'neu' | 'gold' }
   | { type: 'conv' };
@@ -57,7 +66,7 @@ function emptyStats(): Stats {
   };
 }
 
-export function newState(difficulty: Difficulty = 'normal', seed = (Math.random() * 2 ** 32) >>> 0): GameState {
+export function newState(difficulty: Difficulty = 'normal', seed = (Math.random() * 2 ** 32) >>> 0, scenario = 'standard'): GameState {
   const rng = new SeededRng(seed);
   const economy = initialEconomy();
   const companies = createCompanies(rng, economy);
@@ -76,6 +85,12 @@ export function newState(difficulty: Difficulty = 'normal', seed = (Math.random(
   warmup(s, rng, 120);
   marketIndex(s);
   s.rngState = rng.s;
+  // 世界経済（国家・海外企業）。乱数は本体と別にして、国内市場の乱数の流れを変えない
+  s.wx = newWx(seed, 0, scenario);
+  const wr = new SeededRng((seed ^ 0x3c6ef372) >>> 0);
+  tagCompanies(s);
+  addForeignCompanies(s, wr, (c) => (c === 'mizuho' ? 1 : s.wx!.countries.find((x) => x.id === c)!.fx), 60);
+  if (scenario !== 'standard') applyScenario(s, s.wx, scenario, wr);
   s.assetHistory.push({ t: dayTime(0), v: START_CASH });
   s.indexHistory.push({ t: dayTime(0), v: 1000 });
   pushNews(s, { title: '市場が開場しました', body: '所持金100万円からスタートです。株式市場とカジノの資金は共通です。', importance: 1, tone: 'neu', sectors: [], companies: [], kind: 'macro' });
@@ -97,6 +112,7 @@ export class Game implements ConvHost {
   racing!: RacingSim;
   /** 追加システムから本体を操作する窓口 */
   host!: ExtHost;
+  wx!: WorldEconomy;
   private listeners = new Set<(e: GameEvent) => void>();
   private guards = new Map<string, number>();
   private byId = new Map<string, Company>();
@@ -114,8 +130,25 @@ export class Game implements ConvHost {
     goldState(state, this.rng, dayOf(state.tick));
     for (const c of state.companies) if (c.status === 'distressed' && !c.action) c.action = { kind: 'bankrupt', announceDay: c.delistDay ? c.delistDay - 5 : 0, endDay: c.delistDay ?? 0 };
     this.conv = new ConvSim(this);
+    // 旧データの修復：企業 id の重複（初回IPOが国内企業と同じ id を使っていた不具合）。
+    // 売買・評価は後ろの企業（id の検索で見つかる側）に紐づいていたため、そちらの id を残し、前の企業を新しい id に付け替える
+    {
+      const seen = new Map<string, Company>();
+      for (const c of [...state.companies].reverse()) {
+        if (seen.has(c.id)) { let id = `c${state.nextId++}`; while (state.companies.some((x) => x.id === id)) id = `c${state.nextId++}`; c.id = id; }
+        else seen.set(c.id, c);
+      }
+    }
     // 追加銘柄（既存の銘柄・株価・保有株は変更しない）
     if (addMissingCompanies(state, this.rng).length) state.rngState = this.rng.s;
+    // 世界経済エンジン：旧データには国家・海外企業を追加するだけ（既存の企業・保有株・現金は変えない）
+    this.wx = new WorldEconomy(this.wxHost());
+    registerWx(state, this.wx);
+    const hadWx = !!state.wx;
+    this.wx.ensure(this.day);
+    tagCompanies(state);
+    const added = addForeignCompanies(state, this.wx.rng, (c) => this.wx.fx(c), 60);
+    if (added.length && hadWx === false) this.wx.record('event', `世界経済が始動：${Object.keys(COUNTRY_MAP).length}か国・海外企業${added.length}社が市場に加わる`, 'neu');
     this.reindex();
     // 機能追加時・新規ゲーム開始時に、最初のIPOを1件告知しておく
     if (!state.ipos.length && !state.achievements['__ipo-seeded']) {
@@ -141,9 +174,66 @@ export class Game implements ConvHost {
     this.lottery = new LotterySim(this.host);
     this.racing = new RacingSim(this.host);
     // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
-    setConvEventTraffic((st, d) => (st === g.s && g.racing.isBigRaceDay(d) ? 1.06 : 1));
+    setConvEventTraffic((st, d) => {
+      let m = st === g.s && g.racing.isBigRaceDay(d) ? 1.06 : 1;
+      // 観光客の増減と消費者心理（世界経済エンジン）。好景気は客足が増え、不況では節約志向になる
+      const wx = wxOf(st);
+      if (wx?.ready) { const h = wx.country('mizuho'); m *= 1 + (h.tourism - 1) * 0.25 + (h.conf - 50) / 50 * 0.03; }
+      return m;
+    });
+    // 原料（小麦・米・コーヒー）の国際価格を仕入れ原価へ（円安・円高も含む円建ての変化）
+    const CAT_COMM: Record<string, 'wheat' | 'rice' | 'coffee'> = { bread: 'wheat', sandwich: 'wheat', noodle: 'wheat', onigiri: 'rice', bento: 'rice', coffee: 'coffee' };
+    setConvCommodityCost((st, cat) => {
+      const k = CAT_COMM[cat]; const wx = wxOf(st);
+      if (!k || !wx?.ready) return 1;
+      const c = wx.commodity(k);
+      const fxr = wx.fx('armelia') / 150;
+      return Math.max(0.85, Math.min(1.4, 1 + 0.3 * Math.log((c.price / c.cost) * fxr)));
+    });
+    setEstateItDemand((st) => { const wx = wxOf(st); if (!wx?.ready) return 1; const dc = wx.industry('datacenter'); return Math.max(0.8, Math.min(1.5, 1 + (dc.g - 10) * 0.012)); });
     // 中断されたカジノの払い戻しを確定させる（クラッシュ・リロード対策）
     for (const p of [...state.pendingCasino]) this.casinoResolve(p.id, true);
+  }
+
+  /** 世界経済エンジンとのつなぎ */
+  private wxHost(): import('./wx').WxHost {
+    const g = this;
+    return {
+      get s() { return g.s; },
+      companies: () => g.s.companies,
+      homeIndex: () => marketIndex(g.s),
+      homeHpi: () => { const reg = g.s.estate?.regions; return reg?.length ? reg.reduce((a, r) => a + r.land, 0) / reg.length : null; },
+      goldYen: () => goldState(g.s, g.rng, g.day).price,
+      bumpGold: (x) => { const gd = goldState(g.s, g.rng, g.day); gd.price *= Math.exp(Math.max(-0.1, Math.min(0.1, x))); },
+      bumpYield: (dy) => { const b = bondState(g.s); for (const k of [1, 2, 3, 5, 10, 20, 30]) b.shock[k] = (b.shock[k] ?? 0) + dy * (0.5 + Math.min(k, 10) / 20); },
+      homeCrisis: () => changeCycle(g.s, 'crisis', g.rng),
+      netWorth: () => g.totalAssets(),
+      stockValue: () => g.stockValue(),
+      estateEquity: () => (g.estate ? g.estate.assets() - g.estate.liabilities() : 0),
+      notify: (text, tone) => g.emit({ type: 'notice', text, tone }),
+      split: (c, n) => g.splitStock(c, n),
+      listForeign: (cty: CountryId, ind: IndustryId) => { const c = makeForeignListing(g.s, g.wx.rng, cty, ind, g.wx.fx(cty)); if (c) g.reindex(); return c; },
+    };
+  }
+
+  /** 株式分割：1株をn株に。保有株・平均取得単価（総額は不変）・注文・チャートをあわせて調整する */
+  splitStock(c: Company, n: number) {
+    if (!(n >= 2) || !Number.isInteger(n)) return;
+    const s = this.s;
+    const d = (x: number) => x / n;
+    c.price = d(c.price); c.prevClose = d(c.prevClose); c.dayOpen = d(c.dayOpen); c.dayHigh = d(c.dayHigh); c.dayLow = d(c.dayLow);
+    c.dayVolume *= n; c.shares *= n; c.lastEps = d(c.lastEps);
+    if (c.consensusEps !== undefined) c.consensusEps = d(c.consensusEps);
+    if (c.offerPrice !== undefined) c.offerPrice = d(c.offerPrice);
+    if (c.action?.price !== undefined) c.action.price = d(c.action.price);
+    for (const k of c.candles) { k.o = d(k.o); k.h = d(k.h); k.l = d(k.l); k.c = d(k.c); k.v *= n; }
+    for (const t of c.ticks) { t.p = d(t.p); if (t.v) t.v *= n; }
+    const h = s.holdings[c.id];
+    if (h) { h.shares *= n; h.reserved *= n; }
+    for (const o of s.orders) if (o.companyId === c.id) { o.qty *= n; o.price = d(o.price); }
+    const f = s.flow;
+    if (f) { if (f.buy[c.id]) f.buy[c.id] *= n; if (f.sell[c.id]) f.sell[c.id] *= n; }
+    if (h?.shares) this.emit({ type: 'notice', text: `${c.name}が1株→${n}株の株式分割。保有株は${h.shares.toLocaleString()}株になりました`, tone: 'gold' });
   }
 
   on(fn: (e: GameEvent) => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -186,6 +276,7 @@ export class Game implements ConvHost {
   ledger(cat: LedgerCat, label: string, amount: number) {
     const s = this.s;
     if (!amount) return;
+    this.wx?.onLedger(cat, amount);
     const L = (s.ledger ??= []);
     L.unshift({ id: s.nextId++, tick: s.tick, day: this.day, cat, label, amount: Math.round(amount), balance: Math.round(s.cash) });
     if (L.length > MAX_LEDGER) L.length = MAX_LEDGER;
@@ -610,6 +701,7 @@ export class Game implements ConvHost {
       rollDay(s, day);
       rollGold(gold, day);
       stepEconomy(s, this.rng);
+      this.wx.day(day);
       stepFundamentals(s, this.rng);
       stepScheduled(s, this.rng, day);
       stepEarnings(s, this.rng, day);
@@ -633,6 +725,7 @@ export class Game implements ConvHost {
       }
       for (const x of this.exts()) x.stepDay(day);
     }
+    this.wx.tick();
     stepPrices(s, this.rng);
     stepGold(gold, this.rng, s.economy);
     this.processOrders();
@@ -652,7 +745,7 @@ export class Game implements ConvHost {
     if (s.news[0] && s.news[0].id !== newsBefore) {
       for (const n of s.news) {
         if (n.id === newsBefore) break;
-        if (n.importance >= 2) this.emit({ type: 'news', title: n.title, importance: n.importance });
+        if (n.importance >= 2) this.emit({ type: 'news', title: n.title, importance: n.importance, cat: n.cat });
       }
     }
     this.updateExtremes();
@@ -827,7 +920,7 @@ export class Game implements ConvHost {
     // 2) 上場廃止日を迎えた銘柄
     for (const c of [...s.companies]) if (c.action && c.status !== 'delisted' && day >= c.action.endDay) this.delist(c, c.action.kind);
     // 3) 新しいIPOの告知
-    const active = s.companies.filter((c) => c.status !== 'delisted').length;
+    const active = s.companies.filter((c) => c.status !== 'delisted' && (!c.cty || c.cty === 'mizuho')).length;
     const upcoming = s.ipos.filter((i) => i.status === 'upcoming').length;
     const rate = active + upcoming >= MAX_LISTED ? 0 : active < MIN_LISTED + 3 ? 1 / 6 : 1 / 16;
     if (upcoming < 3 && this.rng.next() < rate) announceIpo(s, this.rng, day);
@@ -881,6 +974,7 @@ export class Game implements ConvHost {
     const day = this.day;
     const pop = firstDayPop(ipo, s, this.rng);
     c.listedDay = day;
+    this.wx?.record('ipo', `${c.name}（${c.ticker}）が瑞穂国市場に新規上場`, 'pos', { company: c.id, country: 'mizuho' });
     c.offerPrice = ipo.offer;
     c.price = c.prevClose = c.dayOpen = c.dayHigh = c.dayLow = ipo.offer;
     c.pendingShock = Math.log(1 + pop);
@@ -890,7 +984,7 @@ export class Game implements ConvHost {
     s.companies.push(c);
     this.reindex();
     let cap = 0;
-    for (const x of s.companies) if (x.status !== 'delisted') cap += marketCap(x);
+    for (const x of s.companies) if (x.status !== 'delisted' && isHome(x)) cap += marketCap(x);
     s.economy.indexBase = (cap / before) * 1000;
     ipo.status = 'listed';
     // 抽選
@@ -928,6 +1022,7 @@ export class Game implements ConvHost {
   /** 上場廃止。理由に応じて保有株を精算する */
   private delist(c: Company, reason: DelistReason = 'bankrupt') {
     const s = this.s;
+    if (c.price * c.shares > 5e11 || s.holdings[c.id]?.shares) this.wx?.record(reason === 'bankrupt' ? 'bankrupt' : 'merger', `${c.name}（${c.ticker}）が${REASON_NAME[reason]}で上場廃止`, reason === 'bankrupt' ? 'neg' : 'neu', { company: c.id, country: (c.cty ?? 'mizuho') as CountryId });
     const before = marketIndex(s);
     const a = c.action;
     for (const o of s.orders.filter((x) => x.companyId === c.id)) { s.orders = s.orders.filter((x) => x !== o); this.releaseOrder(o); }
@@ -981,7 +1076,7 @@ export class Game implements ConvHost {
     s.companies = s.companies.filter((x) => x !== c);
     this.reindex();
     let cap = 0;
-    for (const x of s.companies) if (x.status !== 'delisted') cap += marketCap(x);
+    for (const x of s.companies) if (x.status !== 'delisted' && isHome(x)) cap += marketCap(x);
     s.economy.indexBase = (cap / before) * 1000;
     pushNews(s, { title: `${c.name}（${c.ticker}）が上場廃止`, body: `理由：${REASON_NAME[reason]}。${note}。`, importance: 2, tone: reason === 'bankrupt' || reason === 'standards' ? 'neg' : 'neu', sectors: [c.sector], companies: [], kind: 'company' });
     this.afterChange();

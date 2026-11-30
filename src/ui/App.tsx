@@ -40,6 +40,7 @@ import { ConvStaff } from './pages/conv/ConvStaff';
 import { ConvEquipment } from './pages/conv/ConvEquipment';
 import { ConvStores } from './pages/conv/ConvStores';
 import { ConvAnalytics } from './pages/conv/ConvAnalytics';
+import { WORLD_NAV, WorldApp, worldActive } from './pages/world';
 
 const NAV = [
   { group: '投資', items: [
@@ -52,6 +53,7 @@ const NAV = [
     { path: '/news', label: '経済ニュース', icon: Newspaper },
     { path: '/calendar', label: 'イベントカレンダー', icon: CalendarDays },
   ] },
+  { group: '世界経済', items: WORLD_NAV },
   { group: '事業（コンビニ経営）', items: [
     { path: '/conv', label: '店舗ビュー', icon: StoreIcon },
     { path: '/conv/products', label: '商品・仕入れ', icon: ShoppingBasket },
@@ -82,6 +84,7 @@ const NAV = [
 
 function isActive(path: string, cur: string) {
   if (path === '/') return cur === '/';
+  if (path === '/world' || path.startsWith('/world/')) return worldActive(path, cur);
   if (path === '/market') return cur === '/market' || cur.startsWith('/stock/');
   if (path === '/casino') return cur === '/casino';
   if (path === '/conv') return cur === '/conv';
@@ -192,7 +195,7 @@ function BottomNav() {
   const cur = route.value;
   const items = [
     { path: '/', label: 'ホーム', icon: LayoutDashboard, on: cur === '/' },
-    { path: '/market', label: '投資', icon: CandlestickChart, on: ['/market', '/stock', '/sectors', '/portfolio', '/bonds', '/estate'].some((p) => cur === p || cur.startsWith(p + '/')) },
+    { path: '/market', label: '投資', icon: CandlestickChart, on: ['/market', '/stock', '/sectors', '/portfolio', '/bonds', '/estate', '/world', '/news', '/calendar'].some((p) => cur === p || cur.startsWith(p + '/')) },
     { path: '/conv', label: '事業', icon: StoreIcon, on: cur.startsWith('/conv') },
     { path: '/casino', label: '娯楽', icon: Dices, on: ['/casino', '/lottery', '/racing'].some((p) => cur === p || cur.startsWith(p + '/')) },
   ];
@@ -268,6 +271,7 @@ function Page() {
   const parts = r.split('/').filter(Boolean);
   if (parts[0] === 'stock' && parts[1]) return <StockDetail id={parts[1]} />;
   if (parts[0] === 'estate') return <EstateApp path={r} />;
+  if (parts[0] === 'world') return <WorldApp path={r} />;
   if (parts[0] === 'lottery') return <LotteryApp path={r} />;
   if (parts[0] === 'racing') return <RacingApp path={r} />;
   switch (r) {

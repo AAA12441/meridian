@@ -1,0 +1,285 @@
+/* ===== 世界経済 ===== */
+.flag { display: inline-block; flex: none; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14); vertical-align: middle; }
+.co-logo { flex: none; }
+
+.wx-tabs { position: relative; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); margin: -4px 0 4px; }
+.wx-tabs::-webkit-scrollbar { display: none; }
+.wx-tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; font-size: 12.5px; font-weight: 600; color: var(--sub); white-space: nowrap; position: relative; }
+.wx-tabs a svg { width: 14px; height: 14px; }
+.wx-tabs a:hover { color: var(--text); }
+.wx-tabs a.on { color: var(--text); }
+.wx-tabs a.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--gold); }
+.wx .page-head { margin-bottom: 0; }
+
+.wx-masthead { display: inline-flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 12px; letter-spacing: 0.04em; color: var(--gold-2); border: 1px solid rgba(209, 169, 84, 0.35); padding: 5px 10px; border-radius: var(--r-1); }
+.wx-masthead svg { width: 14px; height: 14px; }
+
+/* 指標カードの帯 */
+.wx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--panel); overflow: hidden; }
+.wx-kpis .wx-stat { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0 -1px -1px 0; }
+.wx-stat { display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'l l' 'v sp' 's s'; align-items: center; column-gap: 8px; padding: 10px 14px; min-width: 0; text-align: left; background: none; border: 0; color: inherit; font: inherit; }
+.wx-stat .l { grid-area: l; font-size: 11.5px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx-stat .v { grid-area: v; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
+.wx-stat .s { grid-area: s; font-size: 11px; color: var(--sub); font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx-stat .sp { grid-area: sp; align-self: center; }
+.wx-stat.click { cursor: pointer; border-radius: var(--r-1); }
+.wx-stat.click:hover { background: var(--panel-2); }
+.wx-stat.on { background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--gold); }
+.wx-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.wx-metrics .wx-stat { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0 -1px -1px 0; border-radius: 0; }
+.wx-metrics .wx-stat .v { font-size: 15px; }
+.wx-metrics.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wx-senti { position: relative; display: block; height: 5px; margin-top: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--down), #3a4559 50%, var(--up)); }
+.wx-senti i { position: absolute; top: -3px; width: 2px; height: 11px; background: var(--text); transform: translateX(-1px); }
+.wx-level { display: inline-flex; gap: 2px; vertical-align: middle; margin-top: 4px; }
+.wx-level i { width: 7px; height: 6px; border-radius: 1px; background: var(--panel-3); }
+.wx-level i.on { background: var(--gold); }
+.wx-level.pos i.on { background: var(--up); }
+.wx-level.neg i.on { background: var(--down); }
+
+.wx-phase i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+.wx-phase.sm { font-size: 10.5px; padding: 0 5px; }
+.ph-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; margin-right: 5px; vertical-align: middle; }
+.wx-cty { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: inherit; min-width: 0; }
+a.wx-cty:hover span { color: var(--gold-2); }
+.wx-mini { display: block; overflow: visible; }
+.wx-hbar { position: relative; display: block; height: 6px; background: var(--panel-3); border-radius: 1px; overflow: hidden; min-width: 40px; }
+.wx-hbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 1px; }
+.wx-hbar.signed::after { content: ''; position: absolute; left: 50%; top: -1px; bottom: -1px; width: 1px; background: var(--line-2); }
+.wx-stars { letter-spacing: 1px; font-size: 12px; color: var(--line-2); }
+.wx-stars i { font-style: normal; }
+.wx-stars i.on { color: var(--gold); }
+.sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex: none; }
+.cm { display: inline-grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; flex: none; font-style: normal; color: #0b0f16; font-weight: 700; font-size: 8px; vertical-align: middle; }
+.cm.lg { width: 22px; height: 22px; font-size: 10.5px; }
+
+.wx-t td { padding: 6px 10px; }
+.wx-t td:first-child { padding-left: 14px; }
+.t tr.sel td { background: var(--panel-2); }
+.t tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--gold); }
+
+/* ランキング・横棒リスト */
+.wx-rank { list-style: none; margin: 0; padding: 4px 0; }
+.wx-rank li { display: grid; grid-template-columns: 22px minmax(0, 1.1fr) minmax(40px, 1fr) 82px; align-items: center; gap: 8px; padding: 5px 14px; font-size: 12.5px; cursor: pointer; }
+.wx-rank li:hover { background: var(--panel-2); }
+.wx-rank li.gap { border-top: 1px dashed var(--line-2); margin-top: 4px; padding-top: 8px; }
+.wx-rank li > .num:last-child { text-align: right; }
+.wx-rank .rk { color: var(--mute); font-size: 11px; }
+.wx-rank .nm { font-weight: 600; }
+.wx-rank li:has(.stg) { grid-template-columns: minmax(0, 1.2fr) 58px minmax(40px, 1fr) 64px; }
+.wx-rank .stg { white-space: nowrap; }
+.wx-bars { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.wx-bars li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(40px, 1fr) 76px; align-items: center; gap: 8px; font-size: 12.5px; }
+.wx-bars li > :last-child { text-align: right; white-space: nowrap; }
+.wx-bars li > a { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx-bars li > a:hover { color: var(--gold-2); }
+.wx-bars li.gap { border-top: 1px dashed var(--line-2); padding-top: 6px; }
+
+.wx-maplink { display: flex; align-items: center; gap: 12px; padding: 14px; }
+.wx-maplink > svg { width: 22px; height: 22px; color: var(--gold); flex: none; }
+.wx-maplink > svg:last-child { margin-left: auto; color: var(--sub); width: 16px; }
+
+.wx-events { list-style: none; margin: 0; padding: 0; }
+.wx-events li { padding: 9px 14px; border-bottom: 1px solid rgba(31, 42, 58, 0.7); display: grid; gap: 2px; font-size: 12.5px; }
+.wx-events li:last-child { border-bottom: 0; }
+.wx-cal { list-style: none; margin: 0; padding: 0; }
+.wx-cal li { display: grid; grid-template-columns: 54px 1fr; gap: 8px; padding: 7px 14px; border-bottom: 1px solid rgba(31, 42, 58, 0.7); font-size: 12.5px; }
+.wx-cal li:last-child { border-bottom: 0; }
+.wx-cal li.imp .t { font-weight: 600; }
+.wx-cal .d { color: var(--gold); font-size: 11.5px; padding-top: 1px; }
+.wx-cal .b { display: grid; min-width: 0; }
+.wx-cal .t { display: flex; align-items: center; gap: 6px; }
+
+/* 地図 */
+.wmap { position: relative; }
+.wmap-canvas { position: relative; width: 100%; background: #070b12; border-radius: 0 0 var(--r-2) var(--r-2); overflow: hidden; }
+.wmap-canvas canvas { display: block; touch-action: manipulation; }
+.wmap-tip { position: absolute; z-index: 5; pointer-events: none; min-width: 200px; max-width: 260px; background: rgba(17, 24, 34, 0.96); border: 1px solid var(--line-2); border-radius: var(--r-1); padding: 8px 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); display: grid; gap: 3px; }
+.map-legend { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 11.5px; }
+.lg-grad { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--sub); position: relative; }
+.lg-grad i { display: block; width: 180px; height: 8px; border-radius: 2px; }
+.lg-grad .mid { position: absolute; left: calc(50% ); transform: translateX(-50%); top: 12px; font-size: 10px; }
+.lg-grad:has(.mid) { padding-bottom: 12px; }
+.lg-cat { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.lg-cat span { display: inline-flex; align-items: center; gap: 5px; color: var(--sub); }
+.lg-cat i { width: 10px; height: 10px; border-radius: 2px; }
+.wx-modes { display: flex; gap: 6px; flex-wrap: wrap; }
+.wx-mappanel { overflow: hidden; align-self: start; }
+.wx-mappanel .wmap-canvas { border-radius: var(--r-2) var(--r-2) 0 0; }
+.wx-list { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow-y: auto; }
+.wx-list button { display: grid; grid-template-columns: 8px 18px auto 1fr; align-items: center; gap: 8px; width: 100%; padding: 6px 12px; background: none; border: 0; border-bottom: 1px solid rgba(31, 42, 58, 0.6); text-align: left; cursor: pointer; font-size: 12.5px; }
+.wx-list button:hover { background: var(--panel-2); }
+.wx-list .sw { width: 8px; height: 22px; border-radius: 1px; }
+.wx-list .nm { font-weight: 600; white-space: nowrap; }
+.wx-list .v { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
+
+.dl.one { grid-template-columns: 1fr; }
+.dl.one > div:nth-child(even) { padding-left: 0; border-left: 0; }
+.dl.one > div:nth-child(odd) { padding-right: 0; }
+.dl.one > div { padding: 6px 0; }
+.dl dd.txt { font-family: var(--sans); }
+
+/* 国家・産業の見出し */
+.wx-chead { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.wx-chead .flag { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18), 0 6px 18px rgba(0, 0, 0, 0.4); border-radius: 3px; }
+.wx-chead-q { display: flex; gap: 0; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--panel); margin-left: auto; }
+.wx-chead-q > div { display: grid; padding: 8px 14px; border-right: 1px solid var(--line); min-width: 120px; }
+.wx-chead-q > div:last-child { border-right: 0; }
+.wx-chead-q .l { font-size: 11px; color: var(--sub); white-space: nowrap; }
+.wx-chead-q b { font-size: 17px; font-weight: 500; }
+.wx-indmark { width: 44px; height: 44px; border-radius: 8px; flex: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); opacity: 0.85; }
+.wx-trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.wx-trio > div { display: grid; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-1); padding: 6px 8px; }
+.wx-trio .l { font-size: 11px; color: var(--sub); }
+.wx-trio b { font-size: 13.5px; font-weight: 500; white-space: nowrap; }
+.wx-mix { margin-top: 8px; }
+.bar-stack { display: flex; height: 8px; border-radius: 2px; overflow: hidden; margin: 4px 0; background: var(--panel-3); }
+.bar-stack i { display: block; height: 100%; }
+.wx-mix .lg { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; color: var(--sub); }
+.wx-mix .lg span { display: inline-flex; align-items: center; gap: 4px; }
+.wx-mix .lg i { width: 8px; height: 8px; border-radius: 2px; }
+.wx-mix .lg b { color: var(--text); font-weight: 400; }
+.wx-npc { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wx-npc li { display: grid; grid-template-columns: 118px minmax(50px, 1fr) 118px; align-items: center; gap: 10px; font-size: 12.5px; }
+.wx-npc .l { color: var(--sub); }
+.wx-npc li > :last-child { text-align: right; }
+.wx-pol { list-style: none; margin: 0; padding: 0; }
+.wx-pol li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 14px; border-bottom: 1px solid rgba(31, 42, 58, 0.7); font-size: 12.5px; }
+.wx-pol li .tiny.sub:not(.num) { grid-column: 1; display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.wx-pol li .num { grid-row: 1; grid-column: 2; }
+
+/* サプライチェーン */
+.wx-sc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; }
+.sc-wrap { overflow-x: auto; padding: 4px 0; border-right: 1px solid var(--line); }
+.sc { display: block; margin: 0 auto; width: 100%; min-width: 760px; height: auto; }
+.sc-node { cursor: pointer; }
+.sc-node rect:first-child { fill: var(--panel-2); stroke: var(--line-2); stroke-width: 1; }
+.sc-node:hover rect:first-child { stroke: var(--sub); }
+.sc-node.sel rect:first-child { stroke: var(--gold); stroke-width: 1.6; fill: #1f2a3a; }
+.sc-node.up rect:first-child { stroke: #5b8def; }
+.sc-node.down rect:first-child { stroke: rgba(240, 212, 143, 0.7); }
+.sc-node text { font-family: var(--sans); font-size: 11px; fill: var(--text); }
+.sc-node text.v { font-family: var(--mono); font-size: 10px; fill: var(--sub); }
+.sc-node:focus { outline: none; }
+.sc-node:focus-visible rect:first-child { stroke: var(--gold); }
+.wx-sc-side { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.wx-co { display: inline-flex; align-items: center; gap: 5px; font-family: var(--mono); }
+.wx-co:hover { color: var(--gold-2); }
+
+.wx-note { display: flex; gap: 8px; align-items: flex-start; padding: 9px 12px; border: 1px solid rgba(91, 141, 239, 0.3); background: rgba(91, 141, 239, 0.07); border-radius: var(--r-1); font-size: 12.5px; color: var(--sub); }
+.wx-note svg { width: 15px; height: 15px; color: #8fb0ff; flex: none; margin-top: 2px; }
+.wx-note b { color: var(--text); }
+.wx-note a { text-decoration: underline; }
+@media (min-width: 1201px) { .wx-sticky { position: sticky; top: calc(var(--top) + 12px); align-self: start; } }
+
+/* 世界経済史 */
+.wx-chip { display: inline-flex; align-items: center; gap: 5px; }
+.wx-chip svg { width: 12px; height: 12px; }
+.wx-tl { list-style: none; margin: 0; padding: 6px 0; position: relative; }
+.wx-tl li { display: grid; grid-template-columns: 62px 26px 1fr; gap: 8px; padding: 7px 14px; align-items: start; font-size: 13px; position: relative; }
+.wx-tl li::before { content: ''; position: absolute; left: 96px; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.wx-tl .d { font-size: 11.5px; color: var(--sub); padding-top: 4px; }
+.wx-tl .ic { position: relative; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line-2); color: var(--sub); }
+.wx-tl .ic svg { width: 12px; height: 12px; }
+.wx-tl li.pos .ic { color: var(--up); border-color: rgba(30, 201, 143, 0.5); }
+.wx-tl li.neg .ic { color: var(--down); border-color: rgba(240, 74, 93, 0.5); }
+.wx-tl .tx { display: grid; gap: 3px; padding-top: 2px; }
+.wx-tl .meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 11.5px; color: var(--sub); }
+
+/* 年次レポート */
+.wx-report-lead { background: linear-gradient(135deg, rgba(209, 169, 84, 0.1), transparent 60%), var(--panel); border-color: rgba(209, 169, 84, 0.3); }
+.wx-report-lead .lead { font-size: 15px; line-height: 1.8; margin-top: 4px; }
+.wx-vs { display: grid; gap: 8px; }
+.wx-vs > div { display: grid; grid-template-columns: 130px 80px 1fr; align-items: center; gap: 10px; font-size: 12.5px; }
+.wx-vs .l { color: var(--sub); }
+.wx-vs b { font-size: 15px; font-weight: 500; text-align: right; }
+.wx-plain { margin: 0; padding: 8px 14px 10px 30px; font-size: 12.5px; display: grid; gap: 4px; }
+
+/* 銘柄プロフィール */
+.wx-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.wx-two .wx-bars li { grid-template-columns: minmax(0, 1.3fr) minmax(30px, 1fr) 40px; }
+.wx-rel { display: grid; gap: 6px; }
+.wx-rel > div { display: grid; grid-template-columns: 76px 1fr; gap: 8px; align-items: center; }
+.wx-moat { padding: 8px 10px; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-1); line-height: 1.6; }
+.wx-acts { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; }
+.wx-acts li { display: grid; grid-template-columns: 112px 1fr; gap: 8px; }
+
+/* ニュース */
+.news-mast { border-top: 3px double rgba(209, 169, 84, 0.55); border-bottom: 1px solid var(--line); padding: 10px 0 8px; display: grid; gap: 4px; }
+.nm-brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.nm-short { font-family: var(--display); font-weight: 700; font-size: 24px; letter-spacing: 0.12em; color: var(--gold-2); }
+.nm-name { font-family: var(--display); font-size: 15px; letter-spacing: 0.04em; color: var(--text); }
+.nm-sub { display: flex; gap: 14px; font-size: 12px; color: var(--sub); flex-wrap: wrap; }
+.news-data { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; padding: 6px 8px; font-size: 12px; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-1); }
+.news-data b { font-weight: 500; }
+.news-impact { display: grid; gap: 3px; margin-top: 6px; font-size: 12px; color: var(--sub); }
+.news-impact > div { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; }
+.news-impact .tag { font-size: 10.5px; }
+.news-cty, .news-ind { display: inline-flex; align-items: center; gap: 4px; color: var(--sub); }
+.news-cty:hover, .news-ind:hover { color: var(--gold-2); }
+
+/* 株式市場の国別フィルタ */
+.mkt-filters { display: grid; gap: 8px; }
+.chip.cty { display: inline-flex; align-items: center; gap: 5px; }
+.chip.cty .mute { font-size: 10.5px; }
+.sym .tk .flag { margin-right: 5px; vertical-align: -1px; }
+
+/* 設定 */
+.wx-confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--bg-2); }
+.wx-confirm > div { display: grid; }
+.wx-confirm p { grid-column: span 2; }
+
+/* ダッシュボードの世界経済カード */
+.wdc-body { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; padding: 12px 14px; align-items: center; }
+.wdc-body:hover { background: var(--panel-2); }
+.wdc-nums { display: flex; gap: 18px; }
+.wdc-nums > div { display: grid; }
+.wdc-nums .label { font-size: 11px; color: var(--sub); white-space: nowrap; }
+.wdc-nums b { font-size: 17px; font-weight: 500; }
+.wdc-phases { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: flex-end; }
+.wdc-ph { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.wdc-news { grid-column: span 2; display: flex; gap: 8px; align-items: center; font-size: 13px; min-width: 0; border-top: 1px solid var(--line); padding-top: 9px; }
+
+/* 8列は数値と小さなグラフが省略されずに収まる幅でだけ使う */
+@media (min-width: 1641px) { .wx-kpis.k8 { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+@media (min-width: 1201px) and (max-width: 1640px) { .wx-kpis.k8 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 1200px) {
+  .wx-kpis.k8 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wx-sc-grid { grid-template-columns: 1fr; }
+  .sc-wrap { border-right: 0; border-bottom: 1px solid var(--line); }
+  .wx-chead-q { margin-left: 0; }
+}
+@media (max-width: 900px) {
+  .wx-kpis, .wx-kpis.k8 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wx-stat { padding: 9px 12px; }
+  .wx-stat .v { font-size: 15.5px; }
+  .wx-metrics, .wx-metrics.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wx-rank li { padding: 5px 12px; grid-template-columns: 20px minmax(0, 1.2fr) minmax(30px, 0.8fr) 74px; }
+  .wx-rank li:has(.stg) { grid-template-columns: minmax(0, 1.3fr) 54px minmax(30px, 0.7fr) 56px; }
+  .wx-chead { gap: 12px; }
+  .wx-chead .flag { width: 60px; height: 40px; }
+  .wx-chead h1 { font-size: 19px; }
+  .wx-chead-q { width: 100%; }
+  .wx-chead-q > div { flex: 1; min-width: 0; padding: 7px 10px; }
+  .wx-chead-q b { font-size: 14.5px; }
+  .wx-npc li { grid-template-columns: 96px minmax(40px, 1fr) 96px; gap: 8px; }
+  .wx-two { grid-template-columns: 1fr; }
+  .wx-vs > div { grid-template-columns: 110px 70px 1fr; }
+  .wx-tl li { grid-template-columns: 50px 24px 1fr; padding: 7px 12px; }
+  .wx-tl li::before { left: 85px; }
+  .wdc-body { grid-template-columns: 1fr; }
+  .wdc-phases { justify-content: flex-start; }
+  .wdc-news { grid-column: auto; }
+  .lg-grad i { width: 120px; }
+  .wx-list { max-height: none; }
+  .map-legend { padding: 8px 10px; }
+  .nm-short { font-size: 20px; }
+  .nm-name { font-size: 13px; }
+  .wx-tabs a { padding: 8px 10px; }
+  .wx-acts li { grid-template-columns: 1fr; gap: 0; }
+  .wx-modes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
+  .wx-modes::-webkit-scrollbar { display: none; }
+  .wx .t td, .wx .t th { padding-left: 6px; padding-right: 6px; }
+  .wx .t td:first-child, .wx .t th:first-child { padding-left: 10px; }
+  .wx .t td:last-child, .wx .t th:last-child { padding-right: 10px; }
+}

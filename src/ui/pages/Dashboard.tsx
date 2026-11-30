@@ -3,7 +3,6 @@ import { Activity, AlertTriangle, ArrowRight, Briefcase, CalendarClock, Candlest
 import { CYCLES, SECTOR_MAP, START_CASH } from '../../engine/data';
 import { REASON_NAME } from '../../engine/corporate';
 import { INCOME_CATS, LEDGER_CAT_NAME, type LedgerCat } from '../../engine/ledger';
-import { worldState } from '../../engine/world';
 import { goldAsk } from '../../engine/gold';
 import { dayChange, marketIndex } from '../../engine/market';
 import type { CycleState } from '../../engine/types';
@@ -11,6 +10,10 @@ import { game, hrefOf, navigate, rev } from '../store';
 import { AssetChart } from '../components/charts';
 import { CountUp, Empty, Logo, Spark, isMobile } from '../components/common';
 import { NewsList } from './News';
+import { COUNTRY_MAP, MEDIA_SHORT } from '../../engine/wx';
+import { Flag as WxFlag } from '../components/wx/Flag';
+import { CoLogo } from '../components/wx/CompanyLogo';
+import { PhaseTag } from '../components/wx/util';
 import { cls, dayLabel, elapsedLabel, gameDate, pct, px, shortYen, signedYen, tone, yen } from '../format';
 
 const CYCLE_ORDER: CycleState[] = ['recovery', 'expansion', 'boom', 'bubble', 'bust', 'slowdown', 'recession', 'crisis'];
@@ -22,8 +25,9 @@ export function EconomyPanel() {
   const upcoming = [...e.scheduled].sort((a, b) => a.day - b.day);
   const day = game.day;
   const label = { cpi: '消費者物価指数', rate: '金融政策会合', gdp: '四半期GDP' };
-  const w = worldState(game.s);
-  const intl = [{ name: 'FOMC（米国の金融政策）', day: w.fomc.day, fc: w.fomc.forecast === null ? '' : `予想 ${w.fomc.forecast === 0 ? '据え置き' : (w.fomc.forecast > 0 ? '+' : '') + w.fomc.forecast.toFixed(2) + '%'}・` }, { name: '米国雇用統計', day: w.nfp.day, fc: w.nfp.forecast === null ? '' : `予想 +${w.nfp.forecast}万人・` }];
+  const w = { tension: game.wx.w.tension };
+  const A = game.wx.country('armelia');
+  const intl = [{ name: 'AFR（アルメリアの金融政策）', day: A.nextMeeting, fc: A.consensus === null ? '' : `予想 ${A.consensus === 0 ? '据え置き' : (A.consensus > 0 ? '+' : '') + A.consensus.toFixed(2) + '%'}・` }];
   return (
     <section class="panel">
       <div class="panel-head"><h2><Gauge />経済状況</h2><span class={cls('tag', def.tone === 'pos' ? 'pos' : def.tone === 'neg' ? 'neg' : '')}>{def.name}</span></div>
@@ -39,8 +43,8 @@ export function EconomyPanel() {
         <div><div class="label">インフレ率</div><div class={cls('value', e.inflation > 3.5 ? 'down' : '')}>{e.inflation.toFixed(2)}%</div></div>
         <div><div class="label">実質GDP成長率</div><div class={cls('value', tone(e.gdp))}>{e.gdp.toFixed(2)}%</div></div>
         <div><div class="label">資源価格指数</div><div class="value">{e.oil.toFixed(1)}</div></div>
-        <div><div class="label">ドル円</div><div class="value">{w.fx.toFixed(2)}<span class={cls('tiny', tone(w.fx - w.fxPrevClose))}> {pct(w.fx / w.fxPrevClose - 1)}</span></div></div>
-        <div><div class="label">米国政策金利</div><div class="value">{w.usRate.toFixed(2)}%</div></div>
+        <div><div class="label">アルム円</div><div class="value">{A.fx.toFixed(2)}<span class={cls('tiny', tone(A.fx - A.fxPrev))}> {pct(A.fx / A.fxPrev - 1)}</span></div></div>
+        <div><div class="label">アルメリア政策金利</div><div class="value">{A.rate.toFixed(2)}%</div></div>
         <div style={{ gridColumn: 'span 2', borderRight: 0 }}>
           <div class="row between"><span class="label">地政学リスク</span><span class={cls('num small', w.tension > 0.6 ? 'down' : '')}>{w.tension > 0.6 ? '高い' : w.tension > 0.3 ? 'やや高い' : '落ち着いている'}</span></div>
           <div class="bar" style={{ height: 6, marginTop: 6 }}><i style={{ width: `${w.tension * 100}%`, background: w.tension > 0.6 ? 'var(--down)' : 'var(--gold)' }} /></div>
@@ -78,7 +82,7 @@ function Movers() {
     const ch = dayChange(c);
     return (
       <tr class="click" onClick={() => navigate(`/stock/${c.id}`)}>
-        <td><div class="sym"><Logo c={c} size={22} /><span class="tk">{c.ticker}</span><span class="nm ellipsis hide-sm">{c.name}</span></div></td>
+        <td><div class="sym"><CoLogo c={c} size={22} /><span class="tk">{c.ticker}</span><span class="nm ellipsis hide-sm">{c.name}</span></div></td>
         <td class="num">{px(c.price)}</td>
         <td class={cls('num', tone(ch))}>{pct(ch)}</td>
       </tr>
@@ -269,10 +273,9 @@ function Briefing() {
   }
   const label = { cpi: '消費者物価指数の発表', rate: '金融政策会合', gdp: 'GDPの発表' };
   for (const ev of s.economy.scheduled) if (ev.day - day >= 0 && ev.day - day <= 7) items.push({ tone: 'neu', icon: Gauge, text: label[ev.kind], sub: ev.day === day ? '本日' : `あと${ev.day - day}日${ev.kind === 'rate' ? '・国債や銀行株が動きやすい' : ''}`, go: '/news' });
-  const wd = worldState(s);
-  if (wd.fomc.day - day >= 0 && wd.fomc.day - day <= 5) items.push({ tone: 'neu', icon: Globe, text: 'FOMC（米国の金融政策）', sub: `あと${wd.fomc.day - day}日・為替と株価が大きく動きやすい`, go: '/news' });
-  if (wd.nfp.day - day >= 0 && wd.nfp.day - day <= 3) items.push({ tone: 'neu', icon: Globe, text: '米国雇用統計の発表', sub: `あと${wd.nfp.day - day}日`, go: '/news' });
-  if (wd.tension > 0.6) items.push({ tone: 'neg', icon: Globe, text: '地政学リスクが高まっています', sub: '原油・金・円が動きやすい局面です', go: '/news' });
+  const afr = game.wx.country('armelia');
+  if (afr.nextMeeting - day >= 0 && afr.nextMeeting - day <= 5) items.push({ tone: 'neu', icon: Globe, text: 'AFR（アルメリアの金融政策）', sub: `あと${afr.nextMeeting - day}日${afr.consensus !== null ? `・予想 ${afr.consensus === 0 ? '据え置き' : (afr.consensus > 0 ? '+' : '') + afr.consensus.toFixed(2) + '%'}` : ''}・為替と株価が大きく動きやすい`, go: '/world/country/armelia' });
+  if (game.wx.w.tension > 0.6) items.push({ tone: 'neg', icon: Globe, text: '地政学リスクが高まっています', sub: '原油・金・円が動きやすい局面です', go: '/world' });
   for (const i of s.ipos) if (i.status === 'upcoming') items.push({ tone: i.app ? 'neu' : 'gold', icon: Rocket, text: `${i.company.name}のIPO${i.app ? 'に申込済み' : '・申込受付中'}`, sub: `公募 ${i.offer.toLocaleString()}円・上場まであと${i.listDay - day}日`, go: '/market' });
   if (s.conv.arrears > 0) items.push({ tone: 'neg', icon: AlertTriangle, text: 'コンビニの経費が未払いです', sub: `未払金 ${yen(Math.round(s.conv.arrears))}・入金されると自動で支払います`, go: '/conv/stores' });
   for (const st of s.conv.stores) {
@@ -354,7 +357,7 @@ function Holdings() {
         <ul class="hold-list">
           {rows.slice(0, 6).map(({ c, h, value, pl }) => (
             <li><button onClick={() => navigate(`/stock/${c!.id}`)}>
-              <Logo c={c!} size={26} />
+              <CoLogo c={c!} size={26} />
               <span class="hl-name"><b>{c!.ticker}</b><span class="tiny sub ellipsis">{c!.name}・{h.shares.toLocaleString()}株</span></span>
               <span class="hl-val"><b class="num">{yen(Math.round(value))}</b><span class={cls('tiny num', tone(dayChange(c!)))}>本日 {pct(dayChange(c!))}</span></span>
               <span class={cls('hl-pl', pl >= 0 ? 'pos' : 'neg')}><b class="num">{pct(pl / h.cost, 1)}</b><span class="tiny num">{signedYen(Math.round(pl))}</span></span>
@@ -362,6 +365,31 @@ function Holdings() {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** 世界経済のまとめ（世界経済ダッシュボードへの入口） */
+function WorldCard() {
+  rev.value;
+  const wx = game.wx;
+  const st = wx.worldStats();
+  const top = game.s.news.find((n) => n.kind === 'world' && n.importance >= 2) ?? game.s.news.find((n) => n.kind === 'world');
+  const majors = (['armelia', 'huaron', 'eisen', 'indra', 'albion'] as const).map((id) => wx.country(id));
+  return (
+    <section class="panel wx-dash-card">
+      <div class="panel-head"><h2><Globe />世界経済</h2><a class="link" href={hrefOf('/world')}>世界経済を見る<ArrowRight /></a></div>
+      <a class="wdc-body" href={hrefOf('/world')}>
+        <div class="wdc-nums">
+          <div><span class="label">世界の成長率</span><b class={cls('num', tone(st.growth - 1))}>{st.growth >= 0 ? '+' : ''}{st.growth.toFixed(1)}%</b></div>
+          <div><span class="label">世界のインフレ率</span><b class={cls('num', st.infl > 4 ? 'down' : '')}>{st.infl.toFixed(1)}%</b></div>
+          <div><span class="label">世界株価指数</span><b class="num">{st.stk.toFixed(0)}</b></div>
+        </div>
+        <div class="wdc-phases">
+          {majors.map((c) => <span class="wdc-ph"><WxFlag spec={COUNTRY_MAP[c.id].flag} size={16} /><span>{COUNTRY_MAP[c.id].short}</span><PhaseTag p={c.phase} small /></span>)}
+        </div>
+        {top && <div class="wdc-news"><span class="tag world">{MEDIA_SHORT}</span><span class="ellipsis">{top.title}</span></div>}
+      </a>
     </section>
   );
 }
@@ -382,6 +410,7 @@ export function Dashboard() {
         <div class="span-6"><Holdings /></div>
         <div class="span-6"><IncomeSources /></div>
         <div class="span-12"><Movers /></div>
+        <div class="span-12"><WorldCard /></div>
         <div class="span-4"><EconomyPanel /></div>
         <section class="panel span-4">
           <div class="panel-head"><h2><Newspaper />最新経済ニュース</h2><a class="link" href={hrefOf('/news')}>すべて<ArrowRight /></a></div>

@@ -243,3 +243,44 @@ export function AssetChart({ assets, index, height = 260 }: { assets: { t: numbe
   }, [assets, assets.length, assets[assets.length - 1]?.v, index?.length]);
   return <div ref={el} style={{ height, position: 'relative' }} />;
 }
+
+/** 日付つきの系列（世界経済の四半期データなど）を描く汎用の折れ線 */
+export interface DaySeries { name: string; color: string; data: { d: number; v: number }[]; area?: boolean; scale?: 'left' | 'right' }
+export function SeriesChart({ series, height = 220, fmt = (v: number) => v.toFixed(2), base }: { series: DaySeries[]; height?: number; fmt?: (v: number) => string; base?: number }) {
+  const el = useRef<HTMLDivElement>(null);
+  const st = useRef<{ chart: IChartApi; s: ISeriesApi<any>[]; key: string } | null>(null);
+  const fmtRef = useRef(fmt);
+  fmtRef.current = fmt;
+  const shape = series.map((x) => `${x.name}:${x.area ? 1 : 0}:${x.scale ?? 'r'}`).join('|');
+  useEffect(() => {
+    const node = el.current!;
+    const chart = createChart(node, {
+      ...baseOptions(node, false), height,
+      localization: { timeFormatter: (t: Time) => timeLabel(t as number, false), priceFormatter: (p: number) => fmtRef.current(p) },
+      handleScroll: false, handleScale: false,
+    } as any);
+    const s = series.map((x) => x.area
+      ? chart.addSeries(AreaSeries, { lineColor: x.color, topColor: x.color + '33', bottomColor: x.color + '00', lineWidth: 2, priceLineVisible: false, priceScaleId: x.scale ?? 'right' })
+      : chart.addSeries(LineSeries, { color: x.color, lineWidth: 2, priceLineVisible: false, priceScaleId: x.scale ?? 'right' }));
+    if (series.some((x) => x.scale === 'left')) chart.applyOptions({ leftPriceScale: { visible: true, borderColor: '#1f2a3a' } });
+    if (base !== undefined && s[0]) s[0].createPriceLine({ price: base, color: 'rgba(138,154,178,0.45)', lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false });
+    st.current = { chart, s, key: '' };
+    const ro = new ResizeObserver(() => { chart.applyOptions({ width: node.clientWidth }); chart.timeScale().fitContent(); });
+    ro.observe(node);
+    return () => { ro.disconnect(); chart.remove(); st.current = null; };
+  }, [shape, height, base]);
+  useEffect(() => {
+    const c = st.current;
+    if (!c) return;
+    const key = series.map((x) => `${x.data.length}:${x.data[x.data.length - 1]?.v ?? ''}`).join('|');
+    if (key === c.key) return;
+    c.key = key;
+    series.forEach((x, i) => {
+      const m = new Map<number, number>();
+      for (const p of x.data) if (Number.isFinite(p.v)) m.set(EPOCH + p.d * 86400, p.v);
+      c.s[i]?.setData([...m.entries()].sort((a, b) => a[0] - b[0]).map(([t, v]) => ({ time: t as UTCTimestamp, value: v })));
+    });
+    c.chart.timeScale().fitContent();
+  });
+  return <div ref={el} class="series-chart" style={{ height, position: 'relative' }} />;
+}

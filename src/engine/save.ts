@@ -22,14 +22,44 @@ export function checksum(str: string): string {
 /** 小数は4桁に丸めて保存（容量を半分程度に。ゲーム上の誤差は無視できる） */
 const round4 = (_k: string, v: unknown) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e4) / 1e4 : v);
 
+/**
+ * チャート（日足・ティック）は列ごとの配列に詰め替えて保存する（キー名の繰り返しをなくし、時刻は差分で持つ）。
+ * 圧縮後の容量が約4割減る。読み込み時に unpackSeries で元の形に戻す。旧形式のセーブはそのまま読める。
+ */
+const SERIES_KEYS = new Set(['candles', 'ticks']);
+function packSeries(k: string, v: unknown): unknown {
+  if (!SERIES_KEYS.has(k) || !Array.isArray(v) || v.length < 2 || typeof v[0] !== 'object' || v[0] === null || typeof v[0].t !== 'number') return round4(k, v);
+  const keys = Object.keys(v[0]);
+  if (!v.every((x) => x && typeof x === 'object' && Object.keys(x).length === keys.length)) return v;
+  const cols = keys.map((key) => key === 't' ? v.map((x, i) => (i ? x.t - v[i - 1].t : x.t)) : v.map((x) => x[key]));
+  return { $col: keys, d: cols };
+}
+function unpackSeries(o: any, depth = 0): void {
+  if (!o || typeof o !== 'object' || depth > 6) return;
+  if (Array.isArray(o)) { for (const x of o) unpackSeries(x, depth + 1); return; }
+  for (const k of Object.keys(o)) {
+    const v = o[k];
+    if (v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.$col) && Array.isArray(v.d)) {
+      const keys: string[] = v.$col; const n = v.d[0]?.length ?? 0; const out = new Array(n); let t = 0;
+      for (let i = 0; i < n; i++) {
+        const row: any = {};
+        keys.forEach((key, j) => { if (key === 't') { t = i ? t + v.d[j][i] : v.d[j][i]; row.t = t; } else row[key] = v.d[j][i]; });
+        out[i] = row;
+      }
+      o[k] = out;
+    } else if (v && typeof v === 'object') unpackSeries(v, depth + 1);
+  }
+}
+
 export function serialize(state: GameState): string {
-  const data = JSON.stringify(state, round4);
+  const data = JSON.stringify(state, packSeries);
   const env = { app: 'kabu-casino', version: SAVE_VERSION, savedAt: Date.now(), checksum: checksum(data) };
   return JSON.stringify({ ...env, data: '@@DATA@@' }).replace('"@@DATA@@"', data);
 }
 
 /** 旧バージョンのデータを現行形式に変換する */
 export function migrate(d: any, from: number): GameState {
+  unpackSeries(d); // 列形式で保存したチャートを元の形に戻す（旧形式ならそのまま）
   if (from < 2) { d.pendingCasino ??= []; d.jackpotPool ??= 1_000_000; }
   if (from < 3) { d.rouletteHistory ??= []; d.indexHistory ??= []; }
   d.slotFree ??= null;

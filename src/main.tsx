@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import './styles/main.css';
 import './styles/conv.css';
+import './styles/world.css';
 import { App } from './ui/App';
 import { boot, ready } from './ui/store';
 import { startAudio } from './audio/bind';

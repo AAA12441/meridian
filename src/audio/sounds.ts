@@ -122,6 +122,28 @@ def('nt.rank', { bus: 'notify', len: 2.6, cool: 1500, max: 1, cache: true, rev: 
   [84, 88, 91, 96].forEach((n, i) => inst.bell(c, o, n, t + 1.13 + i * 0.06, 1, 0.025));
 } });
 
+// ===== 世界経済 =====
+def('nt.cb', { bus: 'notify', len: 1.4, cool: 2500, max: 1, cache: true, rev: 0.4, build: (c, o, t) => {
+  // 中央銀行の発表：低い鐘と2音
+  fm(c, o, { f: midi(62), t, dur: 1.2, gain: 0.05, ratio: 2.76, index: 1.1, indexDecay: 0.6 });
+  inst.vibes(c, o, 74, t + 0.25, 0.7, 0.04); inst.vibes(c, o, 81, t + 0.45, 0.8, 0.035);
+} });
+def('nt.crisis', { bus: 'notify', len: 1.6, cool: 6000, max: 1, cache: true, rev: 0.4, build: (c, o, t) => {
+  // 経済危機：低い警告音（あおらない控えめな音量）
+  [0, 0.42].forEach((d) => { tone(c, o, { f: midi(50), t: t + d, dur: 0.38, gain: 0.06, type: 'triangle', lp: 900 }); tone(c, o, { f: midi(53), t: t + d, dur: 0.38, gain: 0.04, type: 'triangle', lp: 900 }); });
+  inst.strings(c, o, [50, 53, 57], t + 0.1, 1.0, 0.008);
+} });
+def('nt.tech', { bus: 'notify', len: 1.1, cool: 3000, max: 1, cache: true, rev: 0.35, build: (c, o, t) => {
+  // 技術革新：きらめく上昇音
+  [76, 81, 86, 91, 95].forEach((n, i) => inst.bell(c, o, n, t + i * 0.06, 0.6, 0.03));
+} });
+def('nt.ipo', { bus: 'notify', len: 0.9, cool: 3000, max: 1, cache: true, rev: 0.3, build: (c, o, t) => {
+  inst.marimba(c, o, 72, t, 0.07); inst.marimba(c, o, 79, t + 0.08, 0.07); inst.bell(c, o, 88, t + 0.18, 0.6, 0.035);
+} });
+def('nt.govt', { bus: 'notify', len: 0.8, cool: 3000, max: 1, cache: true, rev: 0.3, build: (c, o, t) => {
+  inst.vibes(c, o, 69, t, 0.5, 0.04); inst.vibes(c, o, 76, t + 0.14, 0.6, 0.035);
+} });
+
 // ===== 株式 =====
 def('st.order', { bus: 'sfx', len: 0.18, cool: 120, max: 2, cache: true, build: (c, o, t) => {
   noise(c, o, { t, dur: 0.02, gain: 0.08, filter: 'bandpass', freq: 3000, q: 2 });

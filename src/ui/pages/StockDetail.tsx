@@ -6,9 +6,14 @@ import { ArrowLeft, BarChart3, Building2, Clock, ListOrdered, Newspaper, Shoppin
 import { MAX_OWNERSHIP, SECTOR_MAP, TAX_RATE, TRADE_UNIT, priceLimit } from '../../engine/data';
 import { bidAsk, dayChange, dayTime, eps, fairValue, limitState, marketCap, per, spreadRate, tickTime } from '../../engine/market';
 import type { Candle, Company, OrderType, Side } from '../../engine/types';
-import { game, navigate, rev, settings, toast, toggleFavorite } from '../store';
+import { game, hrefOf, navigate, rev, settings, toast, toggleFavorite } from '../store';
 import { StockChart, type ChartMarker } from '../components/charts';
-import { Dots, Empty, FlashNum, Logo } from '../components/common';
+import { Dots, Empty, FlashNum } from '../components/common';
+import { CoLogo } from '../components/wx/CompanyLogo';
+import { Flag } from '../components/wx/Flag';
+import { COUNTRY_MAP, INDUSTRY_MAP, STAGE_NAME } from '../../engine/wx';
+import { isHome } from '../../engine/market';
+import { CompanyProfilePanel, FinancialsPanel } from './stockProfile';
 import { NewsList } from './News';
 import { ActionBanner } from './Corporate';
 import { REASON_NAME } from '../../engine/corporate';
@@ -246,19 +251,23 @@ export function StockDetail({ id }: { id: string }) {
         <button class="link" onClick={() => history.length > 1 ? history.back() : navigate('/market')}><ArrowLeft />戻る</button>
       </div>
       <div class="quote-head">
-        <Logo c={c} size={44} />
+        <CoLogo c={c} size={44} />
         <div>
           <div class="row"><h1>{c.name}</h1><button class={cls('icon-btn', fav && 'fav-on')} onClick={() => toggleFavorite(c.id)} aria-label={fav ? 'お気に入りから外す' : 'お気に入りに追加'} aria-pressed={fav}><Star fill={fav ? 'currentColor' : 'none'} /></button></div>
-          <div class="row small sub"><span class="mono">{c.ticker}</span><span>{sec.name}</span>{c.action && <span class={cls('tag', c.action.kind === 'bankrupt' || c.action.kind === 'standards' ? 'neg' : 'gold')}>上場廃止予定</span>}</div>
+          <div class="row wrap small sub"><span class="mono">{c.ticker}</span>
+            <a class="wx-cty" href={hrefOf(`/world/country/${c.cty ?? 'mizuho'}`)}><Flag spec={COUNTRY_MAP[c.cty ?? 'mizuho'].flag} size={16} />{COUNTRY_MAP[c.cty ?? 'mizuho'].short}</a>
+            {c.ind ? <a href={hrefOf(`/world/industry/${c.ind}`)} class="link">{INDUSTRY_MAP[c.ind].name}<span class="tag" style={{ marginLeft: 4 }}>{STAGE_NAME[game.wx.industry(c.ind).stage]}</span></a> : <span>{sec.name}</span>}{c.action && <span class={cls('tag', c.action.kind === 'bankrupt' || c.action.kind === 'standards' ? 'neg' : 'gold')}>上場廃止予定</span>}</div>
         </div>
         <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
           <div class="px"><FlashNum value={c.price} text={px(c.price)} /></div>
           <div class={cls('chg', tone(ch))}>{ch >= 0 ? '+' : ''}{px(c.price - c.prevClose)}（{pct(ch)}）</div>
+          {!isHome(c) && (() => { const d = COUNTRY_MAP[c.cty!]; const fx = game.wx.fx(c.cty); return <div class="small sub num" title="円建て株価は現地の株価と為替の両方で動きます">現地 {d.ccy.sym}{px(c.price / fx)}・1{d.ccy.name}＝{fx >= 10 ? fx.toFixed(2) : fx.toFixed(4)}円</div>; })()}
           {limitState(c) && <span class={cls('tag', limitState(c) === 'up' ? 'pos' : 'neg')}>{limitState(c) === 'up' ? 'ストップ高' : 'ストップ安'}</span>}
           {held && <div class={cls('small num', tone(heldPl))}>取得来 {pct(heldPl / held.cost, 2)}（{signedYen(Math.round(heldPl))}）</div>}
         </div>
       </div>
       <ActionBanner c={c} />
+      {!isHome(c) && <div class="wx-note small"><Building2 size={14} /><span>海外銘柄です。株価は円換算で表示・売買し、円建ての値動きには<b>現地の株価</b>と<b>為替（{COUNTRY_MAP[c.cty!].ccy.name}／円）</b>の両方が含まれます。</span></div>}
       <div class="grid g-12">
         <section class="panel span-9">
           <div class="chart-toolbar">
@@ -328,6 +337,8 @@ export function StockDetail({ id }: { id: string }) {
             </div>
           </div>
         </section>
+        <CompanyProfilePanel c={c} />
+        <FinancialsPanel c={c} />
         <section class="panel span-6">
           <div class="panel-head"><h2><Newspaper />関連ニュース</h2></div>
           {news.length ? <NewsList items={news} /> : <Empty>この銘柄に関するニュースはまだありません。</Empty>}

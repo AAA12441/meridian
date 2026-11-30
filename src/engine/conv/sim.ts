@@ -47,6 +47,9 @@ let estateHooks: ConvEstateHooks = {};
 export function setConvEstateHooks(h: ConvEstateHooks) { estateHooks = h; }
 /** 大型競馬開催日などの集客イベント（Game が登録） */
 let eventTraffic: (s: GameState, day: number) => number = () => 1;
+/** 世界の商品価格（小麦・米・コーヒー）による仕入れ原価の倍率（世界経済エンジンから設定） */
+let commodityCost: (s: GameState, cat: string) => number = () => 1;
+export function setConvCommodityCost(fn: (s: GameState, cat: string) => number) { commodityCost = fn; }
 export function setConvEventTraffic(fn: (s: GameState, day: number) => number) { eventTraffic = fn; }
 
 export interface Basket { seg: SegmentId; items: number[]; amount: number }
@@ -127,7 +130,7 @@ export class ConvSim {
     const sup = SUPPLIERS.find((x) => x.id === supplier)!;
     const pb = this.c.pb.includes(p.cat) ? 0.88 : 1;
     const bulk = qty >= 150 ? 0.94 : qty >= 50 ? 0.97 : 1;
-    return p.cost * COST_MULT * this.c.priceLevel * sup.costMult * pb * bulk;
+    return p.cost * COST_MULT * this.c.priceLevel * sup.costMult * pb * bulk * commodityCost(this.h.s, p.cat);
   }
   refPrice(pi: number) { return PRODUCTS[pi].price * this.c.priceLevel; }
   logisticsFee(st?: Store): number {

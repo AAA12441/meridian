@@ -5,6 +5,7 @@ import { loadGame, loadSettings, saveGame, saveLocalSync, saveSettings, clearSav
 import { connectCloud } from './cloud';
 import type { Difficulty, Settings } from '../engine/types';
 import { sfx } from './sfx';
+import { SCENARIOS } from '../engine/wx/scenarios';
 
 export const ready = signal(false);
 export const rev = signal(0);          // 状態変化のたびに増える（描画トリガー）
@@ -151,12 +152,13 @@ export function navigate(path: string) {
   route.value = path;
 }
 
-export async function newGame(difficulty: Difficulty) {
-  attach(new Game(newState(difficulty)));
+export async function newGame(difficulty: Difficulty, scenario?: string) {
+  attach(new Game(newState(difficulty, undefined, scenario)));
   rankUp.value = null;
   bankrupt.value = false;
   await saveNow();
-  toast(`新しいゲームを開始しました（難易度：${difficulty === 'easy' ? 'やさしい' : difficulty === 'hard' ? 'むずかしい' : 'ふつう'}）`, 'gold');
+  const sc = scenario && scenario !== 'standard' ? SCENARIOS.find((x) => x.id === scenario)?.name : '';
+  toast(`新しいゲームを開始しました（難易度：${difficulty === 'easy' ? 'やさしい' : difficulty === 'hard' ? 'むずかしい' : 'ふつう'}${sc ? `・${sc}` : ''}）`, 'gold');
   navigate('/');
 }
 

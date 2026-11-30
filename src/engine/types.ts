@@ -2,7 +2,8 @@ import type { ConvState } from './conv/types';
 
 export type SectorId =
   | 'infra' | 'food' | 'pharma' | 'finance' | 'realestate' | 'energy' | 'cyber'
-  | 'semi' | 'ai' | 'robotics' | 'biotech' | 'space' | 'startup';
+  | 'semi' | 'ai' | 'robotics' | 'biotech' | 'space' | 'startup'
+  | 'auto' | 'industrial' | 'consumer' | 'materials' | 'logistics' | 'telecom';
 
 export type CycleState =
   | 'boom' | 'expansion' | 'slowdown' | 'recession' | 'crisis' | 'recovery' | 'bubble' | 'bust';
@@ -50,6 +51,16 @@ export interface Company {
   consensusEps?: number; // 次回決算の市場予想EPS
   earningsDay: number;   // 次回決算日
   lastEps: number;
+  /** 所属国家（未設定は瑞穂国＝国内）。海外企業の株価は円換算で保持し、現地通貨建ては為替で求める */
+  cty?: import('./wx/types').CountryId;
+  /** 所属産業（世界経済エンジンの産業サイクル・サプライチェーンに連動） */
+  ind?: import('./wx/types').IndustryId;
+  /** 財務（円）：現金・有利子負債・純資産。四半期ごとに更新 */
+  cash?: number;
+  debt?: number;
+  equity?: number;
+  /** 直近の企業行動（表示用） */
+  acts?: { d: number; t: string }[];
 }
 
 export interface Holding { shares: number; reserved: number; cost: number }
@@ -103,6 +114,14 @@ export interface NewsItem {
   sectors: SectorId[];
   companies: string[];
   kind: 'macro' | 'sector' | 'company' | 'earnings' | 'forecast' | 'indicator' | 'world';
+  /** 世界経済ニュースのカテゴリ・関連国家・関連産業（世界経済エンジンが付与） */
+  cat?: import('./wx/types').NewsCat;
+  countries?: import('./wx/types').CountryId[];
+  inds?: import('./wx/types').IndustryId[];
+  /** 指標の市場予想・結果・差 */
+  data?: { label: string; fc: number; act: number; unit: string };
+  /** 想定される影響（短期・中長期）。確実な値動きを保証するものではない */
+  impact?: { short: string; long: string };
 }
 
 export interface ScheduledEvent {
@@ -169,6 +188,8 @@ export interface GameState {
   /** 共通ウォレットの取引履歴 */
   ledger?: import('./ledger').LedgerEntry[];
   world?: import('./world').WorldState;
+  /** 世界経済エンジン（国家・産業・資源・為替） */
+  wx?: import('./wx/types').WxState;
   gold?: import('./gold').GoldState;
   /** 特定口座（源泉徴収あり）の年間損益と源泉徴収額 */
   tax?: { year: number; gain: number; withheld: number; on: boolean; paidTotal: number; history: { year: number; gain: number; tax: number }[] };

@@ -11,7 +11,7 @@ const days = (g: Game, n: number) => { for (let i = 0; i < n * 8; i++) g.step();
 
 test('株式：1株単位・1日の買付上限・保有上限', () => {
   const g = mk();
-  const c = g.s.companies.filter((x) => x.status === 'listed').sort((a, b) => a.shares * a.price - b.shares * b.price)[0]; // 最も小さい銘柄
+  const c = g.s.companies.filter((x) => x.status === 'listed' && (!x.cty || x.cty === 'mizuho')).sort((a, b) => a.shares * a.price - b.shares * b.price)[0]; // 国内で最も小さい銘柄
   c.health = 5; // テスト中に破綻・上場廃止されないように
   expect(g.marketOrder(c.id, 'buy', 1.5).ok).toBe(false); // 端数は不可
   const L = g.limits(c.id);
@@ -37,6 +37,7 @@ test('株式：値幅制限（ストップ高・ストップ安）を超えな�
       g.step();
       for (const c of g.s.companies) {
         if (c.listedDay !== undefined && c.listedDay === g.day) continue;
+        if (c.cty && c.cty !== 'mizuho') continue; // 海外市場には値幅制限がない
         const [lo, hi] = limitBand(c);
         expect(c.price).toBeGreaterThanOrEqual(lo - 1e-6);
         expect(c.price).toBeLessThanOrEqual(hi + 1e-6);
@@ -102,7 +103,8 @@ test('金：グラム単位で売買、スプレッドがあり、総資産に�
     days(h, 20);
     if (h.gold.price > p0) up++;
   }
-  expect(up).toBeGreaterThan(18);
+  // 為替（アルム円）の変動も金の円建て価格に乗るため、以前より結果がばらつく。過半数で上がれば良い
+  expect(up).toBeGreaterThan(16);
 });
 
 test('税金：特定口座で譲渡益に20.315%、損失と通算して還付、年が変わるとリセット', () => {

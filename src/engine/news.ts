@@ -1,4 +1,5 @@
 import { CYCLES, DAYS_PER_QUARTER, DIFFICULTY, SECTOR_MAP, SECTORS } from './data';
+import { wxOf } from './wx/registry';
 import { eps } from './market';
 import { gauss, pick, weighted, type Rng } from './rng';
 import type { Company, CycleState, GameState, NewsItem, SectorId } from './types';
@@ -151,7 +152,8 @@ export function stepEconomy(s: GameState, r: Rng) {
   e.sentiment += (def.sentiment - e.sentiment) * 0.05 + gauss(r) * 0.03;
   e.sentiment = Math.max(-1, Math.min(1, e.sentiment));
   e.gdp += (def.gdp - e.gdp) * 0.04 + gauss(r) * 0.03;
-  e.oil = Math.max(40, Math.min(220, e.oil * Math.exp((100 - e.oil) * 0.0006 + gauss(r) * 0.012)));
+  // 原油は世界経済エンジンの資源市場が決める（エンジンがない旧データのみここで動かす）
+  if (!s.wx) e.oil = Math.max(40, Math.min(220, e.oil * Math.exp((100 - e.oil) * 0.0006 + gauss(r) * 0.012)));
   e.inflation += ((e.gdp - 2) * 0.12 + (e.oil - 100) * 0.008 + 2 - e.inflation) * 0.01 + gauss(r) * 0.015 - (e.rate - 2) * 0.002;
   e.inflation = Math.max(-1.5, Math.min(9, e.inflation));
 
@@ -294,8 +296,12 @@ const fmtEps = (x: number) => `${x.toFixed(x >= 100 || x <= -100 ? 0 : 1)}円`;
 /** 財務悪化と倒産判定 */
 export function stepDistress(s: GameState, r: Rng, day: number, onDelist: (c: Company) => void) {
   const e = s.economy;
-  const bad = e.state === 'crisis' || e.state === 'bust' || e.state === 'recession' ? 3 : 1;
+  const badHome = e.state === 'crisis' || e.state === 'bust' || e.state === 'recession' ? 3 : 1;
+  const wx = wxOf(s);
   for (const c of s.companies) {
+    // 海外企業は所属国の景気で判定
+    const ph = c.cty && c.cty !== 'mizuho' && wx?.ready ? wx.country(c.cty).phase : null;
+    const bad = ph ? (ph === 'crisis' || ph === 'depression' || ph === 'recession' ? 3 : 1) : badHome;
     if (c.status === 'delisted') continue;
     if (c.status === 'distressed') {
       if (c.delistDay !== undefined && day >= c.delistDay) onDelist(c);

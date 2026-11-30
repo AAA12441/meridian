@@ -44,6 +44,10 @@ export const hasReno = (p: Prop, id: RenoId) => p.renos.some((r) => r.id === id)
 /** 状態による家賃の補正 */
 export const condRent = (cond: number) => 0.85 + 0.15 * (cond / 100);
 
+/** データセンター・IT需要の倍率（世界のデータセンター産業の需要に連動。世界経済エンジンから設定） */
+let itDemand: (s: GameState) => number = () => 1;
+export function setEstateItDemand(fn: (s: GameState) => number) { itDemand = fn; }
+
 /** 地域の需要指数（1=標準） */
 export function regionDemand(st: EstateState, s: GameState, rid: RegionId, src: DemandSrc, day: number): number {
   const def = REGION_MAP[rid];
@@ -66,7 +70,7 @@ export function regionDemand(st: EstateState, s: GameState, rid: RegionId, src: 
       break;
     }
     case 'logi': d *= 1 + (e.gdp - 2) * 0.02; break;
-    case 'it': d *= 1 + (e.gdp - 2) * 0.01; break;
+    case 'it': d *= (1 + (e.gdp - 2) * 0.01) * itDemand(s); break;
     case 'res': d *= 1 - (e.rate - 2) * 0.015; break;
   }
   return clamp(d, 0.2, 3);
