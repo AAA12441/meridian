@@ -1,0 +1,315 @@
+import { useState } from 'preact/hooks';
+import {
+  LayoutDashboard, CandlestickChart, Layers, Briefcase, Newspaper, Dices, CircleDot, Cherry, Trophy, History, Settings as Cog,
+  Pause, Play, Spade, Club, Dice5, Menu, Crown, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart,
+  Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays,
+} from 'lucide-preact';
+import { RANKS } from '../engine/data';
+import { CYCLES } from '../engine/data';
+import { game, rev, route, navigate, hrefOf, settings, setSettings, toasts, rankUp, bankrupt, newGame } from './store';
+import { CountUp, Modal } from './components/common';
+import { cls, elapsedLabel, gameDate, signedYen, tone, yen, shortYen } from './format';
+import { sfx } from './sfx';
+import { Dashboard } from './pages/Dashboard';
+import { Market } from './pages/Market';
+import { StockDetail } from './pages/StockDetail';
+import { Sectors } from './pages/Sectors';
+import { Bonds } from './pages/Bonds';
+import { CalendarPage } from './pages/Calendar';
+import { EstateApp } from './pages/estate';
+import { LotteryApp } from './pages/lottery';
+import { RacingApp } from './pages/racing';
+import { VideoPoker } from './pages/VideoPoker';
+import { HiLo } from './pages/HiLo';
+import { Portfolio } from './pages/Portfolio';
+import { NewsPage } from './pages/News';
+import { Lobby } from './pages/Lobby';
+import { Roulette } from './pages/Roulette';
+import { Slots } from './pages/Slots';
+import { Blackjack } from './pages/Blackjack';
+import { Baccarat } from './pages/Baccarat';
+import { Dice } from './pages/Dice';
+import { Achievements } from './pages/Achievements';
+import { HistoryPage } from './pages/History';
+import { SettingsPage } from './pages/Settings';
+import { ConvView } from './pages/conv/ConvView';
+import { ConvProducts } from './pages/conv/ConvProducts';
+import { ConvInventory } from './pages/conv/ConvInventory';
+import { ConvStaff } from './pages/conv/ConvStaff';
+import { ConvEquipment } from './pages/conv/ConvEquipment';
+import { ConvStores } from './pages/conv/ConvStores';
+import { ConvAnalytics } from './pages/conv/ConvAnalytics';
+
+const NAV = [
+  { group: '投資', items: [
+    { path: '/', label: 'ダッシュボード', icon: LayoutDashboard },
+    { path: '/market', label: '株式市場', icon: CandlestickChart },
+    { path: '/sectors', label: 'セクター分析', icon: Layers },
+    { path: '/portfolio', label: 'ポートフォリオ', icon: Briefcase },
+    { path: '/bonds', label: '国債・金', icon: Landmark },
+    { path: '/estate', label: '不動産投資', icon: Building },
+    { path: '/news', label: '経済ニュース', icon: Newspaper },
+    { path: '/calendar', label: 'イベントカレンダー', icon: CalendarDays },
+  ] },
+  { group: '事業（コンビニ経営）', items: [
+    { path: '/conv', label: '店舗ビュー', icon: StoreIcon },
+    { path: '/conv/products', label: '商品・仕入れ', icon: ShoppingBasket },
+    { path: '/conv/inventory', label: '在庫管理', icon: Boxes },
+    { path: '/conv/staff', label: '従業員管理', icon: Users },
+    { path: '/conv/equipment', label: '設備・拡張', icon: Wrench },
+    { path: '/conv/stores', label: '店舗一覧・本部', icon: Building2 },
+    { path: '/conv/analytics', label: '経営分析', icon: PieChart },
+  ] },
+  { group: '娯楽', items: [
+    { path: '/casino', label: 'カジノロビー', icon: Dices },
+    { path: '/lottery', label: '宝くじ', icon: Ticket },
+    { path: '/racing', label: '競馬', icon: Flag },
+    { path: '/casino/roulette', label: 'ルーレット', icon: CircleDot },
+    { path: '/casino/slots', label: 'スロット', icon: Cherry },
+    { path: '/casino/blackjack', label: 'ブラックジャック', icon: Spade },
+    { path: '/casino/baccarat', label: 'バカラ', icon: Club },
+    { path: '/casino/dice', label: 'ダイス', icon: Dice5 },
+    { path: '/casino/poker', label: 'ビデオポーカー', icon: Diamond },
+    { path: '/casino/hilo', label: 'ハイ＆ロー', icon: ArrowUpDown },
+  ] },
+  { group: '記録', items: [
+    { path: '/achievements', label: '実績・称号', icon: Trophy },
+    { path: '/history', label: '取引履歴', icon: History },
+    { path: '/settings', label: '設定', icon: Cog },
+  ] },
+];
+
+function isActive(path: string, cur: string) {
+  if (path === '/') return cur === '/';
+  if (path === '/market') return cur === '/market' || cur.startsWith('/stock/');
+  if (path === '/casino') return cur === '/casino';
+  if (path === '/conv') return cur === '/conv';
+  return cur === path || cur.startsWith(path + '/');
+}
+
+function BrandMark() {
+  return (
+    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+      <rect x="1" y="1" width="30" height="30" rx="4" fill="#111822" stroke="#d1a954" stroke-width="1" />
+      <path d="M7 22 L12 15 L16 18 L22 9 L25 12" fill="none" stroke="#1ec98f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+      <circle cx="22" cy="22" r="4" fill="none" stroke="#d1a954" stroke-width="1.5" />
+      <circle cx="22" cy="22" r="1.4" fill="#d1a954" />
+    </svg>
+  );
+}
+
+function Sidebar() {
+  const cur = route.value;
+  rev.value;
+  const orders = game.s.orders.length;
+  return (
+    <nav class="side" aria-label="メインメニュー">
+      <a class="brand" href={hrefOf('/')}>
+        <BrandMark />
+        <div><div class="brand-name">MERIDIAN</div><div class="brand-sub">株式市場とカジノ</div></div>
+      </a>
+      {NAV.map((g) => (
+        <>
+          <div class="nav-group">{g.group}</div>
+          {g.items.map((it) => (
+            <a href={hrefOf(it.path)} class={cls('nav-item', isActive(it.path, cur) && 'active')} aria-current={isActive(it.path, cur) ? 'page' : undefined} onClick={() => sfx.play('click')}>
+              <it.icon />{it.label}
+              {it.path === '/portfolio' && orders > 0 && <span class="badge" title="未約定の注文">{orders}</span>}
+            </a>
+          ))}
+        </>
+      ))}
+      <div class="side-foot">ゲーム内の架空通貨のみを使用します。換金はできません。</div>
+    </nav>
+  );
+}
+
+function TopBar() {
+  rev.value;
+  const g = game;
+  const s = g.s;
+  const total = g.totalAssets();
+  const stock = g.stockValue();
+  const inv = g.investmentPL();
+  const rank = RANKS[s.rankIndex];
+  const next = RANKS[s.rankIndex + 1];
+  const prog = next ? Math.max(0, Math.min(1, (total - rank.min) / (next.min - rank.min))) : 1;
+  const sp = settings.value.speed;
+  const day = g.day;
+  const gd = gameDate(day);
+  const fun = s.stats.casinoNet + g.lottery.stats().net + g.racing.stats().net;
+  const stats: [string, string, string, boolean?][] = [
+    ['現金残高', yen(s.cash), ''],
+    ['株式評価額', yen(stock), ''],
+    ['国債・金', yen(Math.round(g.bondValue() + g.goldValue())), '', true],
+    ['不動産評価額', yen(g.estate.assets()), '', true],
+    ['負債', g.liabilities() > 0 ? `−${yen(Math.round(g.liabilities()))}` : yen(0), g.liabilities() > 0 ? 'down' : '', true],
+    ['投資損益', signedYen(inv), tone(inv)],
+    ['娯楽損益', signedYen(Math.round(fun)), tone(fun)],
+    ['店舗事業損益', signedYen(Math.round(s.conv.cumOpProfit)), tone(s.conv.cumOpProfit)],
+    ['店舗評価額', yen(g.bizValue()), '', true],
+    ['累計利益', yen(s.stats.cumProfit), 'up', true],
+    ['累計損失', yen(s.stats.cumLoss), 'down', true],
+    ['過去最高資産', yen(s.stats.peakAssets), '', true],
+  ];
+  return (
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="tb-total">
+          <div class="label">純資産 <span class="rank-chip" title={next ? `次のランク「${next.name}」まで ${yen(next.min - total)}` : '最高ランク'}>{rank.name}</span></div>
+          <div class="value"><CountUp value={total} format={(v) => yen(v)} /></div>
+          <div class="rank-bar" aria-hidden="true"><i style={{ width: `${prog * 100}%` }} /></div>
+        </div>
+        <div class="tb-stats">
+          {stats.map(([l, v, t, opt]) => (
+            <div class={cls('tb-stat', opt && 'opt')}><span class="label">{l}</span><span class={cls('value', t)}>{v}</span></div>
+          ))}
+        </div>
+        <div class="tb-mobile" style={{ gridTemplateColumns: '1fr', alignContent: 'center', textAlign: 'right', paddingRight: 10 }}>
+          <span class="tiny sub mono">{gd.year}年目 {gd.month}月{gd.dom}日</span><span class="num small">現金 {shortYen(s.cash)}</span>
+        </div>
+        <div class="tb-clock">
+          <div class="clock-day" title={`ゲーム開始から ${elapsedLabel(day)} 経過（1年＝12か月・1か月＝20営業日）`}>
+            <span class="cd-ym"><b>{gd.year}</b>年目 <b>{gd.month}</b>月</span>
+            <span class="cd-d">{gd.dom}日（{gd.wd}）・{CYCLES[s.economy.state].name}</span>
+          </div>
+          <div class="speed" role="group" aria-label="時間の速さ">
+            <button class={cls(sp === 0 && 'on')} onClick={() => setSettings({ speed: 0 })} aria-label="一時停止" aria-pressed={sp === 0}><Pause /></button>
+            {([1, 2, 4] as const).map((v) => (
+              <button class={cls(sp === v && 'on')} onClick={() => setSettings({ speed: v })} aria-pressed={sp === v} aria-label={`${v}倍速`}>{v === 1 ? <Play /> : `${v}x`}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function BottomNav() {
+  const [open, setOpen] = useState(false);
+  const cur = route.value;
+  const items = [
+    { path: '/', label: 'ホーム', icon: LayoutDashboard, on: cur === '/' },
+    { path: '/market', label: '投資', icon: CandlestickChart, on: ['/market', '/stock', '/sectors', '/portfolio', '/bonds', '/estate'].some((p) => cur === p || cur.startsWith(p + '/')) },
+    { path: '/conv', label: '事業', icon: StoreIcon, on: cur.startsWith('/conv') },
+    { path: '/casino', label: '娯楽', icon: Dices, on: ['/casino', '/lottery', '/racing'].some((p) => cur === p || cur.startsWith(p + '/')) },
+  ];
+  return (
+    <>
+      <nav class="bottom-nav" aria-label="モバイルメニュー">
+        {items.map((it) => (
+          <a href={hrefOf(it.path)} class={cls(it.on && 'on')} onClick={() => setOpen(false)}><it.icon />{it.label}</a>
+        ))}
+        <button class={cls(open && 'on')} onClick={() => setOpen(!open)} aria-expanded={open}><Menu />メニュー</button>
+      </nav>
+      <div class={cls('mobile-sheet', open && 'open')} onClick={() => setOpen(false)}>
+        <div class="sheet" onClick={(e) => e.stopPropagation()}>
+          {NAV.map((grp) => (
+            <>
+              <div class="sheet-group">{grp.group}</div>
+              {grp.items.map((it) => <a href={hrefOf(it.path)} class={cls(isActive(it.path, cur) && 'on')} onClick={() => setOpen(false)}><it.icon />{it.label}</a>)}
+            </>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Toasts() {
+  return (
+    <div class="toasts" role="status" aria-live="polite">
+      {toasts.value.map((t) => <div class={cls('toast', t.tone)} key={t.id}>{t.text}{t.sub && <div class="s">{t.sub}</div>}</div>)}
+    </div>
+  );
+}
+
+function RankUp() {
+  const idx = rankUp.value;
+  if (idx === null) return null;
+  const r = RANKS[idx];
+  const next = RANKS[idx + 1];
+  return (
+    <div class="overlay" onClick={() => (rankUp.value = null)}>
+      <div class={cls('modal rankup', !settings.value.reduceMotion && 'rankup-anim')} role="dialog" aria-modal="true" style={{ width: 'min(420px, 100%)' }}>
+        <svg class="crest" viewBox="0 0 84 84" aria-hidden="true">
+          <circle cx="42" cy="42" r="40" fill="none" stroke="#d1a954" stroke-width="1" />
+          <circle cx="42" cy="42" r="33" fill="rgba(209,169,84,0.08)" stroke="#d1a954" stroke-width="0.6" stroke-dasharray="2 3" />
+          <path d="M24 52 L28 32 L36 42 L42 28 L48 42 L56 32 L60 52 Z" fill="#d1a954" />
+          <rect x="24" y="54" width="36" height="5" rx="1" fill="#f0d48f" />
+        </svg>
+        <div class="title">RANK UP</div>
+        <div class="name">{r.name}</div>
+        <p class="sub">純資産が{yen(r.min)}を超えました。{next ? `次は「${next.name}」（${yen(next.min)}）です。` : '頂点に到達しました。'}</p>
+        <button class="btn gold lg" style={{ marginTop: 20 }} onClick={() => (rankUp.value = null)}><Crown />続ける</button>
+      </div>
+    </div>
+  );
+}
+
+function Bankrupt() {
+  if (!bankrupt.value) return null;
+  return (
+    <Modal title="資金が尽きました" onClose={() => (bankrupt.value = false)}>
+      <p>現金と保有株式がほぼなくなりました。最初からやり直すか、このまま様子を見ることができます。</p>
+      <p class="sub small">これまでの最高資産：{yen(game.s.stats.peakAssets)}／最大ドローダウン：{(game.s.stats.maxDrawdown * 100).toFixed(1)}%</p>
+      <div class="row" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
+        <button class="btn" onClick={() => (bankrupt.value = false)}>閉じる</button>
+        <button class="btn gold" onClick={() => newGame(game.s.difficulty)}>100万円で再スタート</button>
+      </div>
+    </Modal>
+  );
+}
+
+function Page() {
+  const r = route.value;
+  const parts = r.split('/').filter(Boolean);
+  if (parts[0] === 'stock' && parts[1]) return <StockDetail id={parts[1]} />;
+  if (parts[0] === 'estate') return <EstateApp path={r} />;
+  if (parts[0] === 'lottery') return <LotteryApp path={r} />;
+  if (parts[0] === 'racing') return <RacingApp path={r} />;
+  switch (r) {
+    case '/': return <Dashboard />;
+    case '/market': return <Market />;
+    case '/sectors': return <Sectors />;
+    case '/portfolio': return <Portfolio />;
+    case '/bonds': return <Bonds />;
+    case '/news': return <NewsPage />;
+    case '/calendar': return <CalendarPage />;
+    case '/casino': return <Lobby />;
+    case '/casino/roulette': return <Roulette />;
+    case '/casino/blackjack': return <Blackjack />;
+    case '/casino/baccarat': return <Baccarat />;
+    case '/casino/dice': return <Dice />;
+    case '/casino/poker': return <VideoPoker />;
+    case '/casino/hilo': return <HiLo />;
+    case '/achievements': return <Achievements />;
+    case '/history': return <HistoryPage />;
+    case '/settings': return <SettingsPage />;
+    case '/conv': return <ConvView />;
+    case '/conv/products': return <ConvProducts />;
+    case '/conv/inventory': return <ConvInventory />;
+    case '/conv/staff': return <ConvStaff />;
+    case '/conv/equipment': return <ConvEquipment />;
+    case '/conv/stores': return <ConvStores />;
+    case '/conv/analytics': return <ConvAnalytics />;
+  }
+  if (parts[0] === 'casino' && parts[1] === 'slots') return <Slots theme={parts[2]} />;
+  return <Dashboard />;
+}
+
+export function App() {
+  return (
+    <div class="app">
+      <Sidebar />
+      <div class="main">
+        <TopBar />
+        <main class="content" id="main"><Page /></main>
+      </div>
+      <BottomNav />
+      <Toasts />
+      <RankUp />
+      <Bankrupt />
+    </div>
+  );
+}

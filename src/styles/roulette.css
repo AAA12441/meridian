@@ -1,0 +1,108 @@
+/* ===== ルーレット（高級カジノ：ブラック・ゴールド・深緑） ===== */
+.rl2 { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; align-items: start; }
+.rl2-main { padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rl2-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rl2-top { display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.rl2-wheel .wheel-wrap { max-width: 320px; }
+.rl2-result { min-height: 54px; display: flex; justify-content: center; align-items: center; margin-top: 8px; text-align: left; }
+.rl-preview { border: 1px solid rgba(240, 212, 143, 0.25); background: rgba(0, 0, 0, 0.28); border-radius: 6px; padding: 12px 14px; min-height: 120px; }
+.rl-preview.empty { display: grid; place-items: center; text-align: center; }
+.rl-dl { display: grid; grid-template-columns: 1fr; margin: 8px 0 0; }
+.rl-dl > div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid rgba(240, 212, 143, 0.1); font-size: 12.5px; }
+.rl-dl dt { color: var(--sub); }
+.rl-dl dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.rl-dl.two { grid-template-columns: 1fr 1fr; column-gap: 14px; }
+.rl-mini td { padding: 3px 6px; font-size: 12px; }
+.rl2-tabs { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid rgba(240, 212, 143, 0.15); }
+.rl2-tabs .tabs { border-bottom: 0; }
+.rl2-opts { gap: 10px; padding-bottom: 6px; }
+.rl2-tablewrap { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; padding: 2px 0 6px; }
+.rl-table { display: block; min-width: 100%; height: auto; user-select: none; touch-action: manipulation; cursor: crosshair; }
+.rl-num { font-family: var(--mono); font-size: 17px; font-weight: 500; fill: #f6f1e4; pointer-events: none; }
+.rl-out { font-family: var(--sans); font-size: 15px; font-weight: 600; fill: #f0e6cc; pointer-events: none; }
+.rl-hl { fill: rgba(240, 212, 143, 0.38); stroke: #f0d48f; stroke-width: 1.5; pointer-events: none; }
+.rl-picked { fill: none; stroke: #7fd0ff; stroke-width: 3; stroke-dasharray: 5 3; pointer-events: none; }
+.rl-win-cell { fill: none; stroke: #f0d48f; stroke-width: 4; pointer-events: none; filter: drop-shadow(0 0 6px rgba(240, 212, 143, 0.9)); animation: rlWin 1s ease-in-out infinite; }
+@keyframes rlWin { 50% { stroke-opacity: 0.35; } }
+.no-flash .rl-win-cell, .reduce-motion .rl-win-cell { animation: none; }
+.rl-target { fill: rgba(240, 212, 143, 0.25); stroke: #f0d48f; stroke-width: 1.5; stroke-dasharray: 3 2; pointer-events: none; }
+.rl-armed { fill: rgba(127, 208, 255, 0.2); stroke: #7fd0ff; stroke-width: 2.5; pointer-events: none; }
+.rl-chip { pointer-events: none; animation: rlChipIn 0.22s cubic-bezier(.2, 1.4, .4, 1); transform-box: view-box; }
+@keyframes rlChipIn { from { transform: scale(1.7); opacity: 0; } to { transform: none; opacity: 1; } }
+.rl-chip.won { animation: rlChipWon 0.6s ease-in-out 3; }
+@keyframes rlChipWon { 50% { transform: scale(1.25); filter: drop-shadow(0 0 6px #f0d48f); } }
+.rl-chip.lost { animation: rlChipLost 0.9s ease-in forwards; animation-delay: 0.25s; }
+@keyframes rlChipLost { to { transform: translateY(-90px) scale(0.6); opacity: 0; } }
+.reduce-motion .rl-chip, .reduce-motion .rl-chip.won { animation: none; }
+.reduce-motion .rl-chip.lost { animation: none; opacity: 0.3; }
+.rl2-picker { border: 1px dashed rgba(127, 208, 255, 0.4); border-radius: 6px; padding: 10px 12px; }
+.rl2-trackwrap { padding: 4px 0; }
+.rl-track { width: 100%; height: auto; display: block; user-select: none; }
+.rl-tn { cursor: pointer; }
+.rl-tn:hover circle { stroke: #f0d48f; stroke-width: 2.5; }
+.rl-tn-t { font-family: var(--mono); font-size: 13px; fill: #fff; pointer-events: none; }
+.rl-zone { cursor: pointer; }
+.rl-zone:hover rect { fill: rgba(240, 212, 143, 0.12); }
+.rl-zone-t { font-family: var(--display); font-size: 14px; font-weight: 700; letter-spacing: 0.08em; fill: #f0d48f; pointer-events: none; }
+.rl-tn.off, .rl-zone.off { cursor: not-allowed; opacity: 0.6; }
+.rl-final { min-width: 32px; padding: 0 8px; font-family: var(--mono); }
+.rl2-chips { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid rgba(240, 212, 143, 0.15); padding-top: 12px; }
+.rl-tray { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rl-chip-btn { border: 0; background: none; padding: 0; cursor: grab; border-radius: 50%; touch-action: none; transition: transform 0.12s; line-height: 0; }
+.rl-chip-btn.on { transform: translateY(-5px); filter: drop-shadow(0 0 6px rgba(240, 212, 143, 0.8)); }
+.rl-chip-btn.on::after { content: ''; display: block; width: 18px; height: 3px; background: var(--gold-2); border-radius: 2px; margin: 3px auto 0; }
+.rl-chip-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.rl-custom { display: flex; gap: 4px; align-items: center; }
+.rl-custom .input { width: 110px; height: 30px; }
+.rl-ghost { position: fixed; z-index: 100; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5)); }
+.rl-betlist { max-height: 300px; overflow-y: auto; }
+.rl-bet-row { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid rgba(31, 42, 58, 0.6); }
+.rl-amt { width: 96px; height: 30px; font-size: 12.5px; }
+.rl-pnl { display: grid; grid-template-columns: 30px 1fr; gap: 2px; }
+.rl-pnl-zero .rl-pnl-cell { height: 100%; }
+.rl-pnl-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; }
+.rl-pnl-cell { border-radius: 2px; padding: 2px 1px; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 34px; overflow: hidden; }
+.rl-pnl-cell .n { font-family: var(--mono); font-size: 10px; font-weight: 600; }
+.rl-pnl-cell .n.red { color: #ffb3ba; } .rl-pnl-cell .n.black { color: #e4e9f0; } .rl-pnl-cell .n.green { color: #9ff0c9; }
+.rl-pnl-cell .v { font-family: var(--mono); font-size: 8.5px; color: #fff; white-space: nowrap; letter-spacing: -0.03em; }
+.rl-freq { display: grid; grid-template-columns: repeat(37, minmax(0, 1fr)); gap: 1px; height: 64px; align-items: end; }
+.rl-freq > div { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+.rl-freq i { display: block; min-height: 1px; border-radius: 1px 1px 0 0; }
+.rl-freq i.red { background: #c53643; } .rl-freq i.black { background: #8a96a8; } .rl-freq i.green { background: #1d9a66; }
+.rl-freq span { display: none; }
+@media (max-width: 1200px) {
+  .rl2 { grid-template-columns: 1fr; }
+  .rl2-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+}
+@media (max-width: 900px) {
+  .rl2-main { padding: 10px; }
+  .rl2-top { grid-template-columns: 1fr; }
+  .rl2-wheel .wheel-wrap { max-width: 260px; }
+  .rl-chip-btn svg { width: 40px; height: 40px; }
+  .rl2-side { grid-template-columns: 1fr; }
+  .rl-table { min-width: 560px; }
+  .rl2-tablewrap.zoomed .rl-table { min-width: 0; }
+  .rl-dl.two { grid-template-columns: 1fr; }
+  .rl-freq span { display: none; }
+}
+
+/* ===== スピン時のカメラ演出（ホイールへズームイン） ===== */
+.rl-page { overflow-x: clip; }
+.rl2-wheel { position: relative; }
+.rl2-wheel .wheel-wrap { transition: transform 0.9s cubic-bezier(.22, .9, .25, 1), filter 0.9s; transform-origin: 8% 45%; will-change: transform; }
+.rl2-wheel.cam { z-index: 61; }
+.rl2-wheel.cam .wheel-wrap { transform: scale(1.32); filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 30px rgba(240, 212, 143, 0.18)); }
+.rl2-wheel.cam .rl2-result { position: relative; z-index: 2; transform: translateY(48px); transition: transform 0.9s cubic-bezier(.22, .9, .25, 1); }
+.rl2-wheel .rl2-result { transition: transform 0.6s ease; }
+.rl-cam-dim { position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0; transition: opacity 0.7s ease;
+  background: radial-gradient(ellipse at 50% 45%, rgba(0, 0, 0, 0.15) 0%, rgba(0, 0, 0, 0.72) 55%, rgba(0, 0, 0, 0.88) 100%); }
+.rl-cam-dim.on { opacity: 1; }
+.reduce-motion .rl2-wheel .wheel-wrap, .reduce-motion .rl2-result, .reduce-motion .rl-cam-dim { transition: none; }
+.reduce-motion .rl2-wheel.cam .wheel-wrap { transform: none; }
+@media (max-width: 900px) {
+  .rl2-wheel .wheel-wrap { transform-origin: 50% 45%; }
+  .rl2-wheel.cam .wheel-wrap { transform: scale(1.22); }
+  .rl2-wheel.cam .rl2-result { transform: translateY(32px); }
+  /* 確認パネルの高さを固定し、タップしてもテーブルの位置が動かないようにする */
+  .rl2-preview .rl-preview { height: 172px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+}

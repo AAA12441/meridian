@@ -1,0 +1,1023 @@
+import { ACHIEVEMENTS } from './achievements';
+import { DAILY_BUY_SHARE, DAILY_SELL_SHARE, DAYS_PER_QUARTER, DAYS_PER_YEAR, TAX_RATE, DIFFICULTY, MAX_OWNERSHIP, RANKS, TRADE_UNIT, START_CASH, TICKS_PER_DAY, rankIndexFor } from './data';
+import { ConvSim, newConvState, type ConvHost } from './conv/sim';
+import {
+  addMissingCompanies, bidAsk, limitBand, limitFree, createCompanies, dayOf, dayTime, initialEconomy, liquidity, marketCap, marketIndex,
+  rollDay, stepFundamentals, stepPrices, warmup,
+} from './market';
+import { IPO_LOT, MAX_LISTED, MIN_LISTED, REASON_NAME, REASON_SHORT, allotRate, announceDelisting, announceIpo, firstDayPop, maybeStartDelisting } from './corporate';
+import { BOND_MAP, BOND_SPREAD, COUPON_DAYS, bondState, pricePer100, retailRate, stepBondMarket, yieldFor, type BondId, type BondLot } from './bonds';
+import { goldAsk, goldBid, goldState, rollGold, stepGold } from './gold';
+import { stepWorld, worldState } from './world';
+import { MAX_LEDGER, type LedgerCat } from './ledger';
+import type { ExtHost, Extension } from './ext';
+import type { CalEvent } from './calendar';
+import { EstateSim } from './estate';
+import { LotterySim } from './lottery';
+import { RacingSim } from './racing';
+import { setConvEventTraffic } from './conv/sim';
+import { pushNews, randomNews, stepDistress, stepEarnings, stepEconomy, stepScheduled } from './news';
+import { CryptoRng, SeededRng, type Rng } from './rng';
+import type { Company, DelistReason, Difficulty, GameState, Ipo, OrderType, PendingOrder, Side, Stats } from './types';
+
+export const SAVE_VERSION = 7;
+export const MAX_TRADES = 500;
+export const MAX_CASINO = 500;
+export const MAX_ASSET_POINTS = 720;
+
+export type GameEvent =
+  | { type: 'tick' }
+  | { type: 'change' }
+  | { type: 'trade'; side: Side; ticker: string; qty: number; price: number; orderType: OrderType; realized?: number }
+  | { type: 'dividend'; amount: number }
+  | { type: 'rank'; index: number }
+  | { type: 'achievement'; id: string; name: string }
+  | { type: 'news'; title: string; importance: number }
+  | { type: 'delist'; name: string; loss: number }
+  | { type: 'notice'; text: string; tone?: 'pos' | 'neg' | 'neu' | 'gold' }
+  | { type: 'conv' };
+
+export interface Quote {
+  qty: number;
+  price: number;    // 平均約定見込み単価
+  gross: number;
+  fee: number;
+  total: number;    // 買い：支払総額／売り：受取総額
+  impact: number;
+}
+
+export interface Result { ok: boolean; error?: string; qty?: number; price?: number }
+
+function emptyStats(): Stats {
+  return {
+    realizedStock: 0, dividends: 0, fees: 0, casinoNet: 0, cumProfit: 0, cumLoss: 0,
+    peakAssets: START_CASH, maxDrawdown: 0, tradesClosed: 0, tradesWon: 0, bestTrade: 0, worstTrade: 0,
+    casinoRounds: 0, casinoWins: 0, winStreak: 0, loseStreak: 0, maxWinStreak: 0, maxLoseStreak: 0,
+    biggestCasinoWin: 0, jackpots: 0, bankruptcies: 0,
+  };
+}
+
+export function newState(difficulty: Difficulty = 'normal', seed = (Math.random() * 2 ** 32) >>> 0): GameState {
+  const rng = new SeededRng(seed);
+  const economy = initialEconomy();
+  const companies = createCompanies(rng, economy);
+  const s: GameState = {
+    version: SAVE_VERSION, seed, rngState: rng.s, difficulty, tick: 0,
+    cash: START_CASH, reservedCash: 0, holdings: {}, orders: [], companies, economy,
+    news: [], trades: [], casino: [], rouletteHistory: [], rouletteRounds: [], conv: newConvState(), ipos: [], delistedLog: [], pendingCasino: [], jackpotPool: 1_000_000, slotFree: null,
+    stats: emptyStats(), achievements: {}, assetHistory: [], indexHistory: [],
+    nextId: 1, rankIndex: rankIndexFor(START_CASH), startedAt: Date.now(),
+  };
+  economy.scheduled = [
+    { kind: 'cpi', day: 14, forecast: 0, announced: false },
+    { kind: 'rate', day: 30, forecast: 0, announced: false },
+    { kind: 'gdp', day: 45, forecast: 0, announced: false },
+  ];
+  warmup(s, rng, 120);
+  marketIndex(s);
+  s.rngState = rng.s;
+  s.assetHistory.push({ t: dayTime(0), v: START_CASH });
+  s.indexHistory.push({ t: dayTime(0), v: 1000 });
+  pushNews(s, { title: '市場が開場しました', body: '所持金100万円からスタートです。株式市場とカジノの資金は共通です。', importance: 1, tone: 'neu', sectors: [], companies: [], kind: 'macro' });
+  return s;
+}
+
+/** 上場済みIPOの記録用に、銘柄の識別情報だけを残す */
+function slimCompany(c: Company): Company {
+  return { id: c.id, ticker: c.ticker, name: c.name, sector: c.sector, desc: c.desc } as Company;
+}
+
+export class Game implements ConvHost {
+  conv: ConvSim;
+  s: GameState;
+  rng: SeededRng;
+  casinoRng: Rng;
+  estate!: EstateSim;
+  lottery!: LotterySim;
+  racing!: RacingSim;
+  /** 追加システムから本体を操作する窓口 */
+  host!: ExtHost;
+  private listeners = new Set<(e: GameEvent) => void>();
+  private guards = new Map<string, number>();
+  private byId = new Map<string, Company>();
+
+  constructor(state: GameState, casinoRng: Rng = new CryptoRng()) {
+    this.s = state;
+    this.rng = new SeededRng(state.rngState);
+    this.casinoRng = casinoRng;
+    state.conv ??= newConvState();
+    state.ipos ??= [];
+    state.delistedLog ??= [];
+    bondState(state);
+    worldState(state);
+    for (const i of state.ipos) if (i.status === 'listed' && i.company.candles?.length) i.company = slimCompany(i.company);
+    goldState(state, this.rng, dayOf(state.tick));
+    for (const c of state.companies) if (c.status === 'distressed' && !c.action) c.action = { kind: 'bankrupt', announceDay: c.delistDay ? c.delistDay - 5 : 0, endDay: c.delistDay ?? 0 };
+    this.conv = new ConvSim(this);
+    // 追加銘柄（既存の銘柄・株価・保有株は変更しない）
+    if (addMissingCompanies(state, this.rng).length) state.rngState = this.rng.s;
+    this.reindex();
+    // 機能追加時・新規ゲーム開始時に、最初のIPOを1件告知しておく
+    if (!state.ipos.length && !state.achievements['__ipo-seeded']) {
+      state.achievements['__ipo-seeded'] = 1;
+      announceIpo(state, this.rng, this.day);
+      state.rngState = this.rng.s;
+    }
+    // 追加システム（不動産・宝くじ・競馬）
+    const g = this;
+    this.host = {
+      get s() { return g.s; },
+      get day() { return g.day; },
+      get tick() { return g.s.tick; },
+      get rng() { return g.rng; },
+      get casinoRng() { return g.casinoRng; },
+      pay: (amount, cat, label) => g.payCash(amount, cat, label),
+      earn: (amount, cat, label) => g.earnCash(amount, cat, label),
+      notify: (text, tone) => g.emit({ type: 'notice', text, tone }),
+      news: (n) => { pushNews(g.s, n); },
+      changed: () => g.afterChange(),
+    };
+    this.estate = new EstateSim(this.host);
+    this.lottery = new LotterySim(this.host);
+    this.racing = new RacingSim(this.host);
+    // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
+    setConvEventTraffic((st, d) => (st === g.s && g.racing.isBigRaceDay(d) ? 1.06 : 1));
+    // 中断されたカジノの払い戻しを確定させる（クラッシュ・リロード対策）
+    for (const p of [...state.pendingCasino]) this.casinoResolve(p.id, true);
+  }
+
+  on(fn: (e: GameEvent) => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  emit(e: GameEvent) { for (const fn of this.listeners) fn(e); }
+
+  reindex() { this.byId = new Map(this.s.companies.map((c) => [c.id, c])); }
+  company(id: string) { return this.byId.get(id); }
+  get day() { return dayOf(this.s.tick); }
+
+  /** 連打対策：同一キーの操作を一定時間拒否する */
+  guardMs = 250;
+  guard(key: string, ms = this.guardMs): boolean {
+    if (ms <= 0) return true;
+    const now = Date.now();
+    const last = this.guards.get(key) ?? 0;
+    if (now - last < ms) return false;
+    this.guards.set(key, now);
+    return true;
+  }
+
+  // ===== 資産集計 =====
+  stockValue(): number {
+    let v = 0;
+    for (const [id, h] of Object.entries(this.s.holdings)) {
+      const c = this.byId.get(id);
+      if (c && h.shares > 0) v += h.shares * c.price;
+    }
+    return v;
+  }
+  /** 純資産（資産 − 負債）。ランクや資産推移はこの値 */
+  totalAssets(): number { return this.grossAssets() - this.liabilities(); }
+  /** 資産の合計（負債を引く前） */
+  grossAssets(): number { return this.s.cash + this.s.reservedCash + this.stockValue() + this.bondValue() + this.goldValue() + this.conv.valuation() + this.exts().reduce((a, x) => a + x.assets(), 0); }
+  /** 負債の合計（不動産ローンなど） */
+  liabilities(): number { return this.exts().reduce((a, x) => a + x.liabilities(), 0); }
+  exts(): Extension[] { return this.estate ? [this.estate, this.lottery, this.racing] : []; }
+  extCalendar(from: number, to: number): CalEvent[] { return this.exts().flatMap((x) => x.calendar(from, to)); }
+
+  // ===== 共通ウォレットの取引履歴 =====
+  ledger(cat: LedgerCat, label: string, amount: number) {
+    const s = this.s;
+    if (!amount) return;
+    const L = (s.ledger ??= []);
+    L.unshift({ id: s.nextId++, tick: s.tick, day: this.day, cat, label, amount: Math.round(amount), balance: Math.round(s.cash) });
+    if (L.length > MAX_LEDGER) L.length = MAX_LEDGER;
+  }
+  /** 現金から支払う（残高不足なら false）。追加システムの支出はすべてここを通す */
+  payCash(amount: number, cat: LedgerCat, label: string): boolean {
+    const a = Math.round(amount);
+    if (!(a >= 0) || !Number.isFinite(a)) return false;
+    if (a > this.s.cash + 1e-6) return false;
+    this.s.cash -= a;
+    this.ledger(cat, label, -a);
+    return true;
+  }
+  earnCash(amount: number, cat: LedgerCat, label: string) {
+    const a = Math.round(amount);
+    if (!(a > 0) || !Number.isFinite(a)) return;
+    this.s.cash += a;
+    this.ledger(cat, label, a);
+  }
+  /** コンビニ事業の評価額（店舗簿価＋在庫原価＋輸送中在庫−未払金） */
+  bizValue(): number { return this.conv.valuation(); }
+
+  // ===== コンビニ経営（共通ウォレット） =====
+  bizPay(amount: number) {
+    if (!(amount > 0)) return;
+    if (this.s.cash >= amount) this.s.cash -= amount;
+    else { this.s.conv.arrears += amount - this.s.cash; this.s.cash = 0; }
+  }
+  bizSpend(amount: number): boolean {
+    if (!(amount >= 0) || !Number.isFinite(amount)) return false;
+    if (amount > this.s.cash + 1e-9) return false;
+    this.s.cash -= amount;
+    return true;
+  }
+  bizIncome(amount: number) {
+    if (!(amount > 0)) return;
+    const c = this.s.conv;
+    const pay = Math.min(c.arrears, amount);
+    c.arrears -= pay;
+    this.s.cash += amount - pay;
+  }
+  news(title: string, body: string, tone: 'pos' | 'neg' | 'neu', importance: 1 | 2 | 3 = 1) {
+    pushNews(this.s, { title, body, importance, tone, sectors: [], companies: [], kind: 'macro' });
+  }
+  notify(text: string, tone: 'pos' | 'neg' | 'neu' | 'gold') { this.emit({ type: 'notice', text, tone }); }
+  aiSectorRatio(): number {
+    const list = this.s.companies.filter((c) => c.sector === 'ai' && c.status !== 'delisted');
+    if (!list.length) return 1;
+    return list.reduce((a, c) => a + c.price / c.candles[Math.max(0, c.candles.length - 121)].c, 0) / list.length;
+  }
+  /** 抽選済み・演出中のカジノ払い戻し（総資産には含めない：結果を先に見せないため賭け金は既に引かれている） */
+  pendingStake(): number { return 0; }
+  unrealized(): number {
+    let u = 0;
+    for (const [id, h] of Object.entries(this.s.holdings)) {
+      const c = this.byId.get(id);
+      if (c && h.shares > 0) u += h.shares * c.price - h.cost;
+    }
+    return u;
+  }
+  investmentPL(): number { return this.s.stats.realizedStock + this.s.stats.dividends + this.unrealized(); }
+  availableShares(id: string) { const h = this.s.holdings[id]; return h ? h.shares - h.reserved : 0; }
+
+  // ===== 取引 =====
+  private flowToday() {
+    const s = this.s;
+    if (!s.flow || s.flow.day !== this.day) s.flow = { day: this.day, buy: {}, sell: {} };
+    return s.flow;
+  }
+  /** 平均的な1日の出来高（株） */
+  avgVolume(c: Company) { return liquidity(c) / c.price; }
+  /** 売買の上限（単元株で丸め済み） */
+  limits(id: string) {
+    const c = this.byId.get(id);
+    if (!c) return { dayBuy: 0, daySell: 0, own: 0, buyable: 0, sellable: 0 };
+    const f = this.flowToday();
+    const unit = (x: number) => Math.max(0, Math.floor(x / TRADE_UNIT) * TRADE_UNIT);
+    const dayBuy = Math.max(TRADE_UNIT, unit(this.avgVolume(c) * DAILY_BUY_SHARE));
+    const daySell = Math.max(TRADE_UNIT, unit(this.avgVolume(c) * DAILY_SELL_SHARE));
+    const own = Math.max(TRADE_UNIT, unit(c.shares * MAX_OWNERSHIP));
+    const held = (this.s.holdings[id]?.shares ?? 0) + this.s.orders.filter((o) => o.companyId === id && o.side === 'buy').reduce((a, o) => a + o.qty, 0);
+    const buyable = Math.max(0, Math.min(dayBuy - (f.buy[id] ?? 0), unit(own - held)));
+    const sellable = Math.max(0, daySell - (f.sell[id] ?? 0));
+    return { dayBuy, daySell, own, buyable, sellable };
+  }
+  /** 単元株・売買上限のチェック。問題なければ null */
+  checkQty(c: Company, side: Side, qty: number, fromOrder = false): string | null {
+    if (!Number.isInteger(qty) || qty <= 0) return '数量を正しく入力してください';
+    const h = this.s.holdings[c.id];
+    const oddLot = side === 'sell' && h && qty === h.shares - h.reserved + (fromOrder ? qty : 0) && qty % TRADE_UNIT !== 0;
+    if (qty % TRADE_UNIT !== 0 && !oddLot) return `株式は${TRADE_UNIT}株単位（単元株）で売買します`;
+    const L = this.limits(c.id);
+    if (side === 'buy') {
+      const own = (h?.shares ?? 0) + qty + (fromOrder ? 0 : this.s.orders.filter((o) => o.companyId === c.id && o.side === 'buy').reduce((a, o) => a + o.qty, 0));
+      if (own > L.own) return `保有上限（発行済株式の${MAX_OWNERSHIP * 100}%・${L.own.toLocaleString()}株）を超えます`;
+      const today = this.flowToday().buy[c.id] ?? 0;
+      if (today + qty > L.dayBuy) return `本日の買付上限（${L.dayBuy.toLocaleString()}株。残り${Math.max(0, L.dayBuy - today).toLocaleString()}株）を超えます`;
+    } else {
+      const today = this.flowToday().sell[c.id] ?? 0;
+      if (today + qty > L.daySell && !oddLot) return `本日の売却上限（${L.daySell.toLocaleString()}株。残り${Math.max(0, L.daySell - today).toLocaleString()}株）を超えます`;
+    }
+    return null;
+  }
+
+  // ===== 税金（特定口座・源泉徴収あり） =====
+  taxState() {
+    const s = this.s;
+    const year = Math.floor(this.day / DAYS_PER_YEAR);
+    s.tax ??= { year, gain: 0, withheld: 0, on: true, paidTotal: 0, history: [] };
+    if (s.tax.year !== year) {
+      s.tax.history.unshift({ year: s.tax.year, gain: s.tax.gain, tax: s.tax.withheld });
+      if (s.tax.history.length > 20) s.tax.history.length = 20;
+      s.tax.year = year; s.tax.gain = 0; s.tax.withheld = 0;
+    }
+    return s.tax;
+  }
+  /** 譲渡損益・配当を年間で通算し、源泉徴収額との差額を徴収（または還付）する。戻り値は今回の徴収額（還付はマイナス） */
+  private applyTax(amount: number): number {
+    const t = this.taxState();
+    if (!t.on) return 0;
+    t.gain += amount;
+    const due = Math.floor(Math.max(0, t.gain) * TAX_RATE);
+    const delta = due - t.withheld;
+    if (delta === 0) return 0;
+    t.withheld = due;
+    t.paidTotal += delta;
+    this.s.cash += -delta;
+    this.ledger('tax', delta > 0 ? '譲渡益・配当の源泉徴収' : '税金の還付', -delta);
+    if (this.s.cash < 0) { t.withheld += this.s.cash; t.paidTotal += this.s.cash; this.s.cash = 0; }
+    return delta;
+  }
+  setTax(on: boolean) { this.taxState().on = on; this.afterChange(); }
+
+  feeFor(gross: number) {
+    const d = DIFFICULTY[this.s.difficulty];
+    return Math.ceil(Math.max(d.minFee, gross * d.feeRate));
+  }
+
+  impactFor(c: Company, gross: number) {
+    const d = DIFFICULTY[this.s.difficulty];
+    return Math.min(0.25, 0.12 * d.impactMult * Math.sqrt(gross / liquidity(c)));
+  }
+
+  quote(id: string, side: Side, qty: number): Quote | null {
+    const c = this.byId.get(id);
+    if (!c || c.status === 'delisted' || qty <= 0 || !Number.isInteger(qty)) return null;
+    const { bid, ask } = bidAsk(c, this.s.economy);
+    const ref = side === 'buy' ? ask : bid;
+    const impact = this.impactFor(c, ref * qty);
+    // スリッページ：注文の平均約定価格は衝撃の半分だけ不利になる
+    const price = side === 'buy' ? ref * (1 + impact / 2) : ref * (1 - impact / 2);
+    const gross = price * qty;
+    const fee = this.feeFor(gross);
+    return { qty, price, gross, fee, total: side === 'buy' ? gross + fee : gross - fee, impact };
+  }
+
+  /** 指定金額で買える最大株数 */
+  maxBuyQty(id: string, budget: number): number {
+    const c = this.byId.get(id);
+    if (!c || budget <= 0) return 0;
+    let lo = 0, hi = Math.min(Math.floor(this.limits(id).buyable / TRADE_UNIT), Math.floor(budget / c.price / TRADE_UNIT) + 1);
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      const q = this.quote(id, 'buy', mid * TRADE_UNIT);
+      if (q && q.total <= budget) lo = mid; else hi = mid - 1;
+    }
+    return lo * TRADE_UNIT;
+  }
+
+  private applyImpact(c: Company, side: Side, impact: number) {
+    const sgn = side === 'buy' ? 1 : -1;
+    c.price = Math.max(1, c.price * Math.exp(sgn * impact));
+    if (!limitFree(c, this.s.tick)) { const [lo, hi] = limitBand(c); c.price = Math.min(hi, Math.max(lo, c.price)); }
+    c.flow += sgn * impact * 0.6;
+    c.dayHigh = Math.max(c.dayHigh, c.price);
+    c.dayLow = Math.min(c.dayLow, c.price);
+    const last = c.candles[c.candles.length - 1];
+    if (last) { last.c = c.price; last.h = Math.max(last.h, c.price); last.l = Math.min(last.l, c.price); }
+  }
+
+  private recordClose(realized: number) {
+    const st = this.s.stats;
+    st.realizedStock += realized;
+    st.tradesClosed++;
+    if (realized > 0) { st.tradesWon++; st.cumProfit += realized; } else st.cumLoss += -realized;
+    st.bestTrade = Math.max(st.bestTrade, realized);
+    st.worstTrade = Math.min(st.worstTrade, realized);
+  }
+
+  /** 約定処理（内部用）。cashSource=予約済み資金を使う場合はその額 */
+  private execute(c: Company, side: Side, qty: number, orderType: OrderType, reserved = 0, limit?: number): Result {
+    const bad = this.checkQty(c, side, qty, orderType !== 'market');
+    if (bad) return { ok: false, error: bad };
+    const q = this.quote(c.id, side, qty);
+    if (!q) return { ok: false, error: '注文内容が正しくありません' };
+    if (limit !== undefined) {
+      if (side === 'buy' && q.price > limit) return { ok: false, error: '指値に届いていません' };
+      if (side === 'sell' && q.price < limit) return { ok: false, error: '指値に届いていません' };
+    }
+    const s = this.s;
+    if (side === 'buy') {
+      if (q.total > s.cash + reserved + 1e-6) return { ok: false, error: '現金が不足しています' };
+      // 予約資金から優先的に使い、残りを現金から
+      const fromReserved = Math.min(reserved, q.total);
+      s.reservedCash -= reserved;
+      s.cash += reserved - fromReserved;
+      s.cash -= q.total - fromReserved;
+      this.ledger('stock', `${c.ticker} ${qty.toLocaleString()}株 購入`, -q.total);
+      const fl = this.flowToday();
+      fl.buy[c.id] = (fl.buy[c.id] ?? 0) + qty;
+      const h = (s.holdings[c.id] ??= { shares: 0, reserved: 0, cost: 0 });
+      h.shares += qty;
+      h.cost += q.total;
+    } else {
+      const h = s.holdings[c.id];
+      if (!h || h.shares - h.reserved + reserved < qty) return { ok: false, error: '保有株数が不足しています' };
+      const avg = h.cost / h.shares;
+      const costPart = avg * qty;
+      const fl = this.flowToday();
+      fl.sell[c.id] = (fl.sell[c.id] ?? 0) + qty;
+      h.reserved -= reserved;
+      h.shares -= qty;
+      h.cost -= costPart;
+      if (h.shares === 0) { h.cost = 0; }
+      s.cash += q.total;
+      this.ledger('stock', `${c.ticker} ${qty.toLocaleString()}株 売却`, q.total);
+      const realized = q.total - costPart;
+      this.applyTax(realized);
+      this.recordClose(realized);
+      this.pushTrade(c, side, qty, q.price, q.fee, orderType, realized);
+      s.stats.fees += q.fee;
+      c.dayVolume += qty;
+      this.applyImpact(c, side, q.impact);
+      this.cleanupHolding(c.id);
+      this.afterChange();
+      this.emit({ type: 'trade', side, ticker: c.ticker, qty, price: q.price, orderType, realized });
+      return { ok: true, qty, price: q.price };
+    }
+    s.stats.fees += q.fee;
+    c.dayVolume += qty;
+    this.pushTrade(c, side, qty, q.price, q.fee, orderType);
+    this.applyImpact(c, side, q.impact);
+    this.afterChange();
+    this.emit({ type: 'trade', side, ticker: c.ticker, qty, price: q.price, orderType });
+    return { ok: true, qty, price: q.price };
+  }
+
+  private cleanupHolding(id: string) {
+    const h = this.s.holdings[id];
+    if (h && h.shares <= 0 && h.reserved <= 0) delete this.s.holdings[id];
+  }
+
+  private pushTrade(c: Company, side: Side, qty: number, price: number, fee: number, orderType: OrderType, realized?: number) {
+    this.s.trades.unshift({ id: this.s.nextId++, tick: this.s.tick, day: this.day, companyId: c.id, ticker: c.ticker, side, qty, price, fee, orderType, realized });
+    if (this.s.trades.length > MAX_TRADES) this.s.trades.length = MAX_TRADES;
+  }
+
+  marketOrder(id: string, side: Side, qty: number): Result {
+    if (!this.guard(`mkt:${id}:${side}`)) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
+    const c = this.byId.get(id);
+    if (!c || c.status === 'delisted') return { ok: false, error: 'この銘柄は取引できません' };
+    if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: `数量は${TRADE_UNIT}株単位で入力してください` };
+    return this.execute(c, side, qty, 'market');
+  }
+
+  placeOrder(id: string, side: Side, type: 'limit' | 'stop', qty: number, price: number): Result {
+    if (!this.guard(`ord:${id}:${side}:${type}`)) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
+    const c = this.byId.get(id);
+    if (!c || c.status !== 'listed') return { ok: false, error: 'この銘柄には予約注文を出せません' };
+    if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: `数量は${TRADE_UNIT}株単位で入力してください` };
+    if (!(price > 0) || !Number.isFinite(price)) return { ok: false, error: '価格を正しく入力してください' };
+    if (qty % TRADE_UNIT !== 0 && !(side === 'sell' && qty === this.availableShares(id))) return { ok: false, error: `株式は${TRADE_UNIT}株単位（単元株）で売買します` };
+    if (side === 'buy') {
+      const L = this.limits(id);
+      const held = (this.s.holdings[id]?.shares ?? 0) + this.s.orders.filter((o) => o.companyId === id && o.side === 'buy').reduce((a, o) => a + o.qty, 0);
+      if (held + qty > L.own) return { ok: false, error: `保有上限（発行済株式の${MAX_OWNERSHIP * 100}%・${L.own.toLocaleString()}株）を超えます` };
+      if (qty > L.dayBuy) return { ok: false, error: `1日の買付上限（${L.dayBuy.toLocaleString()}株）を超える注文は出せません` };
+    }
+    const s = this.s;
+    let reservedCash = 0;
+    if (side === 'buy') {
+      reservedCash = this.reserveFor(id, type, qty, price);
+      if (reservedCash > s.cash) return { ok: false, error: `拘束に必要な現金（${Math.round(reservedCash).toLocaleString()}円）が不足しています` };
+      s.cash -= reservedCash;
+      s.reservedCash += reservedCash;
+    } else {
+      if (this.availableShares(id) < qty) return { ok: false, error: '売却可能な株数が不足しています' };
+      s.holdings[id].reserved += qty;
+    }
+    s.orders.push({ id: s.nextId++, companyId: id, side, type, qty, price, reservedCash, createdTick: s.tick });
+    this.afterChange();
+    return { ok: true };
+  }
+
+  /** 買いの予約注文で拘束する現金（約定時のスリッページと手数料に備えて余裕を持たせる） */
+  reserveFor(id: string, type: 'limit' | 'stop', qty: number, price: number): number {
+    const c = this.byId.get(id);
+    if (!c || qty <= 0) return 0;
+    const gross = price * qty * (type === 'stop' ? 1.12 : 1.0) * (1 + this.impactFor(c, price * qty));
+    return Math.ceil(gross + this.feeFor(gross));
+  }
+
+  /** 予約注文で拘束可能な最大株数 */
+  maxReserveQty(id: string, type: 'limit' | 'stop', price: number, budget: number): number {
+    if (!(price > 0)) return 0;
+    const L = this.limits(id);
+    let lo = 0, hi = Math.min(Math.floor(Math.min(L.dayBuy, L.buyable + (this.flowToday().buy[id] ?? 0)) / TRADE_UNIT), Math.floor(budget / price / TRADE_UNIT) + 1);
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (this.reserveFor(id, type, mid * TRADE_UNIT, price) <= budget) lo = mid; else hi = mid - 1;
+    }
+    return lo * TRADE_UNIT;
+  }
+
+  cancelOrder(orderId: number, silent = false): Result {
+    const s = this.s;
+    const o = s.orders.find((x) => x.id === orderId);
+    if (!o) return { ok: false, error: '注文が見つかりません' };
+    s.orders = s.orders.filter((x) => x !== o);
+    this.releaseOrder(o);
+    if (!silent) this.afterChange();
+    return { ok: true };
+  }
+
+  private releaseOrder(o: PendingOrder) {
+    const s = this.s;
+    if (o.side === 'buy') {
+      s.reservedCash -= o.reservedCash;
+      s.cash += o.reservedCash;
+    } else {
+      const h = s.holdings[o.companyId];
+      if (h) h.reserved = Math.max(0, h.reserved - o.qty);
+      this.cleanupHolding(o.companyId);
+    }
+  }
+
+  private processOrders() {
+    const s = this.s;
+    for (const o of [...s.orders]) {
+      const c = this.byId.get(o.companyId);
+      if (!c || c.status === 'delisted') { s.orders = s.orders.filter((x) => x !== o); this.releaseOrder(o); continue; }
+      const { bid, ask } = bidAsk(c, s.economy);
+      let fire = false;
+      if (o.type === 'limit') fire = o.side === 'buy' ? ask <= o.price : bid >= o.price;
+      else fire = o.side === 'buy' ? ask >= o.price : bid <= o.price;
+      if (!fire) continue;
+      s.orders = s.orders.filter((x) => x !== o);
+      const res = this.execute(c, o.side, o.qty, o.type, o.side === 'buy' ? o.reservedCash : o.qty, o.type === 'limit' ? o.price : undefined);
+      if (!res.ok) {
+        if ((o.type === 'limit' && res.error === '指値に届いていません') || res.error?.startsWith('本日の')) {
+          s.orders.push(o); // 大口でスリッページが大きい場合は次回に持ち越し
+        } else {
+          this.releaseOrder(o);
+          this.emit({ type: 'notice', text: `${c.ticker}の${o.type === 'stop' ? '逆指値' : '指値'}注文は${res.error}ため取り消されました` });
+        }
+      }
+    }
+  }
+
+  // ===== カジノ（共通ウォレット） =====
+  /** 賭け金を引き落とす。残高不足なら false */
+  casinoDebit(amount: number): boolean {
+    if (!(amount > 0) || !Number.isFinite(amount)) return false;
+    if (amount > this.s.cash + 1e-9) return false;
+    this.s.cash -= amount;
+    this.afterChange();
+    return true;
+  }
+
+  /** 抽選済みの払い戻しを保留として登録する（演出終了時に casinoResolve） */
+  casinoPending(game: string, bet: number, payout: number, detail: string, jackpot = false): number {
+    const id = this.s.nextId++;
+    this.s.pendingCasino.push({ id, game, bet, payout, detail, jackpot });
+    return id;
+  }
+
+  casinoUpdatePending(id: number, bet: number, payout: number, detail?: string) {
+    const p = this.s.pendingCasino.find((x) => x.id === id);
+    if (p) { p.bet = bet; p.payout = payout; if (detail) p.detail = detail; }
+  }
+
+  casinoResolve(id: number, silent = false) {
+    const s = this.s;
+    const p = s.pendingCasino.find((x) => x.id === id);
+    if (!p) return;
+    s.pendingCasino = s.pendingCasino.filter((x) => x !== p);
+    this.casinoSettle(p.game, p.bet, p.payout, p.detail, p.jackpot, silent);
+  }
+
+  /** 1ラウンドの精算。賭け金は casinoDebit 済みであること */
+  casinoSettle(game: string, bet: number, payout: number, detail: string, jackpot = false, silent = false) {
+    const s = this.s;
+    const st = s.stats;
+    s.cash += payout;
+    this.ledger('casino', `${game} ${detail}`.slice(0, 60), payout - bet);
+    const net = payout - bet;
+    st.casinoNet += net;
+    st.casinoRounds++;
+    if (net > 0) {
+      st.casinoWins++; st.cumProfit += net; st.winStreak++; st.loseStreak = 0;
+      st.biggestCasinoWin = Math.max(st.biggestCasinoWin, net);
+    } else if (net < 0) {
+      st.cumLoss += -net; st.loseStreak++; st.winStreak = 0;
+    }
+    st.maxWinStreak = Math.max(st.maxWinStreak, st.winStreak);
+    st.maxLoseStreak = Math.max(st.maxLoseStreak, st.loseStreak);
+    if (jackpot) st.jackpots++;
+    s.casino.unshift({ id: s.nextId++, tick: s.tick, day: this.day, game, bet, payout, detail });
+    if (s.casino.length > MAX_CASINO) s.casino.length = MAX_CASINO;
+    if (!silent) this.afterChange(); else this.updateExtremes();
+  }
+
+  // ===== 時間進行 =====
+  step() {
+    const s = this.s;
+    s.tick++;
+    const newDay = s.tick % TICKS_PER_DAY === 0;
+    const day = this.day;
+    const newsBefore = s.news[0]?.id;
+    const gold = goldState(s, this.rng, day);
+    if (newDay) {
+      rollDay(s, day);
+      rollGold(gold, day);
+      stepEconomy(s, this.rng);
+      stepFundamentals(s, this.rng);
+      stepScheduled(s, this.rng, day);
+      stepEarnings(s, this.rng, day);
+      randomNews(s, this.rng);
+      stepDistress(s, this.rng, day, (c) => this.delist(c, 'bankrupt'));
+      this.stepCorporate(day);
+      stepWorld(s, this.rng, day, {
+        onFx: (x) => { gold.price *= Math.exp(x * 0.9); },
+        onGold: (x) => { gold.price *= Math.exp(x); },
+        onYield: (dy) => { const b = bondState(s); for (const k of [1, 2, 3, 5, 10, 20, 30]) b.shock[k] = (b.shock[k] ?? 0) + dy * (0.5 + Math.min(k, 10) / 20); },
+      });
+      stepBondMarket(bondState(s), this.rng, s.economy, day);
+      this.stepBonds(day);
+      if (day % DAYS_PER_QUARTER === 30) this.payDividends();
+      const chainBefore = s.conv.chainHistory.length;
+      this.conv.closeDay();
+      const ch = s.conv.chainHistory[s.conv.chainHistory.length - 1];
+      if (ch && s.conv.chainHistory.length !== chainBefore) {
+        const net = ch.rev - ch.cogs - ch.waste - ch.wages - ch.rent - ch.util - ch.logi - ch.maint - ch.other + ch.income;
+        this.ledger('conv', `コンビニ ${s.conv.stores.length}店舗の日次損益`, net);
+      }
+      for (const x of this.exts()) x.stepDay(day);
+    }
+    stepPrices(s, this.rng);
+    stepGold(gold, this.rng, s.economy);
+    this.processOrders();
+    this.conv.tick();
+    for (const x of this.exts()) x.stepTick();
+    if (this.conv.visual) this.emit({ type: 'conv' });
+    if (newDay) {
+      const total = this.totalAssets();
+      s.assetHistory.push({ t: dayTime(day), v: total });
+      if (s.assetHistory.length > MAX_ASSET_POINTS) s.assetHistory.splice(0, s.assetHistory.length - MAX_ASSET_POINTS);
+      s.indexHistory.push({ t: dayTime(day), v: marketIndex(s) });
+      if (s.indexHistory.length > MAX_ASSET_POINTS) s.indexHistory.splice(0, s.indexHistory.length - MAX_ASSET_POINTS);
+      this.trackCrisis(total);
+    }
+    s.rngState = this.rng.s;
+    // 新着の重要ニュースを通知
+    if (s.news[0] && s.news[0].id !== newsBefore) {
+      for (const n of s.news) {
+        if (n.id === newsBefore) break;
+        if (n.importance >= 2) this.emit({ type: 'news', title: n.title, importance: n.importance });
+      }
+    }
+    this.updateExtremes();
+    this.emit({ type: 'tick' });
+  }
+
+  private trackCrisis(total: number) {
+    const s = this.s;
+    const flag = '__crisis-start';
+    if (s.economy.state === 'crisis' && !s.achievements[flag]) s.achievements[flag] = Math.max(1, Math.round(total));
+    if (s.economy.state !== 'crisis' && s.achievements[flag]) {
+      if (total >= s.achievements[flag]) s.achievements['__crisis-ok'] = s.tick;
+      delete s.achievements[flag];
+    }
+  }
+
+  private payDividends() {
+    const s = this.s;
+    let sum = 0;
+    for (const [id, h] of Object.entries(s.holdings)) {
+      const c = this.byId.get(id);
+      if (!c || c.status !== 'listed' || h.shares <= 0 || c.divYield <= 0) continue;
+      // 赤字企業は減配
+      const y = c.margin > 0 ? c.divYield : c.divYield * 0.3;
+      sum += Math.floor(h.shares * c.price * y / 4);
+    }
+    if (sum > 0) {
+      s.cash += sum;
+      this.applyTax(sum);
+      s.stats.dividends += sum;
+      this.ledger('dividend', '配当金', sum);
+      s.stats.cumProfit += sum;
+      this.emit({ type: 'dividend', amount: sum });
+      pushNews(s, { title: `保有株の配当金 ${sum.toLocaleString()}円を受け取りました`, body: '配当金は現金残高に加算されています。', importance: 1, tone: 'pos', sectors: [], companies: [], kind: 'company' });
+    }
+  }
+
+  // ===== 国債 =====
+  bondYield(years: number) { return yieldFor(this.s.economy, bondState(this.s), years); }
+  /** 新規購入の条件（利率・単価：額面100円あたり） */
+  bondOffer(id: BondId) {
+    const def = BOND_MAP[id];
+    const day = this.day;
+    if (def.retail) return { coupon: Math.round(retailRate(this.s.economy, bondState(this.s), def) * 100) / 100, price: 100, yield: retailRate(this.s.economy, bondState(this.s), def) };
+    const y = this.bondYield(def.years);
+    const coupon = Math.max(0.1, Math.round(y * 10) / 10);
+    const lot = { coupon, nextCoupon: day + COUPON_DAYS, maturityDay: day + def.years * DAYS_PER_YEAR };
+    return { coupon, price: pricePer100(lot, day, y) * (1 + BOND_SPREAD / 2), yield: y };
+  }
+  /** 保有債券の時価（額面100円あたり）。個人向け国債は額面で評価 */
+  lotPrice(lot: BondLot, side: 'mid' | 'bid' = 'mid') {
+    const def = BOND_MAP[lot.bond];
+    if (def.retail) return 100;
+    const remain = (lot.maturityDay - this.day) / DAYS_PER_YEAR;
+    const p = pricePer100(lot, this.day, this.bondYield(Math.max(0.05, remain)));
+    return side === 'bid' ? p * (1 - BOND_SPREAD / 2) : p;
+  }
+  lotValue(lot: BondLot) { return (lot.face * this.lotPrice(lot)) / 100; }
+  bondValue() { return (this.s.bonds?.lots ?? []).reduce((a, l) => a + this.lotValue(l), 0); }
+  /** 個人向け国債の中途換金額（1年経過後・直前2回分の利子相当を差し引き） */
+  retailRedeem(lot: BondLot): number | null {
+    if (this.day - lot.issueDay < DAYS_PER_YEAR) return null;
+    return Math.max(0, Math.floor(lot.face - lot.face * (lot.coupon / 100)));
+  }
+  buyBond(id: BondId, face: number): Result {
+    if (!this.guard(`bond:${id}`)) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
+    const def = BOND_MAP[id];
+    if (!def) return { ok: false, error: '銘柄が見つかりません' };
+    if (!Number.isInteger(face) || face <= 0 || face % def.unit) return { ok: false, error: `額面${def.unit.toLocaleString()}円単位で購入できます` };
+    const o = this.bondOffer(id);
+    const cost = Math.ceil((face * o.price) / 100);
+    if (cost > this.s.cash) return { ok: false, error: `購入に必要な現金（${cost.toLocaleString()}円）が不足しています` };
+    const day = this.day;
+    this.s.cash -= cost;
+    this.ledger('bond', `${def.name} 購入`, -cost);
+    bondState(this.s).lots.push({ id: this.s.nextId++, bond: id, face, coupon: o.coupon, issueDay: day, maturityDay: day + def.years * DAYS_PER_YEAR, nextCoupon: day + COUPON_DAYS, cost, received: 0 });
+    this.afterChange();
+    return { ok: true };
+  }
+  sellBond(lotId: number): Result {
+    const st = bondState(this.s);
+    const lot = st.lots.find((l) => l.id === lotId);
+    if (!lot) return { ok: false, error: '保有していない債券です' };
+    const def = BOND_MAP[lot.bond];
+    let proceeds: number;
+    if (def.retail) {
+      const r = this.retailRedeem(lot);
+      if (r === null) return { ok: false, error: `個人向け国債は購入から1年（${DAYS_PER_YEAR}日）経つまで換金できません` };
+      proceeds = r;
+    } else proceeds = Math.floor((lot.face * this.lotPrice(lot, 'bid')) / 100);
+    st.lots = st.lots.filter((l) => l !== lot);
+    this.s.cash += proceeds;
+    this.ledger('bond', `${def.name} ${def.retail ? '換金' : '売却'}`, proceeds);
+    const pl = proceeds - lot.cost;
+    st.realized += pl;
+    if (pl >= 0) this.s.stats.cumProfit += pl; else this.s.stats.cumLoss += -pl;
+    this.emit({ type: 'notice', text: `${def.name}（額面${lot.face.toLocaleString()}円）を${proceeds.toLocaleString()}円で${def.retail ? '換金' : '売却'}しました`, tone: pl >= 0 ? 'pos' : 'neg' });
+    this.afterChange();
+    return { ok: true, price: proceeds };
+  }
+  /** 日次：利払いと償還 */
+  private stepBonds(day: number) {
+    const st = bondState(this.s);
+    let interest = 0;
+    for (const lot of [...st.lots]) {
+      const def = BOND_MAP[lot.bond];
+      while (lot.nextCoupon <= day && lot.nextCoupon <= lot.maturityDay) {
+        const c = Math.floor((lot.face * lot.coupon) / 100 / 2);
+        interest += c; lot.received += c;
+        lot.nextCoupon += COUPON_DAYS;
+        if (def.floating) lot.coupon = Math.round(retailRate(this.s.economy, st, def) * 100) / 100;
+      }
+      if (day >= lot.maturityDay) {
+        this.s.cash += lot.face;
+        this.ledger('bond', `${def.name} 償還`, lot.face);
+        const pl = lot.face - lot.cost;
+        st.realized += pl;
+        st.lots = st.lots.filter((l) => l !== lot);
+        this.emit({ type: 'notice', text: `${def.name}が満期を迎え、額面${lot.face.toLocaleString()}円が償還されました`, tone: 'gold' });
+      }
+    }
+    if (interest > 0) {
+      this.s.cash += interest;
+      this.ledger('interest', '国債の利子', interest);
+      st.interest += interest;
+      this.s.stats.cumProfit += interest;
+      this.emit({ type: 'notice', text: `国債の利子 ${interest.toLocaleString()}円を受け取りました`, tone: 'pos' });
+    }
+  }
+
+  // ===== 金 =====
+  get gold() { return goldState(this.s, this.rng, this.day); }
+  goldValue() { const g = this.s.gold; return g ? g.grams * g.price : 0; }
+  buyGold(grams: number): Result {
+    if (!this.guard('gold:buy')) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
+    if (!Number.isInteger(grams) || grams <= 0) return { ok: false, error: '1グラム単位で入力してください' };
+    const g = this.gold;
+    const cost = goldAsk(g) * grams;
+    if (cost > this.s.cash) return { ok: false, error: `購入に必要な現金（${cost.toLocaleString()}円）が不足しています` };
+    this.s.cash -= cost;
+    this.ledger('gold', `金 ${grams}g 購入`, -cost);
+    g.grams += grams;
+    g.cost += cost;
+    this.afterChange();
+    return { ok: true, qty: grams, price: goldAsk(g) };
+  }
+  sellGold(grams: number): Result {
+    if (!this.guard('gold:sell')) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
+    const g = this.gold;
+    if (!Number.isInteger(grams) || grams <= 0) return { ok: false, error: '1グラム単位で入力してください' };
+    if (grams > g.grams) return { ok: false, error: '保有量が不足しています' };
+    const bid = goldBid(g);
+    const proceeds = bid * grams;
+    const costPart = (g.cost / g.grams) * grams;
+    g.grams -= grams;
+    g.cost = g.grams ? g.cost - costPart : 0;
+    this.s.cash += proceeds;
+    this.ledger('gold', `金 ${grams}g 売却`, proceeds);
+    const pl = proceeds - costPart;
+    g.realized += pl;
+    if (pl >= 0) this.s.stats.cumProfit += pl; else this.s.stats.cumLoss += -pl;
+    this.afterChange();
+    return { ok: true, qty: grams, price: bid };
+  }
+
+  // ===== 新規上場・上場廃止 =====
+  /** 日次のコーポレートアクション処理 */
+  private stepCorporate(day: number) {
+    const s = this.s;
+    // 1) 上場日を迎えたIPO
+    for (const ipo of s.ipos) if (ipo.status === 'upcoming' && day >= ipo.listDay) this.listIpo(ipo);
+    // 2) 上場廃止日を迎えた銘柄
+    for (const c of [...s.companies]) if (c.action && c.status !== 'delisted' && day >= c.action.endDay) this.delist(c, c.action.kind);
+    // 3) 新しいIPOの告知
+    const active = s.companies.filter((c) => c.status !== 'delisted').length;
+    const upcoming = s.ipos.filter((i) => i.status === 'upcoming').length;
+    const rate = active + upcoming >= MAX_LISTED ? 0 : active < MIN_LISTED + 3 ? 1 / 6 : 1 / 16;
+    if (upcoming < 3 && this.rng.next() < rate) announceIpo(s, this.rng, day);
+    // 4) TOB・MBO・経営統合・上場基準割れ
+    const mergerInto = new Set(s.companies.map((c) => (c.action?.kind === 'merger' ? c.action.intoId : '')).filter(Boolean));
+    const pool = s.companies.filter((c) => c.status === 'listed' && !c.action && !mergerInto.has(c.id));
+    const hit = maybeStartDelisting(s, this.rng, day, pool);
+    if (hit) {
+      announceDelisting(s, hit.c, hit.action);
+      if (s.holdings[hit.c.id]?.shares) this.emit({ type: 'notice', text: `保有中の${hit.c.name}に${REASON_SHORT[hit.action.kind]}が発表されました`, tone: hit.action.kind === 'standards' ? 'neg' : 'gold' });
+    }
+    if (s.ipos.length > 16) s.ipos = s.ipos.filter((i, k) => i.status === 'upcoming' || k >= s.ipos.length - 12);
+  }
+
+  /** IPOの抽選申込。100株単位、上場前日まで */
+  applyIpo(id: number, qty: number): Result {
+    const s = this.s;
+    const ipo = s.ipos.find((i) => i.id === id);
+    if (!ipo || ipo.status !== 'upcoming') return { ok: false, error: 'このIPOには申し込めません' };
+    if (this.day >= ipo.listDay) return { ok: false, error: '申込期間は終了しました' };
+    if (!Number.isInteger(qty) || qty <= 0 || qty % IPO_LOT) return { ok: false, error: `申込は${IPO_LOT}株単位です` };
+    const cap = this.ipoMaxQty(ipo);
+    if (qty > cap) return { ok: false, error: `申込は最大${cap.toLocaleString()}株までです` };
+    const prev = ipo.app?.reserved ?? 0;
+    const need = qty * ipo.offer;
+    if (need > s.cash + prev) return { ok: false, error: `申込に必要な資金（${need.toLocaleString()}円）が不足しています` };
+    s.cash += prev - need;
+    s.reservedCash += need - prev;
+    ipo.app = { qty, reserved: need };
+    this.afterChange();
+    return { ok: true, qty };
+  }
+
+  cancelIpo(id: number): Result {
+    const s = this.s;
+    const ipo = s.ipos.find((i) => i.id === id);
+    if (!ipo || ipo.status !== 'upcoming' || !ipo.app) return { ok: false, error: '取り消せる申込がありません' };
+    s.cash += ipo.app.reserved;
+    s.reservedCash -= ipo.app.reserved;
+    ipo.app = undefined;
+    this.afterChange();
+    return { ok: true };
+  }
+
+  ipoMaxQty(ipo: Ipo) { return Math.max(IPO_LOT, Math.min(10_000, Math.floor(ipo.offered * 0.1 / IPO_LOT) * IPO_LOT)); }
+
+  private listIpo(ipo: Ipo) {
+    const s = this.s;
+    const before = marketIndex(s);
+    const c = ipo.company;
+    const day = this.day;
+    const pop = firstDayPop(ipo, s, this.rng);
+    c.listedDay = day;
+    c.offerPrice = ipo.offer;
+    c.price = c.prevClose = c.dayOpen = c.dayHigh = c.dayLow = ipo.offer;
+    c.pendingShock = Math.log(1 + pop);
+    c.earningsDay = day + 25 + Math.floor(this.rng.next() * 20);
+    c.candles = [{ t: dayTime(day), o: ipo.offer, h: ipo.offer, l: ipo.offer, c: ipo.offer, v: 0 }];
+    c.ticks = [];
+    s.companies.push(c);
+    this.reindex();
+    let cap = 0;
+    for (const x of s.companies) if (x.status !== 'delisted') cap += marketCap(x);
+    s.economy.indexBase = (cap / before) * 1000;
+    ipo.status = 'listed';
+    // 抽選
+    let allotted = 0;
+    if (ipo.app) {
+      const lots = ipo.app.qty / IPO_LOT;
+      const p = allotRate(ipo.hype);
+      for (let k = 0; k < lots; k++) if (this.rng.next() < p) allotted += IPO_LOT;
+      const cost = allotted * ipo.offer;
+      s.reservedCash -= ipo.app.reserved;
+      s.cash += ipo.app.reserved - cost;
+      if (allotted > 0) {
+        const h = (s.holdings[c.id] ??= { shares: 0, reserved: 0, cost: 0 });
+        h.shares += allotted;
+        h.cost += cost;
+        this.pushTrade(c, 'buy', allotted, ipo.offer, 0, 'ipo');
+        s.achievements['__ipo-win'] ??= s.tick || 1;
+        this.emit({ type: 'notice', text: `${c.name}のIPOに当選！${allotted.toLocaleString()}株を公募価格で取得しました`, tone: 'gold' });
+      } else {
+        this.emit({ type: 'notice', text: `${c.name}のIPOは落選しました。申込金は返金されています`, tone: 'neu' });
+      }
+    }
+    ipo.result = { allotted };
+    // 上場後は銘柄データ本体を市場側だけに持つ（セーブデータの重複を防ぐ）
+    ipo.company = slimCompany(c);
+    const popTxt = pop >= 0 ? `+${Math.round(pop * 100)}%` : `${Math.round(pop * 100)}%`;
+    pushNews(s, {
+      title: `${c.name}（${c.ticker}）が本日上場、公募価格${ipo.offer.toLocaleString()}円に対し初値は${popTxt}の見込み`,
+      body: `${c.desc}${ipo.hype > 0.66 ? '人気が集まり買いが殺到しています。' : ipo.hype < 0.33 ? '人気は低調です。' : ''}`,
+      importance: 2, tone: pop >= 0 ? 'pos' : 'neg', sectors: [c.sector], companies: [c.id], kind: 'company',
+    });
+    this.afterChange();
+  }
+
+  /** 上場廃止。理由に応じて保有株を精算する */
+  private delist(c: Company, reason: DelistReason = 'bankrupt') {
+    const s = this.s;
+    const before = marketIndex(s);
+    const a = c.action;
+    for (const o of s.orders.filter((x) => x.companyId === c.id)) { s.orders = s.orders.filter((x) => x !== o); this.releaseOrder(o); }
+    const h = s.holdings[c.id];
+    const into = a?.intoId ? this.byId.get(a.intoId) : undefined;
+    let settle = 0;
+    let note = '';
+    if (reason === 'tob' || reason === 'mbo') { settle = a?.price ?? c.price; note = `買付価格${Math.round(settle).toLocaleString()}円で現金化`; }
+    else if (reason === 'standards') { settle = c.price; note = `最終株価${Math.round(settle).toLocaleString()}円で現金化`; }
+    else if (reason === 'merger') { settle = into && into.status !== 'delisted' ? into.price * (a?.ratio ?? 0) : c.price; note = into ? `1株→${into.name}株${a?.ratio}株` : '最終株価で現金化'; }
+    else note = '保有株は無価値';
+    if (h && h.shares > 0) {
+      if (reason === 'bankrupt') {
+        this.recordClose(-h.cost);
+        this.applyTax(-h.cost);
+        s.stats.bankruptcies++;
+        this.pushTrade(c, 'sell', h.shares, 0, 0, 'delist', -h.cost);
+        this.emit({ type: 'delist', name: c.name, loss: h.cost });
+      } else if (reason === 'merger' && into && into.status !== 'delisted') {
+        // 株式交換：端数は現金で精算
+        const exact = h.shares * (a?.ratio ?? 0);
+        const newSh = Math.floor(exact);
+        const cash = Math.floor((exact - newSh) * into.price);
+        const costMoved = exact > 0 ? h.cost * (newSh / exact) : 0;
+        const hi = (s.holdings[into.id] ??= { shares: 0, reserved: 0, cost: 0 });
+        hi.shares += newSh;
+        hi.cost += costMoved;
+        s.cash += cash;
+        const value = newSh * into.price + cash;
+        const realized = cash - (h.cost - costMoved);
+        this.applyTax(realized);
+        this.pushTrade(c, 'sell', h.shares, value / h.shares, 0, 'delist', realized);
+        if (newSh > 0) this.pushTrade(into, 'buy', newSh, costMoved / newSh, 0, 'delist');
+        if (value > h.cost) s.achievements['__tob-gain'] ??= s.tick || 1;
+        this.emit({ type: 'notice', text: `${c.name}株${h.shares.toLocaleString()}株が${into.name}株${newSh.toLocaleString()}株に交換されました`, tone: 'gold' });
+      } else {
+        const gross = Math.floor(h.shares * settle);
+        const realized = gross - h.cost;
+        s.cash += gross;
+        this.recordClose(realized);
+        this.applyTax(realized);
+        this.pushTrade(c, 'sell', h.shares, settle, 0, 'delist', realized);
+        if (realized > 0 && reason !== 'standards') s.achievements['__tob-gain'] ??= s.tick || 1;
+        this.emit({ type: 'notice', text: `${c.name}の上場廃止により保有株${h.shares.toLocaleString()}株を${gross.toLocaleString()}円で精算しました（損益${realized >= 0 ? '+' : ''}${Math.round(realized).toLocaleString()}円）`, tone: realized >= 0 ? 'pos' : 'neg' });
+      }
+    }
+    delete s.holdings[c.id];
+    c.status = 'delisted';
+    s.delistedLog.unshift({ id: c.id, ticker: c.ticker, name: c.name, sector: c.sector, day: this.day, reason, price: reason === 'bankrupt' ? 0 : settle, note });
+    if (s.delistedLog.length > 60) s.delistedLog.length = 60;
+    s.companies = s.companies.filter((x) => x !== c);
+    this.reindex();
+    let cap = 0;
+    for (const x of s.companies) if (x.status !== 'delisted') cap += marketCap(x);
+    s.economy.indexBase = (cap / before) * 1000;
+    pushNews(s, { title: `${c.name}（${c.ticker}）が上場廃止`, body: `理由：${REASON_NAME[reason]}。${note}。`, importance: 2, tone: reason === 'bankrupt' || reason === 'standards' ? 'neg' : 'neu', sectors: [c.sector], companies: [], kind: 'company' });
+    this.afterChange();
+  }
+
+  /** 上場廃止済み銘柄の記録 */
+  delistedInfo(id: string) { return this.s.delistedLog.find((d) => d.id === id); }
+
+  // ===== 集計・実績・ランク =====
+  private updateExtremes() {
+    const s = this.s;
+    const total = this.totalAssets();
+    if (total > s.stats.peakAssets) s.stats.peakAssets = total;
+    const dd = s.stats.peakAssets > 0 ? 1 - total / s.stats.peakAssets : 0;
+    if (dd > s.stats.maxDrawdown) s.stats.maxDrawdown = dd;
+    if (total < 500_000) s.achievements['__low'] ??= s.tick;
+    const ri = rankIndexFor(total);
+    // 昇格演出は過去最高ランクを更新した時だけ（境界付近の上下で何度も出さない）
+    const best = s.achievements['__rankmax'] ?? rankIndexFor(START_CASH);
+    if (ri > best) { s.achievements['__rankmax'] = ri; this.emit({ type: 'rank', index: ri }); }
+    s.rankIndex = ri;
+    for (const a of ACHIEVEMENTS) {
+      if (s.achievements[a.id]) continue;
+      if (a.check(s, total)) { s.achievements[a.id] = s.tick || 1; this.emit({ type: 'achievement', id: a.id, name: a.name }); }
+    }
+  }
+
+  afterChange() {
+    this.updateExtremes();
+    this.emit({ type: 'change' });
+  }
+
+  /** 破産判定：現金・株式・予約資金がほぼゼロ */
+  isBankrupt(): boolean {
+    return this.totalAssets() < 1000 && this.s.orders.length === 0 && this.s.pendingCasino.length === 0;
+  }
+
+  rankName() { return RANKS[this.s.rankIndex].name; }
+}

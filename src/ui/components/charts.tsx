@@ -1,0 +1,245 @@
+import { useEffect, useRef } from 'preact/hooks';
+import {
+  AreaSeries, CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, LineStyle, createChart, createSeriesMarkers,
+  type IChartApi, type ISeriesApi, type SeriesMarker, type Time, type UTCTimestamp,
+} from 'lightweight-charts';
+import { EPOCH, TICKS_PER_DAY } from '../../engine/data';
+import type { Candle } from '../../engine/types';
+import { px, short } from '../format';
+
+const C = { up: '#1ec98f', down: '#f04a5d', grid: 'rgba(31,42,58,0.55)', text: '#8a9ab2', gold: '#d1a954', blue: '#5b8def', violet: '#a77bff' };
+
+function timeLabel(t: number, intraday: boolean) {
+  const sec = t - EPOCH;
+  const day = Math.floor(sec / 86400);
+  const y = Math.floor(day / 240) + 1;
+  const d = (((day % 240) + 240) % 240) + 1;
+  if (intraday) {
+    const tickInDay = Math.round((sec - day * 86400) / (86400 / TICKS_PER_DAY));
+    return `${d}日 ${9 + tickInDay}:00`;
+  }
+  return day < 0 ? `前${-day}日` : `${y}年${d}日`;
+}
+
+function baseOptions(el: HTMLElement, intraday: boolean) {
+  return {
+    width: el.clientWidth, height: el.clientHeight,
+    layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: C.text, fontFamily: 'JetBrains Mono, monospace', fontSize: 11, panes: { separatorColor: '#1f2a3a', separatorHoverColor: '#2a374b' } },
+    grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } },
+    crosshair: { mode: CrosshairMode.Normal, vertLine: { color: '#5d6b80', labelBackgroundColor: '#1c2636' }, horzLine: { color: '#5d6b80', labelBackgroundColor: '#1c2636' } },
+    rightPriceScale: { borderColor: '#1f2a3a' },
+    timeScale: { borderColor: '#1f2a3a', rightOffset: 4, tickMarkFormatter: (t: Time) => timeLabel(t as number, intraday) },
+    localization: { timeFormatter: (t: Time) => timeLabel(t as number, intraday), priceFormatter: (p: number) => px(p) },
+  };
+}
+
+export function sma(v: number[], n: number): (number | null)[] {
+  const out: (number | null)[] = [];
+  let s = 0;
+  for (let i = 0; i < v.length; i++) { s += v[i]; if (i >= n) s -= v[i - n]; out.push(i >= n - 1 ? s / n : null); }
+  return out;
+}
+function ema(v: number[], n: number): number[] {
+  const k = 2 / (n + 1); const out: number[] = [];
+  v.forEach((x, i) => out.push(i === 0 ? x : x * k + out[i - 1] * (1 - k)));
+  return out;
+}
+export function rsi(v: number[], n = 14): (number | null)[] {
+  const out: (number | null)[] = [null];
+  let g = 0, l = 0;
+  for (let i = 1; i < v.length; i++) {
+    const d = v[i] - v[i - 1];
+    const up = Math.max(0, d), dn = Math.max(0, -d);
+    if (i <= n) { g += up / n; l += dn / n; out.push(i === n ? 100 - 100 / (1 + g / (l || 1e-9)) : null); }
+    else { g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n; out.push(100 - 100 / (1 + g / (l || 1e-9))); }
+  }
+  return out;
+}
+export function macd(v: number[]) {
+  const a = ema(v, 12), b = ema(v, 26);
+  const m = a.map((x, i) => x - b[i]);
+  const sig = ema(m, 9);
+  return { m, sig, hist: m.map((x, i) => x - sig[i]) };
+}
+
+export interface ChartMarker { time: number; kind: 'buy' | 'sell' | 'news'; text: string; tone?: 'pos' | 'neg' | 'neu' }
+
+interface StockChartProps {
+  bars: Candle[];
+  mode: 'candle' | 'line';
+  intraday: boolean;
+  visible: number;          // 表示本数（0=全期間）
+  ma: boolean;
+  showRsi: boolean;
+  showMacd: boolean;
+  markers: ChartMarker[];
+  resetKey: string;          // 変わったら setData し直す
+  onHover?: (b: Candle | null) => void;
+}
+
+export function StockChart(p: StockChartProps) {
+  const el = useRef<HTMLDivElement>(null);
+  const st = useRef<{
+    chart: IChartApi; main: ISeriesApi<any>; vol: ISeriesApi<'Histogram'>; ma: ISeriesApi<'Line'>[];
+    rsi?: ISeriesApi<'Line'>; macd?: ISeriesApi<'Line'>; sig?: ISeriesApi<'Line'>; hist?: ISeriesApi<'Histogram'>;
+    markers: ReturnType<typeof createSeriesMarkers>; lastLen: number; lastT: number;
+  } | null>(null);
+  const hoverRef = useRef(p.onHover);
+  hoverRef.current = p.onHover;
+  const barsRef = useRef(p.bars);
+  barsRef.current = p.bars;
+
+  // チャートの構築（表示構成が変わった時のみ作り直す）
+  useEffect(() => {
+    const node = el.current!;
+    const chart = createChart(node, baseOptions(node, p.intraday) as any);
+    const main = p.mode === 'candle'
+      ? chart.addSeries(CandlestickSeries, { upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down, priceLineColor: C.gold })
+      : chart.addSeries(AreaSeries, { lineColor: C.gold, topColor: 'rgba(209,169,84,0.18)', bottomColor: 'rgba(209,169,84,0)', lineWidth: 2, priceLineColor: C.gold });
+    const vol = chart.addSeries(HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'custom', formatter: (v: number) => short(v) }, lastValueVisible: false, priceLineVisible: false });
+    chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    const ma = p.ma ? [
+      chart.addSeries(LineSeries, { color: '#e8c547', lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }),
+      chart.addSeries(LineSeries, { color: C.blue, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }),
+      chart.addSeries(LineSeries, { color: C.violet, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }),
+    ] : [];
+    let pane = 1;
+    const s: any = { chart, main, vol, ma, lastLen: 0, lastT: 0 };
+    if (p.showRsi) {
+      s.rsi = chart.addSeries(LineSeries, { color: C.violet, lineWidth: 1, priceLineVisible: false }, pane);
+      s.rsi.createPriceLine({ price: 70, color: 'rgba(240,74,93,0.5)', lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false });
+      s.rsi.createPriceLine({ price: 30, color: 'rgba(30,201,143,0.5)', lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false });
+      pane++;
+    }
+    if (p.showMacd) {
+      s.hist = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pane);
+      s.macd = chart.addSeries(LineSeries, { color: C.blue, lineWidth: 1, priceLineVisible: false, lastValueVisible: false }, pane);
+      s.sig = chart.addSeries(LineSeries, { color: '#e8c547', lineWidth: 1, priceLineVisible: false, lastValueVisible: false }, pane);
+      pane++;
+    }
+    const panes = chart.panes();
+    if (panes.length > 1) {
+      const h = node.clientHeight;
+      const sub = Math.round(h * (panes.length === 2 ? 0.24 : 0.2));
+      for (let i = 1; i < panes.length; i++) panes[i].setHeight(sub);
+    }
+    s.markers = createSeriesMarkers(main, []);
+    chart.subscribeCrosshairMove((param) => {
+      const fn = hoverRef.current;
+      if (!fn) return;
+      if (!param.time) { fn(null); return; }
+      const b = barsRef.current.find((x) => x.t === (param.time as number));
+      fn(b ?? null);
+    });
+    st.current = s;
+    const ro = new ResizeObserver(() => chart.applyOptions({ width: node.clientWidth, height: node.clientHeight }));
+    ro.observe(node);
+    return () => { ro.disconnect(); chart.remove(); st.current = null; };
+  }, [p.mode, p.intraday, p.ma, p.showRsi, p.showMacd]);
+
+  // データ更新：同じ系列なら最後の足だけ update して全体を再描画しない
+  useEffect(() => {
+    const s = st.current;
+    if (!s) return;
+    const bars = p.bars;
+    if (!bars.length) return;
+    const t = (x: number) => x as UTCTimestamp;
+    const toMain = (b: Candle) => (p.mode === 'candle' ? { time: t(b.t), open: b.o, high: b.h, low: b.l, close: b.c } : { time: t(b.t), value: b.c });
+    const toVol = (b: Candle) => ({ time: t(b.t), value: b.v, color: b.c >= b.o ? 'rgba(30,201,143,0.35)' : 'rgba(240,74,93,0.35)' });
+    const closes = bars.map((b) => b.c);
+    const last = bars[bars.length - 1];
+    const incremental = s.lastLen > 0 && (bars.length === s.lastLen || bars.length === s.lastLen + 1) && last.t >= s.lastT && bars.length > 1;
+    const lineData = (vals: (number | null)[]) => vals.map((v, i) => (v === null ? { time: t(bars[i].t) } : { time: t(bars[i].t), value: v }));
+    if (incremental) {
+      s.main.update(toMain(last));
+      s.vol.update(toVol(last));
+    } else {
+      s.main.setData(bars.map(toMain));
+      s.vol.setData(bars.map(toVol));
+    }
+    // インジケーターは計算量が小さいため毎回再計算（データ点は最大360）
+    if (s.ma.length) [5, 25, 75].forEach((n, i) => { const v = sma(closes, n); if (incremental) { const x = v[v.length - 1]; if (x !== null) s.ma[i].update({ time: t(last.t), value: x }); } else s.ma[i].setData(lineData(v) as any); });
+    if (s.rsi) { const v = rsi(closes); if (incremental) { const x = v[v.length - 1]; if (x !== null) s.rsi.update({ time: t(last.t), value: x }); } else s.rsi.setData(lineData(v) as any); }
+    if (s.macd && s.sig && s.hist) {
+      const { m, sig, hist } = macd(closes);
+      const n = bars.length - 1;
+      if (incremental) {
+        s.macd.update({ time: t(last.t), value: m[n] }); s.sig.update({ time: t(last.t), value: sig[n] });
+        s.hist.update({ time: t(last.t), value: hist[n], color: hist[n] >= 0 ? 'rgba(30,201,143,0.6)' : 'rgba(240,74,93,0.6)' });
+      } else {
+        s.macd.setData(bars.map((b, i) => ({ time: t(b.t), value: m[i] })));
+        s.sig.setData(bars.map((b, i) => ({ time: t(b.t), value: sig[i] })));
+        s.hist.setData(bars.map((b, i) => ({ time: t(b.t), value: hist[i], color: hist[i] >= 0 ? 'rgba(30,201,143,0.6)' : 'rgba(240,74,93,0.6)' })));
+      }
+    }
+    if (!incremental) {
+      const ts = s.chart.timeScale();
+      if (p.visible > 0 && bars.length > p.visible) ts.setVisibleLogicalRange({ from: bars.length - p.visible, to: bars.length + 3 });
+      else ts.fitContent();
+    }
+    s.lastLen = bars.length;
+    s.lastT = last.t;
+  }, [p.bars, p.bars.length, p.bars[p.bars.length - 1]?.c, p.resetKey, p.mode, p.intraday, p.ma, p.showRsi, p.showMacd]);
+
+  // 期間切り替え
+  useEffect(() => {
+    const s = st.current;
+    if (!s || !p.bars.length) return;
+    const ts = s.chart.timeScale();
+    if (p.visible > 0 && p.bars.length > p.visible) ts.setVisibleLogicalRange({ from: p.bars.length - p.visible, to: p.bars.length + 3 });
+    else ts.fitContent();
+  }, [p.visible]);
+
+  // 売買位置・ニュース位置のマーカー
+  useEffect(() => {
+    const s = st.current;
+    if (!s) return;
+    const times = new Set(p.bars.map((b) => b.t));
+    const ms: SeriesMarker<Time>[] = p.markers
+      .filter((m) => times.has(m.time))
+      .sort((a, b) => a.time - b.time)
+      .map((m) => m.kind === 'buy'
+        ? { time: m.time as UTCTimestamp, position: 'belowBar', color: C.up, shape: 'arrowUp', text: m.text }
+        : m.kind === 'sell'
+          ? { time: m.time as UTCTimestamp, position: 'aboveBar', color: C.down, shape: 'arrowDown', text: m.text }
+          : { time: m.time as UTCTimestamp, position: 'aboveBar', color: m.tone === 'pos' ? C.up : m.tone === 'neg' ? C.down : C.gold, shape: 'circle', text: 'N' });
+    s.markers.setMarkers(ms);
+  }, [p.markers, p.resetKey, p.mode, p.intraday, p.ma, p.showRsi, p.showMacd]);
+
+  return <div ref={el} style={{ position: 'absolute', inset: 0 }} />;
+}
+
+/** 総資産推移と市場指数（比較用に開始点を揃える） */
+export function AssetChart({ assets, index, height = 260 }: { assets: { t: number; v: number }[]; index?: { t: number; v: number }[]; height?: number }) {
+  const el = useRef<HTMLDivElement>(null);
+  const st = useRef<{ chart: IChartApi; a: ISeriesApi<'Area'>; i?: ISeriesApi<'Line'>; len: number } | null>(null);
+  useEffect(() => {
+    const node = el.current!;
+    const chart = createChart(node, { ...baseOptions(node, false), height, localization: { timeFormatter: (t: Time) => timeLabel(t as number, false), priceFormatter: (p: number) => `¥${Math.round(p).toLocaleString('ja-JP')}` } } as any);
+    const a = chart.addSeries(AreaSeries, { lineColor: C.gold, topColor: 'rgba(209,169,84,0.22)', bottomColor: 'rgba(209,169,84,0.0)', lineWidth: 2, priceLineVisible: false });
+    let i: ISeriesApi<'Line'> | undefined;
+    if (index) {
+      i = chart.addSeries(LineSeries, { color: 'rgba(91,141,239,0.8)', lineWidth: 1, priceScaleId: 'left', priceLineVisible: false, lastValueVisible: false });
+      chart.applyOptions({ leftPriceScale: { visible: false } });
+    }
+    st.current = { chart, a, i, len: 0 };
+    const ro = new ResizeObserver(() => chart.applyOptions({ width: node.clientWidth }));
+    ro.observe(node);
+    return () => { ro.disconnect(); chart.remove(); st.current = null; };
+  }, []);
+  useEffect(() => {
+    const s = st.current;
+    if (!s || !assets.length) return;
+    const dedupe = (arr: { t: number; v: number }[]) => {
+      const m = new Map<number, number>();
+      for (const x of arr) m.set(x.t, x.v);
+      return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([t, v]) => ({ time: t as UTCTimestamp, value: v }));
+    };
+    const a = dedupe(assets);
+    if (a.length === s.len + 0 && s.len > 0) s.a.update(a[a.length - 1]); else s.a.setData(a);
+    if (s.i && index) s.i.setData(dedupe(index));
+    if (a.length !== s.len) s.chart.timeScale().fitContent();
+    s.len = a.length;
+  }, [assets, assets.length, assets[assets.length - 1]?.v, index?.length]);
+  return <div ref={el} style={{ height, position: 'relative' }} />;
+}

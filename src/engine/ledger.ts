@@ -1,0 +1,15 @@
+// 共通ウォレットの取引履歴（すべての事業の入出金）
+export type LedgerCat =
+  | 'stock' | 'dividend' | 'tax' | 'bond' | 'gold' | 'conv' | 'casino'
+  | 'estate' | 'estateOp' | 'rent' | 'loan' | 'interest' | 'lottery' | 'racing' | 'other';
+
+export const LEDGER_CAT_NAME: Record<LedgerCat, string> = {
+  stock: '株式', dividend: '配当', tax: '税金', bond: '国債', gold: '金', conv: 'コンビニ', casino: 'カジノ',
+  estate: '不動産売買', estateOp: '不動産経費', rent: '家賃', interest: '利子', loan: 'ローン', lottery: '宝くじ', racing: '競馬', other: 'その他',
+};
+
+export interface LedgerEntry { id: number; tick: number; day: number; cat: LedgerCat; label: string; amount: number; balance: number }
+export const MAX_LEDGER = 600;
+
+/** 損益（営業的な収支）に数える区分。資産の売買（株・国債・金・不動産の購入/売却）は含めない */
+export const INCOME_CATS: LedgerCat[] = ['dividend', 'interest', 'rent', 'estateOp', 'loan', 'conv', 'casino', 'lottery', 'racing', 'tax'];

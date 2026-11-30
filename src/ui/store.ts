@@ -1,0 +1,181 @@
+import { signal } from '@preact/signals';
+import { Game, newState, type GameEvent } from '../engine/game';
+import { RANKS } from '../engine/data';
+import { loadGame, loadSettings, saveGame, saveLocalSync, saveSettings, clearSave, serialize, deserialize, setCloudStore, hasCloud } from '../engine/save';
+import { connectCloud } from './cloud';
+import type { Difficulty, Settings } from '../engine/types';
+import { sfx } from './sfx';
+
+export const ready = signal(false);
+export const rev = signal(0);          // 状態変化のたびに増える（描画トリガー）
+export const tickRev = signal(0);      // 市場ティックごとに増える
+export const settings = signal<Settings>(loadSettings());
+/** ルートとURLハッシュの相互変換（ハッシュはスラッシュなしの英数字とハイフンのみ） */
+export function pathToHash(path: string): string {
+  if (path === '/' || !path) return 'home';
+  const h = path.replace(/^\//, '').replace(/\//g, '-');
+  return h === 'settings' ? 'options' : h;
+}
+export function hashToPath(hash: string): string {
+  const h = hash.replace(/^#/, '');
+  if (!h || h === 'home') return '/';
+  if (h.startsWith('/')) return h;
+  if (h === 'options') return '/settings';
+  return '/' + h.replace(/-/g, '/');
+}
+export const hrefOf = (path: string) => `#${pathToHash(path)}`;
+export const route = signal<string>(hashToPath(location.hash));
+export const rankUp = signal<number | null>(null);
+export const bankrupt = signal(false);
+/** コンビニ経営で選択中の店舗 */
+export const convStoreId = signal<number | null>(null);
+export function currentStore() {
+  const list = game.s.conv.stores;
+  return list.find((s) => s.id === convStoreId.value) ?? list[0] ?? null;
+}
+
+export interface Toast { id: number; text: string; tone: 'pos' | 'neg' | 'neu' | 'gold'; sub?: string }
+export const toasts = signal<Toast[]>([]);
+let toastId = 1;
+export function toast(text: string, tone: Toast['tone'] = 'neu', sub?: string) {
+  const t = { id: toastId++, text, tone, sub };
+  toasts.value = [...toasts.value.slice(-3), t];
+  setTimeout(() => { toasts.value = toasts.value.filter((x) => x.id !== t.id); }, 4200);
+}
+
+export let game: Game = new Game(newState('normal'));
+let unsub: (() => void) | null = null;
+
+let raf = 0;
+function bump() {
+  if (raf) return;
+  raf = requestAnimationFrame(() => { raf = 0; rev.value++; });
+}
+
+function attach(g: Game) {
+  unsub?.();
+  game = g;
+  unsub = g.on(onEvent);
+  rev.value++;
+}
+
+/** 操作のたびに少し待ってから同期保存（連続操作は1回にまとめる） */
+let quickSave: ReturnType<typeof setTimeout> | null = null;
+function scheduleQuickSave() {
+  if (quickSave) return;
+  quickSave = setTimeout(() => { quickSave = null; saveLocalSync(game.s); }, 400);
+}
+export const cloudReady = signal(false);
+
+function onEvent(e: GameEvent) {
+  if (e.type !== 'tick' && e.type !== 'conv') scheduleQuickSave();
+  switch (e.type) {
+    case 'tick': tickRev.value++; bump(); bankrupt.value = game.isBankrupt(); break;
+    case 'change': bump(); bankrupt.value = game.isBankrupt(); break;
+    case 'trade':
+      sfx.play('trade');
+      toast(`${e.ticker} ${e.qty.toLocaleString()}株を${e.side === 'buy' ? '購入' : '売却'}しました`, e.side === 'buy' ? 'neu' : (e.realized ?? 0) >= 0 ? 'pos' : 'neg',
+        `${e.orderType === 'market' ? '成行' : e.orderType === 'limit' ? '指値' : '逆指値'}・約定 ¥${e.price.toLocaleString(undefined, { maximumFractionDigits: 1 })}${e.realized !== undefined ? `・確定損益 ${e.realized >= 0 ? '+' : ''}¥${Math.round(e.realized).toLocaleString()}` : ''}`);
+      break;
+    case 'dividend': sfx.play('coin'); toast(`配当金 ¥${e.amount.toLocaleString()} を受け取りました`, 'gold'); break;
+    case 'rank': sfx.play('rank'); rankUp.value = e.index; break;
+    case 'achievement': sfx.play('achieve'); toast(`実績を解除：${e.name}`, 'gold'); break;
+    case 'news': if (e.importance >= 3) toast(e.title, 'neu', '重要ニュース'); break;
+    case 'delist': toast(`${e.name}の上場廃止で ¥${Math.round(e.loss).toLocaleString()} の損失`, 'neg'); break;
+    case 'notice': toast(e.text, e.tone ?? 'neu'); break;
+  }
+}
+
+// ===== ゲームループ =====
+let timer: ReturnType<typeof setInterval> | null = null;
+export const BASE_INTERVAL = 1500;
+export function startLoop() {
+  if (timer) clearInterval(timer);
+  const sp = settings.value.speed;
+  if (sp === 0) { timer = null; return; }
+  timer = setInterval(() => game.step(), BASE_INTERVAL / sp);
+}
+
+export function setSettings(patch: Partial<Settings>) {
+  const prev = settings.value;
+  settings.value = { ...prev, ...patch };
+  saveSettings(settings.value);
+  if (patch.speed !== undefined && patch.speed !== prev.speed) startLoop();
+  sfx.setVolume(settings.value.muted ? 0 : settings.value.volume);
+  applyMotionClass();
+}
+
+export function applyMotionClass() {
+  const s = settings.value;
+  document.documentElement.classList.toggle('reduce-motion', s.reduceMotion);
+  document.documentElement.classList.toggle('no-flash', s.noFlash);
+}
+
+export function toggleFavorite(id: string) {
+  const f = settings.value.favorites;
+  setSettings({ favorites: f.includes(id) ? f.filter((x) => x !== id) : [...f, id] });
+}
+
+// ===== 保存 =====
+let saveTimer: ReturnType<typeof setInterval> | null = null;
+export async function saveNow() { return saveGame(game.s); }
+
+export async function boot() {
+  sfx.setVolume(settings.value.muted ? 0 : settings.value.volume);
+  applyMotionClass();
+  const cloud = await connectCloud();
+  setCloudStore(cloud);
+  cloudReady.value = !!cloud;
+  const res = await loadGame();
+  if (res.state) {
+    attach(new Game(res.state));
+    if (res.recovered) toast('セーブデータの破損を検出したため、バックアップから復元しました', 'neg', res.error);
+  } else {
+    attach(new Game(newState('normal')));
+    if (res.error) toast('セーブデータを読み込めなかったため、新しいゲームを開始しました', 'neg', res.error);
+  }
+  ready.value = true;
+  startLoop();
+  saveTimer = setInterval(saveNow, 5000);
+  // 閉じる・切り替える瞬間は同期で書き込む（非同期の保存は完了しないことがあるため）
+  const flushSync = () => { saveLocalSync(game.s); void saveGame(game.s, true); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushSync(); });
+  window.addEventListener('pagehide', flushSync);
+  window.addEventListener('beforeunload', () => saveLocalSync(game.s));
+  window.addEventListener('hashchange', () => { route.value = hashToPath(location.hash); window.scrollTo(0, 0); });
+}
+
+export function navigate(path: string) {
+  const h = pathToHash(path);
+  try { if (location.hash.slice(1) !== h) location.hash = h; } catch { /* noop */ }
+  route.value = path;
+}
+
+export async function newGame(difficulty: Difficulty) {
+  attach(new Game(newState(difficulty)));
+  rankUp.value = null;
+  bankrupt.value = false;
+  await saveNow();
+  toast(`新しいゲームを開始しました（難易度：${difficulty === 'easy' ? 'やさしい' : difficulty === 'hard' ? 'むずかしい' : 'ふつう'}）`, 'gold');
+  navigate('/');
+}
+
+export async function resetSave() {
+  await clearSave();
+  await newGame(game.s.difficulty);
+}
+
+export function exportSave(): string { return serialize(game.s); }
+
+export async function importSave(text: string) {
+  const st = deserialize(text);
+  attach(new Game(st));
+  await saveNow();
+  toast('セーブデータを読み込みました', 'pos');
+}
+
+export const nextRank = () => RANKS[game.s.rankIndex + 1];
+export { saveTimer, hasCloud };
+
+// 動作確認用（URLに ?debug を付けた時のみ）
+if (typeof location !== 'undefined' && location.search.includes('debug')) Object.defineProperty(window, '__game', { get: () => game });

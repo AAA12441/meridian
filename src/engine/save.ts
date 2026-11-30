@@ -1,0 +1,252 @@
+import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
+import { SAVE_VERSION } from './game';
+import { newConvState } from './conv/sim';
+import type { GameState, Settings } from './types';
+
+const DB = 'kabu-casino';
+const STORE = 'saves';
+const KEY_MAIN = 'main';
+const KEY_BACKUP = 'backup';
+const LS_PREFIX = 'kabu-casino:';
+const SETTINGS_KEY = LS_PREFIX + 'settings';
+
+export interface SaveEnvelope { app: 'kabu-casino'; version: number; savedAt: number; checksum: string; data: GameState }
+
+/** FNV-1a 32bit */
+export function checksum(str: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/** 小数は4桁に丸めて保存（容量を半分程度に。ゲーム上の誤差は無視できる） */
+const round4 = (_k: string, v: unknown) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e4) / 1e4 : v);
+
+export function serialize(state: GameState): string {
+  const data = JSON.stringify(state, round4);
+  const env = { app: 'kabu-casino', version: SAVE_VERSION, savedAt: Date.now(), checksum: checksum(data) };
+  return JSON.stringify({ ...env, data: '@@DATA@@' }).replace('"@@DATA@@"', data);
+}
+
+/** 旧バージョンのデータを現行形式に変換する */
+export function migrate(d: any, from: number): GameState {
+  if (from < 2) { d.pendingCasino ??= []; d.jackpotPool ??= 1_000_000; }
+  if (from < 3) { d.rouletteHistory ??= []; d.indexHistory ??= []; }
+  d.slotFree ??= null;
+  if (from < 4) { d.rouletteRounds ??= []; d.conv ??= newConvState(); }
+  if (from < 5) { d.ipos ??= []; d.delistedLog ??= []; }
+  // v6：国債・金、v7：不動産・宝くじ・競馬・取引台帳は Game の初期化で追加される（既存データはそのまま）
+  d.version = SAVE_VERSION;
+  return d as GameState;
+}
+
+export function validate(d: any): d is GameState {
+  return d && typeof d === 'object' && typeof d.cash === 'number' && Number.isFinite(d.cash) && d.cash >= 0
+    && Array.isArray(d.companies) && d.companies.length > 0 && typeof d.tick === 'number'
+    && d.holdings && typeof d.holdings === 'object' && d.economy && typeof d.economy.rate === 'number'
+    && Array.isArray(d.rngState) && d.rngState.length === 4;
+}
+
+export function deserialize(text: string): GameState {
+  let env: any;
+  try { env = JSON.parse(text); } catch { throw new Error('セーブデータの形式が正しくありません'); }
+  if (!env || env.app !== 'kabu-casino' || !env.data) throw new Error('このゲームのセーブデータではありません');
+  if (env.version > SAVE_VERSION) throw new Error('新しいバージョンで作成されたセーブデータです');
+  const raw = JSON.stringify(env.data);
+  if (checksum(raw) !== env.checksum) throw new Error('セーブデータが破損しています（チェックサム不一致）');
+  const st = migrate(env.data, env.version ?? 1);
+  if (!validate(st)) throw new Error('セーブデータの内容が不完全です');
+  return st;
+}
+
+// ===== IndexedDB（使えない環境では localStorage にフォールバック） =====
+let dbp: Promise<IDBDatabase | null> | null = null;
+function openDb(): Promise<IDBDatabase | null> {
+  if (dbp) return dbp;
+  dbp = new Promise((resolve) => {
+    try {
+      if (typeof indexedDB === 'undefined') return resolve(null);
+      const req = indexedDB.open(DB, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    } catch { resolve(null); }
+  });
+  return dbp;
+}
+
+async function idbGet(key: string): Promise<string | null> {
+  const db = await openDb();
+  if (!db) return lsGet(key);
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).get(key);
+      req.onsuccess = () => resolve((req.result as string) ?? lsGet(key));
+      req.onerror = () => resolve(lsGet(key));
+    } catch { resolve(lsGet(key)); }
+  });
+}
+
+async function idbSet(key: string, val: string): Promise<boolean> {
+  const db = await openDb();
+  if (!db) return lsSet(key, val);
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put(val, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(lsSet(key, val));
+    } catch { resolve(lsSet(key, val)); }
+  });
+}
+
+async function idbDel(key: string) {
+  const db = await openDb();
+  lsDel(key);
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch { resolve(); }
+  });
+}
+
+function lsGet(k: string): string | null { try { return localStorage.getItem(LS_PREFIX + k); } catch { return null; } }
+function lsSet(k: string, v: string): boolean { try { localStorage.setItem(LS_PREFIX + k, v); return true; } catch { return false; } }
+function lsDel(k: string) { try { localStorage.removeItem(LS_PREFIX + k); } catch { /* noop */ } }
+
+// ===== 圧縮（JSONは繰り返しが多く1/6〜1/10になる） =====
+export function compress(text: string): string {
+  const bin = deflateSync(strToU8(text), { level: 6 });
+  let out = '';
+  for (let i = 0; i < bin.length; i += 0x8000) out += String.fromCharCode(...bin.subarray(i, i + 0x8000));
+  return 'z1:' + btoa(out);
+}
+export function decompress(packed: string): string {
+  if (!packed.startsWith('z1:')) return packed; // 旧形式（非圧縮JSON）
+  const raw = atob(packed.slice(3));
+  const bin = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+  return strFromU8(inflateSync(bin));
+}
+function savedAtOf(text: string): number {
+  const m = /"savedAt":(\d+)/.exec(text.slice(0, 200));
+  return m ? Number(m[1]) : 0;
+}
+
+// ===== クラウド保存（公開ページ上では Claude の保存領域に本人専用で保存） =====
+export interface CloudStore { save(packed: string, savedAt: number): Promise<boolean>; load(): Promise<string | null>; clear(): Promise<void> }
+let cloud: CloudStore | null = null;
+export function setCloudStore(c: CloudStore | null) { cloud = c; }
+export function hasCloud() { return !!cloud; }
+
+let lastLocal = 0;
+let lastPacked: string | null = null;
+
+/**
+ * 同期保存：ブラウザを閉じる直前でも確実に書き込めるよう、圧縮して localStorage に保存する。
+ * 直前の正常データは別キーに退避（破損時の復旧用）。
+ */
+export function saveLocalSync(state: GameState): boolean {
+  try {
+    const packed = compress(serialize(state));
+    const prev = lsGet(KEY_MAIN);
+    if (prev && prev !== packed) lsSet(KEY_BACKUP, prev);
+    let ok = lsSet(KEY_MAIN, packed);
+    if (!ok) { lsDel(KEY_BACKUP); ok = lsSet(KEY_MAIN, packed); } // 容量不足ならバックアップを捨てて再試行
+    if (ok) { lastLocal = Date.now(); lastPacked = packed; }
+    return ok;
+  } catch { return false; }
+}
+
+let saving = false;
+let lastCloud = 0;
+let lastCloudPacked: string | null = null;
+/** 非同期保存：IndexedDB とクラウドへ。cloudForce でクラウドの間隔制限を無視 */
+export async function saveGame(state: GameState, cloudForce = false): Promise<boolean> {
+  if (saving) return false;
+  saving = true;
+  try {
+    const ok = saveLocalSync(state);
+    const packed = lastPacked ?? compress(serialize(state));
+    await idbSet(KEY_MAIN, packed);
+    if (cloud && packed !== lastCloudPacked && (cloudForce || Date.now() - lastCloud > 20_000)) {
+      lastCloud = Date.now();
+      const done = await cloud.save(packed, savedAtOf(decompressHead(packed)) || Date.now()).catch(() => false);
+      if (done) lastCloudPacked = packed;
+    }
+    return ok;
+  } finally { saving = false; }
+}
+function decompressHead(packed: string) { try { return decompress(packed).slice(0, 200); } catch { return ''; } }
+
+export interface LoadResult { state: GameState | null; recovered: boolean; error?: string; source?: string }
+
+/** 端末内（localStorage・IndexedDB）とクラウドの保存から、壊れていない最新のものを選ぶ */
+export async function loadGame(): Promise<LoadResult> {
+  const cands: { src: string; text: string }[] = [];
+  const push = (src: string, v: string | null) => { if (!v) return; try { cands.push({ src, text: decompress(v) }); } catch { /* 壊れたデータは候補から外す */ } };
+  push('local', lsGet(KEY_MAIN));
+  push('idb', await idbGetRaw(KEY_MAIN));
+  if (cloud) {
+    const c = await Promise.race([cloud.load().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]);
+    push('cloud', c);
+  }
+  push('local-backup', lsGet(KEY_BACKUP));
+  push('idb-backup', await idbGetRaw(KEY_BACKUP));
+  if (!cands.length) return { state: null, recovered: false };
+  cands.sort((a, b) => savedAtOf(b.text) - savedAtOf(a.text));
+  let firstErr = '';
+  for (const c of cands) {
+    try {
+      const st = deserialize(c.text);
+      return { state: st, recovered: !!firstErr || c.src.endsWith('backup'), error: firstErr || undefined, source: c.src };
+    } catch (e) { firstErr ||= (e as Error).message; }
+  }
+  return { state: null, recovered: false, error: firstErr };
+}
+
+async function idbGetRaw(key: string): Promise<string | null> {
+  const db = await openDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).get(key);
+      req.onsuccess = () => resolve((req.result as string) ?? null);
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+
+export async function clearSave() {
+  lastPacked = null; lastCloudPacked = null;
+  await idbDel(KEY_MAIN);
+  await idbDel(KEY_BACKUP);
+  await cloud?.clear().catch(() => undefined);
+}
+
+export const lastLocalSave = () => lastLocal;
+
+export const DEFAULT_SETTINGS: Settings = {
+  volume: 0.6, muted: false, reduceMotion: false, skipAnimations: false, noFlash: false, speed: 1, favorites: [],
+};
+
+export function loadSettings(): Settings {
+  let reduce = false;
+  try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* noop */ }
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch { /* noop */ }
+  return { ...DEFAULT_SETTINGS, reduceMotion: reduce };
+}
+
+export function saveSettings(s: Settings) {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* noop */ }
+}

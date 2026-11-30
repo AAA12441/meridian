@@ -1,0 +1,238 @@
+import type { ConvState } from './conv/types';
+
+export type SectorId =
+  | 'infra' | 'food' | 'pharma' | 'finance' | 'realestate' | 'energy' | 'cyber'
+  | 'semi' | 'ai' | 'robotics' | 'biotech' | 'space' | 'startup';
+
+export type CycleState =
+  | 'boom' | 'expansion' | 'slowdown' | 'recession' | 'crisis' | 'recovery' | 'bubble' | 'bust';
+
+export type Difficulty = 'easy' | 'normal' | 'hard';
+
+export interface Candle { t: number; o: number; h: number; l: number; c: number; v: number }
+export interface TickPoint { t: number; p: number; v?: number }
+
+export interface Company {
+  id: string;
+  ticker: string;
+  name: string;
+  sector: SectorId;
+  desc: string;
+  shares: number;        // 発行済株式数（株）
+  price: number;         // 現在値（仲値）
+  prevClose: number;
+  dayOpen: number;
+  dayHigh: number;
+  dayLow: number;
+  dayVolume: number;     // 当日出来高（株）
+  revenue: number;       // 年間売上高（円）
+  margin: number;        // 営業利益率
+  growth: number;        // 年率売上成長率
+  divYield: number;      // 目標配当利回り
+  vol: number;           // 日次ボラティリティ
+  health: number;        // 財務健全性 1-5
+  risk: number;          // 投資リスク 1-5
+  beta: number;
+  alpha: number;         // 個別の超過トレンド（日次、ゆっくり変化）
+  flow: number;          // 需給による一時的乖離（対数）
+  pendingShock: number;  // ニュース等の未消化ショック（対数）
+  hue: number;           // ロゴ色
+  shape: number;         // ロゴ形状
+  candles: Candle[];
+  ticks: TickPoint[];
+  status: 'listed' | 'distressed' | 'delisted';
+  delistDay?: number;
+  /** 上場廃止に向けた進行中のコーポレートアクション */
+  action?: CorpAction;
+  /** 上場日（新規上場銘柄のみ） */
+  listedDay?: number;
+  offerPrice?: number;
+  consensusEps?: number; // 次回決算の市場予想EPS
+  earningsDay: number;   // 次回決算日
+  lastEps: number;
+}
+
+export interface Holding { shares: number; reserved: number; cost: number }
+
+export type OrderType = 'market' | 'limit' | 'stop' | 'ipo' | 'delist';
+export type Side = 'buy' | 'sell';
+
+export interface PendingOrder {
+  id: number;
+  companyId: string;
+  side: Side;
+  type: 'limit' | 'stop';
+  qty: number;
+  price: number;      // 指値 or 逆指値トリガー
+  reservedCash: number;
+  createdTick: number;
+}
+
+export interface Trade {
+  id: number;
+  tick: number;
+  day: number;
+  companyId: string;
+  ticker: string;
+  side: Side;
+  qty: number;
+  price: number;
+  fee: number;
+  orderType: OrderType;
+  realized?: number;  // 売却時の確定損益（手数料控除後）
+}
+
+export interface CasinoRecord {
+  id: number;
+  tick: number;
+  day: number;
+  game: string;
+  bet: number;
+  payout: number;
+  detail: string;
+}
+
+export interface NewsItem {
+  id: number;
+  tick: number;
+  day: number;
+  title: string;
+  body: string;
+  importance: 1 | 2 | 3;
+  tone: 'pos' | 'neg' | 'neu';
+  sectors: SectorId[];
+  companies: string[];
+  kind: 'macro' | 'sector' | 'company' | 'earnings' | 'forecast' | 'indicator' | 'world';
+}
+
+export interface ScheduledEvent {
+  day: number;
+  kind: 'cpi' | 'rate' | 'gdp';
+  forecast: number;
+  announced: boolean;
+}
+
+export interface Economy {
+  state: CycleState;
+  stateDays: number;
+  rate: number;        // 政策金利（%）
+  inflation: number;   // インフレ率（%）
+  sentiment: number;   // -1..1
+  gdp: number;         // 実質成長率（%）
+  oil: number;         // 資源価格指数
+  indexBase: number;
+  scheduled: ScheduledEvent[];
+}
+
+export interface Stats {
+  realizedStock: number;
+  dividends: number;
+  fees: number;
+  casinoNet: number;
+  cumProfit: number;
+  cumLoss: number;
+  peakAssets: number;
+  maxDrawdown: number;
+  tradesClosed: number;
+  tradesWon: number;
+  bestTrade: number;
+  worstTrade: number;
+  casinoRounds: number;
+  casinoWins: number;
+  winStreak: number;
+  loseStreak: number;
+  maxWinStreak: number;
+  maxLoseStreak: number;
+  biggestCasinoWin: number;
+  jackpots: number;
+  bankruptcies: number;
+}
+
+export interface Settings {
+  volume: number;
+  muted: boolean;
+  reduceMotion: boolean;
+  skipAnimations: boolean;
+  noFlash: boolean;
+  speed: 0 | 1 | 2 | 4;
+  favorites: string[];
+}
+
+export interface AssetPoint { t: number; v: number }
+
+export interface GameState {
+  version: number;
+  bonds?: import('./bonds').BondState;
+  estate?: import('./estate').EstateState;
+  lottery?: import('./lottery').LotteryState;
+  racing?: import('./racing').RacingState;
+  /** 共通ウォレットの取引履歴 */
+  ledger?: import('./ledger').LedgerEntry[];
+  world?: import('./world').WorldState;
+  gold?: import('./gold').GoldState;
+  /** 特定口座（源泉徴収あり）の年間損益と源泉徴収額 */
+  tax?: { year: number; gain: number; withheld: number; on: boolean; paidTotal: number; history: { year: number; gain: number; tax: number }[] };
+  /** 当日の銘柄別売買株数（売買上限の判定用） */
+  flow?: { day: number; buy: Record<string, number>; sell: Record<string, number> };
+  seed: number;
+  rngState: [number, number, number, number];
+  difficulty: Difficulty;
+  tick: number;
+  cash: number;
+  reservedCash: number;
+  holdings: Record<string, Holding>;
+  orders: PendingOrder[];
+  companies: Company[];
+  economy: Economy;
+  news: NewsItem[];
+  trades: Trade[];
+  casino: CasinoRecord[];
+  rouletteHistory: number[];
+  /** ルーレット1回ごとの記録（統計用・最大1000件） */
+  rouletteRounds: RouletteRound[];
+  pendingCasino: PendingCasino[];
+  ipos: Ipo[];
+  delistedLog: DelistRecord[];
+  jackpotPool: number;
+  /** コンビニ経営 */
+  conv: ConvState;
+  slotFree: { theme: string; left: number; lineBet: number; won: number } | null;
+  stats: Stats;
+  achievements: Record<string, number>; // id -> 達成tick
+  assetHistory: AssetPoint[];
+  indexHistory: AssetPoint[];
+  nextId: number;
+  rankIndex: number;
+  startedAt: number;
+}
+
+export interface PendingCasino { id: number; game: string; bet: number; payout: number; detail: string; jackpot?: boolean }
+
+export interface RouletteRound { n: number; bet: number; payout: number; session: string; day: number }
+
+export type DelistReason = 'bankrupt' | 'tob' | 'mbo' | 'merger' | 'standards';
+export interface CorpAction {
+  kind: DelistReason;
+  announceDay: number;
+  endDay: number;
+  /** TOB・MBOの買付価格 */
+  price?: number;
+  /** 買収側の名前（TOB・MBO）／存続会社のid（経営統合） */
+  acquirer?: string;
+  intoId?: string;
+  /** 経営統合の株式交換比率（1株あたり存続会社の株数） */
+  ratio?: number;
+}
+export interface Ipo {
+  id: number;
+  status: 'upcoming' | 'listed';
+  announceDay: number;
+  listDay: number;
+  offer: number;          // 公募価格
+  offered: number;        // 公募株数
+  hype: number;           // 人気度 0..1（高いほど初値は上がりやすいが当選しにくい）
+  company: Company;       // 上場時に市場へ加わる企業
+  app?: { qty: number; reserved: number };
+  result?: { allotted: number; firstClose?: number };
+}
+export interface DelistRecord { id: string; ticker: string; name: string; sector: SectorId; day: number; reason: DelistReason; price: number; note: string }

@@ -1,0 +1,136 @@
+import { useRef, useState } from 'preact/hooks';
+import { Download, HardDrive, RotateCcw, SlidersHorizontal, Upload, Volume2 } from 'lucide-preact';
+import { DIFFICULTY } from '../../engine/data';
+import type { Difficulty } from '../../engine/types';
+import { exportSave, game, importSave, newGame, resetSave, rev, saveNow, setSettings, settings, toast } from '../store';
+import { Modal, Toggle } from '../components/common';
+import { sfx } from '../sfx';
+
+function Row({ title, desc, children }: { title: string; desc?: string; children: any }) {
+  return (
+    <div class="row between" style={{ padding: '12px 0', borderBottom: '1px solid rgba(31,42,58,.7)', gap: 16 }}>
+      <div><div style={{ fontWeight: 600 }}>{title}</div>{desc && <div class="small sub">{desc}</div>}</div>
+      <div class="row" style={{ flex: 'none' }}>{children}</div>
+    </div>
+  );
+}
+
+export function SettingsPage() {
+  rev.value;
+  const s = settings.value;
+  const file = useRef<HTMLInputElement>(null);
+  const [confirm, setConfirm] = useState<null | { kind: 'new'; d: Difficulty } | { kind: 'reset' }>(null);
+  const [err, setErr] = useState('');
+  const [textMode, setTextMode] = useState<null | 'export' | 'import'>(null);
+  const [text, setText] = useState('');
+
+  const doExport = async () => {
+    await saveNow();
+    const filename = `meridian-save-day${game.day}.json`;
+    // 公開ページ上ではホスト側の保存機能を使い、それ以外は通常のダウンロード
+    const host = (window as any).claude;
+    if (host?.use) {
+      try {
+        const dl = await host.use('downloads');
+        if (dl) { await dl.save({ filename, data: exportSave() }); toast('セーブデータを書き出しました', 'pos'); return; }
+      } catch (e) { toast('書き出しが完了しませんでした。「テキストで書き出す」を使ってください', 'neg'); return; }
+    }
+    const blob = new Blob([exportSave()], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('セーブデータを書き出しました', 'pos');
+  };
+  const doImport = async (f: File) => {
+    setErr('');
+    try { await importSave(await f.text()); }
+    catch (e) { setErr((e as Error).message); toast('読み込めませんでした', 'neg', (e as Error).message); }
+  };
+
+  return (
+    <div class="stack">
+      <div class="page-head"><div><h1>設定</h1><p>サウンド・演出・ゲーム進行・セーブデータを管理します</p></div></div>
+      <div class="grid g-12">
+        <section class="panel span-6">
+          <div class="panel-head"><h2><Volume2 />サウンド</h2></div>
+          <div class="panel-body">
+            <Row title="ミュート" desc="すべての効果音を止めます"><Toggle checked={s.muted} onChange={(v) => setSettings({ muted: v })} label="ミュート" /></Row>
+            <Row title="音量" desc={`${Math.round(s.volume * 100)}%`}>
+              <input class="range" style={{ width: 180 }} type="range" min={0} max={1} step={0.05} value={s.volume} disabled={s.muted} aria-label="音量"
+                onInput={(e) => setSettings({ volume: Number((e.target as HTMLInputElement).value) })} onChange={() => sfx.play('coin')} />
+            </Row>
+          </div>
+        </section>
+        <section class="panel span-6">
+          <div class="panel-head"><h2><SlidersHorizontal />演出とアクセシビリティ</h2></div>
+          <div class="panel-body">
+            <Row title="税金を計算する（特定口座・源泉徴収あり）" desc="株の売却益と配当に20.315%の税金がかかり、同じ年の損失と通算して還付されます"><Toggle checked={game.taxState().on} onChange={(v) => game.setTax(v)} label="税金を計算する" /></Row>
+            <Row title="演出を軽減" desc="アニメーションを短く・控えめにします"><Toggle checked={s.reduceMotion} onChange={(v) => setSettings({ reduceMotion: v })} label="演出を軽減" /></Row>
+            <Row title="演出をスキップ" desc="ルーレットやスロットの結果をすぐに表示します"><Toggle checked={s.skipAnimations} onChange={(v) => setSettings({ skipAnimations: v })} label="演出をスキップ" /></Row>
+            <Row title="点滅を抑える" desc="価格のフラッシュ表示や当選時の点滅・コイン演出を止めます"><Toggle checked={s.noFlash} onChange={(v) => setSettings({ noFlash: v })} label="点滅を抑える" /></Row>
+            <Row title="時間の速さ" desc="1倍速で1.5秒ごとに市場が動きます">
+              <div class="seg">
+                {([0, 1, 2, 4] as const).map((v) => <button class={s.speed === v ? 'on' : ''} onClick={() => setSettings({ speed: v })} aria-pressed={s.speed === v}>{v === 0 ? '停止' : `${v}倍`}</button>)}
+              </div>
+            </Row>
+          </div>
+        </section>
+        <section class="panel span-6">
+          <div class="panel-head"><h2><RotateCcw />ニューゲーム</h2></div>
+          <div class="panel-body">
+            <p class="small sub" style={{ marginBottom: 10 }}>現在の進行を破棄して100万円から始めます。難易度で手数料・値動きの激しさ・危機の起こりやすさが変わります。現在：{DIFFICULTY[game.s.difficulty].name}</p>
+            <div class="stack" style={{ gap: 8 }}>
+              {(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => (
+                <div class="row between" style={{ padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 4 }}>
+                  <div><b>{DIFFICULTY[d].name}</b><div class="tiny sub">手数料 {(DIFFICULTY[d].feeRate * 100).toFixed(2)}%・変動 ×{DIFFICULTY[d].volMult}・危機 ×{DIFFICULTY[d].crisisMult}</div></div>
+                  <button class="btn sm" onClick={() => setConfirm({ kind: 'new', d })}>この難易度で始める</button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+        <section class="panel span-6">
+          <div class="panel-head"><h2><HardDrive />セーブデータ</h2></div>
+          <div class="panel-body">
+            <p class="small sub">進行は8秒ごとと画面を閉じる時にブラウザ内（IndexedDB）へ自動保存されます。ブラウザを閉じている間は市場の時間も止まります。保存のたびに1つ前のデータをバックアップし、破損時は自動で復元します。</p>
+            <div class="row wrap" style={{ marginTop: 12 }}>
+              <button class="btn" onClick={doExport}><Download />書き出す（JSON）</button>
+              <button class="btn" onClick={() => file.current?.click()}><Upload />読み込む</button>
+              <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void doImport(f); (e.target as HTMLInputElement).value = ''; }} />
+              <button class="btn danger" onClick={() => setConfirm({ kind: 'reset' })}>初期化する</button>
+            </div>
+            <div class="row wrap" style={{ marginTop: 8 }}>
+              <button class="btn sm ghost" onClick={async () => { await saveNow(); setText(exportSave()); setTextMode('export'); }}>テキストで書き出す</button>
+              <button class="btn sm ghost" onClick={() => { setText(''); setTextMode('import'); }}>テキストから読み込む</button>
+            </div>
+            {err && <p class="form-err" style={{ marginTop: 8 }}>{err}</p>}
+            <p class="tiny mute" style={{ marginTop: 10 }}>データ形式バージョン {game.s.version}・シード {game.s.seed}</p>
+          </div>
+        </section>
+      </div>
+      {textMode && (
+        <Modal title={textMode === 'export' ? 'セーブデータ（テキスト）' : 'セーブデータを貼り付けて読み込む'} onClose={() => setTextMode(null)}>
+          <p class="small sub">{textMode === 'export' ? 'ファイルを保存できない環境では、この文字列をコピーして保管してください。' : '書き出したテキストを貼り付けてください。現在の進行は上書きされます。'}</p>
+          <textarea class="input mono" style={{ height: 180, padding: 8, marginTop: 8, fontSize: 11 }} readOnly={textMode === 'export'} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} aria-label="セーブデータ" />
+          <div class="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
+            {textMode === 'export'
+              ? <button class="btn gold" onClick={async () => { try { await navigator.clipboard.writeText(text); toast('コピーしました', 'pos'); } catch { toast('コピーできませんでした。テキストを選択してコピーしてください', 'neg'); } }}>コピー</button>
+              : <button class="btn gold" disabled={!text.trim()} onClick={async () => { try { await importSave(text.trim()); setTextMode(null); } catch (e) { toast('読み込めませんでした', 'neg', (e as Error).message); } }}>読み込む</button>}
+          </div>
+        </Modal>
+      )}
+      {confirm && (
+        <Modal title={confirm.kind === 'new' ? 'ニューゲームを始めますか？' : 'セーブデータを初期化しますか？'} onClose={() => setConfirm(null)}>
+          <p>現在の資産・保有株・履歴・実績はすべて消え、元に戻せません。必要なら先にセーブデータを書き出してください。</p>
+          <div class="row" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+            <button class="btn" onClick={() => setConfirm(null)}>やめる</button>
+            <button class="btn gold" onClick={async () => { const c = confirm; setConfirm(null); if (c.kind === 'new') await newGame(c.d); else await resetSave(); }}>{confirm.kind === 'new' ? '始める' : '初期化する'}</button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
