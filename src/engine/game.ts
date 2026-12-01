@@ -46,9 +46,9 @@ export type GameEvent =
   | { type: 'fund'; kind: 'buy' | 'sell' | 'plan' | 'run' | 'dist' | 'goal' }
   | { type: 'rank'; index: number }
   | { type: 'achievement'; id: string; name: string }
-  | { type: 'news'; title: string; importance: number; cat?: import('./wx/types').NewsCat }
+  | { type: 'news'; title: string; importance: number; cat?: import('./wx/types').NewsCat; companies?: string[] }
   | { type: 'delist'; name: string; loss: number }
-  | { type: 'notice'; text: string; tone?: 'pos' | 'neg' | 'neu' | 'gold' }
+  | { type: 'notice'; text: string; tone?: 'pos' | 'neg' | 'neu' | 'gold'; /** 関係する企業（保有銘柄の通知を目立たせる） */ cid?: string }
   | { type: 'conv' }
   | { type: 'career'; kind: import('./career/sim').CareerSound };
 
@@ -301,7 +301,7 @@ export class Game implements ConvHost {
     if (f) { if (f.buy[c.id]) f.buy[c.id] *= n; if (f.sell[c.id]) f.sell[c.id] *= n; }
     this.funds?.onSplit(c, n);
     splitDiv(c, n);
-    if (h?.shares) this.emit({ type: 'notice', text: `${c.name}が1株→${n}株の株式分割。保有株は${h.shares.toLocaleString()}株になりました`, tone: 'gold' });
+    if (h?.shares) this.emit({ type: 'notice', text: `${c.name}が1株→${n}株の株式分割。保有株は${h.shares.toLocaleString()}株になりました`, tone: 'gold', cid: c.id });
   }
 
   on(fn: (e: GameEvent) => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -886,7 +886,7 @@ export class Game implements ConvHost {
     if (s.news[0] && s.news[0].id !== newsBefore) {
       for (const n of s.news) {
         if (n.id === newsBefore) break;
-        if (n.importance >= 2) this.emit({ type: 'news', title: n.title, importance: n.importance, cat: n.cat });
+        if (n.importance >= 2) this.emit({ type: 'news', title: n.title, importance: n.importance, cat: n.cat, companies: n.companies });
       }
     }
     this.updateExtremes();
@@ -959,7 +959,7 @@ export class Game implements ConvHost {
             const held = (s.holdings[c.id]?.shares ?? 0) > 0;
             const big = c.price * c.shares > 5e12;
             const neg = ev.k === 'cut' || ev.k === 'stop';
-            if (held && ev.k !== 'up') this.emit({ type: 'notice', text: `${c.name}が${EV_NAME[ev.k]}を発表（年間1株配当 ${ev.prev.toFixed(2)} → ${ev.dps.toFixed(2)}）`, tone: neg ? 'neg' : 'pos' });
+            if (held && ev.k !== 'up') this.emit({ type: 'notice', text: `${c.name}が${EV_NAME[ev.k]}を発表（年間1株配当 ${ev.prev.toFixed(2)} → ${ev.dps.toFixed(2)}）`, tone: neg ? 'neg' : 'pos', cid: c.id });
             if ((neg && (held || big)) || (ev.k !== 'up' && big)) pushNews(s, { title: `${c.name}（${c.ticker}）が${EV_NAME[ev.k]}`, body: `${whyText(ev)}。年間の1株配当は ${ev.prev.toFixed(2)} から ${ev.dps.toFixed(2)} に。`, importance: big ? 2 : 1, tone: neg ? 'neg' : 'pos', sectors: [c.sector], companies: [c.id], kind: 'company' });
           }
         }
@@ -1165,7 +1165,7 @@ export class Game implements ConvHost {
     const hit = maybeStartDelisting(s, this.rng, day, pool);
     if (hit) {
       announceDelisting(s, hit.c, hit.action);
-      if (s.holdings[hit.c.id]?.shares) this.emit({ type: 'notice', text: `保有中の${hit.c.name}に${REASON_SHORT[hit.action.kind]}が発表されました`, tone: hit.action.kind === 'standards' ? 'neg' : 'gold' });
+      if (s.holdings[hit.c.id]?.shares) this.emit({ type: 'notice', text: `保有中の${hit.c.name}に${REASON_SHORT[hit.action.kind]}が発表されました`, tone: hit.action.kind === 'standards' ? 'neg' : 'gold', cid: hit.c.id });
     }
     if (s.ipos.length > 16) s.ipos = s.ipos.filter((i, k) => i.status === 'upcoming' || k >= s.ipos.length - 12);
   }
@@ -1296,7 +1296,7 @@ export class Game implements ConvHost {
         this.pushTrade(c, 'sell', h.shares, value / h.shares, 0, 'delist', realized);
         if (newSh > 0) this.pushTrade(into, 'buy', newSh, costMoved / newSh, 0, 'delist');
         if (value > h.cost) s.achievements['__tob-gain'] ??= s.tick || 1;
-        this.emit({ type: 'notice', text: `${c.name}株${h.shares.toLocaleString()}株が${into.name}株${newSh.toLocaleString()}株に交換されました`, tone: 'gold' });
+        this.emit({ type: 'notice', text: `${c.name}株${h.shares.toLocaleString()}株が${into.name}株${newSh.toLocaleString()}株に交換されました`, tone: 'gold', cid: c.id });
       } else {
         const gross = Math.floor(h.shares * settle);
         const realized = gross - h.cost;
@@ -1306,7 +1306,7 @@ export class Game implements ConvHost {
         this.applyTax(realized);
         this.pushTrade(c, 'sell', h.shares, settle, 0, 'delist', realized);
         if (realized > 0 && reason !== 'standards') s.achievements['__tob-gain'] ??= s.tick || 1;
-        this.emit({ type: 'notice', text: `${c.name}の上場廃止により保有株${h.shares.toLocaleString()}株を${gross.toLocaleString()}円で精算しました（損益${realized >= 0 ? '+' : ''}${Math.round(realized).toLocaleString()}円）`, tone: realized >= 0 ? 'pos' : 'neg' });
+        this.emit({ type: 'notice', text: `${c.name}の上場廃止により保有株${h.shares.toLocaleString()}株を${gross.toLocaleString()}円で精算しました（損益${realized >= 0 ? '+' : ''}${Math.round(realized).toLocaleString()}円）`, tone: realized >= 0 ? 'pos' : 'neg', cid: c.id });
       }
     }
     this.funds?.onDelist(c, reason, settle, into, a?.ratio);

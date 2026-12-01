@@ -330,7 +330,11 @@ function BottomNav() {
 function Toasts() {
   return (
     <div class="toasts" role="status" aria-live="polite">
-      {toasts.value.map((t) => <div class={cls('toast', t.tone)} key={t.id}>{t.text}{t.sub && <div class="s">{t.sub}</div>}</div>)}
+      {toasts.value.map((t) => (
+        <div class={cls('toast', t.tone, t.mine && 'mine')} key={t.id}>
+          {t.mine && <span class="toast-mine">保有銘柄</span>}{t.text}{t.sub && <div class="s">{t.sub}</div>}
+        </div>
+      ))}
     </div>
   );
 }
