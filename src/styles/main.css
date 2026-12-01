@@ -915,7 +915,6 @@ html { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 900px) {
   /* 下部タブ（52px）＋ページ切り替え（約47px）＋ホームバーの分だけ余白を取り、最後の項目が隠れないようにする */
   .content { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
-  .toasts { bottom: calc(112px + env(safe-area-inset-bottom)); }
   .bottom-nav a, .bottom-nav button { font-size: 11.5px; min-height: 52px; justify-content: center; }
   .sub-nav a { min-height: 38px; }
 }
@@ -951,3 +950,7 @@ html { -webkit-tap-highlight-color: transparent; }
   .tb-total .value { font-size: 16px; }
   .market-table .sym .nm { max-width: 96px; }
 }
+
+/* 通知の入れ物は透明な領域なので、タップを下の画面へ通す（通知そのものは押せる） */
+.toasts { pointer-events: none; }
+.toasts > * { pointer-events: auto; }
