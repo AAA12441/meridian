@@ -315,8 +315,11 @@ export class Game implements ConvHost {
   buyStockWithin(id: string, budget: number): { qty: number; amt: number; error?: string } {
     const qty = this.maxBuyQty(id, budget);
     if (qty <= 0) return { qty: 0, amt: 0, error: '予算で買える株数がありません' };
+    const c = this.byId.get(id);
+    if (!c || c.status === 'delisted') return { qty: 0, amt: 0, error: 'この銘柄は取引できません' };
     const before = this.s.cash;
-    const r = this.marketOrder(id, 'buy', qty);
+    // 自動の積立なので、画面操作の連打対策（guard）は通さない
+    const r = this.execute(c, 'buy', qty, 'market');
     if (!r.ok) return { qty: 0, amt: 0, error: r.error };
     return { qty, amt: before - this.s.cash };
   }

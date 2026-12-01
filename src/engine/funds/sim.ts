@@ -642,22 +642,24 @@ export class FundSim implements Extension {
       }
       if (budget > 0) {
         const items = this.planWeights(p);
+        let why = '';
         for (const x of items) {
           const part = Math.floor((budget * x.w) / 100);
           if (part < MIN_ORDER && x.t === 'fund') continue;
           if (x.t === 'fund') {
             const r = this.buy(x.id, part, 'plan', p.id);
             if (r.ok) run.items.push({ t: 'fund', id: x.id, amt: part, q: r.units });
+            else why ||= r.error;
           } else {
             const r = this.h.buyStock(x.id, part);
             if (r.qty > 0) {
               run.items.push({ t: 'stock', id: x.id, amt: r.amt, q: r.qty });
               this.pushTrade({ d: day, tick: this.h.tick, f: x.id, t: 'stock', side: 'buy', q: r.qty, px: r.amt / r.qty, amt: r.amt, src: 'plan', plan: p.id });
-            }
+            } else why ||= r.error ?? '';
           }
         }
         run.amt = run.items.reduce((a, x) => a + x.amt, 0);
-        if (run.amt === 0) { run.status = 'fail'; run.reason = '購入できませんでした（金額が1株・最低購入額に届かない、または買付上限）'; }
+        if (run.amt === 0) { run.status = 'fail'; run.reason = `購入できませんでした（${why || '金額が1株・最低購入額に届かない、または買付上限'}）`; }
         else if (run.amt < budget - 1 && run.status === 'ok') { run.status = 'partial'; run.reason = `個別株は1株に満たない ${Math.round(budget - run.amt).toLocaleString()}円を購入せず現金に残しました`; }
         p.invested += run.amt;
         this.st.planPrincipal += run.amt;

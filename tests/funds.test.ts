@@ -405,3 +405,20 @@ describe('セーブ', () => {
     expect(g2.totalAssets()).toBeCloseTo(g.totalAssets(), -2);
   });
 });
+
+describe('積立の個別株購入は連打対策の対象外', () => {
+  test('同じ銘柄を買う積立が毎日・複数あっても、連打対策で弾かれない', () => {
+    const g = new Game(newState('normal', 31), new SeededRng(2));
+    expect(g.guardMs).toBeGreaterThan(0); // 実際のゲームと同じ設定
+    g.s.cash = 5e6;
+    const fs = g.funds;
+    const c = g.s.companies.find((x) => x.status === 'listed' && x.price < 5000)!;
+    const base = { mode: 'fixed' as const, amount: 30_000, freq: 'daily' as const, start: g.day + 1, enabled: true };
+    fs.createPlan({ ...base, name: 'A', items: [{ t: 'stock', id: c.id, w: 100 }] });
+    fs.createPlan({ ...base, name: 'B', items: [{ t: 'stock', id: c.id, w: 100 }] });
+    for (let i = 0; i < 3 * 8; i++) g.step();
+    const runs = fs.st.runs;
+    expect(runs.length).toBe(6);
+    for (const r of runs) { expect(r.amt).toBeGreaterThan(0); expect(r.items[0].q).toBeGreaterThan(0); }
+  });
+});
