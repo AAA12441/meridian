@@ -73,6 +73,8 @@ interface StockChartProps {
   showRsi: boolean;
   showMacd: boolean;
   markers: ChartMarker[];
+  /** 保有中の平均取得単価（点線で表示。null なら出さない） */
+  costLine?: number | null;
   resetKey: string;          // 変わったら setData し直す
   onHover?: (b: Candle | null) => void;
 }
@@ -82,7 +84,7 @@ export function StockChart(p: StockChartProps) {
   const st = useRef<{
     chart: IChartApi; main: ISeriesApi<any>; vol: ISeriesApi<'Histogram'>; ma: ISeriesApi<'Line'>[];
     rsi?: ISeriesApi<'Line'>; macd?: ISeriesApi<'Line'>; sig?: ISeriesApi<'Line'>; hist?: ISeriesApi<'Histogram'>;
-    markers: ReturnType<typeof createSeriesMarkers>; lastLen: number; lastT: number;
+    markers: ReturnType<typeof createSeriesMarkers>; lastLen: number; lastT: number; cost?: any;
   } | null>(null);
   const hoverRef = useRef(p.onHover);
   hoverRef.current = p.onHover;
@@ -194,9 +196,17 @@ export function StockChart(p: StockChartProps) {
   useEffect(() => {
     const s = st.current;
     if (!s) return;
-    const times = new Set(p.bars.map((b) => b.t));
+    // 足の時刻とぴったり合わない売買（足の途中の約定など）は、その時点を含む直前の足に付ける
+    const ts = p.bars.map((b) => b.t);
+    const snap = (t: number) => {
+      if (!ts.length || t < ts[0]) return null;
+      let lo = 0, hi = ts.length - 1;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ts[mid] <= t) lo = mid; else hi = mid - 1; }
+      return ts[lo];
+    };
     const ms: SeriesMarker<Time>[] = p.markers
-      .filter((m) => times.has(m.time))
+      .map((m) => ({ ...m, time: snap(m.time) as number }))
+      .filter((m) => m.time !== null)
       .sort((a, b) => a.time - b.time)
       .map((m) => m.kind === 'buy'
         ? { time: m.time as UTCTimestamp, position: 'belowBar', color: C.up, shape: 'arrowUp', text: m.text }
@@ -205,6 +215,14 @@ export function StockChart(p: StockChartProps) {
           : { time: m.time as UTCTimestamp, position: 'aboveBar', color: m.tone === 'pos' ? C.up : m.tone === 'neg' ? C.down : C.gold, shape: 'circle', text: 'N' });
     s.markers.setMarkers(ms);
   }, [p.markers, p.resetKey, p.mode, p.intraday, p.ma, p.showRsi, p.showMacd]);
+
+  // 平均取得単価の点線
+  useEffect(() => {
+    const s = st.current;
+    if (!s) return;
+    if (s.cost) { s.main.removePriceLine(s.cost); s.cost = undefined; }
+    if (p.costLine && p.costLine > 0) s.cost = s.main.createPriceLine({ price: p.costLine, color: C.blue, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: '平均取得' });
+  }, [p.costLine, p.resetKey, p.mode, p.intraday, p.ma, p.showRsi, p.showMacd]);
 
   return <div ref={el} style={{ position: 'absolute', inset: 0 }} />;
 }

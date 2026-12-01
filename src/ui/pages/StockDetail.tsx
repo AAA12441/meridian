@@ -219,12 +219,24 @@ export function StockDetail({ id }: { id: string }) {
   const markers = useMemo(() => {
     const m: ChartMarker[] = [];
     if (!c) return m;
-    if (showTrades) for (const t of game.s.trades) if (t.companyId === c.id && t.price > 0) m.push({ time: intraday ? tickTime(t.tick) : dayTime(t.day), kind: t.side, text: `${t.side === 'buy' ? '買' : '売'}${fq(t.qty)}` });
+    if (showTrades) {
+      // 同じ足の同じ売買はまとめて「買300（2回）」のように表示する
+      const agg = new Map<string, { time: number; side: 'buy' | 'sell'; qty: number; n: number }>();
+      for (const t of game.s.trades) {
+        if (t.companyId !== c.id || !(t.price > 0)) continue;
+        const time = intraday ? tickTime(t.tick) : dayTime(t.day);
+        const k = `${time}:${t.side}`;
+        const a = agg.get(k) ?? { time, side: t.side, qty: 0, n: 0 };
+        a.qty += t.qty; a.n++;
+        agg.set(k, a);
+      }
+      for (const a of agg.values()) m.push({ time: a.time, kind: a.side, text: `${a.side === 'buy' ? '買' : '売'}${fq(a.qty)}${a.n > 1 ? `（${a.n}回）` : ''}` });
+    }
     if (showNews) for (const n of game.s.news) if (n.companies.includes(c.id) || (n.importance >= 3 && n.kind === 'macro')) m.push({ time: intraday ? tickTime(n.tick) : dayTime(n.day), kind: 'news', text: n.title, tone: n.tone });
     // 同じ足に複数ある場合は最初の1件のみ（重なり防止）
     const seen = new Set<string>();
     return m.filter((x) => { const k = `${x.time}:${x.kind}`; if (seen.has(k)) return false; seen.add(k); return true; });
-  }, [c?.id, game.s.trades.length, game.s.news[0]?.id, showTrades, showNews, intraday]);
+  }, [c?.id, game.s.trades.length, game.s.trades[0]?.id, game.s.news[0]?.id, showTrades, showNews, intraday]);
 
   if (!c) {
     const d = game.delistedInfo(id);
@@ -294,7 +306,7 @@ export function StockDetail({ id }: { id: string }) {
                 {ma && <><span style={{ color: '#e8c547' }}>MA5</span><span style={{ color: '#5b8def' }}>MA25</span><span style={{ color: '#a77bff' }}>MA75</span></>}
               </>}
             </div>
-            <StockChart key={c.id} bars={bars} mode={mode} intraday={intraday} visible={p.n} ma={ma} showRsi={showRsi} showMacd={showMacd} markers={markers} resetKey={`${c.id}:${period}`} onHover={setHover} />
+            <StockChart key={c.id} bars={bars} mode={mode} intraday={intraday} visible={p.n} ma={ma} showRsi={showRsi} showMacd={showMacd} markers={markers} costLine={showTrades && game.s.holdings[c.id]?.shares ? game.s.holdings[c.id].cost / game.s.holdings[c.id].shares : null} resetKey={`${c.id}:${period}`} onHover={setHover} />
           </div>
         </section>
         <div class="span-3 stack">

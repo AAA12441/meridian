@@ -3,7 +3,7 @@ import preact from '@preact/preset-vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
 // 画面に出すアプリのバージョンとビルド日時（スマホで古い版が残っていないか確かめる用）
-const APP_VERSION = '11.4.3';
+const APP_VERSION = '11.4.4';
 const BUILT = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
 
 export default defineConfig({
