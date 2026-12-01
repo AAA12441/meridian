@@ -422,3 +422,24 @@ describe('積立の個別株購入は連打対策の対象外', () => {
     for (const r of runs) { expect(r.amt).toBeGreaterThan(0); expect(r.items[0].q).toBeGreaterThan(0); }
   });
 });
+
+describe('積立に回さずに残す現金（運転資金）', () => {
+  const rec = (rev: number, cogs: number, fixed: number) => ({ d: 0, rev, cogs, waste: 0, wages: fixed * 0.5, rent: fixed * 0.25, util: fixed * 0.1, logi: fixed * 0.1, maint: fixed * 0.03, other: fixed * 0.02, income: 0, cust: 0, lost: 0, units: 0, sat: 0, slots: [] });
+  test('黒字のコンビニでは、仕入れ（売上原価）を除いた固定費の3日分だけを残す', () => {
+    const g = new Game(newState('normal', 31), new SeededRng(2));
+    g.s.conv.chainHistory = Array.from({ length: 7 }, () => rec(720_000, 460_000, 160_000));
+    g.s.cash = 2_000_000;
+    expect(g.reserveBreakdown().store).toBe(480_000);
+    expect(g.funds.planCash()).toBe(2_000_000 - 480_000);
+    // 毎月3万円の積立は見送られずに実行される
+    const fs = g.funds;
+    fs.createPlan({ name: 'P', mode: 'fixed', amount: 30_000, freq: 'daily', start: g.day + 1, enabled: true, items: [{ t: 'fund', id: 'gac', w: 100 }] });
+    for (let i = 0; i < 8; i++) g.step();
+    expect(fs.st.runs[0]?.status).toBe('ok');
+  });
+  test('赤字のときは赤字額の3日分も残す', () => {
+    const g = new Game(newState('normal', 31), new SeededRng(2));
+    g.s.conv.chainHistory = Array.from({ length: 7 }, () => rec(100_000, 80_000, 100_000));
+    expect(g.reserveBreakdown().store).toBe((100_000 + 80_000) * 3);
+  });
+});

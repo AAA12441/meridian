@@ -636,7 +636,7 @@ export class FundSim implements Extension {
     } else {
       let budget = want;
       if (want > avail) {
-        if (p.onShort === 'skip') { run.status = 'skip'; run.reason = `使える現金が不足（必要 ${want.toLocaleString()}円・使える額 ${Math.floor(avail).toLocaleString()}円）`; budget = 0; }
+        if (p.onShort === 'skip') { run.status = 'skip'; run.reason = `使える現金が不足（必要 ${want.toLocaleString()}円・使える額 ${Math.floor(avail).toLocaleString()}円。運転資金・返済用に${Math.round(this.h.reserveNeeds() + (p.minCash ?? 0)).toLocaleString()}円を残しています）`; budget = 0; }
         else if (p.onShort === 'pause') { run.status = 'paused'; run.reason = `使える現金が不足したため積立を一時停止（必要 ${want.toLocaleString()}円）`; p.enabled = false; budget = 0; }
         else { budget = Math.floor(avail); run.status = 'partial'; run.reason = `使える現金の範囲（${budget.toLocaleString()}円）で積立`; if (budget < MIN_ORDER) { run.status = 'skip'; budget = 0; } }
       }

@@ -323,13 +323,25 @@ export class Game implements ConvHost {
     if (!r.ok) return { qty: 0, amt: 0, error: r.error };
     return { qty, amt: before - this.s.cash };
   }
-  /** 積立に使わない資金：コンビニの運転資金（直近の日次経費の3日分）と不動産ローンの1か月分の返済 */
+  /**
+   * 積立に使わない資金：コンビニの運転資金と不動産ローンの1か月分の返済。
+   * 運転資金は「固定費（人件費・家賃・光熱費・物流・保守・その他）の3日分」＋「赤字なら赤字額の3日分」。
+   * 商品の仕入れ（売上原価）はその日の売上で賄われるので含めない（含めると売上の大きいチェーンほど積立に回せる現金がなくなる）。
+   */
   reserveNeeds(): number {
+    return this.reserveBreakdown().total;
+  }
+  reserveBreakdown(): { store: number; loans: number; arrears: number; total: number } {
     const ch = this.s.conv.chainHistory;
-    const last = ch[ch.length - 1];
-    const conv = last ? (last.cogs + last.wages + last.rent + last.util + last.logi + last.maint + last.other) * 3 : 0;
+    // 直近7日の平均（1日だけの大きな出費・売上に左右されない）
+    const h = ch.slice(-7);
+    const avg = (f: (x: (typeof ch)[number]) => number) => (h.length ? h.reduce((a, x) => a + f(x), 0) / h.length : 0);
+    const fixed = avg((x) => x.wages + x.rent + x.util + x.logi + x.maint + x.other);
+    const loss = Math.max(0, -avg((x) => x.rev - x.cogs - x.waste - x.wages - x.rent - x.util - x.logi - x.maint - x.other + x.income));
+    const store = Math.max(0, (fixed + loss) * 3);
     const loans = this.estate ? this.estate.st.loans.reduce((a: number, l: { payment: number; overdue: number }) => a + l.payment + l.overdue, 0) : 0;
-    return Math.max(0, conv) + loans + this.s.conv.arrears;
+    const arrears = this.s.conv.arrears;
+    return { store: Math.round(store), loans: Math.round(loans), arrears: Math.round(arrears), total: Math.round(store + loans + arrears) };
   }
 
   // ===== 資産集計 =====

@@ -223,13 +223,21 @@ export function AllocBar({ items }: { items: PlanItem[] }) {
   );
 }
 
+/** 積立に回さずに残しておく現金の内訳 */
+function ReserveNote() {
+  const b = game.reserveBreakdown();
+  if (b.total <= 0) return null;
+  const parts = [b.store > 0 && `コンビニの運転資金 ${yen(b.store)}（固定費の3日分${b.store > 0 ? '' : ''}）`, b.loans > 0 && `不動産ローンの返済 ${yen(b.loans)}`, b.arrears > 0 && `コンビニの未払い ${yen(b.arrears)}`].filter(Boolean);
+  return <p class="tiny sub">現金のうち {yen(b.total)} は積立に使わずに残します：{parts.join('・')}。商品の仕入れはその日の売上で賄われるので含めていません。</p>;
+}
+
 function PlanEditor({ init, onClose }: { init: Partial<Plan>; onClose: () => void }) {
   const g = game;
   const fs = g.funds;
   const isNew = init.id === undefined;
   const [p, setP] = useState<Partial<Plan>>({
     name: '', mode: 'fixed', amount: 30_000, pct: 20, incomeSrc: ['conv', 'rent', 'dividend'], cap: 0, minCash: 0, freq: 'monthly', dom: 1, mon: 0, wd: 0, every: 10,
-    start: g.day + 1, end: null, items: [{ t: 'fund', id: 'gac', w: 100 }], onShort: 'skip', useTarget: false, goal: 0, ...init,
+    start: g.day + 1, end: null, items: [{ t: 'fund', id: 'gac', w: 100 }], onShort: 'partial', useTarget: false, goal: 0, ...init,
   });
   const [addStock, setAddStock] = useState('');
   const set = (patch: Partial<Plan>) => setP({ ...p, ...patch });
@@ -336,6 +344,7 @@ function PlanEditor({ init, onClose }: { init: Partial<Plan>; onClose: () => voi
           <span><span class="sub small">1か月あたり（目安）</span> <b class="num">{yen(Math.round(preview.monthly))}</b></span>
           <span><span class="sub small">積立に使える現金</span> <b class="num">{yen(Math.floor(preview.avail))}</b></span>
         </div>
+        <ReserveNote />
         {err && <p class="small down" role="alert"><AlertTriangle style={{ width: 14, height: 14, verticalAlign: '-2px' }} /> {err}</p>}
         <div class="row sheet-actions" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
           <button class="btn" onClick={onClose}>やめる</button>
