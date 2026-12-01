@@ -14,7 +14,17 @@ import { ActionTag, CorporatePanel } from './Corporate';
 import { BondsPanel, GoldPanel } from './Bonds';
 import { goldAsk } from '../../engine/gold';
 
-type Tab = 'all' | 'fav' | 'gainers' | 'losers' | 'volume' | 'held' | 'corp' | 'bonds';
+type Tab = 'all' | 'mega' | 'fav' | 'gainers' | 'losers' | 'volume' | 'held' | 'corp' | 'bonds';
+/** 世界の巨大テック企業（GAFAM＋AI半導体に相当する架空の企業） */
+export const MEGA_TECH: { ticker: string; role: string }[] = [
+  { ticker: 'QNVA', role: '検索・動画・AI' },
+  { ticker: 'AURD', role: 'スマホ・アプリストア' },
+  { ticker: 'SCLS', role: 'SNS・メッセージ' },
+  { ticker: 'SVCM', role: 'ネット通販・クラウド' },
+  { ticker: 'OMSF', role: 'OS・業務ソフト・クラウド' },
+  { ticker: 'NRFG', role: 'AI半導体' },
+];
+
 type SortKey = 'ticker' | 'price' | 'change' | 'volume' | 'cap' | 'per' | 'div' | 'risk';
 
 export function Market() {
@@ -53,6 +63,7 @@ export function Market() {
   if (region === 'home') list = list.filter((c) => isHome(c));
   else if (region === 'foreign') list = list.filter((c) => !isHome(c));
   else if (region !== 'all') list = list.filter((c) => c.cty === region);
+  if (tab === 'mega') list = list.filter((c) => MEGA_TECH.some((m) => m.ticker === c.ticker));
   if (tab === 'fav') list = list.filter((c) => favs.includes(c.id));
   if (tab === 'held') list = list.filter((c) => (s.holdings[c.id]?.shares ?? 0) > 0);
   let k = sort.k, d = sort.d;
@@ -105,12 +116,13 @@ export function Market() {
       </div>
       <section class="panel">
         <div class="tabs" role="tablist">
-          {([['all', '全銘柄'], ['fav', `お気に入り（${favs.length}）`], ['held', '保有銘柄'], ['gainers', '値上がりランキング'], ['losers', '値下がりランキング'], ['volume', '出来高ランキング'], ['corp', `IPO・上場廃止${corpCount ? `（${corpCount}）` : ''}`], ['bonds', '国債・金']] as [Tab, string][]).map(([t, l]) => (
+          {([['all', '全銘柄'], ['mega', '巨大テック'], ['fav', `お気に入り（${favs.length}）`], ['held', '保有銘柄'], ['gainers', '値上がりランキング'], ['losers', '値下がりランキング'], ['volume', '出来高ランキング'], ['corp', `IPO・上場廃止${corpCount ? `（${corpCount}）` : ''}`], ['bonds', '国債・金']] as [Tab, string][]).map(([t, l]) => (
             <button role="tab" aria-selected={tab === t} class={cls(tab === t && 'on', t === 'corp' && 'tab-corp')} onClick={() => setTab(t)}>{l}</button>
           ))}
         </div>
         {tab === 'bonds' ? <div class="grid g-12" style={{ padding: 12 }}><div class="span-7"><BondsPanel /></div><div class="span-5"><GoldPanel /></div></div> : tab === 'corp' ? <CorporatePanel /> : <>
-        <div class="panel-body" style={{ borderBottom: '1px solid var(--line)' }}>
+        {tab === 'mega' && <MegaTechStrip />}
+        {tab !== 'mega' && <div class="panel-body" style={{ borderBottom: '1px solid var(--line)' }}>
           <div class="mkt-filters">
             <div class="row wrap" style={{ gap: 8 }}>
               <div class="seg" role="group" aria-label="市場">
@@ -129,7 +141,7 @@ export function Market() {
               {SECTORS.map((sec) => <button class={cls('chip', sector === sec.id && 'on')} onClick={() => { setSector(sec.id); setLimit(60); }}>{sec.name}</button>)}
             </div>
           </div>
-        </div>
+        </div>}
         {list.length === 0 ? (
           <Empty>{tab === 'fav' ? '銘柄の☆を押すとお気に入りに追加できます。' : tab === 'held' ? '保有している銘柄はありません。' : '条件に合う銘柄が見つかりません。検索語やセクターを変えてください。'}</Empty>
         ) : (
@@ -182,6 +194,30 @@ export function Market() {
         )}
         </>}
       </section>
+    </div>
+  );
+}
+
+/** 巨大テック6社のカード（世界の時価総額上位を占めるIT企業群） */
+function MegaTechStrip() {
+  rev.value;
+  const cos = MEGA_TECH.map((m) => ({ m, c: game.s.companies.find((x) => x.ticker === m.ticker && x.status !== 'delisted') })).filter((x) => x.c) as { m: typeof MEGA_TECH[0]; c: Company }[];
+  const total = cos.reduce((a, x) => a + marketCap(x.c), 0);
+  return (
+    <div class="panel-body" style={{ borderBottom: '1px solid var(--line)' }}>
+      <p class="small sub" style={{ marginBottom: 10 }}>アルメリアを本拠とする世界の巨大テック企業。合計時価総額 <b class="num">{short(total)}円</b>。円換算の株価は為替でも動きます。</p>
+      <div class="mega-grid">
+        {cos.map(({ m, c }) => {
+          const ch = dayChange(c);
+          return (
+            <a class="mega-card" href={hrefOf(`/stock/${c.id}`)}>
+              <div class="row" style={{ gap: 8 }}><CoLogo c={c} size={30} /><div style={{ minWidth: 0 }}><b class="ellipsis" style={{ display: 'block' }}>{c.name}</b><span class="tiny sub">{c.ticker}・{m.role}</span></div></div>
+              <div class="row between" style={{ marginTop: 6 }}><span class="num">{px(c.price)}円</span><span class={cls('num small', tone(ch))}>{pct(ch)}</span></div>
+              <div class="tiny sub">時価総額 {short(marketCap(c))}円</div>
+            </a>
+          );
+        })}
+      </div>
     </div>
   );
 }

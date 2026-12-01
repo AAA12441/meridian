@@ -2,6 +2,14 @@ import { COMPANY_SEEDS, CYCLES, DIFFICULTY, EPOCH, MAX_CANDLES, MAX_TICKS, SECTO
 import { fatTail, gauss, type Rng } from './rng';
 import type { Company, Difficulty, Economy, GameState, SectorId } from './types';
 import { wxOf } from './wx/registry';
+import { FOREIGN_SEEDS } from './wx/companies';
+
+/** 海外企業の本来の利益率（創業時の事業構造。競争で少しずつ薄まるが、一律12%には戻さない） */
+const SEED_MARGIN = new Map(FOREIGN_SEEDS.map((x) => [x.ticker, x.margin]));
+export function baseMargin(c: Company): number {
+  const m = SEED_MARGIN.get(c.ticker);
+  return m === undefined ? 0.12 : Math.max(0.04, m * 0.85 + 0.12 * 0.15);
+}
 
 /** 国内企業か（所属国家が未設定＝瑞穂国） */
 export const isHome = (c: Pick<Company, 'cty'>) => !c.cty || c.cty === 'mizuho';
@@ -290,7 +298,9 @@ export function stepFundamentals(s: GameState, rng: Rng) {
     const demand = (isHome(c) ? (cyc.gdp - 2) * 0.012 * sec.cycleBeta + (cyc.bias[c.sector] ?? 0) * 40 : 0) + (fu?.demand ?? 0);
     const g = (c.growth + demand) / 240 + gauss(rng) * 0.002;
     c.revenue *= Math.exp(g);
-    c.margin += gauss(rng) * 0.0015 + (0.12 - c.margin) * 0.0008 * (c.growth > 0.3 ? 1 : 0.2) + (fu?.margin ?? 0);
+    // 利益率は事業構造に応じた水準へ回帰する（国内企業は12%、海外企業は本来の利益率をやや薄めた水準）
+    const mTarget = isHome(c) ? 0.12 : baseMargin(c);
+    c.margin += gauss(rng) * 0.0015 + (mTarget - c.margin) * 0.0008 * (c.growth > 0.3 ? 1 : 0.2) + (fu?.margin ?? 0);
     c.margin = Math.max(-1.2, Math.min(0.6, c.margin));
     // 成長率はセクター平均へゆっくり回帰。ただし企業が大きくなるほど成熟した企業の成長率（名目GDP並み）に近づく
     // （売上300億円以下は業界の成長率、3兆円以上は年5.5%。何十年も高成長が続いて株価が際限なく上がるのを防ぐ）
