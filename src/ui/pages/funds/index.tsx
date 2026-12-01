@@ -14,7 +14,7 @@ import { AnalysisPage } from './Analysis';
 import { IncomePage } from './Income';
 
 export const FUND_TABS = [
-  { path: '/funds', label: 'ファンド市場', icon: Store },
+  { path: '/funds', label: 'ファンド一覧', icon: Store },
   { path: '/funds/plans', label: '積立', icon: Repeat },
   { path: '/funds/compare', label: 'ファンド比較', icon: GitCompare },
   { path: '/funds/analysis', label: '資産配分・重複', icon: PieChart },

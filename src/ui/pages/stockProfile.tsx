@@ -1,4 +1,5 @@
 // 銘柄詳細：企業プロフィールと財務（世界経済エンジンのデータ）
+import { yieldNow } from '../../engine/dividends';
 import { Briefcase, Landmark } from 'lucide-preact';
 import { eps, marketCap, per } from '../../engine/market';
 import type { Company } from '../../engine/types';
@@ -100,7 +101,7 @@ export function FinancialsPanel({ c }: { c: Company }) {
           <div><dt>PER</dt><dd>{pe ? `${pe.toFixed(1)}倍` : '赤字'}</dd></div>
           <div><dt>PBR</dt><dd>{eq > 0 ? `${(cap / eq).toFixed(2)}倍` : '—'}</dd></div>
           <div><dt>ROE</dt><dd class={tone(ni)}>{eq > 0 ? pctPlain(ni / eq) : '—'}</dd></div>
-          <div><dt>配当利回り</dt><dd>{c.divYield > 0 ? pctPlain(c.divYield, 2) : 'なし'}</dd></div>
+          <div><dt>配当利回り</dt><dd>{yieldNow(c, game.fxOf(c)) > 0 ? pctPlain(yieldNow(c, game.fxOf(c)), 2) : 'なし'}</dd></div>
         </dl>
         {stage && c.ind && (
           <div class="row between small" style={{ marginTop: 10 }}>

@@ -61,6 +61,10 @@ export interface Company {
   equity?: number;
   /** 直近の企業行動（表示用） */
   acts?: { d: number; t: string }[];
+  /** 配当方針・1株配当・履歴（v12.4） */
+  dv?: import('./dividends').DivState;
+  /** 適正PERの補正（v12.4 の高配当企業だけ。成熟した高配当株は低PER） */
+  peMul?: number;
 }
 
 export interface Holding { shares: number; reserved: number; cost: number }
@@ -189,6 +193,10 @@ export interface GameState {
   racing?: import('./racing').RacingState;
   /** 共通ウォレットの取引履歴 */
   ledger?: import('./ledger').LedgerEntry[];
+  /** 配当：権利確定済みで支払待ちの受取予定・受取記録・集計（v12.4） */
+  divEnt?: import('./dividends').DivEnt[];
+  divLog?: import('./dividends').DivPay[];
+  divBook?: import('./dividends').DivBook;
   world?: import('./world').WorldState;
   /** 世界経済エンジン（国家・産業・資源・為替） */
   wx?: import('./wx/types').WxState;

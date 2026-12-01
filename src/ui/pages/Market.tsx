@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
+import { yieldNow } from '../../engine/dividends';
 import { ArrowDown, ArrowUp, Search, Star } from 'lucide-preact';
 import { SECTOR_MAP, SECTORS } from '../../engine/data';
 import { dayChange, isHome, marketCap, marketIndex, per } from '../../engine/market';
@@ -51,7 +52,7 @@ export function Market() {
       case 'volume': return c.dayVolume * c.price;
       case 'cap': return marketCap(c);
       case 'per': return per(c) ?? 9999;
-      case 'div': return c.divYield;
+      case 'div': return yieldNow(c, game.fxOf(c));
       case 'risk': return c.risk;
     }
   };
@@ -177,7 +178,7 @@ export function Market() {
                       <td class="num sub">{short(c.dayVolume * c.price)}</td>
                       <td class="num">{short(marketCap(c))}</td>
                       <td class="num">{pe ? pe.toFixed(1) : '—'}</td>
-                      <td class="num">{c.divYield > 0 ? (c.divYield * 100).toFixed(2) + '%' : '—'}</td>
+                      <td class="num">{yieldNow(c, game.fxOf(c)) > 0 ? (yieldNow(c, game.fxOf(c)) * 100).toFixed(2) + '%' : '—'}</td>
                       <td class="num"><Dots n={c.risk} risk /></td>
                     </tr>
                   );

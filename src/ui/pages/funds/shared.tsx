@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { CAT_NAME, FUND_MAP, MGR, type FundDef, type FundId } from '../../../engine/funds/defs';
 import { fundStats, type FundStats } from '../../../engine/funds/analytics';
 import { MIN_ORDER } from '../../../engine/funds/sim';
+import { TAX_RATE } from '../../../engine/data';
 import { game, hrefOf, rev, toast } from '../../store';
 import { cls, signedYen, yen } from '../../format';
 import { Modal } from '../../components/common';
@@ -120,35 +121,83 @@ export function YenInput({ value, onChange, label, min = 0, step = 1000, id }: {
   );
 }
 
-/** 購入・売却（金額指定で買い、口数か金額で売る） */
+/** 口数の入力（小数あり・全角数字も可） */
+export function UnitsInput({ value, onChange, label, id, max }: { value: number; onChange: (v: number) => void; label: string; id?: string; max?: number }) {
+  const fmt = (v: number) => (v ? String(Math.round(v * 10000) / 10000) : '');
+  const [txt, setTxt] = useState(fmt(value));
+  const focused = useRef(false);
+  useEffect(() => { if (!focused.current) setTxt(fmt(value)); }, [value]);
+  return (
+    <div class="input-group">
+      <input id={id} class="input num" inputMode="decimal" aria-label={label} value={txt} placeholder="0"
+        onFocus={() => { focused.current = true; }}
+        onBlur={() => { focused.current = false; setTxt(fmt(value)); }}
+        onInput={(e) => {
+          const raw = (e.currentTarget.value || '').replace(/[０-９．]/g, (c) => (c === '．' ? '.' : String.fromCharCode(c.charCodeAt(0) - 0xfee0))).replace(/[^\d.]/g, '');
+          setTxt(e.currentTarget.value);
+          const n = Math.max(0, Number(raw) || 0);
+          onChange(max !== undefined ? Math.min(max, n) : n);
+        }} />
+      <span class="suffix">口</span>
+    </div>
+  );
+}
+
+type BuyMode = 'yen' | 'units';
+type SellMode = 'yen' | 'units' | 'pct';
+const SELL_PCTS = [10, 25, 50, 75, 100];
+
+/**
+ * 購入・売却（積立の設定は不要）。
+ * 買う：金額指定・口数指定。売る：金額指定・口数指定・保有口数の割合（一部・全部）。
+ * 約定は今の基準価額。購入・解約の手数料はかからない（信託報酬はファンド内で日々差し引き）。
+ */
 export function FundTrade({ id, initialSide = 'buy', onClose }: { id: string; initialSide?: 'buy' | 'sell'; onClose: () => void }) {
   rev.value;
   const g = game;
   const d = FUND_MAP[id as FundId];
   const h = g.funds.st.hold[id];
   const nav = g.funds.navNow(id);
+  const cash = Math.floor(g.s.cash);
   const [side, setSide] = useState<'buy' | 'sell'>(h ? initialSide : 'buy');
+  const [bmode, setBmode] = useState<BuyMode>('yen');
+  const [smode, setSmode] = useState<SellMode>('pct');
   const [amount, setAmount] = useState(100_000);
-  const [sellAll, setSellAll] = useState(false);
-  const holdVal = h ? h.u * nav : 0;
-  const sellAmt = sellAll ? holdVal : Math.min(amount, holdVal);
-  const sellUnits = h ? (sellAll ? h.u : Math.min(h.u, sellAmt / nav)) : 0;
-  const plEst = h ? Math.floor(sellUnits * nav) - h.cost * (sellUnits / h.u) : 0;
-  const buyErr = amount < MIN_ORDER ? `${MIN_ORDER}円以上で指定してください` : amount > g.s.cash ? '現金が足りません' : null;
+  const [units, setUnits] = useState(10);
+  const [samount, setSamount] = useState(0);
+  const [sunits, setSunits] = useState(0);
+  const [pct, setPct] = useState(100);
+  const holdU = h?.u ?? 0;
+  const holdVal = holdU * nav;
+  // 買い：金額と口数
+  const buyYen = bmode === 'yen' ? Math.floor(amount) : g.funds.costOfUnits(id, units);
+  const buyU = buyYen / nav;
+  const afterU = holdU + buyU;
+  const afterCost = (h?.cost ?? 0) + buyYen;
+  const buyErr = buyYen < MIN_ORDER ? `${MIN_ORDER.toLocaleString()}円以上で指定してください` : buyYen > cash ? '現金が足りません' : null;
+  // 売り：口数に直す
+  const sellU = !h ? 0 : smode === 'pct' ? (pct >= 100 ? holdU : holdU * pct / 100) : smode === 'units' ? Math.min(holdU, sunits) : Math.min(holdU, samount / nav);
+  const sellAmt = Math.floor(sellU * nav);
+  const sellCost = h && holdU > 0 ? h.cost * (sellU / holdU) : 0;
+  const plEst = sellAmt - sellCost;
+  const taxEst = g.s.tax?.on === false ? 0 : Math.max(0, Math.floor(plEst * TAX_RATE));
+  const sellErr = !(sellU > 0) ? '売却する口数を指定してください' : sellAmt < 1 ? '1円未満になるため売却できません' : null;
+  const realized = g.funds.st.realized?.[id] ?? 0;
   const submit = () => {
     if (side === 'buy') {
-      const r = g.funds.buy(id, amount);
+      const r = g.funds.buy(id, buyYen);
       if (!r.ok) { sfx.play('error'); toast(r.error, 'neg'); return; }
-      toast(`${d.short}を${yen(amount)}購入しました`, 'pos', `基準価額 ${navFmt(r.nav)}・${unitsFmt(r.units)}口`);
+      toast(`${d.short}を${yen(buyYen)}${h ? '追加購入' : '購入'}しました`, 'pos', `基準価額 ${navFmt(r.nav)}・${unitsFmt(r.units)}口`);
     } else {
-      const r = g.funds.sell(id, sellUnits);
+      const r = g.funds.sell(id, sellU);
       if (!r.ok) { sfx.play('error'); toast(r.error, 'neg'); return; }
-      toast(`${d.short}を売却し${yen(r.amount)}を受け取りました`, r.pl >= 0 ? 'pos' : 'neg', `損益 ${signedYen(r.pl)}`);
+      toast(`${d.short}を${unitsFmt(sellU)}口売却し、${yen(r.amount)}を受け取りました`, r.pl >= 0 ? 'pos' : 'neg', `実現損益 ${signedYen(Math.round(r.pl))}（税引前）`);
     }
     onClose();
   };
+  const Row = ({ k, v, tone }: { k: string; v: string; tone?: string }) => <div><dt>{k}</dt><dd class={cls('num', tone)}>{v}</dd></div>;
   return (
-    <Modal title={`${d.short}の${side === 'buy' ? '購入' : '売却'}`} onClose={onClose}>
+    <Modal title={`${d.short}の${side === 'buy' ? (h ? '追加購入' : '購入') : '売却'}`} onClose={onClose}>
       <div class="fd-trade">
         {h && (
           <div class="seg buy-sell" role="group" aria-label="売買" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
@@ -157,39 +206,87 @@ export function FundTrade({ id, initialSide = 'buy', onClose }: { id: string; in
           </div>
         )}
         <dl class="sale-dl">
-          <div><dt>基準価額（1口）</dt><dd class="num">{navFmt(nav)}</dd></div>
-          <div><dt>購入・売却の手数料</dt><dd>なし（信託報酬 年{effFee(d).toFixed(2)}% はファンド内で差し引き）</dd></div>
-          {h && <div><dt>保有</dt><dd class="num">{unitsFmt(h.u)}口・{yen(Math.round(holdVal))}</dd></div>}
+          <div><dt>現在の基準価額（1口）</dt><dd class="num">{navFmt(nav)}</dd></div>
+          {h && <div><dt>保有</dt><dd class="num">{unitsFmt(holdU)}口・{yen(Math.round(holdVal))}</dd></div>}
+          {h && <div><dt>平均取得単価</dt><dd class="num">{navFmt(h.cost / holdU)}</dd></div>}
         </dl>
         {side === 'buy' ? (
           <>
-            <div class="field">
-              <label for="fd-amt">購入金額（{MIN_ORDER}円から・1円単位）</label>
-              <YenInput id="fd-amt" value={amount} onChange={setAmount} label="購入金額" />
-              <div class="pct-row">{[10_000, 100_000, 1_000_000].map((v) => <button class="btn sm" onClick={() => setAmount(v)}>{yen(v)}</button>)}<button class="btn sm" onClick={() => setAmount(Math.floor(g.s.cash))}>現金すべて</button></div>
+            <div class="seg" role="group" aria-label="指定の方法" style={{ marginTop: 8 }}>
+              <button class={cls(bmode === 'yen' && 'on')} aria-pressed={bmode === 'yen'} onClick={() => setBmode('yen')}>金額で指定</button>
+              <button class={cls(bmode === 'units' && 'on')} aria-pressed={bmode === 'units'} onClick={() => setBmode('units')}>口数で指定</button>
             </div>
-            <p class="small">約 <b class="num">{unitsFmt(amount / nav)}</b> 口（端数の口数で買えます）。今の基準価額ですぐに約定します。</p>
+            {bmode === 'yen' ? (
+              <div class="field">
+                <label for="fd-amt">購入金額（{MIN_ORDER.toLocaleString()}円から・1円単位）</label>
+                <YenInput id="fd-amt" value={amount} onChange={setAmount} label="購入金額" />
+                <div class="pct-row">{[1_000, 10_000, 100_000, 1_000_000].map((v) => <button class="btn sm" onClick={() => setAmount(v)}>{yen(v)}</button>)}<button class="btn sm" onClick={() => setAmount(cash)}>現金すべて</button></div>
+              </div>
+            ) : (
+              <div class="field">
+                <label for="fd-units">購入口数（小数で指定できます）</label>
+                <UnitsInput id="fd-units" value={units} onChange={setUnits} label="購入口数" />
+                <div class="pct-row">{[1, 10, 100].map((v) => <button class="btn sm" onClick={() => setUnits(v)}>{v}口</button>)}<button class="btn sm" onClick={() => setUnits(Math.floor((cash / nav) * 10000) / 10000)}>買える最大</button></div>
+              </div>
+            )}
+            <dl class="sale-dl fd-preview" aria-live="polite">
+              <Row k="購入金額" v={yen(buyYen)} />
+              <Row k="購入口数" v={`${unitsFmt(buyU)}口`} />
+              <Row k="購入時手数料" v="0円（ノーロード）" />
+              <Row k="購入後の保有口数" v={`${unitsFmt(afterU)}口`} />
+              <Row k="購入後の平均取得単価" v={afterU > 0 ? navFmt(afterCost / afterU) : '—'} />
+              <Row k="購入後の現金残高" v={yen(cash - buyYen)} tone={cash - buyYen < 0 ? 'down' : undefined} />
+            </dl>
+            <p class="tiny sub">今の基準価額ですぐに約定します。信託報酬（年{effFee(d).toFixed(2)}%）は保有中にファンドの純資産から日割りで差し引かれ、現金からは引かれません。</p>
           </>
         ) : (
           <>
-            <div class="field">
-              <label for="fd-samt">売却金額</label>
-              <YenInput id="fd-samt" value={Math.round(sellAll ? holdVal : amount)} onChange={(v) => { setSellAll(false); setAmount(v); }} label="売却金額" />
-              <div class="pct-row">{[0.25, 0.5].map((k) => <button class="btn sm" onClick={() => { setSellAll(false); setAmount(Math.floor(holdVal * k)); }}>{k * 100}%</button>)}<button class={cls('btn sm', sellAll && 'on')} onClick={() => setSellAll(true)}>すべて</button></div>
+            <div class="seg" role="group" aria-label="指定の方法" style={{ marginTop: 8 }}>
+              <button class={cls(smode === 'pct' && 'on')} aria-pressed={smode === 'pct'} onClick={() => setSmode('pct')}>割合で指定</button>
+              <button class={cls(smode === 'yen' && 'on')} aria-pressed={smode === 'yen'} onClick={() => setSmode('yen')}>金額で指定</button>
+              <button class={cls(smode === 'units' && 'on')} aria-pressed={smode === 'units'} onClick={() => setSmode('units')}>口数で指定</button>
             </div>
-            <p class="small">{unitsFmt(sellUnits)}口を解約します。見込み損益 <b class={cls('num', plEst >= 0 ? 'up' : 'down')}>{signedYen(plEst)}</b>（税引前）</p>
+            {smode === 'pct' && (
+              <div class="field">
+                <span class="label">保有口数のうち売却する割合</span>
+                <div class="pct-row" role="group" aria-label="売却する割合">{SELL_PCTS.map((v) => <button class={cls('btn sm', pct === v && 'on')} aria-pressed={pct === v} onClick={() => setPct(v)}>{v === 100 ? 'すべて' : `${v}%`}</button>)}</div>
+              </div>
+            )}
+            {smode === 'yen' && (
+              <div class="field">
+                <label for="fd-samt">受け取りたい金額（保有評価額 {yen(Math.floor(holdVal))} まで）</label>
+                <YenInput id="fd-samt" value={samount} onChange={(v) => setSamount(Math.min(v, Math.floor(holdVal)))} label="売却金額" />
+              </div>
+            )}
+            {smode === 'units' && (
+              <div class="field">
+                <label for="fd-sunits">売却口数（保有 {unitsFmt(holdU)}口 まで）</label>
+                <UnitsInput id="fd-sunits" value={sunits} onChange={setSunits} label="売却口数" max={holdU} />
+              </div>
+            )}
+            <dl class="sale-dl fd-preview" aria-live="polite">
+              <Row k="売却口数" v={`${unitsFmt(sellU)}口`} />
+              <Row k="受取額（1円未満切り捨て）" v={yen(sellAmt)} />
+              <Row k="解約手数料" v="0円" />
+              <Row k="実現損益（税引前）" v={signedYen(Math.round(plEst))} tone={plEst >= 0 ? 'up' : 'down'} />
+              <Row k="税金（概算）" v={taxEst > 0 ? `約${yen(taxEst)}` : '0円'} />
+              <Row k="売却後の保有口数" v={`${unitsFmt(Math.max(0, holdU - sellU))}口`} />
+              <Row k="売却後の現金残高" v={`約${yen(cash + sellAmt - taxEst)}`} />
+            </dl>
+            {realized !== 0 && <p class="tiny sub">このファンドの実現損益の累計：<b class={cls('num', realized >= 0 ? 'up' : 'down')}>{signedYen(Math.round(realized))}</b></p>}
           </>
         )}
         <div class="row sheet-actions" style={{ justifyContent: 'space-between', marginTop: 12 }}>
-          <span class="small">現金 <b class="num">{yen(Math.floor(g.s.cash))}</b></span>
+          <span class="small">現金 <b class="num">{yen(cash)}</b></span>
           <div class="row">
             <button class="btn" onClick={onClose}>やめる</button>
             {side === 'buy'
-              ? <button class="btn buy" disabled={!!buyErr} title={buyErr ?? undefined} onClick={submit}>{yen(amount)}購入する</button>
-              : <button class="btn sell" disabled={!(sellUnits > 0)} onClick={submit}>売却する</button>}
+              ? <button class="btn buy" disabled={!!buyErr} title={buyErr ?? undefined} onClick={submit}>{yen(buyYen)}購入する</button>
+              : <button class="btn sell" disabled={!!sellErr} title={sellErr ?? undefined} onClick={submit}>{unitsFmt(sellU)}口を売却する</button>}
           </div>
         </div>
         {side === 'buy' && buyErr && <p class="tiny down" role="alert">{buyErr}</p>}
+        {side === 'sell' && sellErr && smode !== 'pct' && <p class="tiny down" role="alert">{sellErr}</p>}
       </div>
     </Modal>
   );

@@ -10,6 +10,8 @@ import { BOND_MAP, BOND_SPREAD, COUPON_DAYS, bondState, pricePer100, retailRate,
 import { goldAsk, goldBid, goldState, rollGold, stepGold } from './gold';
 import { stepWorld, worldState } from './world';
 import { MAX_LEDGER, type LedgerCat } from './ledger';
+import { DAYS_MONTH as DIV_MONTH, DOM, EV_NAME, whyText, dayRole, decideAnnual, initDiv, newDivBook, payMonths, splitDiv, type DivPay } from './dividends';
+import { ALL_PROFILES } from './wx/companies';
 import type { ExtHost, Extension } from './ext';
 import type { CalEvent } from './calendar';
 import { EstateSim } from './estate';
@@ -31,7 +33,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -158,6 +160,8 @@ export class Game implements ConvHost {
     const added = addForeignCompanies(state, this.wx.rng, (c) => this.wx.fx(c), 60);
     if (added.length && hadWx === false) this.wx.record('event', `世界経済が始動：${Object.keys(COUNTRY_MAP).length}か国・海外企業${added.length}社が市場に加わる`, 'neu');
     this.reindex();
+    // 配当方針（v12.4）：旧セーブの企業には「目標利回り×今の株価」から年間配当を設定し、受取記録を追加
+    this.ensureDividends();
     // 機能追加時・新規ゲーム開始時に、最初のIPOを1件告知しておく
     if (!state.ipos.length && !state.achievements['__ipo-seeded']) {
       state.achievements['__ipo-seeded'] = 1;
@@ -200,6 +204,8 @@ export class Game implements ConvHost {
       reserveNeeds: () => g.reserveNeeds(),
       sound: (kind) => g.emit({ type: 'fund', kind }),
       allocBase: () => ({ stock: g.stockValue(), bond: g.bondValue(), estate: Math.max(0, g.estate.assets() - g.estate.liabilities()), gold: g.goldValue(), cash: g.s.cash }),
+      fx: (c) => g.fxOf(c),
+      logDiv: (rec) => g.logDiv(rec),
     };
     this.funds = new FundSim(fh);
     // 仕事・キャリア・学習（旧セーブには新規項目だけを追加。初期スキルの求職中から始まる）
@@ -294,6 +300,7 @@ export class Game implements ConvHost {
     const f = s.flow;
     if (f) { if (f.buy[c.id]) f.buy[c.id] *= n; if (f.sell[c.id]) f.sell[c.id] *= n; }
     this.funds?.onSplit(c, n);
+    splitDiv(c, n);
     if (h?.shares) this.emit({ type: 'notice', text: `${c.name}が1株→${n}株の株式分割。保有株は${h.shares.toLocaleString()}株になりました`, tone: 'gold' });
   }
 
@@ -842,7 +849,6 @@ export class Game implements ConvHost {
       });
       stepBondMarket(bondState(s), this.rng, s.economy, day);
       this.stepBonds(day);
-      if (day % DAYS_PER_QUARTER === 30) this.payDividends();
       const chainBefore = s.conv.chainHistory.length;
       this.conv.closeDay();
       const ch = s.conv.chainHistory[s.conv.chainHistory.length - 1];
@@ -855,8 +861,8 @@ export class Game implements ConvHost {
       // 損益と現金の差（在庫の積み増し・開業費・店舗売却など）も記録し、取引履歴の合計が現金の動きと一致するようにする
       this.flushConvFlow(convNet);
       for (const x of this.exts()) x.stepDay(day);
-      // 配当落ち：配当を払った分だけ株価を下げる（ファンドの受取配当もこの前に計算済み）
-      if (day % DAYS_PER_QUARTER === 30) this.exDividend();
+      // 配当：発表・年1回の配当決定・権利落ち（株価の調整と権利の確定）・支払い
+      this.stepDividends(day);
     }
     this.wx.tick();
     stepPrices(s, this.rng);
@@ -897,38 +903,111 @@ export class Game implements ConvHost {
     }
   }
 
-  /** 配当落ち（支払日に、1株あたり配当の分だけ株価・当日の基準値を下げる）。
-   *  以前は株価が下がらず、支払日の直前に買って直後に売るだけで配当分の利益を確実に得られた */
-  private exDividend() {
-    for (const c of this.s.companies) {
-      if (c.status !== 'listed' || c.divYield <= 0) continue;
-      const y = c.margin > 0 ? c.divYield : c.divYield * 0.3;
-      const k = Math.max(0.5, 1 - y / 4);
-      c.price = Math.max(1, c.price * k);
-      c.prevClose *= k; c.dayOpen *= k; c.dayHigh *= k; c.dayLow *= k;
-      const lc = c.candles[c.candles.length - 1];
-      if (lc) { lc.o *= k; lc.h *= k; lc.l *= k; lc.c = c.price; }
-    }
-  }
-  private payDividends() {
+  // ===== 配当（v12.4） =====
+  /** 円換算の為替（国内は1） */
+  fxOf(c: Pick<Company, 'cty'>): number { return c.cty && c.cty !== 'mizuho' && this.wx?.ready ? this.wx.fx(c.cty) : 1; }
+  private ensureDividends() {
     const s = this.s;
+    s.divEnt ??= [];
+    s.divLog ??= [];
+    s.divBook ??= newDivBook();
+    for (const c of s.companies) if (!c.dv && c.status !== 'delisted') c.dv = initDiv(c, this.fxOf(c), this.day, ALL_PROFILES[c.ticker]?.dv);
+  }
+  /** 配当収入の目標（月間・年間）。0で解除 */
+  setDivGoal(per: 'month' | 'year', amt: number) {
+    const b = (this.s.divBook ??= newDivBook());
+    if (!(amt > 0) || !Number.isFinite(amt)) delete b.goal; else b.goal = { per, amt: Math.floor(amt) };
+    this.afterChange();
+  }
+  /** 受け取った配当・分配金を記録（ダッシュボード用。現金と取引履歴は呼び出し側で処理済み） */
+  logDiv(rec: DivPay) {
+    const s = this.s;
+    const b = (s.divBook ??= newDivBook());
+    const L = (s.divLog ??= []);
+    L.unshift(rec);
+    if (L.length > 3000) L.length = 3000;
+    b.life += rec.gross;
+    const y = String(Math.floor(rec.d / DAYS_PER_YEAR)), m = String(Math.floor(rec.d / DIV_MONTH));
+    b.byYear[y] = (b.byYear[y] ?? 0) + rec.gross;
+    b.byMonth[m] = (b.byMonth[m] ?? 0) + rec.gross;
+    const keys = Object.keys(b.byMonth);
+    if (keys.length > 600) for (const k of keys.slice(0, keys.length - 600)) delete b.byMonth[k];
+  }
+  /**
+   * 配当の日次処理。
+   * 発表日：次回の1株配当を確定（年の最初の支払月には年間配当を見直す）。
+   * 権利落ち日：その日の取引の前に、前日の終了時点（権利付き最終日）の保有株で受け取る権利を確定し、株価を理論上の配当分だけ下げる。
+   * 支払日：確定した権利の分を共通ウォレットへ（取引ごとに一意のキーで二重入金を防ぐ）。
+   */
+  private stepDividends(day: number) {
+    const s = this.s;
+    s.divEnt ??= [];
+    const book = (s.divBook ??= newDivBook());
+    const month = Math.floor(day / DIV_MONTH) % 12;
+    for (const c of s.companies) {
+      if (c.status === 'delisted') continue;
+      if (!c.dv) c.dv = initDiv(c, this.fxOf(c), day, ALL_PROFILES[c.ticker]?.dv);
+      const dv = c.dv;
+      const role = dayRole(dv, day);
+      if (!role) continue;
+      const fx = this.fxOf(c);
+      if (role === 'declare') {
+        if (month === payMonths(dv)[0]) {
+          const k = this.wx?.ready ? this.wx.country((c.cty ?? 'mizuho') as CountryId) : null;
+          const ev = decideAnnual(c, { day, fx, stress: k?.stress ?? 0, phase: k?.phase });
+          if (ev && (ev.k === 'cut' || ev.k === 'stop' || ev.k === 'resume' || ev.k === 'init' || ev.k === 'up')) {
+            const held = (s.holdings[c.id]?.shares ?? 0) > 0;
+            const big = c.price * c.shares > 5e12;
+            const neg = ev.k === 'cut' || ev.k === 'stop';
+            if (held && ev.k !== 'up') this.emit({ type: 'notice', text: `${c.name}が${EV_NAME[ev.k]}を発表（年間1株配当 ${ev.prev.toFixed(2)} → ${ev.dps.toFixed(2)}）`, tone: neg ? 'neg' : 'pos' });
+            if ((neg && (held || big)) || (ev.k !== 'up' && big)) pushNews(s, { title: `${c.name}（${c.ticker}）が${EV_NAME[ev.k]}`, body: `${whyText(ev)}。年間の1株配当は ${ev.prev.toFixed(2)} から ${ev.dps.toFixed(2)} に。`, importance: big ? 2 : 1, tone: neg ? 'neg' : 'pos', sectors: [c.sector], companies: [c.id], kind: 'company' });
+          }
+        }
+        const per = dv.dps / dv.freq;
+        const sp = dv.sp ?? 0;
+        dv.sp = undefined;
+        const base = Math.floor(day / DIV_MONTH) * DIV_MONTH;
+        dv.next = per > 0 || sp > 0 ? { ex: base + DOM.ex, pay: base + DOM.pay, per, ...(sp > 0 ? { sp } : {}) } : undefined;
+        if (sp > 0) dv.ev.push({ d: day, k: 'special', dps: sp, prev: 0, why: 12 });
+      } else if (role === 'ex' && dv.next && dv.next.ex === day) {
+        const perYen = (dv.next.per + (dv.next.sp ?? 0)) * fx;
+        if (perYen > 0) {
+          // 理論上の配当落ち（前日終値・当日の基準値も同じ比率で調整し、配当落ちを値下がりとして見せない）
+          const k = Math.max(0.5, 1 - perYen / Math.max(1e-9, c.price));
+          c.price = Math.max(1, c.price * k);
+          c.prevClose *= k; c.dayOpen *= k; c.dayHigh *= k; c.dayLow *= k;
+          const lc = c.candles[c.candles.length - 1];
+          if (lc) { lc.o *= k; lc.h *= k; lc.l *= k; lc.c = c.price; }
+          c.cash = (c.cash ?? 0) - perYen * c.shares;
+          // 権利付き最終日の終了時点の保有株（売り注文で拘束中の株も含む）で権利を確定
+          const h = s.holdings[c.id];
+          const key = `${c.id}@${day}`;
+          if (h && h.shares > 0 && !book.paidKeys.includes(key) && !s.divEnt.some((e) => e.k === key)) {
+            s.divEnt.push({ k: key, cid: c.id, tk: c.ticker, nm: c.name, sh: h.shares, per: perYen, amt: Math.floor(h.shares * perYen), ex: day, pay: dv.next.pay, ...(dv.next.sp ? { sp: dv.next.sp * fx } : {}), cty: c.cty ?? 'mizuho', sec: c.sector });
+          }
+          this.funds?.onExDividend(c, perYen);
+        }
+      }
+    }
+    // 支払日：確定済みの権利を支払う
+    const due = s.divEnt.filter((e) => e.pay <= day);
+    if (!due.length) return;
+    s.divEnt = s.divEnt.filter((e) => e.pay > day);
     let sum = 0;
-    for (const [id, h] of Object.entries(s.holdings)) {
-      const c = this.byId.get(id);
-      if (!c || c.status !== 'listed' || h.shares <= 0 || c.divYield <= 0) continue;
-      // 赤字企業は減配
-      const y = c.margin > 0 ? c.divYield : c.divYield * 0.3;
-      sum += Math.floor(h.shares * c.price * y / 4);
+    for (const e of due) {
+      if (book.paidKeys.includes(e.k)) continue;
+      book.paidKeys.push(e.k);
+      if (book.paidKeys.length > 400) book.paidKeys.splice(0, book.paidKeys.length - 400);
+      if (e.amt <= 0) continue;
+      s.cash += e.amt;
+      this.ledger('dividend', `配当金：${e.tk}${e.sp ? '（特別配当を含む）' : ''}`, e.amt);
+      const tax = this.applyTax(e.amt);
+      s.stats.dividends += e.amt;
+      s.stats.cumProfit += e.amt;
+      this.logDiv({ d: day, k: e.k, cid: e.cid, tk: e.tk, nm: e.nm, sh: e.sh, per: e.per, gross: e.amt, tax: Math.max(0, tax), src: 'stock', cty: e.cty, sec: e.sec });
+      sum += e.amt;
     }
-    if (sum > 0) {
-      s.cash += sum;
-      this.applyTax(sum);
-      s.stats.dividends += sum;
-      this.ledger('dividend', '配当金', sum);
-      s.stats.cumProfit += sum;
-      this.emit({ type: 'dividend', amount: sum });
-      pushNews(s, { title: `保有株の配当金 ${sum.toLocaleString()}円を受け取りました`, body: '配当金は現金残高に加算されています。', importance: 1, tone: 'pos', sectors: [], companies: [], kind: 'company' });
-    }
+    if (sum > 0) this.emit({ type: 'dividend', amount: sum });
   }
 
   // ===== 国債 =====
@@ -1231,6 +1310,8 @@ export class Game implements ConvHost {
       }
     }
     this.funds?.onDelist(c, reason, settle, into, a?.ratio);
+    // 倒産した企業の未払い配当は支払われない（権利確定済みでも）
+    if (reason === 'bankrupt' && s.divEnt?.length) s.divEnt = s.divEnt.filter((e) => e.cid !== c.id);
     delete s.holdings[c.id];
     c.status = 'delisted';
     s.delistedLog.unshift({ id: c.id, ticker: c.ticker, name: c.name, sector: c.sector, day: this.day, reason, price: reason === 'bankrupt' ? 0 : settle, note });

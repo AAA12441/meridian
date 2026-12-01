@@ -117,9 +117,11 @@ describe('世界経済 v12', () => {
     expect(g2.s.wx!.countries.map((c) => c.debt)).toEqual(before.debt);
     expect(g2.s.wx!.countries.every((c) => !!c.mx)).toBe(true);
     // 読み込み直後の数日で、株価・為替・需給ギャップが不自然に急変しない
-    const p0 = g2.s.companies.map((c) => c.price), f0 = g2.s.wx!.countries.map((c) => c.fx), gp0 = g2.s.wx!.countries.map((c) => c.gap);
+    // 企業は id で対応させる（上場廃止などで配列の並びが変わることがある。以前は添字で比べていたため、
+    // v12.4 で乱数の並びが変わり、この3日間に企業が配列から外れると別の企業どうしを比べてしまった）。株式分割に備えて時価総額で比べる
+    const p0 = new Map(g2.s.companies.map((c) => [c.id, c.price * c.shares])), f0 = g2.s.wx!.countries.map((c) => c.fx), gp0 = g2.s.wx!.countries.map((c) => c.gap);
     for (let i = 0; i < 8 * 3; i++) g2.step();
-    g2.s.companies.forEach((c, i) => { if (c.status === 'listed' && p0[i] > 0) expect(Math.abs(Math.log(c.price / p0[i]))).toBeLessThan(0.35); });
+    g2.s.companies.forEach((c) => { const v0 = p0.get(c.id); if (c.status === 'listed' && v0 && v0 > 0) expect(Math.abs(Math.log((c.price * c.shares) / v0)), c.ticker).toBeLessThan(0.35); });
     g2.s.wx!.countries.forEach((c, i) => { expect(Math.abs(Math.log(c.fx / f0[i]))).toBeLessThan(0.1); expect(Math.abs(c.gap - gp0[i])).toBeLessThan(1.5); });
   });
 });

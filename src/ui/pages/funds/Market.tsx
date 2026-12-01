@@ -17,7 +17,7 @@ export function FundMarket() {
   rev.value;
   const g = game;
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState<FundCat | 'all' | 'held'>('all');
+  const [cat, setCat] = useState<FundCat | 'all' | 'held' | 'fav'>('all');
   const [maxRisk, setMaxRisk] = useState(5);
   const [maxFee, setMaxFee] = useState(9);
   const [sort, setSort] = useState<SortKey>('ret1y');
@@ -28,7 +28,7 @@ export function FundMarket() {
   });
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
-    let out = rows.filter((r) => (cat === 'all' || (cat === 'held' ? !!r.held : r.d.cat === cat)) && r.d.risk <= maxRisk && effFee(r.d) <= maxFee
+    let out = rows.filter((r) => (cat === 'all' || (cat === 'held' ? !!r.held : cat === 'fav' ? g.funds.isFav(r.d.id) : r.d.cat === cat)) && r.d.risk <= maxRisk && effFee(r.d) <= maxFee
       && (!s || r.d.name.toLowerCase().includes(s) || r.d.ticker.toLowerCase().includes(s) || r.d.short.toLowerCase().includes(s) || r.d.mgr.includes(s)));
     const v = (r: typeof rows[number]): number => {
       switch (sort) {
@@ -47,12 +47,12 @@ export function FundMarket() {
   const held = rows.filter((r) => r.held);
   const value = held.reduce((a, r) => a + r.held!.u * r.nav, 0);
   const cost = held.reduce((a, r) => a + r.held!.cost, 0);
-  const cats: (FundCat | 'all' | 'held')[] = ['all', 'held', 'global', 'country', 'tech', 'dividend', 'theme', 'reit', 'bond', 'gold', 'balanced', 'active'];
+  const cats: (FundCat | 'all' | 'held' | 'fav')[] = ['all', 'held', 'fav', 'global', 'country', 'tech', 'dividend', 'theme', 'reit', 'bond', 'gold', 'balanced', 'active'];
   const ranking = sort.startsWith('ret') || sort === 'since';
   return (
     <>
       <div class="page-head">
-        <div><h1>ファンド市場</h1><p>{FUND_DEFS.length}本の投資信託・ETF。基準価額は組み入れた企業の株価・配当・為替・債券・金から毎日計算されます</p></div>
+        <div><h1>インデックス・ETF</h1><p>{FUND_DEFS.length}本の投資信託・ETF。積立の設定をしなくても、いつでも100円から買えて、いつでも売れます。基準価額は組み入れた企業の株価・配当・為替・債券・金から計算されます</p></div>
         <div class="row wrap">
           <a class="btn" href={hrefOf('/funds/compare')}>比較（{compareIds.value.length}本）</a>
           <a class="btn buy" href={hrefOf('/funds/plans')}>積立を設定する</a>
@@ -68,7 +68,7 @@ export function FundMarket() {
         <div class="fd-filters">
           <label class="fd-search"><Search /><input class="input" type="search" placeholder="ファンド名・ティッカー・運用会社で検索" value={q} onInput={(e) => setQ(e.currentTarget.value)} aria-label="ファンドを検索" /></label>
           <div class="chips" role="group" aria-label="分類">
-            {cats.map((c) => <button class={cls('chip', cat === c && 'on')} aria-pressed={cat === c} onClick={() => setCat(c)}>{c === 'all' ? 'すべて' : c === 'held' ? '保有中' : CAT_NAME[c]}</button>)}
+            {cats.map((c) => <button class={cls('chip', cat === c && 'on')} aria-pressed={cat === c} onClick={() => setCat(c)}>{c === 'all' ? 'すべて' : c === 'held' ? '保有中' : c === 'fav' ? `お気に入り（${(g.funds.st.fav ?? []).length}）` : CAT_NAME[c]}</button>)}
           </div>
           <div class="row wrap fd-selects">
             <label class="small sub">リスク <select class="input sm" value={maxRisk} onChange={(e) => setMaxRisk(Number(e.currentTarget.value))}>{[5, 4, 3, 2].map((n) => <option value={n}>{n === 5 ? 'すべて' : `${n}以下`}</option>)}</select></label>

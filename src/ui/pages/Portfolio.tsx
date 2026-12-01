@@ -1,4 +1,5 @@
 import { Briefcase, ClipboardList, PieChart, ShieldAlert, X } from 'lucide-preact';
+import { yieldNow } from '../../engine/dividends';
 import { play as playSfx } from '../../audio/sounds';
 import { SECTOR_MAP, SECTORS } from '../../engine/data';
 import { dayChange } from '../../engine/market';
@@ -25,7 +26,7 @@ export function Portfolio() {
   const st = s.stats;
   const tax = game.taxState();
   const winRate = st.tradesClosed ? st.tradesWon / st.tradesClosed : 0;
-  const divAnnual = rows.reduce((a, r) => a + r.value * (r.c.margin > 0 ? r.c.divYield : r.c.divYield * 0.3), 0);
+  const divAnnual = rows.reduce((a, r) => a + r.value * yieldNow(r.c, game.fxOf(r.c)), 0);
 
   return (
     <div class="stack">

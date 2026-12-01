@@ -120,27 +120,30 @@ describe('仕事', () => {
 });
 
 describe('配当落ち', () => {
-  // 配当の支払日をまたいで1ティックだけ保有したときの「配当＋値動き」の平均が、ほかの日と同じくらいであること
-  // （以前は支払日に株価が下がらず、直前に買って直後に売るだけで配当分を確実に得られた）
-  const oneTick = (seed: number, day: number) => {
-    const g = mk(seed);
-    while (!(g.day === day && g.s.tick % 8 === 7)) g.step();
-    const list = g.s.companies.filter((c) => c.status === 'listed' && c.divYield > 0);
-    const p0 = new Map(list.map((c) => [c.id, c.price]));
-    const y = new Map(list.map((c) => [c.id, (c.margin > 0 ? c.divYield : c.divYield * 0.3) / 4]));
-    g.step();
-    const isPay = (day + 1) % 60 === 30;
-    let sum = 0, n = 0;
-    for (const c of list) { if (c.status !== 'listed') continue; sum += c.price / p0.get(c.id)! - 1 + (isPay ? y.get(c.id)! : 0); n++; }
-    return sum / n;
-  };
-  test('配当日の1ティック保有で、配当込みの平均リターンが他の日と同程度', () => {
-    let pay = 0, ctrl = 0;
-    const seeds = [1, 2, 3, 4, 5, 6];
-    for (const s of seeds) { pay += oneTick(s, 29); ctrl += oneTick(s, 24); }
-    pay /= seeds.length; ctrl /= seeds.length;
-    expect(Math.abs(pay - ctrl)).toBeLessThan(0.004);
-  }, 120_000);
+  // 権利落ち日をまたいで1ティックだけ保有したときの「配当＋値動き」の平均が、権利落ちのない銘柄と同じくらいであること
+  // （以前は配当日に株価が下がらず、直前に買って直後に売るだけで配当分を確実に得られた）
+  test('権利付き最終日に買って権利落ち日に売っても、配当込みの平均リターンは他の銘柄と同程度', () => {
+    let exSum = 0, exN = 0, ctSum = 0, ctN = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const g = mk(seed);
+      for (let d = 0; d < 60; d++) {
+        while (g.s.tick % 8 !== 7) g.step();
+        const tomorrow = g.day + 1;
+        const list = g.s.companies.filter((c) => c.status === 'listed' && (c.dv?.dps ?? 0) > 0);
+        const p0 = new Map(list.map((c) => [c.id, c.price]));
+        const ex = new Map(list.filter((c) => c.dv!.next?.ex === tomorrow).map((c) => [c.id, (c.dv!.next!.per + (c.dv!.next!.sp ?? 0)) * g.fxOf(c)]));
+        g.step();
+        for (const c of list) {
+          if (c.status !== 'listed') continue;
+          const r = c.price / p0.get(c.id)! - 1;
+          const per = ex.get(c.id);
+          if (per !== undefined) { exSum += r + per / p0.get(c.id)!; exN++; } else { ctSum += r; ctN++; }
+        }
+      }
+    }
+    expect(exN).toBeGreaterThan(20);
+    expect(Math.abs(exSum / exN - ctSum / ctN)).toBeLessThan(0.004);
+  }, 180_000);
 });
 
 describe('税金', () => {
@@ -233,4 +236,79 @@ describe('コンビニの未払金', () => {
     expect(g.s.conv.arrears).toBeLessThan(Math.max(limit, 1) * 3 + 5_000_000);
     expect(Number.isFinite(g.totalAssets())).toBe(true);
   }, 120_000);
+});
+
+describe('バランス型ファンドと組入ファンドの分配金（v12.4）', () => {
+  test('組入ファンド（世界債券）が分配しても、バランス型の評価額は分配分が流出せず変わらない', () => {
+    const g = new Game(newState('normal', 77), new SeededRng(3));
+    for (let i = 0; i < 8 * 3; i++) g.step();
+    const fs = g.funds as any;
+    const bond = fs.st.funds.bond;
+    for (const id of ['bal', 'binc']) {
+      const x = fs.st.funds[id].sub.find((y: any) => y.f === 'bond');
+      expect(x.u).toBeGreaterThan(0);
+    }
+    bond.inc = bond.units * 50; // 1口あたり50円の分配原資（現金の一部）
+    fs.dirty();
+    const v0 = { bal: fs.value('bal'), binc: fs.value('binc') };
+    const inc0 = fs.st.funds.binc.inc;
+    fs.distribute(bond, g.day);
+    fs.dirty();
+    expect(fs.value('bal')).toBeCloseTo(v0.bal, -2);
+    expect(fs.value('binc')).toBeCloseTo(v0.binc, -2);
+    // 分配型のバランスインカムは、受け取った分を次の分配の原資に回す
+    expect(fs.st.funds.binc.inc).toBeGreaterThan(inc0);
+  });
+});
+
+import { COMPANY_SEEDS_EXTRA } from '../src/engine/data';
+import { DIV_FOREIGN_SEEDS } from '../src/engine/wx/companies_div';
+describe('セーブ形式15への移行（配当・高配当企業・配当ファンド）', () => {
+  test('旧セーブ（形式14）を読み込むと、保有株・ファンド・積立・取得額・履歴・現金・企業IDはそのままで、配当の項目と新しい企業・ファンドが追加される', () => {
+    const g = new Game(newState('normal', 88), new SeededRng(4));
+    g.s.cash = 5e7;
+    const home = g.s.companies.find((c) => c.ticker === 'LGPK')!;
+    g.marketOrder(home.id, 'buy', 300);
+    g.funds.buy('gac', 1_000_000);
+    g.funds.buy('hdv', 300_000);
+    const plan = g.funds.createPlan({ name: '毎月積立', mode: 'fixed', amount: 30_000, freq: 'monthly', dom: 5, items: [{ t: 'fund', id: 'gac', w: 100 }] } as any);
+    expect(plan.ok).toBe(true);
+    for (let i = 0; i < 8 * 25; i++) g.step();
+    // 形式14の生データを作る：v12.4 で増えた企業・ファンド・配当の項目を取り除く
+    const d = deserialize(serialize(g.s)) as any;
+    const added = new Set([...COMPANY_SEEDS_EXTRA.map(([, r]) => r[0]), ...DIV_FOREIGN_SEEDS.map((x) => x.ticker)]);
+    d.companies = d.companies.filter((c: any) => !added.has(c.ticker));
+    for (const c of d.companies) { delete c.dv; delete c.peMul; }
+    delete d.divEnt; delete d.divLog; delete d.divBook;
+    for (const id of ['ahd', 'adq', 'ahy', 'mreit', 'geinc', 'gutil', 'binc']) delete d.funds.funds[id];
+    d.version = 14;
+    const before = {
+      ids: d.companies.map((c: any) => c.id), prices: d.companies.map((c: any) => c.price), cash: d.cash,
+      hold: JSON.stringify(d.holdings), fhold: JSON.stringify(d.funds.hold), plans: JSON.stringify(d.funds.plans), ledger: d.ledger.length, trades: d.funds.trades.length,
+    };
+    const raw = JSON.stringify(d);
+    const text = JSON.stringify({ app: 'kabu-casino', version: 14, savedAt: Date.now(), checksum: checksum(raw), data: '@@' }).replace('"@@"', raw);
+    const g2 = new Game(deserialize(text));
+    expect(g2.s.version).toBe(SAVE_VERSION);
+    expect(SAVE_VERSION).toBe(15);
+    expect(g2.s.companies.slice(0, before.ids.length).map((c) => c.id)).toEqual(before.ids);
+    expect(g2.s.companies.slice(0, before.ids.length).map((c) => c.price)).toEqual(before.prices);
+    expect(g2.s.cash).toBe(before.cash);
+    expect(JSON.stringify(g2.s.holdings)).toBe(before.hold);
+    expect(JSON.stringify(g2.s.funds!.hold)).toBe(before.fhold);
+    expect(JSON.stringify(g2.s.funds!.plans)).toBe(before.plans);
+    expect(g2.s.ledger!.length).toBe(before.ledger);
+    expect(g2.s.funds!.trades.length).toBe(before.trades);
+    // 追加：配当の項目・高配当企業・配当ファンド
+    expect(g2.s.divEnt).toEqual([]);
+    expect(g2.s.divBook).toBeTruthy();
+    for (const c of g2.s.companies) if (c.status !== 'delisted') expect(c.dv, c.ticker).toBeTruthy();
+    for (const t of added) expect(g2.s.companies.some((c) => c.ticker === t), t).toBe(true);
+    for (const id of ['ahd', 'adq', 'ahy', 'mreit', 'geinc', 'gutil', 'binc']) expect(g2.s.funds!.funds[id], id).toBeTruthy();
+    expect(new Set(g2.s.companies.map((c) => c.id)).size).toBe(g2.s.companies.length);
+    // 続けて遊べて、配当を受け取れる
+    for (let i = 0; i < 8 * 40; i++) g2.step();
+    expect(g2.s.companies.every((c) => Number.isFinite(c.price) && c.price > 0)).toBe(true);
+    expect((g2.s.divLog ?? []).length).toBeGreaterThan(0);
+  });
 });

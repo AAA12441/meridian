@@ -1,0 +1,129 @@
+/* 配当金管理・カレンダー・高配当株式（v12.4）。既存のトークン（--gold・--up・--blue・--panel）だけを使う */
+.dv-app { display: block; }
+@media (max-width: 1200px) { .hide-md { display: none !important; } }
+
+/* ヒーロー：年間の受取予想と12か月の棒 */
+.dv-hero { padding: 14px 16px 10px; }
+.dv-hero-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+.dv-hero-v { font-size: 30px; line-height: 1.15; color: var(--gold-2); font-weight: 600; margin: 2px 0; }
+.dv-goal { min-width: 220px; max-width: 320px; flex: 1; }
+.dv-goal-bar { height: 8px; border-radius: 999px; background: var(--panel-3); overflow: hidden; margin: 6px 0 4px; }
+.dv-goal-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold-2)); border-radius: inherit; transition: width .4s ease; }
+
+.dv-bars { position: relative; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; align-items: end; }
+.dv-bar-col { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; background: none; border: 0; padding: 4px 0 2px; border-radius: var(--r-1); color: inherit; font: inherit; }
+button.dv-bar-col { cursor: pointer; }
+button.dv-bar-col:hover { background: var(--panel-2); }
+.dv-bar-col.on { background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--gold); }
+.dv-bar-col.past .dv-bar-l { color: var(--mute); }
+.dv-bar { display: block; }
+.dv-bar-v { font-size: 10.5px; color: var(--sub); text-align: center; min-height: 14px; white-space: nowrap; overflow: hidden; }
+.dv-bar-l { font-size: 11.5px; color: var(--sub); text-align: center; }
+.dv-bar-l.now { color: var(--gold); font-weight: 700; }
+.dv-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
+.dv-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dv-legend .sw { width: 12px; height: 10px; border-radius: 2px; display: inline-block; }
+.dv-legend .sw.act { background: var(--up); }
+.dv-legend .sw.stk { background: repeating-linear-gradient(45deg, rgba(209,169,84,.8) 0 2px, rgba(209,169,84,.2) 2px 5px); }
+.dv-legend .sw.fnd { background: repeating-linear-gradient(45deg, rgba(91,141,239,.85) 0 2px, rgba(91,141,239,.2) 2px 5px); }
+.dv-legend .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.dot.ex, .dv-day-marks .ex { background: var(--gold); }
+.dot.watch, .dv-day-marks .watch { background: transparent; box-shadow: inset 0 0 0 1.5px var(--blue); }
+
+/* 次の受取予定 */
+.dv-next { list-style: none; margin: 0; padding: 0 14px; }
+.dv-next li { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto 96px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.dv-next li:last-child { border-bottom: 0; }
+.dv-next-d { font-size: 12px; color: var(--sub); }
+.dv-next-n { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dv-next-n a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv-next-a { text-align: right; }
+
+.dv-parts { list-style: none; margin: 0; padding: 6px 14px 10px; }
+.dv-parts li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(60px, 1fr) 48px 96px; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px; }
+.dv-parts li .num:last-child { text-align: right; }
+.dv-cmp th { font-weight: 500; color: var(--sub); text-align: left; }
+.dv-cmp td.num { text-align: right; white-space: nowrap; }
+
+.dv-events { list-style: none; margin: 0; padding: 4px 14px 10px; }
+.dv-events li { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); gap: 4px 10px; align-items: center; padding: 7px 0 7px 10px; border-bottom: 1px solid var(--line); border-left: 2px solid var(--up); }
+.dv-events li.neg { border-left-color: var(--down); }
+.dv-events li:last-child { border-bottom: 0; }
+
+/* 安全性・連続増配 */
+.dv-safety { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 1px 7px 1px 5px; border-radius: 999px; white-space: nowrap; }
+.dv-safety svg { width: 13px; height: 13px; }
+.dv-safety.hi { background: var(--up-dim); color: var(--up); }
+.dv-safety.mid { background: var(--gold-dim); color: var(--gold); }
+.dv-safety.lo { background: var(--down-dim); color: var(--down); }
+.dv-streak { font-size: 12.5px; white-space: nowrap; }
+.dv-streak.aris b { color: var(--gold); }
+.dv-streak.king b { color: var(--gold-2); }
+.dv-streak.king { text-shadow: 0 0 10px rgba(240, 212, 143, .25); }
+.dv-trap { display: inline-flex; margin-left: 4px; color: var(--down); vertical-align: -2px; }
+.dv-trap svg { width: 13px; height: 13px; }
+
+/* カレンダー：1か月＝20日を5列×4行 */
+.dv-cal { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 10px 14px 0; }
+.dv-day { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 66px; padding: 6px 8px; background: var(--panel-2); border: 1px solid transparent; border-radius: var(--r-1); color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.dv-day:hover { border-color: var(--line-2); }
+.dv-day.on { border-color: var(--gold); background: var(--panel-3); }
+.dv-day.today .dv-day-n b { color: var(--gold); }
+.dv-day.past { opacity: .72; }
+.dv-day-n { display: flex; align-items: baseline; gap: 4px; }
+.dv-day-amt { font-size: 12px; color: var(--gold-2); }
+.dv-day-amt.paid { color: var(--up); }
+.dv-day-marks { position: absolute; top: 7px; right: 7px; display: flex; gap: 3px; }
+.dv-day-marks i { width: 7px; height: 7px; border-radius: 50%; display: block; }
+.dv-daylist h3 { margin: 10px 0 4px; }
+.dv-daylist h3:first-child { margin-top: 0; }
+.dv-dayrow { display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.dv-dayrow:last-child { border-bottom: 0; }
+
+/* スクリーナー */
+.dv-filters { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.dv-filters .fd-search { flex: 1 1 220px; }
+.dv-filters.more { background: var(--bg-2); }
+.dv-filters label.row { gap: 6px; }
+.th-sort { display: inline-flex; align-items: center; gap: 3px; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+.th-sort svg { width: 12px; height: 12px; }
+.th-sort.on { color: var(--gold); }
+.dv-co { gap: 8px; min-width: 0; }
+.dv-co-t { display: flex; flex-direction: column; min-width: 0; max-width: 240px; }
+.dv-co-t .row { gap: 6px; }
+
+/* ファンド売買の見込み */
+.fd-preview { background: var(--panel-2); border-radius: var(--r-2); padding: 10px 12px; margin-top: 10px; }
+.fd-trade .field .label { display: block; font-size: 12px; color: var(--sub); margin-bottom: 6px; }
+.fd-fav.on svg { fill: var(--gold); color: var(--gold); }
+
+/* 個別銘柄の配当 */
+.dv-sc { margin-left: 6px; white-space: normal; }
+.dv-cmp { table-layout: fixed; width: 100%; }
+.dv-cmp th { white-space: normal; word-break: break-word; }
+.dv-cmp td.num { width: 92px; }
+.dv-stock-hist { display: flex; align-items: flex-end; gap: 3px; height: 92px; padding: 6px 0 0; }
+.dv-stock-hist span { flex: 1; min-width: 4px; background: var(--gold); border-radius: 2px 2px 0 0; opacity: .85; position: relative; }
+.dv-stock-hist span.pre { background: var(--line-2); }
+.dv-stock-hist span.cut { background: var(--down); }
+
+@media (max-width: 900px) {
+  .dv-hero-v { font-size: 24px; }
+  .dv-bars { gap: 2px; }
+  .dv-bar-v { font-size: 9px; }
+  .dv-bar-l { font-size: 10.5px; }
+  .dv-next li { grid-template-columns: 58px minmax(0, 1fr) 80px; }
+  .dv-next li .tag { display: none; }
+  .dv-parts li { grid-template-columns: minmax(0, 1fr) 40px 84px; }
+  .dv-parts li .wx-hbar { display: none; }
+  .dv-cal { gap: 3px; padding: 8px 10px 0; }
+  .dv-day { min-height: 54px; padding: 5px; }
+  .dv-day-amt { font-size: 10.5px; }
+  .dv-events li { grid-template-columns: auto minmax(0, 1fr); }
+  .dv-events li .small.sub:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 420px) {
+  .dv-bar-v { visibility: hidden; }
+  .dv-bar-l { font-size: 9.5px; letter-spacing: -0.04em; }
+}
+@media (prefers-reduced-motion: reduce) { .dv-goal-bar i { transition: none; } }

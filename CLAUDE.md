@@ -60,9 +60,18 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - 積立は日付が変わるときに1日1回。二重購入の防止はプランの `lastDay` と実行ID（`プランID@日`）
 - 長期の検証：`FUNDS_LONG=1 npx vitest run tests/funds_long.test.ts`（約8分）→ `docs/sim/funds_long.json`
 
+## 配当を変えるとき
+
+- 配当は `src/engine/dividends.ts`（企業の `c.dv`）。株価に対する固定利回りで払わない（年1回、利益・CF・方針で年間DPSを決め直す）。設計は `docs/DIVIDENDS.md`
+- 支払いは `Game.stepDividends`：権利落ち日に権利を `divEnt` に確定、支払日に `ledger('dividend')` と同額を現金に。二重払いは `divBook.paidKeys` で防ぐ
+- 権利落ち日の株価調整を外さない（無料の利益が出る。`tests/audit_regress.test.ts`「配当落ち」）
+- 画面の予想と実績を混ぜない（`divview.ts`）。安全性スコアは「推定値」と表示する
+- 確認：`npx vitest run tests/dividends.test.ts`、戦略比較 `STRAT_LONG=1 npx vitest run tests/strategy_long.test.ts`（約8分）→ `docs/sim/strategy_long.json`、ブラウザ `python3 scripts/e2e_dividend.py http://localhost:4186/`
+
 ## 企業・国を追加するとき
 
 - 企業：`src/engine/wx/companies.ts`（海外は `FOREIGN_SEEDS`、国内は `HOME_PROFILES`）。id は海外 `w<ティッカー>`、ティッカーは一意。既存の id は変えない
+- 国内企業の追加は `data.ts` の `COMPANY_SEEDS_EXTRA`（本表に足すと新規ゲームの id c0.. がずれる）。高配当企業は `wx/companies_div.ts`
 - 国：`src/engine/wx/countries.ts`（`CountryId` 型にも追加）。旧セーブには `WorldEconomy.ensure()` が自動で補う
 
 ## 仕事・キャリアを変えるとき

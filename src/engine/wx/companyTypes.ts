@@ -12,6 +12,8 @@ export interface LogoSpec {
 }
 
 export interface CompanyProfile {
+  /** 配当方針の上書き（既定は業種・国から決める）。streak は開始前の架空の連続増配年数 */
+  dv?: { pol?: import('../dividends').DivPolicy; freq?: import('../dividends').DivFreq; streak?: number; m0?: number };
   cty: CountryId;
   ind: IndustryId;
   founded: number;          // 創業年（架空の暦。1800〜2025の範囲で現実的に）

@@ -136,4 +136,8 @@ export interface FundsState {
   nextPlanId: number;
   /** 資産推移 [日, 投信評価額, 累計投資元本] */
   track: [number, number, number][];
+  /** v12.4：お気に入りのファンド */
+  fav?: string[];
+  /** v12.4：ファンドごとの実現損益の累計（円・税引前）。全部売っても残る */
+  realized?: Record<string, number>;
 }

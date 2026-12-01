@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { DividendPanel } from '../components/DividendPanel';
+import { yieldNow } from '../../engine/dividends';
 import { play as playSfx } from '../../audio/sounds';
 import { signal } from '@preact/signals';
 import { OrderBook, TimeSales } from '../components/orderbook';
@@ -334,7 +336,7 @@ export function StockDetail({ id }: { id: string }) {
               <div><dt>売上成長率</dt><dd class={tone(c.growth)}>{pct(c.growth, 1)}</dd></div>
               <div><dt>EPS</dt><dd>{e.toFixed(1)}円</dd></div>
               <div><dt>PER</dt><dd>{pe ? `${pe.toFixed(1)}倍` : '赤字'}</dd></div>
-              <div><dt>配当利回り</dt><dd>{c.divYield > 0 ? pctPlain(c.divYield, 2) : 'なし'}</dd></div>
+              <div><dt>配当利回り</dt><dd>{yieldNow(c, game.fxOf(c)) > 0 ? pctPlain(yieldNow(c, game.fxOf(c)), 2) : 'なし'}</dd></div>
               <div><dt>ボラティリティ（年率）</dt><dd>{pctPlain(c.vol * Math.sqrt(240), 0)}</dd></div>
               <div><dt>財務健全性</dt><dd><Dots n={c.health} /></dd></div>
               <div><dt>投資リスク</dt><dd><Dots n={c.risk} risk /></dd></div>
@@ -349,6 +351,7 @@ export function StockDetail({ id }: { id: string }) {
             </div>
           </div>
         </section>
+        <DividendPanel c={c} />
         <CompanyProfilePanel c={c} />
         <FinancialsPanel c={c} />
         <section class="panel span-6">

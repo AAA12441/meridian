@@ -2,6 +2,7 @@
 // ここに登場する企業・人物・製品はすべて架空であり、実在の企業・団体とは一切関係がない。
 // 着想の元になった業態（開発者向け）は docs/COMPANY_INSPIRATIONS.md でのみ管理し、ゲーム内には表示しない。
 import type { CompanyProfile, CompanySeed } from './companyTypes';
+import { DIV_FOREIGN_SEEDS, DIV_HOME_PROFILES } from './companies_div';
 
 /** 海外企業（瑞穂国以外）。価格は現地通貨建て、売上は億円換算。 */
 export const FOREIGN_SEEDS: CompanySeed[] = [
@@ -1534,6 +1535,8 @@ export const FOREIGN_SEEDS: CompanySeed[] = [
     rnd: 0.01, share: 3, brand: 4, tech: 2, moat: '輸出市場で確立した明るいブランドイメージ。',
     logo: { mark: 15, c1: '#fbc02d', c2: '#0d47a1' },
   },
+  // v12.4：高配当・連続増配企業（companies_div.ts）
+  ...DIV_FOREIGN_SEEDS,
 ];
 
 /** 瑞穂国（国内）の既存企業と、再上場候補（IPO_NAMES）のプロフィール */
@@ -1992,6 +1995,8 @@ export const HOME_PROFILES: Record<string, CompanyProfile> = {
     rnd: 0.1, share: 0.05, brand: 2, tech: 3, moat: '都市の暑さ対策で自治体の補助金を受けやすい。',
     logo: { mark: 4, c1: '#558b2f', c2: '#dcedc8' },
   },
+  // v12.4：高配当・連続増配企業（companies_div.ts、行データは data.ts の COMPANY_SEEDS_EXTRA）
+  ...DIV_HOME_PROFILES,
 };
 
 /** 国内・海外すべての企業プロフィール（ティッカー → プロフィール） */

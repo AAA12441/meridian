@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { yieldNow } from '../../engine/dividends';
 import { Grid3x3, Layers } from 'lucide-preact';
 import { CYCLES, SECTORS } from '../../engine/data';
 import { dayChange, marketCap, per } from '../../engine/market';
@@ -32,7 +33,7 @@ export function Sectors() {
     return {
       sec, cs, cap, chg: w(ch), d1: w(dayChange), m1: w((c) => change(c, 20)), m3: w((c) => change(c, 60)),
       pe: pes.length ? pes.reduce((a, b) => a + b, 0) / pes.length : null,
-      div: cs.reduce((a, c) => a + c.divYield, 0) / Math.max(1, cs.length),
+      div: cs.reduce((a, c) => a + yieldNow(c, game.fxOf(c)), 0) / Math.max(1, cs.length),
       bias: cyc.bias[sec.id as SectorId] ?? 0,
     };
   });

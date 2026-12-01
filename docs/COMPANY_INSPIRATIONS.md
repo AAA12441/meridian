@@ -189,3 +189,27 @@
 | KOTO | ai | 音声翻訳デバイス |
 | GRVT | entertainment | スマホゲーム |
 | MOSS | construction | 屋上緑化・建物温度管理 |
+
+## v12.4 高配当・連続増配企業（`src/engine/wx/companies_div.ts`・`data.ts` の COMPANY_SEEDS_EXTRA）
+
+すべて架空の企業名・ティッカー・人物・製品。業態だけを参考にしている（開発専用。ゲーム内には表示しない）。
+
+| ティッカー | 業種 | 参考にした業態 |
+|---|---|---|
+| ZTEL / SRNT | network（国内） | 国内の大手通信持株会社／通信＋電力・決済の会員事業 |
+| ASNG | beverage（国内・たばこ） | 国内のたばこ専売会社 |
+| TFGR / SKFG | bank（国内） | 3メガバンク型の金融グループ（累進配当） |
+| KMNS | insurance（国内） | 大手損害保険グループ |
+| YSHC / TYBS / IJSH | mining / mining / retail（国内） | 総合商社（資源型／鉄鉱石型／非資源型） |
+| NRKS / MYKS | shipping（国内） | 大手海運（業績連動の配当） |
+| SORE | realestate（国内） | 都心オフィス型のJ-REIT |
+| CNTL / UNWL / ESTK | network | 米国の大手通信（2社）／欧州の通信大手 |
+| SRPT / GNPL | oilgas | 総合石油メジャー／北米のパイプライン |
+| HVLF / CTIN / BRTB | beverage（たばこ） | 米国内たばこ／国際たばこ／英国のたばこ |
+| SINC / GPLZ / LGFT / MLPK | realestate（REIT） | 毎月分配のネットリースREIT／娯楽施設REIT／物流REIT／商業モールREIT |
+| NSBC | bank | 米国最大級の銀行 |
+| CRBV / VSFB / HSTC | beverage / foodmfg | 飲料大手／スナック・飲料／欧州の日用品・食品 |
+| HMSB | retail（日用品） | 日用品の世界最大手（60年以上の連続増配） |
+| HRTM / ATPH / ARBV / PMBK | pharma | ヘルスケア複合企業／特許切れの大手製薬（高利回り）／免疫領域の製薬／がん免疫の製薬 |
+| BRDG / SGTE / CRGD | power | 米国東部・南部の規制公益企業／英国の送電網 |
+

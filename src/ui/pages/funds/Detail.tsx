@@ -1,12 +1,12 @@
 // ファンド詳細：基準価額・成績・構成・組入銘柄・変更履歴・分配金
 import { useState } from 'preact/hooks';
-import { ArrowLeft, BarChart3, Building2, Coins, Globe2, History, Layers, LineChart, Plus, Repeat, ShoppingCart, Wallet } from 'lucide-preact';
+import { ArrowLeft, BarChart3, Building2, Coins, Globe2, History, Layers, LineChart, Plus, Repeat, ShoppingCart, Star, Wallet } from 'lucide-preact';
 import { FUND_MAP, REB_NAME, WEIGHT_NAME, type FundId } from '../../../engine/funds/defs';
 import { fundExposure, sortedShares, totalReturnSeries } from '../../../engine/funds/analytics';
 import { COUNTRY_MAP } from '../../../engine/wx/countries';
 import { INDUSTRY_MAP } from '../../../engine/wx/industries';
 import type { CountryId } from '../../../engine/wx/types';
-import { game, hrefOf, navigate, rev } from '../../store';
+import { game, hrefOf, navigate, rev, toast } from '../../store';
 import { cls, dayLabel, signedYen, yen } from '../../format';
 import { Empty } from '../../components/common';
 import { SeriesChart } from '../../components/charts';
@@ -62,6 +62,7 @@ export function FundDetail({ id }: { id: string }) {
           {h && <button class="btn sell" onClick={() => setTrade('sell')}>売る</button>}
           <button class="btn" onClick={startPlan}><Repeat />積立する</button>
           <button class={cls('btn', compareIds.value.includes(id) && 'on')} onClick={() => toggleCompare(id)} aria-pressed={compareIds.value.includes(id)}><Plus />比較</button>
+          <button class={cls('btn fd-fav', g.funds.isFav(id) && 'on')} onClick={() => { const on = g.funds.toggleFav(id); toast(on ? 'お気に入りに登録しました' : 'お気に入りから外しました', 'neu'); }} aria-pressed={g.funds.isFav(id)}><Star />{g.funds.isFav(id) ? 'お気に入り登録済み' : 'お気に入り'}</button>
         </div>
       </div>
 
@@ -72,6 +73,7 @@ export function FundDetail({ id }: { id: string }) {
             <div class="wx-stat"><span class="l">評価損益</span><span class={cls('v num', rTone(h.u * nav - h.cost))}>{signedYen(Math.round(h.u * nav - h.cost))}</span><span class="s">{rp(h.u * nav / h.cost - 1)}</span></div>
             <div class="wx-stat"><span class="l">平均取得単価</span><span class="v num">{navFmt(h.cost / h.u)}</span><span class="s">取得額 {yen(Math.round(h.cost))}</span></div>
             <div class="wx-stat"><span class="l">払込元本</span><span class="v num">{yen(Math.round(h.paid))}</span><span class="s">再投資した分配金を除く</span></div>
+            <div class="wx-stat"><span class="l">実現損益（累計）</span><span class={cls('v num', rTone(g.funds.st.realized?.[id] ?? 0))}>{signedYen(Math.round(g.funds.st.realized?.[id] ?? 0))}</span><span class="s">売却で確定した損益・税引前</span></div>
             {d.dist && (
               <div class="wx-stat">
                 <span class="l">分配金の受け取り方</span>

@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { COMPANY_SEEDS, IPO_NAMES } from '../src/engine/data';
+import { IPO_NAMES, domesticRows } from '../src/engine/data';
 import { ALL_PROFILES, FOREIGN_SEEDS, HOME_PROFILES } from '../src/engine/wx/companies';
 import { COUNTRY_DEFS } from '../src/engine/wx/countries';
 import { INDUSTRY_IDS, INDUSTRY_MAP } from '../src/engine/wx/industries';
 
-const domestic = Object.values(COMPANY_SEEDS).flat().map((r) => r[0]);
+const domestic = domesticRows().map(([, r]) => r[0]);
 const ipo = IPO_NAMES.map((r) => r[0]);
 const foreign = FOREIGN_SEEDS.map((s) => s.ticker);
 const allTickers = [...domestic, ...ipo, ...foreign];

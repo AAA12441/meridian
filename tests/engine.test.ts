@@ -106,19 +106,20 @@ describe('共通ウォレットと株式取引', () => {
     expect(g.s.trades[0].orderType).toBe('stop');
   });
 
-  test('配当金は保有株数×株価×利回り/4 が現金に加算される', () => {
+  test('配当金は権利落ち日の保有株数×発表済みの1株配当で、支払日に現金に加算される（v12.4）', () => {
     const g = mk(8);
     g.setTax(false);
-    const c = listed(g).find((x) => x.divYield > 0.03)!;
+    const c = listed(g).find((x) => (x.dv?.dps ?? 0) > 0 && !x.cty)!;
     g.marketOrder(c.id, 'buy', 200);
     let paid = 0;
     g.on((e) => { if (e.type === 'dividend') paid += e.amount; });
     const cash0 = g.s.cash;
-    for (let i = 0; i < 8 * 31; i++) g.step();
-    expect(paid).toBeGreaterThan(0);
-    const y = c.margin > 0 ? c.divYield : c.divYield * 0.3;
-    expect(paid).toBeGreaterThan(200 * c.price * y / 4 * 0.6);
-    expect(paid).toBeLessThan(200 * c.price * y / 4 * 1.6);
+    let ent: { amt: number; sh: number; per: number } | undefined;
+    for (let i = 0; i < 8 * 240 && paid === 0; i++) { g.step(); ent ??= g.s.divEnt!.find((e) => e.cid === c.id); }
+    expect(ent).toBeTruthy();
+    expect(ent!.sh).toBe(200);
+    expect(ent!.amt).toBe(Math.floor(200 * ent!.per));
+    expect(paid).toBe(ent!.amt);
     expect(g.s.cash).toBeCloseTo(cash0 + paid, 6);
     expect(g.s.stats.dividends).toBe(paid);
   });

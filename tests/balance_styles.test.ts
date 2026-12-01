@@ -80,6 +80,9 @@ test('10年（2400日）の長期シミュレーション：分散投資で破�
   const packed = compress(raw);
   console.log(`mixed 10年: ${CHECK.map((d) => `${d}日:${fmt(out[d])}`).join('  ')}  処理 ${(ms / 1000).toFixed(1)}秒  セーブ ${(raw.length / 1024).toFixed(0)}KB→圧縮${(packed.length / 1024).toFixed(0)}KB`);
   console.log('内訳KB', Object.entries(g.s).map(([k, v]) => [k, Math.round(JSON.stringify(v ?? null).length / 1024)] as [string, number]).filter(([, v]) => v > 20).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}:${v}`).join(' '));
-  expect(packed.length).toBeLessThan(1_600_000); // localStorage（約5MB）に本体と予備の2つが入る大きさ
+  // localStorage（Chrome・Firefox は約520万文字）に本体と予備の2つが入る大きさ。
+  // v12.4 で企業が35社増え（チャートの記録が約17%増）、10年後に約163万文字になったため上限を170万文字にした。
+  // 入らない環境（Safari など）は予備を捨てて本体だけを保存する（save.ts）。本体は IndexedDB にも保存される
+  expect(packed.length).toBeLessThan(1_700_000);
   expect(out[2400]).toBeGreaterThan(out[1]);
 }, 900_000);

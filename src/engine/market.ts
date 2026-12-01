@@ -1,8 +1,8 @@
-import { COMPANY_SEEDS, CYCLES, DIFFICULTY, EPOCH, MAX_CANDLES, MAX_TICKS, SECTOR_MAP, SECTORS, TICKS_PER_DAY, priceLimit } from './data';
+import { CYCLES, domesticRows, DIFFICULTY, EPOCH, MAX_CANDLES, MAX_TICKS, SECTOR_MAP, SECTORS, TICKS_PER_DAY, priceLimit } from './data';
 import { fatTail, gauss, type Rng } from './rng';
 import type { Company, Difficulty, Economy, GameState, SectorId } from './types';
 import { wxOf } from './wx/registry';
-import { FOREIGN_SEEDS } from './wx/companies';
+import { ALL_PROFILES, FOREIGN_SEEDS } from './wx/companies';
 
 /** 海外企業の本来の利益率（創業時の事業構造。競争で少しずつ薄まるが、一律12%には戻さない） */
 const SEED_MARGIN = new Map(FOREIGN_SEEDS.map((x) => [x.ticker, x.margin]));
@@ -21,7 +21,7 @@ function earningPower(c: Company): number {
 
 export function fairPE(c: Company, e: Economy): number {
   const sec = SECTOR_MAP[c.sector];
-  let pe = sec.basePE * (1 + (c.growth - sec.growth) * 1.5);
+  let pe = sec.basePE * (1 + (c.growth - sec.growth) * 1.5) * (c.peMul ?? 1);
   pe *= 1 - (e.rate - 2) * 0.045 * sec.rateSens;
   pe *= 1 + 0.12 * e.sentiment;
   return Math.max(4, Math.min(120, pe));
@@ -86,6 +86,15 @@ export function makeCompany(
     candles: [], ticks: [], status: 'listed', earningsDay: 0, lastEps: 0,
   };
   c.risk = Math.max(1, Math.min(5, sec.risk + (health <= 1 ? 1 : 0)));
+  // v12.4 の高配当企業：成熟した高配当株は市場全体より低いPERで取引される。
+  // 配当方針の目標性向に収まるよう、その企業だけ適正PERを下げる（既存企業には付けない）
+  const dvp = ALL_PROFILES[ticker]?.dv;
+  if (dvp && div > 0) {
+    const target: Record<string, number> = { progressive: 0.65, stable: 0.7, reit: 0.85, variable: 0.45, growth: 0.3 };
+    const pe0 = fairPE(c, e);
+    const mul = (target[dvp.pol ?? 'stable'] ?? 0.7) / (div * pe0);
+    if (mul < 1) c.peMul = Math.max(0.45, Math.round(mul * 1000) / 1000);
+  }
   // 株価が適正価格の±10%程度になるよう発行済株式数を決める
   const premium = 0.92 + rng.next() * 0.16;
   const sps = (price / premium) / (earningPower(c) * 0.7 * fairPE(c, e));
@@ -97,14 +106,12 @@ export function makeCompany(
 export function createCompanies(rng: Rng, e: Economy): Company[] {
   const list: Company[] = [];
   let n = 0;
-  for (const sec of SECTORS) {
-    for (const row of COMPANY_SEEDS[sec.id]) {
-      const [ticker, name, desc, price, , rev, margin, growth, div, health] = row;
-      const c = makeCompany(`c${n}`, sec.id, ticker, name, desc, price, rev, margin, growth, div, health, rng, e);
-      c.earningsDay = 4 + ((n * 7) % 56);
-      list.push(c);
-      n++;
-    }
+  for (const [sec, row] of domesticRows()) {
+    const [ticker, name, desc, price, , rev, margin, growth, div, health] = row;
+    const c = makeCompany(`c${n}`, sec, ticker, name, desc, price, rev, margin, growth, div, health, rng, e);
+    c.earningsDay = 4 + ((n * 7) % 56);
+    list.push(c);
+    n++;
   }
   return list;
 }
@@ -283,12 +290,39 @@ export function matureGrowth(c: Company, sectorG: number): number {
   return MATURE_G + (sectorG - MATURE_G) * youth;
 }
 
+/**
+ * 配当の留保効果（v12.4）：企業ごとの「適正価格に対する配当利回り」と市場平均（時価総額加重）の差。
+ * 配当は企業の外へ出ていく現金なので、配当の多い企業ほど成長に回せる資金が少ない。
+ * この差を売上の成長率から差し引かないと、配当が多いほど総合リターンが高くなり続ける（配当が無から価値を生む）。
+ * 平均との差だけを使うので、市場全体の成長率は変わらない。株価ではなく適正価格で測るので、株価の上下で増減しない。
+ */
+function retentionGaps(s: GameState, e: Economy): Map<string, number> {
+  const wx = wxOf(s);
+  const ys: [string, number, number][] = [];
+  let num = 0, den = 0;
+  for (const c of s.companies) {
+    if (c.status === 'delisted' || !c.dv) continue;
+    const fx = isHome(c) || !wx?.ready ? 1 : wx.fx(c.cty);
+    const fv = fairValue(c, e);
+    if (!(fv > 0)) continue;
+    const y = Math.min(0.15, (c.dv.dps * fx) / fv);
+    const cap = fv * c.shares;
+    ys.push([c.id, y, cap]);
+    num += y * cap; den += cap;
+  }
+  const avg = den > 0 ? num / den : 0;
+  const out = new Map<string, number>();
+  for (const [id, y] of ys) out.set(id, Math.max(-0.05, Math.min(0.06, y - avg)));
+  return out;
+}
+
 /** 日次のファンダメンタルズ更新 */
 export function stepFundamentals(s: GameState, rng: Rng) {
   const e = s.economy;
   const cyc = CYCLES[e.state];
   const byId = new Map(s.companies.map((c) => [c.id, c]));
   const wx = wxOf(s);
+  const payGap = retentionGaps(s, e);
   for (const c of s.companies) {
     if (c.status === 'delisted') continue;
     const sec = SECTOR_MAP[c.sector];
@@ -296,7 +330,8 @@ export function stepFundamentals(s: GameState, rng: Rng) {
     const fu = wx?.fundamentals(c);
     // 国内企業は国内の景気、海外企業は所属国の景気（世界経済エンジン）。どちらも業界の需給を加える
     const demand = (isHome(c) ? (cyc.gdp - 2) * 0.012 * sec.cycleBeta + (cyc.bias[c.sector] ?? 0) * 40 : 0) + (fu?.demand ?? 0);
-    const g = (c.growth + demand) / 240 + gauss(rng) * 0.002;
+    // 配当の留保効果：利益を多く配当に回す企業ほど事業に再投資できず、売上の伸びが鈍る（市場平均との差だけ。平均では変わらない）
+    const g = (c.growth + demand - (payGap.get(c.id) ?? 0)) / 240 + gauss(rng) * 0.002;
     c.revenue *= Math.exp(g);
     // 利益率は事業構造に応じた水準へ回帰する（国内企業は12%、海外企業は本来の利益率をやや薄めた水準）
     const mTarget = isHome(c) ? 0.12 : baseMargin(c);
@@ -328,13 +363,13 @@ export function addMissingCompanies(s: GameState, rng: Rng): Company[] {
   const added: Company[] = [];
   const before = marketIndex(s);
   let n = 0;
-  for (const sec of SECTORS) {
-    for (const row of COMPANY_SEEDS[sec.id]) {
+  for (const [sec, row] of domesticRows()) {
+    {
       const [ticker, name, desc, price, , rev, margin, growth, div, health] = row;
       if (have.has(ticker)) continue;
       let id = `c${s.nextId++}`;
       while (s.companies.some((x) => x.id === id)) id = `c${s.nextId++}`;
-      const c = makeCompany(id, sec.id, ticker, name, desc, price, rev, margin, growth, div, health, rng, s.economy);
+      const c = makeCompany(id, sec, ticker, name, desc, price, rev, margin, growth, div, health, rng, s.economy);
       const day = Math.floor(s.tick / TICKS_PER_DAY);
       c.earningsDay = day + 10 + ((n * 11) % 50);
       // 過去60日分の値動きを生成（現在値で終わる）

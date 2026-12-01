@@ -68,6 +68,8 @@ export function migrate(d: any, from: number): GameState {
   // v6：国債・金、v7：不動産・宝くじ・競馬・取引台帳は Game の初期化で追加される（既存データはそのまま）
   // v14：コンビニの現金の出入りを日次で取引履歴に記録するための集計欄（足りなければ0で追加）
   if (d.conv && typeof d.conv === 'object') d.conv.cashFlow ??= 0;
+  // v15：配当（企業ごとの配当方針 c.dv・権利 divEnt・受取記録 divLog/divBook）、高配当企業・配当ファンドの追加は
+  // Game の初期化（ensureDividends・addMissingCompanies・FundSim.ensure）で足りない項目だけを追加する
   d.version = SAVE_VERSION;
   return d as GameState;
 }

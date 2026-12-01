@@ -3,7 +3,7 @@ import {
   LayoutDashboard, CandlestickChart, Layers, Briefcase, Newspaper, Dices, CircleDot, Cherry, Trophy, History, Settings as Cog,
   Pause, Play, Spade, Club, Dice5, Menu, Crown, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart,
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
-  Search, Receipt, Laptop, BookOpen, Network, Award, Globe,
+  Search, Receipt, Laptop, BookOpen, Network, Award, Globe, Coins, Gem, Repeat, GitCompare, Wallet,
 } from 'lucide-preact';
 import { RANKS } from '../engine/data';
 import { CYCLES } from '../engine/data';
@@ -43,15 +43,23 @@ import { ConvStores } from './pages/conv/ConvStores';
 import { ConvAnalytics } from './pages/conv/ConvAnalytics';
 import { WORLD_NAV, WorldApp, worldActive } from './pages/world';
 import { FundsApp, fundsActive } from './pages/funds';
+import { DividendApp } from './pages/dividend';
 import { CareerApp, LearnApp, careerActive, learnActive } from './pages/career';
 
 const NAV = [
   { group: '投資', items: [
     { path: '/', label: 'ダッシュボード', icon: LayoutDashboard },
     { path: '/market', label: '株式市場', icon: CandlestickChart },
+    { path: '/funds', label: 'インデックス・ETF', icon: PiggyBank },
+    { path: '/dividend/stocks', label: '高配当株式', icon: Gem },
+    { path: '/portfolio', label: '保有資産', icon: Briefcase },
+    { path: '/dividend', label: '配当金管理', icon: Coins },
+    { path: '/funds/plans', label: '積立設定', icon: Repeat },
+    { path: '/funds/compare', label: 'ファンド比較', icon: GitCompare },
+    { path: '/history', label: '取引履歴', icon: History },
+  ] },
+  { group: '市場・資産', items: [
     { path: '/sectors', label: 'セクター分析', icon: Layers },
-    { path: '/funds', label: '投資信託・積立', icon: PiggyBank },
-    { path: '/portfolio', label: 'ポートフォリオ', icon: Briefcase },
     { path: '/bonds', label: '国債・金', icon: Landmark },
     { path: '/estate', label: '不動産投資', icon: Building },
     { path: '/news', label: '経済ニュース', icon: Newspaper },
@@ -85,7 +93,6 @@ const NAV = [
   ] },
   { group: '記録', items: [
     { path: '/achievements', label: '実績・称号', icon: Trophy },
-    { path: '/history', label: '取引履歴', icon: History },
     { path: '/settings', label: '設定', icon: Cog },
   ] },
 ];
@@ -94,7 +101,8 @@ function isActive(path: string, cur: string) {
   if (path === '/') return cur === '/';
   if (path === '/world' || path.startsWith('/world/')) return worldActive(path, cur);
   if (path === '/market') return cur === '/market' || cur.startsWith('/stock/');
-  if (path === '/funds') return fundsActive(cur);
+  if (path === '/funds') return fundsActive(cur) && cur !== '/funds/plans' && cur !== '/funds/compare';
+  if (path === '/dividend') return cur === '/dividend' || cur === '/dividend/calendar';
   if (path === '/career') return careerActive(cur);
   if (path === '/learn') return learnActive(cur);
   if (path === '/casino') return cur === '/casino';
@@ -208,7 +216,8 @@ type NavItem = { path: string; label: string; icon: any };
 const SUB_NAV: Record<string, NavItem[]> = {
   home: [
     { path: '/market', label: '株式市場', icon: CandlestickChart },
-    { path: '/funds', label: '投資信託・積立', icon: PiggyBank },
+    { path: '/funds', label: 'インデックス・ETF', icon: PiggyBank },
+    { path: '/dividend', label: '配当金管理', icon: Coins },
     { path: '/world', label: '世界経済', icon: Globe },
     { path: '/estate', label: '不動産投資', icon: Building },
     { path: '/career', label: '仕事・キャリア', icon: BriefcaseBusiness },
@@ -220,8 +229,13 @@ const SUB_NAV: Record<string, NavItem[]> = {
   ],
   invest: [
     { path: '/market', label: '株式市場', icon: CandlestickChart },
-    { path: '/funds', label: '投資信託・積立', icon: PiggyBank },
-    { path: '/portfolio', label: 'ポートフォリオ', icon: Briefcase },
+    { path: '/funds', label: 'インデックス・ETF', icon: PiggyBank },
+    { path: '/dividend/stocks', label: '高配当株式', icon: Gem },
+    { path: '/portfolio', label: '保有資産', icon: Briefcase },
+    { path: '/dividend', label: '配当金管理', icon: Coins },
+    { path: '/funds/plans', label: '積立設定', icon: Repeat },
+    { path: '/funds/compare', label: 'ファンド比較', icon: GitCompare },
+    { path: '/history', label: '取引履歴', icon: History },
     { path: '/sectors', label: 'セクター分析', icon: Layers },
     { path: '/bonds', label: '国債・金', icon: Landmark },
     { path: '/estate', label: '不動産投資', icon: Building },
@@ -248,7 +262,7 @@ function sectionOf(cur: string): string {
   if (under(['/career', '/learn'])) return 'career';
   if (under(['/conv'])) return 'conv';
   if (under(['/casino', '/lottery', '/racing'])) return 'fun';
-  if (under(['/market', '/stock', '/funds', '/fund', '/sectors', '/portfolio', '/bonds', '/estate', '/world', '/news', '/calendar'])) return 'invest';
+  if (under(['/market', '/stock', '/funds', '/fund', '/dividend', '/history', '/sectors', '/portfolio', '/bonds', '/estate', '/world', '/news', '/calendar'])) return 'invest';
   return 'home';
 }
 /** 一覧の中でいちばん具体的に一致する項目を選ぶ */
@@ -285,7 +299,7 @@ function BottomNav() {
   const cur = route.value;
   const items = [
     { path: '/', label: 'ホーム', icon: LayoutDashboard, on: cur === '/' },
-    { path: '/market', label: '投資', icon: CandlestickChart, on: ['/market', '/stock', '/funds', '/fund', '/sectors', '/portfolio', '/bonds', '/estate', '/world', '/news', '/calendar'].some((p) => cur === p || cur.startsWith(p + '/')) },
+    { path: '/market', label: '投資', icon: CandlestickChart, on: ['/market', '/stock', '/funds', '/fund', '/dividend', '/history', '/sectors', '/portfolio', '/bonds', '/estate', '/world', '/news', '/calendar'].some((p) => cur === p || cur.startsWith(p + '/')) },
     { path: '/career', label: 'キャリア', icon: BriefcaseBusiness, on: cur.startsWith('/career') || cur.startsWith('/learn') },
     { path: '/conv', label: '事業', icon: StoreIcon, on: cur.startsWith('/conv') },
     { path: '/casino', label: '娯楽', icon: Dices, on: ['/casino', '/lottery', '/racing'].some((p) => cur === p || cur.startsWith(p + '/')) },
@@ -383,6 +397,7 @@ function Page() {
   if (parts[0] === 'estate') return <EstateApp path={r} />;
   if (parts[0] === 'world') return <WorldApp path={r} />;
   if (parts[0] === 'funds' || parts[0] === 'fund') return <FundsApp path={r} />;
+  if (parts[0] === 'dividend') return <DividendApp path={r} />;
   if (parts[0] === 'lottery') return <LotteryApp path={r} />;
   if (parts[0] === 'racing') return <RacingApp path={r} />;
   if (parts[0] === 'career') return <CareerApp path={r} />;

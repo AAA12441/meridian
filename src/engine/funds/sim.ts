@@ -9,6 +9,7 @@ import { gdpPerCap, nominalGdp } from '../wx/model';
 import { wxOf } from '../wx/registry';
 import type { CountryId } from '../wx/types';
 import { FUND_DEFS, FUND_MAP, FUND_ORDER, LAUNCH_NAV, REB_DAYS, type FundDef, type FundId, type Universe } from './defs';
+import { divMetrics, yieldNow } from '../dividends';
 import type { FundBond, FundHolding, FundState, FundsState, Plan, PlanItem, PlanRun, TargetAlloc } from './types';
 
 /** ファンドが本体に求める機能 */
@@ -26,6 +27,10 @@ export interface FundHost extends ExtHost {
   sound(kind: 'buy' | 'sell' | 'plan' | 'run' | 'dist' | 'goal'): void;
   /** 保有個別株の評価額・国債・不動産の純資産（目標配分の計算用） */
   allocBase(): { stock: number; bond: number; estate: number; gold: number; cash: number };
+  /** 円換算の為替（国内は1） */
+  fx(c: Company): number;
+  /** 受け取った分配金の記録（配当金管理の画面用） */
+  logDiv(rec: import('../dividends').DivPay): void;
 }
 
 export const FUND_CASH_TARGET = 0.005;
@@ -65,6 +70,8 @@ export class FundSim implements Extension {
     st.income ??= { conv: 0, rent: 0, dividend: 0, salary: 0, bonus: 0, side: 0 };
     st.income.salary ??= 0; st.income.bonus ??= 0; st.income.side ??= 0;
     st.track ??= [];
+    st.fav ??= [];
+    st.realized ??= {};
     for (const id of FUND_ORDER) if (!st.funds[id]) this.launch(FUND_MAP[id]);
     for (const h of Object.values(st.hold)) h.paid ??= h.cost;
   }
@@ -114,7 +121,10 @@ export class FundSim implements Extension {
       listed,
       fcap: (c) => c.shares * c.price * clamp(0.55 + 0.08 * c.health, 0.55, 0.95),
       developed: (cty) => dev.has(cty),
-      dy: (c) => (c.divYield > 0 ? (c.margin > 0 ? c.divYield : c.divYield * 0.3) : 0),
+      // 実際の年間1株配当÷株価（v12.4。以前は目標利回りを固定で使っていた）
+      dy: (c) => yieldNow(c, this.h.fx(c)),
+      safety: (c) => divMetrics(c, this.h.fx(c)).safety,
+      streak: (c) => c.dv?.streak ?? 0,
       mom: (c) => { const k = c.candles; const p = k[Math.max(0, k.length - 121)]?.c; return p ? Math.log(c.price / p) : 0; },
     };
   }
@@ -304,17 +314,6 @@ export class FundSim implements Extension {
         b.y = y; b.fx = fx;
       }
     }
-    // 配当（個別株と同じ日・同じ計算）
-    if (day % 60 === 30) {
-      for (const p of f.pos) {
-        const c = this.h.company(p.id);
-        if (!c || c.status !== 'listed' || c.divYield <= 0) continue;
-        const y = c.margin > 0 ? c.divYield : c.divYield * 0.3;
-        const amt = p.sh * c.price * y / 4;
-        f.cash += amt; f.incomeTotal += amt;
-        if (d.dist) f.inc += amt;
-      }
-    }
     // 信託報酬（純資産から日割りで差し引く。保有者の現金からは取らない）
     this.dirty();
     const fee = this.value(f.id) * d.fee / 100 / 240;
@@ -323,7 +322,8 @@ export class FundSim implements Extension {
     if (day - f.lastReb >= REB_DAYS[d.reb]) this.rebalance(f);
     this.deploy(f);
     // 分配（四半期）
-    if (d.dist && day % 60 === 35 && f.inc > 0 && f.units > 0) this.distribute(f, day);
+    // 毎月分配型は毎月15日目、それ以外は四半期ごと
+    if (d.dist && (d.distMonthly ? day % 20 === 15 : day % 60 === 35) && f.inc > 0 && f.units > 0) this.distribute(f, day);
     // ほかの投資家の資金の出入り（毎月。基準価額で設定・解約するので基準価額は変わらない）
     if (day % 20 === 0) this.npcFlow(f, day);
     this.dirty();
@@ -344,6 +344,15 @@ export class FundSim implements Extension {
     f.cash -= total;
     f.dists.unshift({ d: day, per: r2(per) });
     if (f.dists.length > 400) f.dists.length = 400; // 成績（分配金再投資）の計算に使うので100年分を残す
+    // バランス型が組入れている口数の分配金は、そのバランス型の現金に入れる。
+    // 以前は組入ファンドの純資産から分配分が減るだけで、バランス型は分配を受け取れず価値が流出していた
+    for (const g of Object.values(this.st.funds)) {
+      const x = g.sub?.find((y) => y.f === f.id);
+      if (!x || !(x.u > 0)) continue;
+      const amt = per * x.u;
+      g.cash += amt; g.incomeTotal += amt;
+      if (this.def(g.id).dist) g.inc += amt;
+    }
     const h = this.st.hold[f.id];
     this.dirty();
     if (h && h.u > 0) {
@@ -352,6 +361,7 @@ export class FundSim implements Extension {
       // いったん現金で受け取って源泉徴収し、再投資型は税引後の額で同じファンドを買い増す
       this.h.earn(gross, 'dividend', `分配金：${FUND_MAP[f.id].short}`);
       const tax = this.h.tax(gross);
+      this.h.logDiv({ d: day, k: `fund:${f.id}@${day}`, cid: f.id, tk: FUND_MAP[f.id].ticker, nm: FUND_MAP[f.id].short, sh: h.u, per, gross, tax: Math.max(0, tax), src: 'fund' });
       const net = Math.floor(gross - Math.max(0, tax));
       if (net > 0) {
         h.distTotal += net;
@@ -392,6 +402,18 @@ export class FundSim implements Extension {
 
   // ===================== 企業の出来事 =====================
   /** 株式分割：保有株数を増やす（評価額は変わらない） */
+  /** 権利落ち日：組入株の配当をファンドの現金に計上（同時に株価が配当分下がるので基準価額は変わらない） */
+  onExDividend(c: Company, perYen: number) {
+    for (const id of FUND_ORDER) {
+      const f = this.st.funds[id];
+      const p = f?.pos.find((x) => x.id === c.id);
+      if (!f || !p || p.sh <= 0) continue;
+      const amt = p.sh * perYen;
+      f.cash += amt; f.incomeTotal += amt;
+      if (this.def(id).dist) f.inc += amt;
+    }
+    this.dirty();
+  }
   onSplit(c: Company, n: number) {
     for (const f of Object.values(this.st.funds)) for (const p of f.pos) if (p.id === c.id) p.sh *= n;
     this.dirty();
@@ -471,6 +493,7 @@ export class FundSim implements Extension {
     // 売却代金を受け取ってから源泉徴収する（以前は先に徴収し、現金が少ないと税が取れずに消えていた）
     this.h.earn(amt, 'fund', `${FUND_MAP[id as FundId].short}の売却`);
     this.h.tax(pl);
+    (this.st.realized ??= {})[id] = (this.st.realized[id] ?? 0) + pl;
     this.dirty();
     this.pushTrade({ d: this.h.day, tick: this.h.tick, f: id, t: 'fund', side: 'sell', q: u, px: nav, amt, src: 'manual', pl });
     this.h.sound('sell');
@@ -478,6 +501,17 @@ export class FundSim implements Extension {
     return { ok: true, amount: amt, pl };
   }
 
+  /** お気に入りの切り替え */
+  toggleFav(id: string): boolean {
+    const L = (this.st.fav ??= []);
+    const i = L.indexOf(id);
+    if (i >= 0) L.splice(i, 1); else if (FUND_MAP[id as FundId]) L.push(id);
+    this.h.changed();
+    return i < 0;
+  }
+  isFav(id: string) { return (this.st.fav ?? []).includes(id); }
+  /** 口数を指定して買うときの金額（1円未満切り上げ。端数の分だけ指定より少し多く買える） */
+  costOfUnits(id: string, units: number): number { return Math.ceil(units * this.navNow(id)); }
   setDistMode(id: string, mode: 'cash' | 'reinvest') { const h = this.st.hold[id]; if (h) { h.dist = mode; this.h.changed(); } }
 
   // ===================== 積立 =====================
