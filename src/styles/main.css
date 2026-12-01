@@ -449,6 +449,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 
 /* モバイル下部ナビ */
 .bottom-nav { display: none; }
+.sub-nav { display: none; }
 .mobile-sheet { display: none; }
 
 @media (max-width: 1200px) {
@@ -460,7 +461,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   :root { --top: 56px; }
   .app { grid-template-columns: 1fr; }
   .side { display: none; }
-  .content { padding: 14px 12px 96px; }
+  .content { padding: 14px 12px 140px; }
   .topbar-inner { padding: 0 12px; }
   .tb-total { min-width: 0; padding-right: 12px; border-right: 0; flex: 1; }
   .tb-total .value { font-size: 19px; }
@@ -473,6 +474,12 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   .bottom-nav a, .bottom-nav button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 7px; font-size: 10.5px; color: var(--sub); background: none; border: 0; cursor: pointer; }
   .bottom-nav svg { width: 20px; height: 20px; }
   .bottom-nav .on { color: var(--gold-2); }
+  /* 下部タブの上に、そのカテゴリのページを横スクロールで並べる */
+  .sub-nav { display: flex; gap: 6px; position: fixed; left: 0; right: 0; bottom: calc(52px + env(safe-area-inset-bottom)); z-index: 39; padding: 6px 10px; overflow-x: auto; scrollbar-width: none; background: rgba(11, 17, 28, 0.94); backdrop-filter: blur(10px); border-top: 1px solid var(--line); }
+  .sub-nav::-webkit-scrollbar { display: none; }
+  .sub-nav a { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--panel-2); font-size: 12px; color: var(--sub); white-space: nowrap; }
+  .sub-nav a svg { width: 14px; height: 14px; }
+  .sub-nav a.on { color: var(--gold-2); border-color: rgba(209, 169, 84, 0.55); background: var(--gold-dim); }
   .mobile-sheet.open { display: block; position: fixed; inset: 0; z-index: 60; background: rgba(3, 5, 9, 0.6); }
   .mobile-sheet .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line-2); border-radius: 12px 12px 0 0; padding: 12px 12px calc(76px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; animation: sheetUp 0.2s ease-out; }
   @keyframes sheetUp { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }

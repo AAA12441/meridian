@@ -1,8 +1,9 @@
-import { useState } from 'preact/hooks';
+import { useState, useRef, useEffect } from 'preact/hooks';
 import {
   LayoutDashboard, CandlestickChart, Layers, Briefcase, Newspaper, Dices, CircleDot, Cherry, Trophy, History, Settings as Cog,
   Pause, Play, Spade, Club, Dice5, Menu, Crown, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart,
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
+  Search, Receipt, Laptop, BookOpen, Network, Award, Globe,
 } from 'lucide-preact';
 import { RANKS } from '../engine/data';
 import { CYCLES } from '../engine/data';
@@ -202,6 +203,83 @@ function TopBar() {
   );
 }
 
+type NavItem = { path: string; label: string; icon: any };
+/** 下部タブごとのページ一覧（スマホの下部に横スクロールで表示） */
+const SUB_NAV: Record<string, NavItem[]> = {
+  home: [
+    { path: '/market', label: '株式市場', icon: CandlestickChart },
+    { path: '/funds', label: '投資信託・積立', icon: PiggyBank },
+    { path: '/world', label: '世界経済', icon: Globe },
+    { path: '/estate', label: '不動産投資', icon: Building },
+    { path: '/career', label: '仕事・キャリア', icon: BriefcaseBusiness },
+    { path: '/learn', label: '学習・スキル', icon: GraduationCap },
+    { path: '/lottery', label: '宝くじ', icon: Ticket },
+    { path: '/racing', label: '競馬', icon: Flag },
+    { path: '/calendar', label: 'カレンダー', icon: CalendarDays },
+    { path: '/achievements', label: '実績・称号', icon: Trophy },
+  ],
+  invest: [
+    { path: '/market', label: '株式市場', icon: CandlestickChart },
+    { path: '/funds', label: '投資信託・積立', icon: PiggyBank },
+    { path: '/portfolio', label: 'ポートフォリオ', icon: Briefcase },
+    { path: '/sectors', label: 'セクター分析', icon: Layers },
+    { path: '/bonds', label: '国債・金', icon: Landmark },
+    { path: '/estate', label: '不動産投資', icon: Building },
+    ...WORLD_NAV,
+    { path: '/news', label: '経済ニュース', icon: Newspaper },
+    { path: '/calendar', label: 'カレンダー', icon: CalendarDays },
+  ],
+  career: [
+    { path: '/career', label: 'キャリア', icon: BriefcaseBusiness },
+    { path: '/career/jobs', label: '求人検索', icon: Search },
+    { path: '/career/pay', label: '給与明細', icon: Receipt },
+    { path: '/career/gigs', label: '副業案件', icon: Laptop },
+    { path: '/learn', label: '学習・スキル', icon: GraduationCap },
+    { path: '/learn/courses', label: '講座一覧', icon: BookOpen },
+    { path: '/learn/tree', label: 'スキルツリー', icon: Network },
+    { path: '/learn/certs', label: '資格試験', icon: Award },
+  ],
+  conv: NAV.find((g) => g.group.startsWith('事業'))!.items,
+  fun: NAV.find((g) => g.group === '娯楽')!.items,
+};
+function sectionOf(cur: string): string {
+  const under = (ps: string[]) => ps.some((p) => cur === p || cur.startsWith(p + '/'));
+  if (cur === '/') return 'home';
+  if (under(['/career', '/learn'])) return 'career';
+  if (under(['/conv'])) return 'conv';
+  if (under(['/casino', '/lottery', '/racing'])) return 'fun';
+  if (under(['/market', '/stock', '/funds', '/fund', '/sectors', '/portfolio', '/bonds', '/estate', '/world', '/news', '/calendar'])) return 'invest';
+  return 'home';
+}
+/** 一覧の中でいちばん具体的に一致する項目を選ぶ */
+function subActive(items: NavItem[], cur: string): string | null {
+  let best: string | null = null;
+  for (const it of items) {
+    const p = it.path;
+    const hit = cur === p || cur.startsWith(p + '/') || (p === '/market' && cur.startsWith('/stock/')) || (p === '/funds' && cur.startsWith('/fund/'))
+      || (p === '/career/jobs' && cur.startsWith('/career/listing')) || (p === '/learn/courses' && cur.startsWith('/learn/course/'))
+      || (p === '/world' && cur.startsWith('/world/country')) || (p === '/world/industries' && cur.startsWith('/world/industry/'));
+    if (hit && (!best || p.length > best.length)) best = p;
+  }
+  return best;
+}
+function SubNav() {
+  const cur = route.value;
+  const sec = sectionOf(cur);
+  const items = SUB_NAV[sec];
+  const act = subActive(items, cur);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = ref.current, a = nav?.querySelector<HTMLElement>('a.on');
+    if (nav) nav.scrollLeft = a ? Math.max(0, a.offsetLeft - nav.clientWidth / 2 + a.clientWidth / 2) : 0;
+  }, [cur, sec]);
+  return (
+    <nav class="sub-nav" ref={ref} aria-label={sec === 'home' ? 'おすすめのページ' : 'このカテゴリのページ'}>
+      {items.map((it) => <a href={hrefOf(it.path)} class={cls(act === it.path && 'on')} aria-current={act === it.path ? 'page' : undefined}><it.icon />{it.label}</a>)}
+    </nav>
+  );
+}
+
 function BottomNav() {
   const [open, setOpen] = useState(false);
   const cur = route.value;
@@ -214,6 +292,7 @@ function BottomNav() {
   ];
   return (
     <>
+      <SubNav />
       <nav class="bottom-nav" aria-label="モバイルメニュー">
         {items.map((it) => (
           <a href={hrefOf(it.path)} class={cls(it.on && 'on')} onClick={() => setOpen(false)}><it.icon />{it.label}</a>
