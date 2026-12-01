@@ -40,7 +40,9 @@ const ng = (error: string): Result<any> => ({ ok: false, error });
 
 export const DAYS_YEAR = 240;
 export const DAYS_MONTH = 20;
+type CourseEnrollLike = { id: string; h: number; xp: number; repeat?: boolean };
 const MAX_COURSES = 3;
+export const MAX_QUEUE = 10;
 const MAX_GIGS = 3;
 const MAX_APPS = 6;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
@@ -101,6 +103,7 @@ export class CareerSim implements Extension {
     for (const id of SKILL_IDS) st.xp[id] ??= xpAt(START_SKILLS[id] ?? 0);
     st.livingOn ??= true; st.totals.living ??= 0;
     st.schoolLog ??= []; st.gigLog ??= []; st.inc ??= []; st.days ??= []; st.goals ??= []; st.log ??= [];
+    st.queue ??= []; st.queueNote ??= null;
     this.r = new SeededRng(st.rs);
     if (!st.listings.length) this.refreshListings(h.day, true);
     if (!st.gigs.length) this.refreshGigs(h.day);
@@ -584,29 +587,91 @@ export class CareerSim implements Extension {
     return worst;
   }
   courseFee(c: CourseDef): number { return Math.round(c.cost * (1 - this.eduDiscount()) / 100) * 100; }
-  enroll(id: string): Result {
+  enroll(id: string, opt: { repeat?: boolean; auto?: boolean } = {}): Result {
     const st = this.st, c = COURSE_MAP[id];
     if (!c) return ng('講座が見つかりません');
     if (st.courses.some((x) => x.id === id)) return ng('受講中です');
     if (st.courses.length >= MAX_COURSES) return ng(`同時に受講できるのは${MAX_COURSES}講座までです`);
     const fee = this.courseFee(c);
-    if (fee > 0 && !this.h.pay(fee, 'edu', `受講料：${c.name}`)) return ng(`受講料 ${yen(fee)} が足りません`);
+    if (fee > 0 && !this.h.pay(fee, 'edu', `受講料：${c.name}${opt.auto ? '（自動）' : ''}`)) return ng(`受講料 ${yen(fee)} が足りません`);
     st.totals.edu += fee;
-    st.courses.push({ id, h: 0, start: this.day, xp: 0 });
-    this.logEv(`講座「${c.name}」の受講を開始`, 'neu');
-    this.h.sound('enroll');
+    st.courses.push({ id, h: 0, start: this.day, xp: 0, ...(opt.repeat ? { repeat: true } : {}) });
+    // 予約していた講座を手動で始めた場合は予約から外す
+    st.queue = (st.queue ?? []).filter((x) => x !== id);
+    this.logEv(`講座「${c.name}」の受講を開始${opt.auto ? '（予約・自動再受講）' : ''}`, 'neu');
+    if (!opt.auto) this.h.sound('enroll');
     this.h.changed();
     return ok();
+  }
+  /** 修了後の自動再受講の切り替え */
+  setRepeat(id: string, on: boolean): Result {
+    const e = this.st.courses.find((x) => x.id === id);
+    if (!e) return ng('受講していません');
+    if (on) e.repeat = true; else delete e.repeat;
+    this.h.changed();
+    return ok();
+  }
+  /** 次に受講する講座の予約 */
+  queueCourse(id: string): Result {
+    const st = this.st, c = COURSE_MAP[id];
+    if (!c) return ng('講座が見つかりません');
+    const q = (st.queue ??= []);
+    if (q.includes(id)) return ng('すでに予約しています');
+    if (st.courses.some((x) => x.id === id)) return ng('受講中の講座は「修了したら自動で再受講」を使ってください');
+    if (q.length >= MAX_QUEUE) return ng(`予約できるのは${MAX_QUEUE}講座までです`);
+    q.push(id);
+    st.queueNote = null;
+    this.h.changed();
+    // 空きがあればすぐに始める
+    this.fillFromQueue();
+    return ok();
+  }
+  unqueueCourse(id: string): Result {
+    const st = this.st;
+    if (!(st.queue ?? []).includes(id)) return ng('予約していません');
+    st.queue = st.queue!.filter((x) => x !== id);
+    st.queueNote = null;
+    this.h.changed();
+    return ok();
+  }
+  /** 予約の順番を入れ替える（dir: -1＝前へ、1＝後ろへ） */
+  moveQueue(id: string, dir: -1 | 1): Result {
+    const q = this.st.queue ?? [];
+    const i = q.indexOf(id), j = i + dir;
+    if (i < 0 || j < 0 || j >= q.length) return ng('動かせません');
+    [q[i], q[j]] = [q[j], q[i]];
+    this.h.changed();
+    return ok();
+  }
+  /** 受講枠に空きがあれば、予約の先頭から順に受講を始める。受講料が足りなければ待つ（通知は1回だけ） */
+  private fillFromQueue() {
+    const st = this.st;
+    const q = (st.queue ??= []);
+    let started = 0;
+    while (q.length && st.courses.length < MAX_COURSES) {
+      const id = q[0];
+      const c = COURSE_MAP[id];
+      if (!c || st.courses.some((x) => x.id === id)) { q.shift(); continue; }
+      const r = this.enroll(id, { auto: true });
+      if (!r.ok) {
+        const note = `予約の講座「${c.name}」を始められません：${r.error}`;
+        if (st.queueNote !== note) { st.queueNote = note; this.h.notify(note, 'neg'); }
+        break;
+      }
+      started++;
+    }
+    if (started) { st.queueNote = null; this.h.notify(`予約していた講座の受講を${started}件始めました`, 'pos'); }
   }
   dropCourse(id: string): Result {
     const st = this.st;
     if (!st.courses.some((x) => x.id === id)) return ng('受講していません');
     st.courses = st.courses.filter((x) => x.id !== id);
+    this.fillFromQueue();
     this.h.changed();
     return ok();
   }
   /** 講座の学習（hours 時間）。経験値は講座の上限まで */
-  private studyCourse(e: { id: string; h: number; xp: number }, hours: number, eff: number) {
+  private studyCourse(e: CourseEnrollLike, hours: number, eff: number) {
     const c = COURSE_MAP[e.id];
     if (!c || hours <= 0) return;
     const ce = this.courseEff(c) * eff;
@@ -618,7 +683,7 @@ export class CareerSim implements Extension {
     }
     if (e.h >= c.hours - 1e-6) this.completeCourse(e);
   }
-  private completeCourse(e: { id: string; h: number; xp: number }) {
+  private completeCourse(e: CourseEnrollLike) {
     const st = this.st, c = COURSE_MAP[e.id];
     const first = !st.done.some((x) => x.id === e.id);
     // 修了ボーナス（初回のみ・学習時間の25%ぶん）
@@ -630,6 +695,16 @@ export class CareerSim implements Extension {
     this.logEv(`講座「${c.name}」を修了${first ? '' : '（再受講）'}`, 'pos');
     this.h.notify(`講座「${c.name}」を修了しました`, 'pos');
     this.h.sound('course');
+    // 自動再受講：講座の上限レベルに全スキルが届いたら、もう効果がないので止める
+    if ((e as CourseEnrollLike).repeat) {
+      const useful = (Object.keys(c.gains) as SkillId[]).some((k) => this.level(k) < c.cap);
+      if (!useful) this.h.notify(`「${c.name}」で伸ばせるスキルが講座の上限（Lv${c.cap}）に達したため、自動再受講を終了しました`, 'neu');
+      else {
+        const r = this.enroll(c.id, { repeat: true, auto: true });
+        if (!r.ok) this.h.notify(`「${c.name}」を自動で再受講できませんでした：${r.error}`, 'neg');
+      }
+    }
+    this.fillFromQueue();
   }
 
   // ================= 学校 =================
@@ -1343,6 +1418,8 @@ export class CareerSim implements Extension {
     st.lastDay = d;
     const mi = gameDate(d).monthIndex;
     this.processDay(d);
+    // 予約の講座：受講料が足りずに待っている場合も、毎日1回だけ再確認する
+    if ((st.queue ?? []).length && st.courses.length < MAX_COURSES) this.fillFromQueue();
     this.progressApps(d);
     this.decideSchools(d);
     this.takeExams(d);

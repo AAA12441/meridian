@@ -8,7 +8,7 @@
 .wx-tabs a svg { width: 14px; height: 14px; }
 .wx-tabs a:hover { color: var(--text); }
 .wx-tabs a.on { color: var(--text); }
-.wx-tabs a.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--gold); }
+.wx-tabs a.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: var(--gold); }
 .wx .page-head { margin-bottom: 0; }
 
 .wx-masthead { display: inline-flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 12px; letter-spacing: 0.04em; color: var(--gold-2); border: 1px solid rgba(209, 169, 84, 0.35); padding: 5px 10px; border-radius: var(--r-1); }

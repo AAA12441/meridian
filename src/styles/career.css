@@ -328,3 +328,11 @@ table.cr-slip-t .down { color: #b23143; }
   .cr-courses { grid-template-columns: 1fr 1fr; }
   .cr-course-name { font-size: 12.5px; }
 }
+.cr-queue { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cr-queue li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cr-queue li .grow { display: flex; flex-direction: column; min-width: 0; }
+.cr-queue li .grow a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-queue .icon-btn:disabled { opacity: 0.3; }
+.cr-queue li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.cr-queue li:last-child { border-bottom: 0; }
+.cr-queue li > .num { width: 18px; text-align: center; flex: none; }

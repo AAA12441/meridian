@@ -188,7 +188,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .tabs button { border: 0; background: none; padding: 9px 12px; color: var(--sub); font-weight: 600; font-size: 13px; cursor: pointer; position: relative; white-space: nowrap; }
 .tabs button.on { color: var(--text); }
-.tabs button.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--gold); }
+.tabs button.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: var(--gold); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { border: 1px solid var(--line-2); background: none; color: var(--sub); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .chip:hover { color: var(--text); }
@@ -960,4 +960,12 @@ html { -webkit-tap-highlight-color: transparent; }
   .mobile-sheet.open { overscroll-behavior: contain; }
   .mobile-sheet .sheet { max-height: calc(100dvh - var(--top) - 24px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
   body:has(.mobile-sheet.open) .bottom-nav { z-index: 61; }
+}
+
+/* 横にスライドする列（タブ・チップ・ページ切り替えなど）は横方向だけにスクロールさせる。
+   選択中タブの下線などで内容が1px高くなると、iPhoneでは縦にも動いてしまうため縦を止める */
+.tabs, .wx-tabs, .chips, .sub-nav, .hero-views, .tb-stats, .wx-modes, .es-nav, .lt-tabs, .lt-picker, .lt-thumbs, .rc-subnav, .rc-order, .conv-nav .tabs, .rl2-tablewrap {
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
 }

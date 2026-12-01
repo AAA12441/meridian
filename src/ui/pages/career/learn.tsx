@@ -1,16 +1,16 @@
 // 学習・スキル：スキル一覧・スキルツリー・講座・受講中・教育機関・資格試験・学習履歴
 import { useMemo, useState } from 'preact/hooks';
-import { ArrowLeft, Award, BookOpen, CalendarClock, Clock, GraduationCap, Lock, Play, School, Star, Users, X } from 'lucide-preact';
+import { ArrowDown, ArrowLeft, ArrowUp, Award, BookOpen, CalendarClock, CalendarPlus, Clock, GraduationCap, Lock, Play, Repeat, School, Star, Users, X } from 'lucide-preact';
 import { game, rev, toast, navigate, hrefOf } from '../../store';
 import { cls, dayLabel } from '../../format';
-import { Empty, isMobile } from '../../components/common';
+import { Empty, Toggle, isMobile } from '../../components/common';
 import { sfx } from '../../sfx';
 import { SKILL_CAT_NAME, SKILL_DEFS, SKILL_MAP, TIERS, levelOf, tierOf, xpAt, type SkillCat, type SkillId } from '../../../engine/career/skills';
 import { COURSE_CAT_NAME, COURSE_DEFS, COURSE_MAP, PROVIDER_MAP, PROVIDERS, type CourseCat, type CourseDef } from '../../../engine/career/courses';
 import { CERT_DEFS, CERT_MAP, type CertDef } from '../../../engine/career/certs';
 import { JOB_DEFS, JOB_MAP, FIELD_NAME, DEGREE_LEVEL_NAME, type JobDef } from '../../../engine/career/jobs';
 import { MODE_NAME, PROGRAMS, PROGRAM_MAP, SCHOOLS, SCHOOL_KIND_NAME, SCHOOL_MAP, HOURS_PER_YEAR, type ProgramDef, type StudyMode } from '../../../engine/career/schools';
-import { specName } from '../../../engine/career/sim';
+import { MAX_QUEUE, specName } from '../../../engine/career/sim';
 import { CAT_HUE, CertBadge, CourseThumb, Meter, NeedChip, Section, SkillIcon, SkillLevel, hrs, yenFull, yenM } from './parts';
 
 const C = () => game.career;
@@ -221,7 +221,7 @@ function CourseCard({ x }: { x: CourseDef }) {
         <span class="tiny sub"><Clock style={{ width: 12, height: 12, verticalAlign: -2 }} /> {x.hours}時間・難易度{'●'.repeat(x.diff)}{'○'.repeat(5 - x.diff)}・Lv{x.cap}まで</span>
         <div class="row between" style={{ marginTop: 'auto' }}>
           <span class={cls('num', x.cost ? 'cr-price' : 'up')}>{feeLabel(c.courseFee(x))}</span>
-          {enrolled ? <span class="tag gold">受講中 {Math.round(enrolled.h / x.hours * 100)}%</span> : done ? <span class="tag pos">修了</span> : capped ? <span class="tag">上限に到達済み</span> : eff < 0.9 ? <span class="tag neg">前提不足（効率{Math.round(eff * 100)}%）</span> : null}
+          {enrolled ? <span class="tag gold">受講中 {Math.round(enrolled.h / x.hours * 100)}%{enrolled.repeat ? '・自動再受講' : ''}</span> : (c.st.queue ?? []).includes(x.id) ? <span class="tag">予約中</span> : done ? <span class="tag pos">修了</span> : capped ? <span class="tag">上限に到達済み</span> : eff < 0.9 ? <span class="tag neg">前提不足（効率{Math.round(eff * 100)}%）</span> : null}
         </div>
       </div>
     </a>
@@ -238,6 +238,9 @@ export function CoursePage({ id }: { id: string }) {
   const days = c.st.sched.wd.study * 5 + c.st.sched.we.study * 2;
   const weeks = days > 0 ? Math.ceil((x.hours - (enrolled?.h ?? 0)) / days) : null;
   const enroll = () => { if (r(c.enroll(x.id), `「${x.name}」の受講を開始しました`)) navigate('/learn/my'); };
+  const q = c.st.queue ?? [];
+  const qi = q.indexOf(x.id);
+  const full = c.st.courses.length >= 3;
   return (
     <div class="stack">
       <a class="cr-link small" href={hrefOf('/learn/courses')}><ArrowLeft style={{ width: 14, height: 14, verticalAlign: -2 }} /> 講座一覧に戻る</a>
@@ -252,8 +255,15 @@ export function CoursePage({ id }: { id: string }) {
             <span class={cls('num', x.cost ? 'cr-price lg' : 'up')} style={{ fontSize: 22 }}>{feeLabel(c.courseFee(x))}</span>
             {c.courseFee(x) < x.cost && <span class="tiny sub"><s>{yenFull(x.cost)}</s>（交渉スキルの割引）</span>}
             {enrolled ? <><span class="tag gold">受講中</span><button class="btn sm ghost danger" onClick={() => r(c.dropCourse(x.id))}>受講をやめる</button></>
-              : <button class="btn gold lg" onClick={enroll} data-sfx="none"><Play />{done.length ? 'もう一度受講する' : '受講を始める'}</button>}
+              : <>
+                {!full && <button class="btn gold lg" onClick={enroll} data-sfx="none"><Play />{done.length ? 'もう一度受講する' : '受講を始める'}</button>}
+                {qi >= 0
+                  ? <><span class="tag">予約中（{qi + 1}番目）</span><button class="btn sm ghost" onClick={() => r(c.unqueueCourse(x.id), '予約を取り消しました')}>予約を取り消す</button></>
+                  : <button class={cls('btn', full ? 'gold lg' : '')} onClick={() => r(c.queueCourse(x.id), full ? `「${x.name}」を予約しました。受講枠が空くと自動で始まります` : `「${x.name}」を予約しました`)}><CalendarPlus />次に受講する講座として予約</button>}
+              </>}
           </div>
+          {enrolled && <label class="row small" style={{ gap: 8 }}><Toggle checked={!!enrolled.repeat} onChange={(v) => r(c.setRepeat(x.id, v), v ? '修了したら自動で再受講します' : '自動再受講をやめました')} label="修了したら自動で再受講する" />修了したら自動で再受講する<span class="tiny sub">（受講料はその都度かかります）</span></label>}
+          {!enrolled && full && qi < 0 && <p class="tiny sub">受講枠（同時に3講座）がいっぱいです。予約しておくと、空いたときに予約順で自動的に受講が始まります。</p>}
           {enrolled && <div class="row"><Meter v={enrolled.h / x.hours} tone="teal" label="学習の進捗" /><span class="num small">{hrs(Math.round(enrolled.h * 10) / 10)}／{hrs(x.hours)}</span></div>}
         </div>
       </section>
@@ -278,6 +288,35 @@ export function CoursePage({ id }: { id: string }) {
         </Section>
       </div>
     </div>
+  );
+}
+
+/** 予約中の講座（受講枠が空くと先頭から自動で始まる） */
+function QueueSection() {
+  rev.value;
+  const c = C(), st = c.st;
+  const q = st.queue ?? [];
+  const total = q.reduce((a, id) => a + c.courseFee(COURSE_MAP[id]), 0);
+  return (
+    <Section title={<><CalendarPlus />次に受講する講座（予約）<span class="tiny sub" style={{ marginLeft: 6 }}>{q.length}／{MAX_QUEUE}</span></>}>
+      {st.queueNote && <p class="cr-note">{st.queueNote}</p>}
+      {q.length ? (
+        <>
+          <ol class="cr-queue">
+            {q.map((id, i) => { const x = COURSE_MAP[id]; return (
+              <li>
+                <span class="num tiny sub">{i + 1}</span>
+                <span class="grow"><a class="cr-link" href={hrefOf(`/learn/course/${x.id}`)}>{x.name}</a><span class="tiny sub">{COURSE_CAT_NAME[x.cat]}・{x.hours}時間・{feeLabel(c.courseFee(x))}</span></span>
+                <button class="icon-btn" aria-label={`${x.name}を前へ`} disabled={i === 0} onClick={() => r(c.moveQueue(id, -1))}><ArrowUp /></button>
+                <button class="icon-btn" aria-label={`${x.name}を後ろへ`} disabled={i === q.length - 1} onClick={() => r(c.moveQueue(id, 1))}><ArrowDown /></button>
+                <button class="icon-btn" aria-label={`${x.name}の予約を取り消す`} onClick={() => r(c.unqueueCourse(id))}><X /></button>
+              </li>
+            ); })}
+          </ol>
+          <p class="tiny sub">受講枠（同時に3講座）が空くと、上から順に自動で受講が始まります。受講料は始まるときに払います（予約分の合計 {feeLabel(total)}）。お金が足りないときは、足りるようになるまで待ちます。</p>
+        </>
+      ) : <p class="small sub">予約はありません。講座のページの「次に受講する講座として予約」で追加できます。</p>}
+    </Section>
   );
 }
 
@@ -316,12 +355,14 @@ export function MyStudyPage() {
                 <div class="tiny sub">{PROVIDER_MAP[x.provider].name}・開始 {dayLabel(e.start)}・獲得経験値 {Math.round(e.xp).toLocaleString()}</div>
                 <div class="row"><Meter v={e.h / x.hours} tone="teal" label="進捗" /><span class="num small">{Math.round(e.h / x.hours * 100)}%</span></div>
                 <div class="tiny sub">残り{hrs(Math.round(left * 10) / 10)}{wk > 0 ? `・あと約${Math.ceil(left / (wk / Math.max(1, st.courses.length)))}週` : ''}・効率{Math.round(c.courseEff(x) * c.efficiency() * 100)}%</div>
+                <label class="row tiny" style={{ gap: 6, marginTop: 4 }}><Toggle checked={!!e.repeat} onChange={(v) => r(c.setRepeat(x.id, v))} label={`${x.name}を修了したら自動で再受講`} /><Repeat style={{ width: 13, height: 13 }} />修了したら自動で再受講</label>
               </div>
               <button class="icon-btn" aria-label="受講をやめる" onClick={() => r(c.dropCourse(x.id))}><X /></button>
             </section>
           );
         })}</div>
       ) : !sch && <Empty>受講中の講座はありません。<div><a class="btn gold" href={hrefOf('/learn/courses')}><BookOpen />講座を探す</a></div></Empty>}
+      <QueueSection />
       {!st.courses.length && !sch && st.sched.self && <p class="small sub">講座がないあいだは「{SKILL_MAP[st.sched.self].name}」を自習しています（Lv30まで）。</p>}
       {st.exams.length > 0 && <Section title="申込済みの資格試験">{st.exams.map((x) => { const rd = c.readiness(CERT_MAP[x.id]); return <div class="cr-mini"><CertBadge id={x.id} size={28} /><span class="grow">{CERT_MAP[x.id].name}<span class="tiny sub">・試験日 {dayLabel(x.day)}</span></span><span class={cls('num small', rd.expect >= CERT_MAP[x.id].pass ? 'up' : 'down')}>予想{Math.round(rd.expect)}点</span></div>; })}</Section>}
     </div>

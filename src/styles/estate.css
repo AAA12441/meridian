@@ -33,7 +33,7 @@
 .es-nav-link { padding: 10px 14px; color: var(--es-sub); font-weight: 700; font-size: 13px; white-space: nowrap; position: relative; min-height: 44px; display: flex; align-items: center; }
 .es-nav-link:hover { color: var(--es-ink); }
 .es-nav-link.on { color: var(--es-ink); }
-.es-nav-link.on::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; background: var(--es-gold); }
+.es-nav-link.on::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; background: var(--es-gold); }
 .es-alert { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid rgba(240, 74, 93, 0.45); background: var(--down-dim); border-radius: var(--r-1); font-size: 13px; }
 
 /* ボタン */

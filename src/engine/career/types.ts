@@ -121,7 +121,7 @@ export interface Payslip {
   days: number;
 }
 
-export interface CourseEnroll { id: string; h: number; start: number; xp: number }
+export interface CourseEnroll { id: string; h: number; start: number; xp: number; /** 修了したら自動でもう一度受講する（受講料はその都度かかる） */ repeat?: boolean }
 export interface SchoolEnroll { prog: string; mode: StudyMode; start: number; h: number; paidYears: number; leave?: boolean }
 export interface SchoolApp { prog: string; mode: StudyMode; applied: number; decide: number; result?: 'pass' | 'fail'; score?: number; until?: number }
 export interface Degree { level: DegreeLevel; spec: DegreeSpec; name: string; school: string; d: number }
@@ -183,6 +183,10 @@ export interface CareerState {
   exams: ExamReg[];
   examLog: ExamResult[];
   courses: CourseEnroll[];
+  /** 次に受講する講座の予約（先頭から順に、空きができたら自動で受講を始める。受講料は開始時に払う） */
+  queue?: string[];
+  /** 予約の講座を始められなかった理由（同じ通知を繰り返さないため） */
+  queueNote?: string | null;
   done: { id: string; d: number; xp: number }[];
   school: SchoolEnroll | null;
   schoolApps: SchoolApp[];
