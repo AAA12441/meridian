@@ -112,7 +112,7 @@ export function SettingsPage() {
               <button class="btn sm ghost" onClick={() => { setText(''); setTextMode('import'); }}>テキストから読み込む</button>
             </div>
             {err && <p class="form-err" style={{ marginTop: 8 }}>{err}</p>}
-            <p class="tiny mute" style={{ marginTop: 10 }}>データ形式バージョン {game.s.version}・シード {game.s.seed}</p>
+            <p class="tiny mute" style={{ marginTop: 10 }}>アプリ v{__APP_VERSION__}（{__BUILT_AT__} ビルド）・データ形式バージョン {game.s.version}・シード {game.s.seed}</p>
           </div>
         </section>
       </div>
