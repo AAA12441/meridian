@@ -44,6 +44,7 @@ import { ConvAnalytics } from './pages/conv/ConvAnalytics';
 import { WORLD_NAV, WorldApp, worldActive } from './pages/world';
 import { FundsApp, fundsActive } from './pages/funds';
 import { DividendApp } from './pages/dividend';
+import { ImpactLine } from './components/NewsImpact';
 import { CareerApp, LearnApp, careerActive, learnActive } from './pages/career';
 
 const NAV = [
@@ -332,7 +333,7 @@ function Toasts() {
     <div class="toasts" role="status" aria-live="polite">
       {toasts.value.map((t) => (
         <div class={cls('toast', t.tone, t.mine && 'mine')} key={t.id}>
-          {t.mine && <span class="toast-mine">保有銘柄</span>}{t.text}{t.sub && <div class="s">{t.sub}</div>}
+          {t.mine && <span class="toast-mine">保有銘柄</span>}{t.text}{t.impact && <ImpactLine im={t.impact} />}{t.sub && <div class="s">{t.sub}</div>}
         </div>
       ))}
     </div>

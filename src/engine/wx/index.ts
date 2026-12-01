@@ -434,7 +434,7 @@ export class WorldEconomy {
   }
 
   // ===================== ニュース =====================
-  private news(n: { cat: NewsCat; title: string; body: string; importance: 1 | 2 | 3; tone: 'pos' | 'neg' | 'neu'; countries?: CountryId[]; inds?: IndustryId[]; companies?: string[]; sectors?: SectorId[]; data?: NewsItem['data']; impact?: NewsItem['impact'] }) {
+  private news(n: { cat: NewsCat; title: string; body: string; importance: 1 | 2 | 3; tone: 'pos' | 'neg' | 'neu'; countries?: CountryId[]; inds?: IndustryId[]; companies?: string[]; sectors?: SectorId[]; data?: NewsItem['data']; impact?: NewsItem['impact']; eff?: NewsItem['eff'] }) {
     // 同じ日に大量のニュースが出ないよう、重要度1は1日3件まで
     if (n.importance === 1 && this.newsToday >= 3) return;
     this.newsToday++;
@@ -442,7 +442,7 @@ export class WorldEconomy {
     const item: NewsItem = {
       id: s.nextId++, tick: s.tick, day: Math.floor(s.tick / 8), title: n.title, body: n.body, importance: n.importance, tone: n.tone,
       sectors: n.sectors ?? [...new Set((n.inds ?? []).map((i) => INDUSTRY_MAP[i].sector))], companies: n.companies ?? [], kind: 'world',
-      cat: n.cat, countries: n.countries, inds: n.inds, data: n.data, impact: n.impact,
+      cat: n.cat, countries: n.countries, inds: n.inds, data: n.data, impact: n.impact, eff: n.eff,
     };
     s.news.unshift(item);
     if (s.news.length > 400) s.news.length = 400;
@@ -500,6 +500,7 @@ export class WorldEconomy {
       importance: cb.emergency || Math.abs(sur) >= 0.25 ? 3 : major ? 2 : 1, tone: sur < 0 || cb.move < 0 ? 'pos' : sur > 0 || cb.move > 0 ? 'neg' : 'neu', countries: [c.id],
       data: { label: '政策金利の変更幅', fc: cb.consensus, act: cb.move, unit: '%' },
       impact: { short: sur > 0 ? '予想より引き締め的で、株安・通貨高に傾きやすい' : sur < 0 ? '予想より緩和的で、株高・通貨安に傾きやすい' : '予想どおりで反応は限定的になりやすい', long: '金利の変更は数か月かけて景気・物価・住宅市場に効いてくる' },
+      eff: { mkt: clamp(-unexp * 0.035, -0.06, 0.06), scope: c.id, home: c.id === RESERVE ? -unexp * 0.035 : undefined },
     });
     if (cb.move !== 0 && major) this.hist({ kind: 'rate', text: `${d.cb.short}が${what}（${c.rate.toFixed(2)}%）`, country: c.id, tone: cb.move < 0 ? 'pos' : 'neg' }, day);
   }

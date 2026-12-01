@@ -45,12 +45,12 @@ const TEMPLATES: Template[] = [
     const map: Record<string, string> = { ai: 'AI需要が急拡大、データセンター投資が過去最高に', semi: '半導体の受注が急増、主要工場はフル稼働', robotics: '人手不足を背景に工場自動化の発注が相次ぐ' };
     shockSector(s, sec, 0.045, r);
     if (sec === 'ai') shockSector(s, 'semi', 0.02, r);
-    pushNews(s, { title: map[sec], body: `${SECTOR_MAP[sec].name}セクターに買いが集まっています。`, importance: 2, tone: 'pos', sectors: [sec], companies: [], kind: 'sector' });
+    pushNews(s, { title: map[sec], body: `${SECTOR_MAP[sec].name}セクターに買いが集まっています。`, importance: 2, tone: 'pos', sectors: [sec], companies: [], kind: 'sector', eff: { sec: sec === 'ai' ? { ai: 0.045, semi: 0.02 } : { [sec]: 0.045 } } });
   } },
   { w: 2, run: (s, r) => {
     shockSector(s, 'semi', -0.05, r);
     shockSector(s, 'robotics', -0.02, r);
-    pushNews(s, { title: '半導体の供給不足が深刻化、自動車・ロボットの生産に遅れ', body: '素材の調達難で装置の納期が延び、関連銘柄が売られています。', importance: 2, tone: 'neg', sectors: ['semi', 'robotics'], companies: [], kind: 'sector' });
+    pushNews(s, { title: '半導体の供給不足が深刻化、自動車・ロボットの生産に遅れ', body: '素材の調達難で装置の納期が延び、関連銘柄が売られています。', importance: 2, tone: 'neg', sectors: ['semi', 'robotics'], companies: [], kind: 'sector', eff: { sec: { semi: -0.05, robotics: -0.02 } } });
   } },
   { w: 2, run: (s, r) => {
     const up = r.next() < 0.55;
@@ -61,77 +61,83 @@ const TEMPLATES: Template[] = [
     shockSector(s, 'food', (up ? -1 : 1) * 0.012, r);
     pushNews(s, { title: up ? `原油価格が急騰、前週比${fmtPct(d, 0)}` : `原油価格が急落、前週比${fmtPct(d, 0)}`,
       body: up ? '産油国の減産観測で資源価格が上昇。エネルギー株に資金が流入しています。' : '在庫の積み上がりで資源価格が下落しています。',
-      importance: 2, tone: up ? 'neu' : 'neu', sectors: ['energy', 'food'], companies: [], kind: 'macro' });
+      importance: 2, tone: up ? 'neu' : 'neu', sectors: ['energy', 'food'], companies: [], kind: 'macro', eff: { sec: { energy: (up ? 1 : -1) * 0.05, food: (up ? -1 : 1) * 0.012 } } });
   } },
   { w: 2, run: (s, r) => {
     const c = pick(r, listed(s, 'pharma').concat(listed(s, 'biotech')));
     if (!c) return;
     const ok = r.next() < 0.5;
     const mag = c.sector === 'biotech' ? 0.22 + r.next() * 0.2 : 0.08 + r.next() * 0.08;
-    c.pendingShock += ok ? mag : -mag * 1.1;
+    const coEff = ok ? mag : -mag * 1.1;
+    c.pendingShock += coEff;
     if (ok) c.growth += 0.03; else c.growth -= 0.02;
     pushNews(s, { title: ok ? `${c.name}、新薬の臨床試験で良好な結果` : `${c.name}、新薬の臨床試験が主要評価項目を達成できず`,
       body: ok ? '承認申請に向けた準備に入ると発表しました。' : '開発計画の見直しを発表。株価への影響が懸念されます。',
-      importance: c.sector === 'biotech' ? 3 : 2, tone: ok ? 'pos' : 'neg', sectors: [c.sector], companies: [c.id], kind: 'company' });
+      importance: c.sector === 'biotech' ? 3 : 2, tone: ok ? 'pos' : 'neg', sectors: [c.sector], companies: [c.id], kind: 'company', eff: { co: coEff } });
   } },
   { w: 2, run: (s, r) => {
     const target = pick(r, listed(s));
     shockSector(s, 'cyber', 0.05, r);
-    if (target && target.sector !== 'cyber') target.pendingShock -= 0.06 + r.next() * 0.05;
+    let hit = 0;
+    if (target && target.sector !== 'cyber') { hit = 0.06 + r.next() * 0.05; target.pendingShock -= hit; }
     pushNews(s, { title: target ? `大規模サイバー攻撃、${target.name}のシステムが停止` : '大規模サイバー攻撃が発生',
       body: 'セキュリティ投資の需要拡大が意識され、サイバーセキュリティ銘柄が買われています。',
-      importance: 2, tone: 'neu', sectors: ['cyber'], companies: target ? [target.id] : [], kind: 'sector' });
+      importance: 2, tone: 'neu', sectors: ['cyber'], companies: target ? [target.id] : [], kind: 'sector', eff: { sec: { cyber: 0.05 }, co: hit ? -hit : undefined } });
   } },
   { w: 2, run: (s, r) => {
     const c = pick(r, listed(s, 'space'));
     if (!c) return;
     const ok = r.next() < 0.6;
-    c.pendingShock += ok ? 0.12 + r.next() * 0.1 : -(0.16 + r.next() * 0.12);
+    const coEff = ok ? 0.12 + r.next() * 0.1 : -(0.16 + r.next() * 0.12);
+    c.pendingShock += coEff;
     shockSector(s, 'space', ok ? 0.02 : -0.025, r);
     pushNews(s, { title: ok ? `${c.name}のロケット打ち上げに成功` : `${c.name}のロケット、打ち上げ直後に失敗`,
       body: ok ? '衛星は予定軌道に投入されました。追加受注への期待が高まっています。' : '原因の調査に数か月かかる見通しで、次回の打ち上げは延期されます。',
-      importance: 2, tone: ok ? 'pos' : 'neg', sectors: ['space'], companies: [c.id], kind: 'company' });
+      importance: 2, tone: ok ? 'pos' : 'neg', sectors: ['space'], companies: [c.id], kind: 'company', eff: { co: coEff, sec: { space: ok ? 0.02 : -0.025 } } });
   } },
   { w: 4, run: (s, r) => {
     const c = pick(r, listed(s));
     if (!c) return;
     const amt = Math.round((0.5 + r.next() * 4) * 100);
-    c.pendingShock += 0.05 + r.next() * 0.06 * (c.risk / 3);
+    const coEff = 0.05 + r.next() * 0.06 * (c.risk / 3);
+    c.pendingShock += coEff;
     c.revenue *= 1.015;
-    pushNews(s, { title: `${c.name}、${amt}億円規模の大型契約を獲得`, body: '中期的な業績の押し上げ要因になると見られています。', importance: 1, tone: 'pos', sectors: [c.sector], companies: [c.id], kind: 'company' });
+    pushNews(s, { title: `${c.name}、${amt}億円規模の大型契約を獲得`, body: '中期的な業績の押し上げ要因になると見られています。', importance: 1, tone: 'pos', sectors: [c.sector], companies: [c.id], kind: 'company', eff: { co: coEff } });
   } },
   { w: 2, run: (s, r) => {
     const c = pick(r, listed(s));
     if (!c) return;
-    c.pendingShock -= 0.06 + r.next() * 0.06 * (c.risk / 3);
+    const coEff = -(0.06 + r.next() * 0.06 * (c.risk / 3));
+    c.pendingShock += coEff;
     c.health = Math.max(1, c.health - (r.next() < 0.3 ? 1 : 0));
     pushNews(s, { title: pick(r, [`${c.name}で品質データ改ざんが発覚`, `${c.name}、主力製品の大規模リコールを発表`, `${c.name}の経営陣が相次いで辞任`]),
-      body: '信頼回復には時間がかかるとの見方が広がっています。', importance: 2, tone: 'neg', sectors: [c.sector], companies: [c.id], kind: 'company' });
+      body: '信頼回復には時間がかかるとの見方が広がっています。', importance: 2, tone: 'neg', sectors: [c.sector], companies: [c.id], kind: 'company', eff: { co: coEff } });
   } },
   { w: 2, run: (s, r) => {
     const c = pick(r, listed(s, 'robotics').concat(listed(s, 'ai'), listed(s, 'cyber')));
     if (!c) return;
-    c.pendingShock += 0.08 + r.next() * 0.1;
+    const coEff = 0.08 + r.next() * 0.1;
+    c.pendingShock += coEff;
     c.growth += 0.02;
-    pushNews(s, { title: `${c.name}、次世代製品を発表。予約が殺到`, body: '新技術の実用化で市場シェア拡大が期待されています。', importance: 2, tone: 'pos', sectors: [c.sector], companies: [c.id], kind: 'company' });
+    pushNews(s, { title: `${c.name}、次世代製品を発表。予約が殺到`, body: '新技術の実用化で市場シェア拡大が期待されています。', importance: 2, tone: 'pos', sectors: [c.sector], companies: [c.id], kind: 'company', eff: { co: coEff } });
   } },
   { w: 1.5, when: (s) => s.economy.state === 'boom' || s.economy.state === 'expansion' || s.economy.state === 'bubble', run: (s, r) => {
     shockAll(s, 0.02, r);
     s.economy.sentiment = Math.min(1, s.economy.sentiment + 0.1);
-    pushNews(s, { title: '世界的な好景気が続く、主要国の株価指数が最高値', body: '企業業績の拡大を背景に投資家心理が改善しています。', importance: 2, tone: 'pos', sectors: [], companies: [], kind: 'macro' });
+    pushNews(s, { title: '世界的な好景気が続く、主要国の株価指数が最高値', body: '企業業績の拡大を背景に投資家心理が改善しています。', importance: 2, tone: 'pos', sectors: [], companies: [], kind: 'macro', eff: { mkt: 0.02 } });
   } },
   { w: 1.5, when: (s) => s.economy.inflation > 2.8, run: (s, r) => {
     s.economy.inflation += 0.3;
     shockAll(s, -0.012, r);
     shockSector(s, 'realestate', -0.02, r);
-    pushNews(s, { title: 'インフレが加速、物価上昇率は想定を上回る', body: '追加利上げへの警戒感が強まり、金利に敏感な銘柄が売られています。', importance: 2, tone: 'neg', sectors: ['realestate'], companies: [], kind: 'macro' });
+    pushNews(s, { title: 'インフレが加速、物価上昇率は想定を上回る', body: '追加利上げへの警戒感が強まり、金利に敏感な銘柄が売られています。', importance: 2, tone: 'neg', sectors: ['realestate'], companies: [], kind: 'macro', eff: { mkt: -0.012, sec: { realestate: -0.02 } } });
   } },
   { w: 1, run: (s, r) => {
     const sec = pick(r, SECTORS).id;
     const up = r.next() < 0.5;
     shockSector(s, sec, up ? 0.025 : -0.025, r);
     pushNews(s, { title: up ? `大手運用会社が${SECTOR_MAP[sec].name}セクターの投資判断を引き上げ` : `大手運用会社が${SECTOR_MAP[sec].name}セクターの投資判断を引き下げ`,
-      body: up ? '業績予想の上方修正が理由です。' : 'バリュエーションの割高感が理由です。', importance: 1, tone: up ? 'pos' : 'neg', sectors: [sec], companies: [], kind: 'sector' });
+      body: up ? '業績予想の上方修正が理由です。' : 'バリュエーションの割高感が理由です。', importance: 1, tone: up ? 'pos' : 'neg', sectors: [sec], companies: [], kind: 'sector', eff: { sec: { [sec]: up ? 0.025 : -0.025 } } });
   } },
 ];
 
@@ -187,7 +193,7 @@ export function changeCycle(s: GameState, next: CycleState, r: Rng) {
   if (next === 'bust') shockAll(s, -0.07, r);
   if (next === 'crisis') { shockAll(s, -0.06, r); shockSector(s, 'finance', -0.08, r); }
   if (next === 'recovery') shockAll(s, 0.02, r);
-  pushNews(s, { title, body, importance: 3, tone, sectors: [], companies: [], kind: 'macro' });
+  pushNews(s, { title, body, importance: 3, tone, sectors: [], companies: [], kind: 'macro', eff: next === 'bust' || next === 'crisis' || next === 'recovery' ? { mkt: next === 'bust' ? -0.07 : next === 'crisis' ? -0.06 : 0.02, sec: next === 'crisis' ? { finance: -0.08 } : undefined } : tone === 'neu' ? undefined : { drift: tone === 'pos' ? 1 : -1 } });
 }
 
 /** 経済指標と金融政策会合のスケジュール管理（予想→結果） */
@@ -226,7 +232,8 @@ export function stepScheduled(s: GameState, r: Rng, day: number) {
         shockSector(s, 'realestate', -surprise * 0.04, r);
         pushNews(s, { title: `消費者物価指数は前年比${actual.toFixed(1)}%（予想${ev.forecast.toFixed(1)}%）`,
           body: Math.abs(surprise) < 0.05 ? 'ほぼ予想通りの結果でした。' : surprise > 0 ? '予想を上回り、金利上昇への警戒感が出ています。' : '予想を下回り、利下げ期待が高まっています。',
-          importance: Math.abs(surprise) > 0.2 ? 2 : 1, tone: surprise > 0.05 ? 'neg' : surprise < -0.05 ? 'pos' : 'neu', sectors: [], companies: [], kind: 'indicator' });
+          importance: Math.abs(surprise) > 0.2 ? 2 : 1, tone: surprise > 0.05 ? 'neg' : surprise < -0.05 ? 'pos' : 'neu', sectors: [], companies: [], kind: 'indicator',
+          eff: { mkt: -surprise * 0.04, sec: { realestate: -surprise * 0.04 } } });
       } else if (ev.kind === 'rate') {
         const want = targetRate(s);
         let change = Math.abs(want - e.rate) < 0.2 ? 0 : want > e.rate ? 0.25 : -0.25;
@@ -240,14 +247,16 @@ export function stepScheduled(s: GameState, r: Rng, day: number) {
         const txt = change === 0 ? '政策金利を据え置き' : change > 0 ? `${Math.abs(change).toFixed(2)}%の利上げを決定` : `${Math.abs(change).toFixed(2)}%の利下げを発表`;
         pushNews(s, { title: `中央銀行が${txt}（政策金利${e.rate.toFixed(2)}%）`,
           body: surprise === 0 ? '市場予想通りの決定でした。' : surprise > 0 ? '予想外のタカ派的な決定に市場は動揺しています。' : '予想外の緩和に市場は好感しています。',
-          importance: change !== 0 || surprise !== 0 ? 3 : 2, tone: change < 0 ? 'pos' : change > 0 ? 'neg' : 'neu', sectors: ['finance', 'realestate'], companies: [], kind: 'indicator' });
+          importance: change !== 0 || surprise !== 0 ? 3 : 2, tone: change < 0 ? 'pos' : change > 0 ? 'neg' : 'neu', sectors: ['finance', 'realestate'], companies: [], kind: 'indicator',
+          eff: { mkt: -surprise * 0.12 - change * 0.03, sec: { finance: change * 0.06, realestate: -change * 0.1 } } });
       } else {
         const actual = Math.round(e.gdp * 10) / 10;
         const surprise = actual - ev.forecast;
         shockAll(s, surprise * 0.025, r);
         pushNews(s, { title: `四半期GDPは年率${actual.toFixed(1)}%（予想${ev.forecast.toFixed(1)}%）`,
           body: Math.abs(surprise) < 0.1 ? 'おおむね予想通りでした。' : surprise > 0 ? '予想を上回る成長で景気の強さが確認されました。' : '予想を下回り、景気の先行きに不安が出ています。',
-          importance: Math.abs(surprise) > 0.3 ? 2 : 1, tone: surprise > 0.1 ? 'pos' : surprise < -0.1 ? 'neg' : 'neu', sectors: [], companies: [], kind: 'indicator' });
+          importance: Math.abs(surprise) > 0.3 ? 2 : 1, tone: surprise > 0.1 ? 'pos' : surprise < -0.1 ? 'neg' : 'neu', sectors: [], companies: [], kind: 'indicator',
+          eff: { mkt: surprise * 0.025 } });
       }
     }
   }
@@ -286,7 +295,7 @@ export function stepEarnings(s: GameState, r: Rng, day: number) {
       pushNews(s, {
         title: `${c.name}決算：EPS ${fmtEps(actual)}（予想${fmtEps(est)}）${beat ? '予想を上回る' : miss ? '予想を下回る' : 'ほぼ予想通り'}`,
         body: `売上高は年換算${(c.revenue / 1e8).toFixed(0)}億円、営業利益率は${(c.margin * 100).toFixed(1)}%。`,
-        importance: Math.abs(surprise) > 0.15 ? 2 : 1, tone: beat ? 'pos' : miss ? 'neg' : 'neu', sectors: [c.sector], companies: [c.id], kind: 'earnings' });
+        importance: Math.abs(surprise) > 0.15 ? 2 : 1, tone: beat ? 'pos' : miss ? 'neg' : 'neu', sectors: [c.sector], companies: [c.id], kind: 'earnings', eff: { co: surprise * (0.25 + c.risk * 0.05) } });
     }
   }
 }

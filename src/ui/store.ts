@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals';
+import { newsImpact, type NewsImpact } from '../engine/newsImpact';
 import { Game, newState, type GameEvent } from '../engine/game';
 import { RANKS } from '../engine/data';
 import { loadGame, loadSettings, saveGame, saveLocalSync, saveSettings, clearSave, serialize, deserialize, setCloudStore, hasCloud } from '../engine/save';
@@ -35,11 +36,11 @@ export function currentStore() {
   return list.find((s) => s.id === convStoreId.value) ?? list[0] ?? null;
 }
 
-export interface Toast { id: number; text: string; tone: 'pos' | 'neg' | 'neu' | 'gold'; sub?: string; /** 保有銘柄に関係する通知（文字色を変える） */ mine?: boolean }
+export interface Toast { id: number; text: string; tone: 'pos' | 'neg' | 'neu' | 'gold'; sub?: string; /** 保有銘柄に関係する通知（文字色を変える） */ mine?: boolean; /** 株価への影響（見込み） */ impact?: NewsImpact }
 export const toasts = signal<Toast[]>([]);
 let toastId = 1;
-export function toast(text: string, tone: Toast['tone'] = 'neu', sub?: string, mine?: boolean) {
-  const t = { id: toastId++, text, tone, sub, mine };
+export function toast(text: string, tone: Toast['tone'] = 'neu', sub?: string, mine?: boolean, impact?: NewsImpact | null) {
+  const t = { id: toastId++, text, tone, sub, mine, impact: impact ?? undefined };
   toasts.value = [...toasts.value.slice(-3), t];
   setTimeout(() => { toasts.value = toasts.value.filter((x) => x.id !== t.id); }, 4200);
 }
@@ -91,7 +92,11 @@ function onEvent(e: GameEvent) {
     case 'dividend': toast(`配当金 ¥${e.amount.toLocaleString()} を受け取りました`, 'gold'); break;
     case 'rank': rankUp.value = e.index; break;
     case 'achievement': toast(`実績を解除：${e.name}`, 'gold'); break;
-    case 'news': if (e.importance >= 3) { const mine = holdsAny(e.companies); toast(e.title, 'neu', mine ? '保有銘柄の重要ニュース' : '重要ニュース', mine); } break;
+    case 'news': if (e.importance >= 3) {
+      const mine = holdsAny(e.companies);
+      const im = e.item ? newsImpact(e.item, (id) => game.company(id)?.ticker) : null;
+      toast(e.title, 'neu', mine ? '保有銘柄の重要ニュース' : '重要ニュース', mine, im);
+    } break;
     case 'delist': toast(`${e.name}の上場廃止で ¥${Math.round(e.loss).toLocaleString()} の損失`, 'neg', undefined, true); break;
     case 'notice': toast(e.text, e.tone ?? 'neu', undefined, !!e.cid && holdsAny([e.cid], true)); break;
   }

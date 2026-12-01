@@ -46,7 +46,7 @@ export type GameEvent =
   | { type: 'fund'; kind: 'buy' | 'sell' | 'plan' | 'run' | 'dist' | 'goal' }
   | { type: 'rank'; index: number }
   | { type: 'achievement'; id: string; name: string }
-  | { type: 'news'; title: string; importance: number; cat?: import('./wx/types').NewsCat; companies?: string[] }
+  | { type: 'news'; title: string; importance: number; cat?: import('./wx/types').NewsCat; companies?: string[]; item?: import('./types').NewsItem }
   | { type: 'delist'; name: string; loss: number }
   | { type: 'notice'; text: string; tone?: 'pos' | 'neg' | 'neu' | 'gold'; /** 関係する企業（保有銘柄の通知を目立たせる） */ cid?: string }
   | { type: 'conv' }
@@ -886,7 +886,7 @@ export class Game implements ConvHost {
     if (s.news[0] && s.news[0].id !== newsBefore) {
       for (const n of s.news) {
         if (n.id === newsBefore) break;
-        if (n.importance >= 2) this.emit({ type: 'news', title: n.title, importance: n.importance, cat: n.cat, companies: n.companies });
+        if (n.importance >= 2) this.emit({ type: 'news', title: n.title, importance: n.importance, cat: n.cat, companies: n.companies, item: n });
       }
     }
     this.updateExtremes();

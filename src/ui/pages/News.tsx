@@ -7,6 +7,8 @@ import { SECTOR_MAP } from '../../engine/data';
 import type { NewsItem } from '../../engine/types';
 import { game, hrefOf, navigate, rev } from '../store';
 import { Empty } from '../components/common';
+import { ImpactLine } from '../components/NewsImpact';
+import { newsImpact } from '../../engine/newsImpact';
 import { EconomyPanel } from './Dashboard';
 import { cls, dayLabel } from '../format';
 
@@ -40,6 +42,7 @@ export function NewsList({ items, compact }: { items: NewsItem[]; compact?: bool
           <div class={cls('tone', n.tone, n.importance >= 3 && 'i3')} aria-hidden="true" />
           <div style={{ minWidth: 0 }}>
             <h4>{n.title}</h4>
+            {(() => { const im = newsImpact(n, (id) => game.company(id)?.ticker); return im ? <ImpactLine im={im} compact={compact} /> : null; })()}
             {n.importance >= 2 && !compact && <p class="small sub" style={{ marginTop: 2 }}>{n.body}</p>}
             {n.data && !compact && <DataLine d={n.data} />}
             {n.impact && !compact && (
@@ -75,7 +78,7 @@ export function NewsPage() {
     <div class="stack">
       <div class="news-mast">
         <div class="nm-brand"><span class="nm-short">{MEDIA_SHORT}</span><span class="nm-name">{MEDIA}</span></div>
-        <div class="nm-sub"><span>{dayLabel(game.day)}</span><span>経済ニュース</span><span class="hide-sm">ニュースは株価・為替・セクターに影響します。予想と結果の差が値動きの鍵です</span></div>
+        <div class="nm-sub"><span>{dayLabel(game.day)}</span><span>経済ニュース</span><span class="hide-sm">ニュースは株価・為替・セクターに影響します。「↑↓」は株価への影響の見込み（目安）です</span></div>
       </div>
       <div class="grid g-12">
         <section class="panel span-8">

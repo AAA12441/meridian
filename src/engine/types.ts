@@ -126,6 +126,11 @@ export interface NewsItem {
   data?: { label: string; fc: number; act: number; unit: string };
   /** 想定される影響（短期・中長期）。確実な値動きを保証するものではない */
   impact?: { short: string; long: string };
+  /**
+   * 株価への押し上げ・押し下げ（このニュースと同時にエンジンが株価にかけた力。対数）。画面の「株価への影響（見込み）」に使う。
+   * mkt＝その国（scope、無ければ国内）の株式市場全体、home＝国内株への波及、sec＝業種ごとの上乗せ、co＝対象企業1社
+   */
+  eff?: { mkt?: number; scope?: import('./wx/types').CountryId; home?: number; sec?: Partial<Record<SectorId, number>>; /** companies[0] への個別の力 */ co?: number; /** すぐの値動きではなく、その後の流れの向き（景気判断など） */ drift?: 1 | -1 };
 }
 
 export interface ScheduledEvent {
