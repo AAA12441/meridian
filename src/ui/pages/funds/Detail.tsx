@@ -44,7 +44,7 @@ export function FundDetail({ id }: { id: string }) {
   const startPlan = () => { planDraft.value = { items: [{ t: 'fund', id, w: 100 }] }; navigate('/funds/plans'); };
   return (
     <>
-      <a class="link" href={hrefOf('/funds')} style={{ marginBottom: 8 }}><ArrowLeft />ファンド市場</a>
+      <a class="link" href={hrefOf('/funds')} style={{ marginBottom: 8 }}><ArrowLeft />インデックス・ETF</a>
       <div class="fd-head">
         <FundLogo id={id} size={48} />
         <div class="fd-head-t">

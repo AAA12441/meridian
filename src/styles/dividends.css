@@ -93,6 +93,7 @@ button.dv-bar-col:hover { background: var(--panel-2); }
 .dv-co-t .row { gap: 6px; }
 
 /* ファンド売買の見込み */
+.fd-trade dl.fd-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .fd-preview { background: var(--panel-2); border-radius: var(--r-2); padding: 10px 12px; margin-top: 10px; }
 .fd-trade .field .label { display: block; font-size: 12px; color: var(--sub); margin-bottom: 6px; }
 .fd-fav.on svg { fill: var(--gold); color: var(--gold); }
