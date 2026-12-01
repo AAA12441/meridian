@@ -3,6 +3,7 @@
 import { gauss, type Rng } from '../rng';
 import { COUNTRY_DEFS, COUNTRY_MAP, HOME, RATINGS, distance } from './countries';
 import type { CountryId, CountryState, Phase, WxState } from './types';
+import { ensureMacro, inflationParts, priceAfter, stepBudget, stepCohorts, stepDemand, stepExpectations, stepHouseholds } from './macro';
 
 export const YEAR = 240;
 export const MONTH = 20;
@@ -57,7 +58,9 @@ export const realGdp = (c: CountryState) => c.gdp0 * (c.y / 100);
 export const gdpPerCap = (c: CountryState) => (nominalGdp(c) * 1e12) / (c.pop * 1e6) / 1e4;
 /** 平均所得（年・万円） */
 export const avgIncome = (c: CountryState) => gdpPerCap(c) * 0.62 * (1 - c.unemp / 200);
-export const ratingLabel = (c: CountryState) => RATINGS[Math.round(clamp(c.rating, 0, 9))];
+/** 公表されている格付け（審査で1段階ずつ動く）。内部評価は c.rating */
+export const pubRating = (c: CountryState) => c.mx?.rPub ?? Math.round(c.rating);
+export const ratingLabel = (c: CountryState) => RATINGS[Math.round(clamp(pubRating(c), 0, 9))];
 export const findC = (w: WxState, id: CountryId) => w.countries.find((c) => c.id === id)!;
 
 /** 世界の加重平均（GDPの重み） */
@@ -113,21 +116,26 @@ export interface MacroInputs {
   worldInfl: number;
   worldGrowth: number;
   worldStress: number;
+  /** エネルギー・食料の国際価格の水準（初期=100） */
+  energyLvl?: number;
+  foodLvl?: number;
 }
 
 /** 景気局面の判定（ヒステリシスつき） */
 export function classify(c: CountryState): Phase {
   const target = COUNTRY_MAP[c.id].target;
-  const slope = c.gapV * YEAR; // 年率換算の需給ギャップの変化（ポイント）
+  // 傾きは約2か月で平滑化した値を使う（日々のぶれで「後退」と「回復」を行き来しない）
+  const slope = c.mx ? c.mx.gS : c.gapV * YEAR;
   if (c.stress > 0.55) return 'crisis';
   if (c.gap < -4) return 'depression';
   if ((c.stkVal > 1.45 || c.hpi / hpiFair(c) > 1.35) && c.gap > 0) return 'bubble';
   if (c.gap > 2.2 && c.infl > target + 1.5) return 'overheat';
   if (c.gap > 1.2 && slope > 0) return 'boom';
-  if (c.gap >= -1 && slope > 0) return c.gap > 0 || slope > 0.4 ? 'expansion' : 'recovery';
-  if (c.gap < -1 && slope > 0) return 'recovery';
-  if (c.gap > 0) return 'slowdown';
-  return 'recession';
+  // 後退：需要が潜在水準を下回り、はっきり縮小している。回復：下回っているが縮小は止まった
+  if (c.gap < -0.8 && slope < -0.6) return 'recession';
+  if (slope < -0.6) return 'slowdown';
+  if (c.gap < 0) return c.phase === 'recession' && slope < -0.2 ? 'recession' : 'recovery';
+  return 'expansion';
 }
 
 /** 不動産の理論価格（所得・人口に比例。初期=100） */
@@ -139,27 +147,22 @@ export function hpiFair(c: CountryState) {
 export function stepCountryDay(w: WxState, c: CountryState, inp: MacroInputs, acc: DayAcc, r: Rng, day: number) {
   const d = COUNTRY_MAP[c.id];
   const dt = 1 / YEAR;
-  // --- 需給ギャップ：減衰振動（景気循環の慣性）＋需要ショック ---
+  // --- 需給ギャップ：支出面（個人消費＋設備投資＋政府支出＋純輸出）から決まる（macro.ts） ---
+  ensureMacro(c);
+  const mx = c.mx!;
   const rStar = 0.5 + c.pot * 0.4;                       // 中立的な実質金利
   const realRate = c.rateEff - c.inflExp - c.qe * 0.008;
   const ext = partnerWeights(w, c).reduce((a, p) => a + findC(w, p.id).gap * p.v, 0);
-  const xs = Math.min(0.8, c.shares.x);
-  let impulse = 0;
-  impulse += -(realRate - rStar) * 0.0007;               // 金融政策（時間差のある実効金利）
-  impulse += c.fiscal * 0.0009;                           // 財政出動
-  impulse += (ext - c.gap) * 0.0007 * xs;                 // 外需
-  impulse += (inp.tot[c.id] ?? 0) * 0.012 * Math.min(1, commodityExportShare(c.id) * 3); // 資源の交易条件
-  impulse += c.credit * 0.0007;                           // 銀行の貸出態度
-  impulse += (c.conf - 50) / 50 * 0.0004;                 // 消費者心理
-  impulse += -c.stress * 0.005;                           // 金融ストレス
-  impulse += (c.tourism - 1) * 0.002 * d.tour;            // 観光
-  impulse += -(c.tariff - 3) * 0.00012 * xs;              // 関税
-  impulse += acc.gapV[c.id] ?? 0;                         // イベント
-  const k = Math.pow((2 * Math.PI) / (YEAR * (5.5 + (d.amp < 1 ? 1.5 : 0))), 2);
-  c.gapV += -k * c.gap - 0.006 * c.gapV + impulse * 0.06 + gauss(r) * 0.0028 * d.amp;
-  c.gapV = soft(c.gapV, 0.05);
+  const impFx = importFxPush(w, c);
+  const dIn = {
+    rStar, ext, tot: (inp.tot[c.id] ?? 0) * Math.min(1, commodityExportShare(c.id) * 3), energyYoY: inp.energyYoY, foodYoY: inp.foodYoY,
+    energyLvl: inp.energyLvl ?? 100, foodLvl: inp.foodLvl ?? 100, evGap: acc.gapV[c.id] ?? 0, impFx, hpiRatio: c.hpi / hpiFair(c), noise: gauss(r) * d.amp,
+  };
   const gapPrev = c.gap;
-  c.gap = soft(c.gap + c.gapV, 9);
+  c.gap = stepDemand(c, mx, dIn);
+  c.gapV = c.gap - gapPrev;
+  mx.gS += (c.gapV * YEAR - mx.gS) * 0.007;
+  stepHouseholds(c, mx);
   // 潜在GDPと実質GDP
   c.pot += (structuralPot(c) - c.pot) * 0.002;
   c.prod *= Math.exp((c.pot - Math.max(-1, c.popG)) / 100 * dt + (acc.prod[c.id] ?? 0));
@@ -167,27 +170,24 @@ export function stepCountryDay(w: WxState, c: CountryState, inp: MacroInputs, ac
   const yPotNew = yPot * Math.exp(c.pot / 100 * dt);
   c.y = yPotNew * (1 + c.gap / 100);
   // --- 物価（毎日少しずつ。月次でまとめて評価） ---
-  const wagePush = (c.nairu - c.unemp) * 0.22;
-  // 輸入物価：エネルギー・食料・自国通貨安（輸入比率は中継貿易を除いた実質的な水準で頭打ち）
-  const m = Math.min(0.45, c.shares.m);
-  const imp = m * (soft(inp.energyYoY, 60) * 0.05 + soft(inp.foodYoY, 60) * 0.035) + soft(importFxPush(w, c), 30) * m * 0.25;
   const target = COUNTRY_MAP[c.id].target;
-  // 目標からの乖離は飽和させる（超インフレはイベント・通貨危機の連鎖でのみ起きる）
-  let piNew = target + soft(c.inflExp - target + 0.32 * c.gap + wagePush + imp + (acc.infl[c.id] ?? 0) * 400, 30);
+  // 物価：期待・需要・人件費・エネルギー・食料・輸入物価・生産性・供給ショックの合計（macro.ts）。目標からの乖離は飽和させる
+  let piNew = target + soft(inflationParts(c, mx, dIn, (acc.infl[c.id] ?? 0) * 400), 30);
   // 名目賃金の下方硬直性：物価の下落は起きにくい（デフレは浅く、長引いても深まりにくい）
   if (piNew < 0) piNew *= 0.4;
   c.infl += (piNew - c.infl) * 0.018 + gauss(r) * 0.03;
   c.infl = clamp(c.infl, -6, 120);
   c.cpi *= Math.pow(1 + c.infl / 100, dt);
-  c.ppi *= Math.pow(1 + (c.infl + (inp.energyYoY * 0.08)) / 100, dt);
+  priceAfter(c, mx);
+  c.ppi *= Math.pow(1 + mx.ppiInfl / 100, dt);
   c.pLvl = c.cpi / 100;
   c.wage *= Math.pow(1 + (c.infl + c.pot * 0.7 - (c.unemp - c.nairu) * 0.4) / 100, dt);
   // 時間差のある実効金利（約4か月で浸透）
   c.rateEff += (c.rate - c.rateEff) * 0.012;
   // --- 財政 ---
   const nomG = c.growth + c.infl;
-  // 財政の反応：債務が増えるほど政府は収支を改善させる（債務の発散を防ぐ）
-  c.deficit = COUNTRY_MAP[c.id].deficit0 + 0.45 * c.gap - c.fiscal - (c.rateEff - d.rate0) * c.debt / 100 * 0.25 + (inp.tot[c.id] ?? 0) * 8 * commodityExportShare(c.id) + clamp((c.debt - Math.max(60, d.debt0)) * 0.03, -2, 6);
+  // 財政：歳入（所得税・法人税・消費税・関税・資源）−歳出（社会保障・医療・教育・インフラ・行政・産業支援・利払い）
+  c.deficit = stepBudget(c, mx, mx.base.res0 + (inp.tot[c.id] ?? 0) * 8 * commodityExportShare(c.id));
   c.debt = clamp(c.debt + (-c.deficit - nomG * c.debt / 100) * dt, 0, 600);
   c.reserves = Math.max(0, c.reserves + c.tb * dt * 0.3);
   // --- NPC（集約モデル） ---
@@ -195,15 +195,16 @@ export function stepCountryDay(w: WxState, c: CountryState, inp: MacroInputs, ac
   c.retail = clamp(c.retail * 0.96 + Math.tanh(mom20 * 25) * 0.04, -1, 1);                       // 個人：順張り
   c.inst = clamp(c.inst * 0.98 + Math.tanh((1 - c.stkVal) * 3 - c.stress * 2) * 0.02, -1, 1);       // 機関：割安なら買う
   const carry = c.rate - c.infl - inp.worldRealRate;
-  c.foreign = clamp(c.foreign * 0.98 + Math.tanh(carry * 0.3 + (c.growth - inp.worldGrowth) * 0.15 - (c.rating - 3) * 0.2 + inp.worldSenti * (0.5 - d.safe)) * 0.02, -1, 1); // 海外：金利差・成長・格付け
-  c.credit = clamp(c.credit * 0.985 + Math.tanh(c.gap * 0.25 - Math.max(0, c.stress - 0.08) * 4 - (realRate - rStar) * 0.15) * 0.015, -1, 1); // 銀行
+  c.foreign = clamp(c.foreign * 0.98 + Math.tanh(carry * 0.3 + (c.growth - inp.worldGrowth) * 0.15 - (pubRating(c) - 3) * 0.2 + inp.worldSenti * (0.5 - d.safe)) * 0.02, -1, 1); // 海外：金利差・成長・格付け
+  void realRate; // 銀行の貸出態度（c.credit）は macro.ts の stepBanks が融資基準から決める
   // --- 消費者信頼感・景況感 ---
   const slope = c.gapV * YEAR;
   c.conf += (clamp(50 + 5 * c.gap + 3 * slope - 2 * Math.max(0, c.infl - d.target) - 3 * (c.unemp - c.nairu) + 12 * c.senti, 5, 95) - c.conf) * 0.05;
   c.pmi += (clamp(50 + 1.6 * slope + 0.7 * c.gap - c.stress * 8, 30, 70) - c.pmi) * 0.08 + gauss(r) * 0.15;
   // --- 金融ストレス ---
   const hpiDrop = Math.max(0, -c.hpiMom);
-  c.stress += (acc.stress[c.id] ?? 0) + hpiDrop * c.debt / 100 * 0.0006 + Math.max(0, c.rate - c.rateEff - 1.5) * 0.0006 + Math.max(0, c.rating - 6) * 0.0004 - c.stress * 0.012;
+  // 住宅価格の下落は担保価値の低下を通じて金融を不安定にする（下落率と債務水準は上限つきで効く）
+  c.stress += (acc.stress[c.id] ?? 0) + Math.min(hpiDrop, 8) * Math.min(c.debt, 150) / 100 * 0.0004 + Math.max(0, c.rate - c.rateEff - 1.5) * 0.0006 + Math.max(0, pubRating(c) - 6) * 0.0004 - c.stress * 0.012;
   c.stress = clamp(c.stress, 0, 1);
   // --- 観光・人口 ---
   c.tourism += (1 + (acc.tourism[c.id] ?? 0) + c.gap * 0.005 - c.tourism) * 0.03;
@@ -220,7 +221,9 @@ function structuralPot(c: CountryState) {
   // 所得水準が低い国ほど追い上げで成長しやすく、豊かになるにつれて鈍化（収束）。人口増加と技術力も効く
   const catchUp = clamp(Math.log(450 / Math.max(30, gdpPerCap(c))) * 0.9, -1, 3);
   const techBonus = (c.tech - d.tech) * 0.04;
-  return clamp(d.pot * 0.55 + 0.45 * (1.3 + catchUp) + (c.popG - d.popG) * 0.7 + techBonus, -1.5, 9);
+  // 労働力人口の伸び（人口構成から）。旧セーブなどで人口構成がなければ人口増加率で代用
+  const labor = c.mx ? c.mx.lfG : c.popG;
+  return clamp(d.pot * 0.55 + 0.45 * (1.3 + catchUp) + (labor - d.popG) * 0.7 + techBonus, -1.5, 9);
 }
 
 /** 円に対する過去1年の為替の変化（対数）。記録が足りなければ null */
@@ -263,10 +266,10 @@ export function commodityExportShare(id: CountryId) {
 function stepHousing(c: CountryState, acc: DayAcc, r: Rng) {
   const d = COUNTRY_MAP[c.id];
   const fair = hpiFair(c);
-  const mortgage = c.rateEff + 1.5;
   const wk = 1 / 48;
-  void mortgage;
-  let g = (c.growth + c.infl) * 0.6 + c.popG * 0.6 + c.credit * 3 - c.stress * 12;
+  // 住宅ローン金利（時間差つき）が初期より高いほど住宅需要は弱い
+  const mortgageGap = c.mx ? c.mx.rH - (d.rate0 + 2) : 0;
+  let g = (c.growth + c.infl) * 0.6 + c.popG * 0.6 + c.credit * 3 - c.stress * 12 - mortgageGap * 0.4;
   g += c.hpiMom * 0.55 - Math.log(c.hpi / fair) * 18 + (acc.hpi[c.id] ?? 0) * 48;
   const ch = g / 100 * wk + gauss(r) * 0.004;
   c.hpi *= Math.exp(ch);
@@ -309,7 +312,7 @@ export function fxDrivers(c: CountryState, inp: MacroInputs, acc: DayAcc): numbe
   z += (c.growth - inp.worldGrowth) * 0.00003;
   z += (c.tb / Math.max(1, nominalGdp(c)) * 100) * 0.000006;
   z += -(c.infl - inp.worldInfl) * 0.00003;
-  z += -Math.max(0, c.rating - 4) * 0.00006;
+  z += -Math.max(0, pubRating(c) - 4) * 0.00006;
   z += (inp.tot[c.id] ?? 0) * 0.002 * commodityExportShare(c.id);
   z += (d.safe - 0.4) * (-inp.worldSenti) * 0.0006 + (d.safe - 0.4) * inp.worldStress * 0.002;
   z += c.foreign * 0.00025;
@@ -323,10 +326,9 @@ export function stepCountryMonth(c: CountryState, r: Rng) {
   const d = COUNTRY_MAP[c.id];
   const target = d.nairu - 0.45 * c.gap + c.stress * 2.5;
   c.unemp = clamp(c.unemp + (target - c.unemp) * 0.3 + gauss(r) * 0.05, 0.8, 45);
-  const cred = 0.5 + d.cb.hawk * 0.4;
-  // 目標を大きく下回ると中央銀行は強いコミットメント（物価目標の再確認・フォワードガイダンス）で期待を引き戻す
-  const anchor = c.inflExp < d.target - 1 ? 0.2 : 0.1;
-  c.inflExp += (c.infl - c.inflExp) * 0.12 + (d.target - c.inflExp) * anchor * cred;
+  // 期待インフレ：家計・企業・市場の加重（中央銀行の信頼性が高いほど目標に固定される。macro.ts）
+  ensureMacro(c);
+  c.inflExp = stepExpectations(c, c.mx!);
   // 前年比の記録
   c.cpiLag.push(c.cpi); if (c.cpiLag.length > 13) c.cpiLag.shift();
   c.yLag.push(c.y); if (c.yLag.length > 13) c.yLag.shift();
@@ -335,7 +337,8 @@ export function stepCountryMonth(c: CountryState, r: Rng) {
     c.growth = (Math.pow(c.y / base, 12 / n) - 1) * 100;
   }
   // 格付け（債務・財政・成長・物価・外貨準備・ストレス）
-  const score = c.debt / 70 + Math.max(0, -c.deficit) / 3.5 - c.growth / 3 + Math.max(0, c.infl - 6) / 4 + c.stress * 3 - Math.min(1.5, c.reserves / Math.max(1, nominalGdp(c)) * 4) - d.safe * 1.5 + (d.tech < 60 ? 1 : 0);
+  const burden = c.mx ? Math.max(0, c.mx.bud.interest - 3) / 2.5 : 0; // 利払い負担
+  const score = burden + c.debt / 70 + Math.max(0, -c.deficit) / 3.5 - c.growth / 3 + Math.max(0, c.infl - 6) / 4 + c.stress * 3 - Math.min(1.5, c.reserves / Math.max(1, nominalGdp(c)) * 4) - d.safe * 1.5 + (d.tech < 60 ? 1 : 0);
   c.rating += (clamp(score + 1.2, 0, 9) - c.rating) * 0.08;
 }
 
@@ -343,6 +346,8 @@ export function stepCountryMonth(c: CountryState, r: Rng) {
 export function stepCountryYear(c: CountryState, r: Rng) {
   const d = COUNTRY_MAP[c.id];
   c.pop *= 1 + c.popG / 100;
+  ensureMacro(c);
+  stepCohorts(c, c.mx!, c.popG);
   // 少子高齢化：人口増加率は時間とともにゆっくり低下し、豊かになるほど低くなる
   // 下限は「初期値と −0.4% の低い方」（豊かな国でも人口減少が際限なく加速しない）
   const popTarget = Math.max(Math.min(d.popG, -0.4), Math.min(d.popG, 1.6 - gdpPerCap(c) / 600));

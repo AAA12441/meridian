@@ -10,7 +10,37 @@ export function taylor(c: CountryState) {
   const d = COUNTRY_MAP[c.id];
   const rStar = 0.5 + c.pot * 0.4;
   const h = d.cb.hawk;
-  return rStar + c.infl + (0.4 + h * 0.8) * (c.infl - d.target) + (0.9 - h * 0.5) * c.gap - c.stress * 3;
+  let r = rStar + c.infl + (0.4 + h * 0.8) * (c.infl - d.target) + (0.9 - h * 0.5) * c.gap - c.stress * 3;
+  // 中央銀行の性格による上乗せ（macro.ts の cbFocus）
+  const m = c.mx;
+  if (m) {
+    if (m.focus === 'employment') r += (c.nairu - c.unemp) * 0.35;
+    if (m.focus === 'stability') r -= c.stress * 2 + Math.max(0, m.std) * 0.5;
+    if (m.focus === 'currency') r += clamp(-fxYoY(c) * 100, -10, 30) * 0.08; // 自国通貨安には利上げで対応
+    if (m.focus === 'growth') r -= 0.25;
+    // 物価への信頼が揺らいでいるときは、物価により強く反応する
+    r += (1 - m.cred) * 0.4 * (c.infl - d.target);
+  }
+  return r;
+}
+
+/** 円に対する過去1年の自国通貨の変化（対数。上昇＝通貨高） */
+function fxYoY(c: CountryState) {
+  if (c.id === HOME || c.hist.length < 4) return 0;
+  return Math.log(c.fx / c.hist[c.hist.length - 4].fx);
+}
+
+/** 次回会合の市場の織り込み：判断材料のぶれを正規分布で表し、利下げ・据え置き・利上げの確率と期待値を出す */
+export function marketProbs(c: CountryState, bias: number): { cut: number; hold: number; hike: number; exp: number } {
+  const zs = [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2];
+  let cut = 0, hold = 0, hike = 0, exp = 0, tw = 0;
+  for (const z of zs) {
+    const wgt = Math.exp(-z * z / 2);
+    const mv = plannedMove(c, bias + z * 0.3);
+    tw += wgt; exp += mv * wgt;
+    if (mv > 0) hike += wgt; else if (mv < 0) cut += wgt; else hold += wgt;
+  }
+  return { cut: cut / tw, hold: hold / tw, hike: hike / tw, exp: Math.round(exp / tw * 1000) / 1000 };
 }
 
 const floorOf = (c: CountryState) => (COUNTRY_MAP[c.id].safe > 0.8 ? -0.75 : COUNTRY_MAP[c.id].cb.qe > 0.6 ? -0.25 : 0);
@@ -29,7 +59,7 @@ export function plannedMove(c: CountryState, noise = 0): number {
   return mv;
 }
 
-export interface CbResult { country: CountryId; move: number; consensus: number; surprise: number; qe: 'qe' | 'qt' | null; emergency: boolean }
+export interface CbResult { country: CountryId; move: number; consensus: number; surprise: number; qe: 'qe' | 'qt' | null; emergency: boolean; /** 市場が織り込んでいた変更幅（確率で加重）。市場はこの値との差に反応する */ expected: number }
 
 /** 中央銀行の会合（月1回）。会合の5日前に市場予想を作る */
 export function stepCentralBank(w: WxState, c: CountryState, day: number, r: Rng): CbResult | null {
@@ -42,9 +72,14 @@ export function stepCentralBank(w: WxState, c: CountryState, day: number, r: Rng
     c.qe += 4 * d.cb.qe;
     c.stress = Math.max(0, c.stress - 0.12);
     c.cbStance = 'emergency';
-    return { country: c.id, move: mv, consensus: 0, surprise: mv, qe: 'qe', emergency: true };
+    if (c.mx) c.mx.guide = 'ease';
+    return { country: c.id, move: mv, consensus: 0, surprise: mv, qe: 'qe', emergency: true, expected: 0 };
   }
-  if (day === c.nextMeeting - 5) c.consensus = plannedMove(c, gauss(r) * 0.35);
+  if (day === c.nextMeeting - 5) {
+    const bias = gauss(r) * 0.35; // 市場の見方のずれ
+    c.consensus = plannedMove(c, bias);
+    if (c.mx) c.mx.prob = marketProbs(c, bias);
+  }
   if (day < c.nextMeeting) return null;
   const consensus = c.consensus ?? plannedMove(c);
   let move = plannedMove(c);
@@ -57,9 +92,16 @@ export function stepCentralBank(w: WxState, c: CountryState, day: number, r: Rng
   if (c.rate <= floorOf(c) + 0.3 && (c.gap < -1.5 || c.stress > 0.35) && d.cb.qe > 0.2) { c.qe += 3 * d.cb.qe; qe = 'qe'; }
   else if (c.qe > 8 && c.infl > COUNTRY_MAP[c.id].target + 0.8 && c.gap > -0.5) { c.qe = Math.max(0, c.qe - 2); qe = 'qt'; }
   c.cbStance = c.stress > 0.62 ? 'emergency' : qe === 'qe' ? 'qe' : qe === 'qt' ? 'qt' : move > 0 ? 'hike' : move < 0 ? 'cut' : 'hold';
+  const expected = c.mx?.prob?.exp ?? consensus;
+  // 政策発表後の今後の方針（フォワードガイダンス）
+  if (c.mx) {
+    const gap2 = taylor(c) - c.rate;
+    c.mx.guide = gap2 > 0.5 ? 'tighten' : gap2 < -0.5 ? 'ease' : Math.abs(gap2) < 0.2 ? 'hold' : 'watch';
+    c.mx.prob = null;
+  }
   c.consensus = null;
   c.nextMeeting = day + MONTH;
-  return { country: c.id, move, consensus, surprise: move - consensus, qe, emergency: false };
+  return { country: c.id, move, consensus, surprise: move - consensus, qe, emergency: false, expected };
 }
 
 export const POLICY_NAME: Record<PolicyKind, string> = {
@@ -123,7 +165,11 @@ export function stepGovernment(w: WxState, c: CountryState, day: number, r: Rng)
   c.policies.push(p);
   c.fiscal = c.policies.reduce((a, q) => a + fiscalOf(q), 0);
   c.tariff = 3 + c.policies.filter((q) => q.kind === 'tariff').reduce((a, q) => a + q.size, 0);
-  if (p.kind === 'rescue') c.stress = Math.max(0, c.stress - 0.15), c.debt += 4;
+  if (p.kind === 'rescue') {
+    c.stress = Math.max(0, c.stress - 0.15); c.debt += 4;
+    // 公的資金の注入：銀行の自己資本を補い、融資基準を緩める
+    if (c.mx) { c.mx.cap += 3; c.mx.std = Math.max(-0.5, c.mx.std - 0.3); }
+  }
   return p;
 }
 

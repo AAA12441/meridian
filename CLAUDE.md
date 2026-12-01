@@ -16,6 +16,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 
 - `src/engine/`：UI に依存しないシミュレーション。残高を変える処理はすべて `Game`（`game.ts`）経由
 - `src/engine/wx/`：世界経済。`WorldEconomy` が `Game.step()` から呼ばれる（`wx.day()` は国内経済の後、`wx.tick()` は株価の前）。設計は `docs/WORLD_ECONOMY.md`
+- `src/engine/wx/macro.ts`：v12 の拡張（支出面のGDP・金利の時間差・銀行・物価の内訳・利回り曲線・人口・財政）。各国の `c.mx`。公表値は `w.pub`、アナリストは `w.analysts`。画面に出すのは公表値（内部の真の値は出さない）
 - `src/engine/funds/`：投資信託・ETF・積立（`FundSim` は Extension。基準価額は組入企業から計算）。設計は `docs/FUNDS_AND_PLANS.md`
 - `src/engine/career/`：仕事・キャリア・学習（`CareerSim` は Extension。独自の乱数 `career.rs`）。設計は `docs/CAREER_SYSTEM.md`
 - `src/casino/`：カジノの抽選と配当（純関数）
@@ -35,7 +36,9 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 
 ## 世界経済を調整するとき
 
-1. `npx vitest run tests/wx_shock.test.ts tests/wx_long.test.ts` を回す（長期は約40秒、`docs/sim/wx_long.json` を更新）
+1. `npx vitest run tests/wx_shock.test.ts tests/wx_shock12.test.ts tests/wx_macro.test.ts tests/wx_long.test.ts` を回す（長期は約40秒、`docs/sim/wx_long.json` を更新。表は `python3 scripts/wx_report_table.py --write`）
+   - 分布の比較：`MACRO_PROBE=1 Y=50 SEEDS=1,2,3 OUT=/tmp/p.json npx vitest run tests/wx_macro_probe.test.ts -t 分布`（成長・物価・金利・景気後退の頻度と間隔・逆イールドの割合・処理時間）
+   - 1国の内訳の推移：`MACRO_TRACE=1 C=armelia Y=20 npx vitest run tests/wx_macro_probe.test.ts -t 内訳`（/tmp/trace.tsv）
 2. 結果の表と経緯を `docs/ECONOMY_SIM_REPORT.md` に反映
 3. 値は `soft()`／`clamp()` で範囲を決め、イベントの効果は日々の受け皿に足す（状態に直接積み上げない）
 

@@ -17,6 +17,7 @@ import { stockChange } from '../../components/wx/mapModes';
 import { CountryLink, HBar, IND_COLOR, MiniLine, PhaseTag, Stat, areaFmt, cho, fxv, popFmt, pp, relDay, sp, sr, toneOf } from '../../components/wx/util';
 import { NewsList } from '../News';
 import { CalList } from './Dashboard';
+import { BankPanel, BudgetPanel, DetailToggle, GdpPanel, PolicyPanel, PopPanel, PricePanel, PubPanel, riskOf, useDetail } from './MacroPanels';
 
 const STANCE: Record<string, string> = { hike: '利上げ局面', cut: '利下げ局面', hold: '様子見', qe: '量的緩和', qt: '量的引き締め', emergency: '緊急対応' };
 
@@ -43,6 +44,9 @@ export function CountryPage({ id }: { id: CountryId }) {
   const day = game.day;
   const [metric, setMetric] = useState<MetricKey>('gdp');
   const [coAll, setCoAll] = useState(false);
+  const [detail, setDetail] = useDetail();
+  const pub = wx.w.pub?.[id]?.stats;
+  const risk = c.mx ? riskOf(c) : null;
   const isHome = id === HOME;
   const gdp = nominalGdp(c);
   const world = wx.worldStats();
@@ -72,7 +76,8 @@ export function CountryPage({ id }: { id: CountryId }) {
         <Flag spec={d.flag} size={84} title={`${d.name}の国旗`} />
         <div class="grow">
           <div class="row wrap" style={{ gap: 8 }}><h1>{d.name}</h1>{isHome && <span class="tag gold">本拠地</span>}{id === RESERVE && <span class="tag gold">基軸通貨国</span>}</div>
-          <div class="row wrap small sub" style={{ gap: 8, marginTop: 4 }}><PhaseTag p={c.phase} /><span>格付け <b class="mono">{ratingLabel(c)}</b></span><span>{d.gov}</span><span>首都 {d.capital}</span></div>
+          <div class="row wrap small sub" style={{ gap: 8, marginTop: 4 }}><PhaseTag p={c.phase} /><span>格付け <b class="mono">{ratingLabel(c)}</b></span>{risk !== null && <span>景気後退の確率 <b class={cls('num', risk > 0.4 ? 'down' : '')}>{(risk * 100).toFixed(0)}%</b></span>}<span>{d.gov}</span><span>首都 {d.capital}</span></div>
+          <div style={{ marginTop: 8 }}><DetailToggle detail={detail} set={setDetail} /></div>
         </div>
         <div class="wx-chead-q">
           <div><span class="l">名目GDP</span><b class="num">{cho(gdp)}</b><span class="tiny sub">世界の{(gdp / world.gdp * 100).toFixed(1)}%</span></div>
@@ -116,6 +121,16 @@ export function CountryPage({ id }: { id: CountryId }) {
           </div>
         </section>
 
+        {c.mx && <>
+          <PubPanel c={c} detail={detail} />
+          <GdpPanel c={c} detail={detail} />
+          <PolicyPanel c={c} detail={detail} />
+          <PricePanel c={c} detail={detail} />
+          {detail && <BankPanel c={c} />}
+          {detail && <BudgetPanel c={c} detail={detail} />}
+          {detail && <PopPanel c={c} />}
+        </>}
+
         <section class="panel span-4">
           <div class="panel-head"><h2><Scale />経済の規模と体力</h2></div>
           <div class="panel-body">
@@ -123,11 +138,11 @@ export function CountryPage({ id }: { id: CountryId }) {
               <div><dt>名目GDP</dt><dd>{cho(gdp)}</dd></div>
               <div><dt>一人当たりGDP</dt><dd>{Math.round(gdpPerCap(c)).toLocaleString('ja-JP')}万円</dd></div>
               <div><dt>平均所得（年）</dt><dd>{Math.round(avgIncome(c)).toLocaleString('ja-JP')}万円</dd></div>
-              <div><dt>実質成長率</dt><dd class={toneOf(c.growth - 1)}>{sp(c.growth)}（潜在 {pp(c.pot)}）</dd></div>
-              <div><dt>需給ギャップ</dt><dd class={toneOf(c.gap)}>{sp(c.gap)}</dd></div>
-              <div><dt>インフレ率</dt><dd class={c.infl > d.target + 2 ? 'down' : ''}>{pp(c.infl)}（目標 {d.target}%）</dd></div>
-              <div><dt>失業率</dt><dd>{pp(c.unemp)}</dd></div>
-              <div><dt>製造業景況指数</dt><dd class={toneOf(c.pmi - 50)}>{c.pmi.toFixed(1)}</dd></div>
+              <div><dt>実質成長率（公表）</dt><dd class={toneOf((pub?.gdp?.v ?? c.growth) - 1)}>{pub?.gdp ? sp(pub.gdp.v) : '発表前'}（潜在 {pp(c.pot)}・推計）</dd></div>
+              <div><dt>需給ギャップ（推計）</dt><dd class={toneOf(c.gap)}>{sp(Math.round(c.gap * 2) / 2)}</dd></div>
+              <div><dt>インフレ率（公表）</dt><dd class={(pub?.cpi?.v ?? c.infl) > d.target + 2 ? 'down' : ''}>{pub?.cpi ? pp(pub.cpi.v) : '発表前'}（目標 {d.target}%）</dd></div>
+              <div><dt>失業率（公表）</dt><dd>{pub?.unemp ? pp(pub.unemp.v) : '発表前'}</dd></div>
+              <div><dt>製造業景況指数（公表）</dt><dd class={toneOf((pub?.pmi?.v ?? 50) - 50)}>{pub?.pmi ? pub.pmi.v.toFixed(1) : '発表前'}</dd></div>
               <div><dt>政府債務</dt><dd class={c.debt > 150 ? 'down' : ''}>GDP比 {c.debt.toFixed(0)}%</dd></div>
               <div><dt>財政収支</dt><dd class={toneOf(c.deficit + 3)}>GDP比 {sp(c.deficit)}</dd></div>
               <div><dt>外貨準備</dt><dd>{cho(c.reserves)}</dd></div>
@@ -176,9 +191,9 @@ export function CountryPage({ id }: { id: CountryId }) {
               <div><dt>住宅価格指数</dt><dd>{c.hpi.toFixed(1)}</dd></div>
               <div><dt>理論値との比較</dt><dd class={hpiR > 1.2 ? 'down' : hpiR < 0.85 ? 'up' : ''}>{(hpiR * 100).toFixed(0)}%（{hpiR > 1.25 ? 'かなり割高' : hpiR > 1.08 ? 'やや割高' : hpiR < 0.85 ? '割安' : hpiR < 0.95 ? 'やや割安' : '適正'}）</dd></div>
               <div><dt>価格の勢い</dt><dd class={toneOf(c.hpiMom)}>{sp(c.hpiMom)}/年</dd></div>
-              <div><dt>住宅ローン金利（目安）</dt><dd>{pp(c.rateEff + 1.5, 2)}</dd></div>
+              <div><dt>住宅ローン金利</dt><dd>{pp(c.mx ? c.mx.rH : c.rateEff + 1.5, 2)}</dd></div>
             </dl>
-            <p class="tiny mute" style={{ marginTop: 8 }}>理論値は所得・人口・実質金利から推計しています。住宅ローン金利は実効金利＋1.5%の目安です。</p>
+            <p class="tiny mute" style={{ marginTop: 8 }}>理論値は所得・人口・実質金利から推計しています。住宅ローン金利は長期金利と信用スプレッドに時間差で連動します。</p>
           </div>
         </section>
 

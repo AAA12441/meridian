@@ -9,13 +9,76 @@ import {
   INDEX_NAME, MONTH, PHASE_NAME, PHASE_TONE, QUARTER, YEAR, classify, clamp, emptyAcc, findC, fxDrivers, hpiFair, newCountry, nominalGdp,
   recordCountry, setPhase, stepCountryDay, stepCountryMonth, stepCountryYear, stepIndexTick, updatePpp, worldAvg, type MacroInputs,
 } from './model';
-import { POLICY_NAME, plannedMove, policyIndustryBoost, stepCentralBank, stepGovernment, type CbResult } from './policy';
+import { POLICY_NAME, plannedMove, policyIndustryBoost, stepCentralBank, stepGovernment, taylor, type CbResult } from './policy';
+import { ensureMacro, reviewRating, stepBanks, stepBudget, yieldCurve } from './macro';
+import { RATINGS } from './countries';
 import { indExcess, newCommodity, newIndustry, stepCommodityDay, stepCommodityTick, stepIndustries, stepIndustriesYear, stepTrade } from './sectors';
 import { applyEvents, emptyEvAcc, maybeStartEvent, type EvAcc, type EvHost } from './events';
-import type { AnnualReport, CalendarItem, CommodityId, CountryId, CountryState, HistoryEntry, IndustryId, NewsCat, Phase, WxEvent, WxState } from './types';
+import type { AnalystFc, AnnualReport, CalendarItem, CommodityId, CountryId, CountryState, HistoryEntry, IndustryId, NewsCat, Phase, PubCountry, PubKey, PubStat, WxEvent, WxState } from './types';
+import { recessionRisk } from './macro';
 
 export const MEDIA = 'メリディアン・エコノミック・タイムズ';
+export const GUIDE_TEXT: Record<'tighten' | 'ease' | 'hold' | 'watch', string> = { tighten: '物価の動向次第で追加の利上げもありうる', ease: '景気の下支えのため利下げの余地がある', hold: '当面は現在の金利を維持する', watch: '経済指標を見ながら慎重に判断する' };
 export const MEDIA_SHORT = 'MET';
+
+const round1 = (x: number) => Math.round(x * 10) / 10;
+/** 毎月の指標の発表日（月の何日目か）と、市場予想のぶれ */
+const PUB_SCHEDULE: { k: PubKey; m: number; noise: number }[] = [
+  { k: 'pmi', m: 4, noise: 0.8 }, { k: 'unemp', m: 7, noise: 0.15 }, { k: 'cpi', m: 11, noise: 0.2 }, { k: 'core', m: 11, noise: 0.15 },
+  { k: 'ppi', m: 12, noise: 0.4 }, { k: 'retail', m: 14, noise: 0.6 }, { k: 'tb', m: 16, noise: 0.3 },
+];
+export const PUB_NAME: Record<PubKey, { name: string; unit: string; freq: string }> = {
+  gdp: { name: '実質GDP成長率', unit: '%', freq: '四半期' }, cpi: { name: '消費者物価（前年比）', unit: '%', freq: '毎月' }, core: { name: 'コア消費者物価', unit: '%', freq: '毎月' },
+  ppi: { name: '生産者物価（前年比）', unit: '%', freq: '毎月' }, unemp: { name: '失業率（雇用統計）', unit: '%', freq: '毎月' }, pmi: { name: '製造業景況指数', unit: '', freq: '毎月' },
+  retail: { name: '小売売上高（前年比・名目）', unit: '%', freq: '毎月' }, tb: { name: '貿易収支（GDP比）', unit: '%', freq: '毎月' },
+};
+/** 内部の値（発表の元になる真の値） */
+function pubTrue(c: CountryState, k: PubKey): number {
+  const m = c.mx!;
+  switch (k) {
+    case 'gdp': return c.growth;
+    case 'cpi': return c.infl;
+    case 'core': return m.core;
+    case 'ppi': return m.ppiInfl;
+    case 'unemp': return c.unemp;
+    case 'pmi': return c.pmi;
+    case 'retail': return c.growth * 0.9 + m.cD * 0.3 + c.infl;
+    case 'tb': return c.tb / Math.max(1, nominalGdp(c)) * 100;
+  }
+}
+export const ANALYSTS: { id: 'bull' | 'bear' | 'hawk' | 'growth' | 'long'; name: string; style: string }[] = [
+  { id: 'bull', name: 'ハーバーライト証券', style: '強気派' },
+  { id: 'bear', name: 'ノースゲート総合研究所', style: '弱気派' },
+  { id: 'hawk', name: 'セントラル・クレジット', style: 'インフレ警戒派' },
+  { id: 'growth', name: 'ブライトフィールド経済研究所', style: '成長重視派' },
+  { id: 'long', name: 'ロングビュー資産運用', style: '長期投資重視派' },
+];
+export const ANALYST_COUNTRIES: CountryId[] = ['mizuho', 'armelia', 'huaron', 'eisen', 'albion', 'indra'];
+/** アナリストの予想（1年後の成長率・物価・政策金利・景気後退の確率）。公表値・市場価格・自分の見方だけを使う */
+function analystForecast(id: 'bull' | 'bear' | 'hawk' | 'growth' | 'long', c: CountryState, P: PubCountry, target: number, oilTrend: number): AnalystFc {
+  const m = c.mx!;
+  const g0 = P.stats.gdp!.v, i0 = P.stats.cpi!.v;
+  const gHist = P.log.filter((x) => x.k === 'gdp').map((x) => x.v);
+  const trend = gHist.length ? gHist.reduce((a, b) => a + b, 0) / gHist.length : g0;
+  const pmi = P.stats.pmi?.v ?? 50;
+  const uHist = P.log.filter((x) => x.k === 'unemp').map((x) => x.v);
+  const uCh = uHist.length >= 4 ? uHist[0] - uHist[3] : 0;
+  const slope = (m.yc[4] ?? 0) - (m.yc[0] ?? 0);
+  const risk0 = recessionRisk(c, m, pmi, uCh);
+  let g = 0.45 * g0 + 0.55 * trend + (pmi - 50) * 0.12 + slope * 0.2 - risk0 * 1.5;
+  let i = 0.6 * i0 + 0.4 * target + oilTrend * 0.02;
+  let risk = risk0;
+  if (id === 'bull') { g += 0.7; risk *= 0.6; i -= 0.2; }
+  if (id === 'bear') { g -= 0.7; risk = Math.min(0.95, risk * 1.6 + 0.05); }
+  if (id === 'hawk') { i += 0.8 + Math.max(0, oilTrend) * 0.02; }
+  if (id === 'growth') { g = 0.3 * g0 + 0.3 * trend + (pmi - 50) * 0.25 + slope * 0.3; }
+  if (id === 'long') { g = trend; i = 0.3 * i0 + 0.7 * target; risk = 0.5 * risk + 0.07; }
+  // 政策金利の予想：公表値から見た政策ルール（中央銀行の本当の判断は知らない）
+  const rStar = 1.3;
+  const rule = rStar + i + 0.5 * (i - target) + 0.5 * (g - trend);
+  const r = c.rate + (rule - c.rate) * 0.5 + (id === 'hawk' ? 0.5 : 0);
+  return { g: round1(g), i: round1(i), r: Math.round(r * 4) / 4, risk: Math.round(clamp(risk, 0.01, 0.95) * 100) / 100 };
+}
 const TPD = 8;
 const GOLD_OZ = 31.1035;
 
@@ -87,6 +150,8 @@ export class WorldEconomy {
     for (const d of COUNTRY_DEFS) if (!this.w.countries.some((c) => c.id === d.id)) this.w.countries.push(newCountry(d.id, day, this.rng));
     this.comms = Object.fromEntries(this.w.comms.map((c) => [c.id, c])) as any;
     this.w.yearStart ??= this.snapshotYear(day);
+    // v12：支出面のGDP・銀行・利回り曲線などの拡張項目（旧セーブには初期値を補うだけ）
+    for (const c of this.w.countries) ensureMacro(c);
     // 金は既存の金市場（円／g）が正。開始直後は基準値をその価格に合わせる（初日に前日比が大きく出ないように）
     const gold = this.comms.gold;
     if (gold && gold.hist.length === 0) {
@@ -186,6 +251,7 @@ export class WorldEconomy {
     for (const c of w.countries) {
       if (c.id === HOME) continue;
       stepCountryDay(w, c, inp, this.acc, r, day);
+      this.financial(c, day);
       c.senti += (clamp(Math.tanh(Math.log(c.stk / c.stkPrev) * 6) * 0.5 + (c.conf - 50) / 100 - c.stress + inp.worldSenti * 0.3, -1, 1) + (this.acc.senti[c.id] ?? 0) - c.senti) * 0.05;
       c.senti = clamp(c.senti, -1, 1);
       this.updatePhase(c, day);
@@ -198,7 +264,7 @@ export class WorldEconomy {
     // 資源・産業
     for (const c of w.comms) stepCommodityDay(c, inp.worldInfl, day);
     const policy = policyIndustryBoost(w);
-    stepIndustries(w, { worldGap: inp.worldGap, worldSlope: worldAvg(w, (c) => c.gapV) * YEAR, worldRate: worldAvg(w, (c) => c.rateEff), worldInfl: inp.worldInfl, worldSenti: inp.worldSenti, policy, shock: this.acc.ind, comms: this.comms }, r, day);
+    stepIndustries(w, { worldGap: inp.worldGap, worldSlope: worldAvg(w, (c) => c.gapV) * YEAR, worldRate: worldAvg(w, (c) => c.rateEff), worldInfl: inp.worldInfl, worldSenti: inp.worldSenti, policy, shock: this.acc.ind, comms: this.comms, consumer: { ess: worldAvg(w, (c) => c.mx?.ess ?? 0), disc: worldAvg(w, (c) => c.mx?.disc ?? 0) } }, r, day);
     // データ発表の予想と結果
     this.releases(day);
     // 月次
@@ -233,7 +299,8 @@ export class WorldEconomy {
   /** 世界の状態をまとめた入力 */
   inputs(): MacroInputs {
     const w = this.w;
-    const yoy = (id: CommodityId) => { const c = this.comms[id]; const h = c.hist; const past = h.length > 24 ? h[h.length - 24].p : c.base; return (c.price / past - 1) * 100; };
+    // 前年比は対数変化（%）。単純な変化率の平均は値動きが大きいほど上に偏る（変動だけで「毎年値上がり」に見える）ため使わない
+    const yoy = (id: CommodityId) => { const c = this.comms[id]; const h = c.hist; const past = h.length > 24 ? h[h.length - 24].p : c.base; return Math.log(c.price / past) * 100; };
     const tot: Partial<Record<CountryId, number>> = {};
     for (const d of COUNTRY_DEFS) {
       let a = 0, t = 0;
@@ -245,6 +312,8 @@ export class WorldEconomy {
       worldGap: worldAvg(w, (c) => c.gap), worldSenti: worldAvg(w, (c) => c.senti) + this.acc.worldSenti,
       worldRealRate: worldAvg(w, (c) => c.rate - c.infl), worldInfl: worldAvg(w, (c) => c.infl), worldGrowth: worldAvg(w, (c) => c.growth),
       worldStress: worldAvg(w, (c) => c.stress),
+      energyLvl: (this.comms.crude.price / this.comms.crude.base * 0.7 + this.comms.natgas.price / this.comms.natgas.base * 0.3) * 100,
+      foodLvl: (this.comms.wheat.price / this.comms.wheat.base + this.comms.rice.price / this.comms.rice.base) / 2 * 100,
     };
   }
 
@@ -283,22 +352,53 @@ export class WorldEconomy {
     c.stk = idx; c.stkHigh = Math.max(c.stkHigh, idx);
     const hp = this.h.homeHpi();
     if (hp) { c.hpiMom = c.hpiMom * 0.92 + Math.log(hp / c.hpi) * 48 * 100 * 0.08; c.hpi = hp; }
-    c.deficit = COUNTRY_MAP[HOME].deficit0 + 0.45 * c.gap + clamp((c.debt - COUNTRY_MAP[HOME].debt0) * 0.03, -2, 6);
-    c.debt = clamp(c.debt + (-c.deficit - (c.growth + c.infl) * c.debt / 100) / YEAR, 0, 600);
     c.unemp += ((COUNTRY_MAP[HOME].nairu - 0.4 * c.gap) - c.unemp) * 0.01;
     const sch = e.scheduled.find((x) => x.kind === 'rate');
     c.nextMeeting = sch?.day ?? c.nextMeeting;
     c.consensus = sch?.announced ? sch.forecast : null;
+    // 表示用の内訳（支出面・銀行・財政・利回り曲線）。国内のGDPそのものは既存の国内モデルが決める
+    ensureMacro(c);
+    const mh = c.mx!;
+    mh.cD += (c.gap * 0.8 - mh.cD) * 0.05; mh.iD += (c.gap * 2.2 + c.gapV * YEAR * 1.5 - mh.iD) * 0.05;
+    mh.gD += (c.fiscal / Math.max(0.12, c.shares.g) - mh.gD) * 0.04; mh.xD += ((ext - c.gap) * 0.3 * xs - mh.xD) * 0.03;
+    mh.gS += (c.gapV * YEAR - mh.gS) * 0.007;
+    mh.rL += (c.rate + mh.spread - mh.rL) * 0.08; mh.rH += ((mh.yc[4] ?? c.rate) + 1.2 + mh.spread * 0.6 - mh.rH) * 0.03; mh.rI += (mh.rL - mh.rI) * 0.016; mh.rC += (mh.rL - 1.5 - mh.rC) * 0.008;
+    mh.util = clamp(80 + 2.5 * c.gap, 55, 97);
+    mh.core += (c.infl - mh.core) * 0.05; mh.ppiInfl += (c.infl + inp.energyYoY * 0.08 - mh.ppiInfl) * 0.05;
+    mh.ePass += (inp.energyYoY - mh.ePass) * 0.025; mh.fPass += (inp.foodYoY - mh.fPass) * 0.018;
+    c.deficit = stepBudget(c, mh, mh.base.res0);
+    c.debt = clamp(c.debt + (-c.deficit - (c.growth + c.infl) * c.debt / 100) / YEAR, 0, 600);
+    this.financial(c, day);
     const map: Record<string, Phase> = { expansion: 'expansion', boom: 'boom', bubble: 'bubble', bust: 'recession', slowdown: 'slowdown', recession: 'depression', crisis: 'crisis', recovery: 'recovery' };
     let ph = map[e.state] ?? 'expansion';
     if (ph === 'boom' && e.inflation > 3.5) ph = 'overheat';
     if (ph !== c.phase) { const prev = c.phase; setPhase(c, ph); this.onPhase(c, prev, day); } else c.phaseDays++;
   }
 
+  /** 銀行・利回り曲線・格付け審査（1日分）。瑞穂国も同じ計算で表示用の値を持つ */
+  private financial(c: CountryState, day: number) {
+    const m = c.mx!;
+    const b = stepBanks(c, m, day);
+    c.stress = clamp(c.stress + b.stress, 0, 1);
+    if (b.failed) {
+      const d = COUNTRY_MAP[c.id];
+      this.news({ cat: 'crisis', title: `${d.short}で中堅銀行が経営破綻、不良債権の処理で自己資本が不足`, body: `${d.short}の銀行の不良債権比率は${m.npl.toFixed(1)}%、自己資本比率は${m.cap.toFixed(1)}%に低下していました。融資基準が厳しくなり、企業の設備投資や住宅購入に影響が出るおそれがあります。`, importance: this.isMajor(c.id) ? 3 : 2, tone: 'neg', countries: [c.id], impact: { short: '銀行株・不動産の下落、信用スプレッドの拡大', long: '融資の縮小で設備投資・住宅・消費が数か月〜数年にわたって弱くなる。政府の資本注入で回復が早まる' } });
+      this.hist({ kind: 'crisis', text: `${d.short}で銀行破綻`, country: c.id, tone: 'neg' }, day);
+    }
+    m.yc = yieldCurve(c, m, c.id === HOME ? c.rate : taylor(c));
+    const rv = reviewRating(c, m, day);
+    if (rv && (this.isMajor(c.id) || rv === 'down' || rv === 'up')) {
+      const d = COUNTRY_MAP[c.id];
+      const lab = RATINGS[m.rPub];
+      const txt = rv === 'up' ? `格上げ（${lab}）` : rv === 'down' ? `格下げ（${lab}）` : rv === 'outlook+' ? `格付けの見通しを「ポジティブ」に（${lab}）` : `格付けの見通しを「ネガティブ」に（${lab}）`;
+      this.news({ cat: 'govt', title: `格付け会社が${d.short}の国債を${txt}`, body: `政府債務はGDP比${c.debt.toFixed(0)}%、財政収支は${c.deficit.toFixed(1)}%、利払いはGDP比${m.bud.interest.toFixed(1)}%。`, importance: rv === 'down' || rv === 'up' ? 2 : 1, tone: rv === 'up' || rv === 'outlook+' ? 'pos' : 'neg', countries: [c.id], impact: { short: rv === 'down' || rv === 'outlook-' ? '国債利回りの上昇・通貨安に傾きやすい' : '国債利回りの低下・通貨高に傾きやすい', long: '格付けは国債の利回り、海外からの投資、企業の資金調達に影響する' } });
+    }
+  }
+
   private updatePhase(c: CountryState, day: number) {
     const next = classify(c);
     if (next === c.phase) return;
-    const minDays = next === 'crisis' ? 0 : 30;
+    const minDays = next === 'crisis' ? 0 : 60;
     if (c.phaseDays < minDays) return;
     const prev = c.phase;
     setPhase(c, next);
@@ -379,14 +479,16 @@ export class WorldEconomy {
     const d = COUNTRY_MAP[c.id];
     const major = this.isMajor(c.id);
     // 市場の反応：予想との差が株価と為替を動かす（翌日以降の受け皿ではなく即時の値動き）
+    // 市場はすでに織り込んだ分（確率で加重した期待値）には反応せず、差だけに反応する
     const sur = cb.surprise;
-    c.stkVal *= Math.exp(clamp(-sur * 0.035 - cb.move * 0.01, -0.06, 0.06));
-    c.fx *= Math.exp(clamp(cb.move * 0.01 + sur * 0.015, -0.04, 0.04));
+    const unexp = cb.emergency ? cb.move : cb.move - cb.expected;
+    c.stkVal *= Math.exp(clamp(-unexp * 0.035, -0.06, 0.06));
+    c.fx *= Math.exp(clamp(unexp * 0.02, -0.04, 0.04));
     if (c.id === RESERVE) {
       // 基軸通貨国の決定は国内の金利・金・成長株にも波及する
-      this.h.bumpYield(cb.move * 0.25 + sur * 0.2);
-      this.h.bumpGold(-cb.move * 0.03);
-      for (const co of this.h.companies()) if ((!co.cty || co.cty === HOME) && co.status !== 'delisted') co.pendingShock += (-sur * 0.06 - cb.move * 0.02) * co.beta * 0.5 + (['ai', 'startup', 'biotech', 'space'].includes(co.sector) ? -sur * 0.05 : 0);
+      this.h.bumpYield(unexp * 0.45);
+      this.h.bumpGold(-unexp * 0.05);
+      for (const co of this.h.companies()) if ((!co.cty || co.cty === HOME) && co.status !== 'delisted') co.pendingShock += (-unexp * 0.07) * co.beta * 0.5 + (['ai', 'startup', 'biotech', 'space'].includes(co.sector) ? -unexp * 0.05 : 0);
     }
     if (!major && cb.move === 0 && !cb.qe && !cb.emergency) return;
     const what = cb.emergency ? `緊急利下げ（${Math.abs(cb.move).toFixed(2)}%）と資金供給` : cb.move > 0 ? `${cb.move.toFixed(2)}%の利上げ` : cb.move < 0 ? `${Math.abs(cb.move).toFixed(2)}%の利下げ` : '政策金利の据え置き';
@@ -394,7 +496,7 @@ export class WorldEconomy {
     const fcText = cb.consensus === 0 ? '据え置き' : cb.consensus > 0 ? `${cb.consensus.toFixed(2)}%の利上げ` : `${Math.abs(cb.consensus).toFixed(2)}%の利下げ`;
     this.news({
       cat: 'policy', title: `${d.cb.short}が${what}${qe}（政策金利${c.rate.toFixed(2)}%）${sur !== 0 && !cb.emergency ? '・市場予想と異なる決定' : ''}`,
-      body: `${d.cb.name}は会合で${what}を決めました。市場予想は${fcText}でした。インフレ率${c.infl.toFixed(1)}%、成長率${c.growth.toFixed(1)}%、失業率${c.unemp.toFixed(1)}%。`,
+      body: `${d.cb.name}は会合で${what}を決めました。市場予想は${fcText}でした（織り込み：${cb.expected >= 0 ? '+' : ''}${cb.expected.toFixed(2)}%）。インフレ率${c.infl.toFixed(1)}%、成長率${c.growth.toFixed(1)}%、失業率${c.unemp.toFixed(1)}%。今後の方針：${GUIDE_TEXT[c.mx?.guide ?? 'hold']}。`,
       importance: cb.emergency || Math.abs(sur) >= 0.25 ? 3 : major ? 2 : 1, tone: sur < 0 || cb.move < 0 ? 'pos' : sur > 0 || cb.move > 0 ? 'neg' : 'neu', countries: [c.id],
       data: { label: '政策金利の変更幅', fc: cb.consensus, act: cb.move, unit: '%' },
       impact: { short: sur > 0 ? '予想より引き締め的で、株安・通貨高に傾きやすい' : sur < 0 ? '予想より緩和的で、株高・通貨安に傾きやすい' : '予想どおりで反応は限定的になりやすい', long: '金利の変更は数か月かけて景気・物価・住宅市場に効いてくる' },
@@ -411,29 +513,117 @@ export class WorldEconomy {
     if (this.isMajor(c.id)) this.hist({ kind: 'policy', text: `${d.short}が${POLICY_NAME[p.kind]}${tgt}`, country: c.id, tone: pos ? 'pos' : 'neg' }, day);
   }
 
-  /** 主要国の物価・GDPの発表（予想→結果） */
-  private releaseFc = new Map<string, number>();
+  /**
+   * 経済指標の発表。内部の正確な値とは別に「公表値」を持つ（w.pub）。
+   * 市場予想は発表の数日前に、前回の公表値と、その時点で見えている材料だけから作る（確定値の先読みはしない）。
+   * GDPは速報値 → 改定値（20日後）→ 確定値（40日後）と修正される。
+   */
   private releases(day: number) {
+    const w = this.w;
+    w.pub ??= {};
     const majors: CountryId[] = ['armelia', 'huaron', 'eisen', 'albion', 'lumiere', 'indra'];
     const m = day % MONTH, q = day % QUARTER;
-    for (const id of majors) {
-      const c = this.country(id), d = COUNTRY_MAP[id];
-      if (m === 8) this.releaseFc.set(`cpi:${id}`, Math.round((c.infl + gauss(this.rng) * 0.2) * 10) / 10);
-      if (m === 11) {
-        const fc = this.releaseFc.get(`cpi:${id}`) ?? c.infl;
-        const act = Math.round(c.infl * 10) / 10;
-        const sur = act - fc;
-        c.stkVal *= Math.exp(clamp(-sur * 0.015, -0.03, 0.03)); c.fx *= Math.exp(clamp(sur * 0.004, -0.01, 0.01));
-        this.news({ cat: 'world', title: `${d.short}の消費者物価：前年比${act.toFixed(1)}%（予想${fc.toFixed(1)}%）${Math.abs(sur) < 0.15 ? '' : sur > 0 ? '・予想を上回る' : '・予想を下回る'}`, body: `${Math.abs(sur) < 0.15 ? 'ほぼ予想どおりでした。' : sur > 0 ? '物価の上振れで利上げ観測が強まっています。' : '物価の下振れで利下げ観測が出ています。'}`, importance: Math.abs(sur) >= 0.3 ? 2 : 1, tone: sur > 0.15 ? 'neg' : sur < -0.15 ? 'pos' : 'neu', countries: [id], data: { label: '消費者物価（前年比）', fc, act, unit: '%' }, impact: { short: sur > 0 ? '債券安・通貨高・株安に傾きやすい' : '債券高・通貨安・株高に傾きやすい', long: '中央銀行の次回会合の判断材料になる' } });
+    const r = this.rng;
+    for (const c of w.countries) {
+      const id = c.id, mx = c.mx!;
+      const P = (w.pub[id] ??= { stats: {}, log: [], next: {} });
+      const major = majors.includes(id);
+      for (const sc of PUB_SCHEDULE) {
+        if (m === sc.m - 3) {
+          const prev = P.stats[sc.k]?.v ?? pubTrue(c, sc.k);
+          P.next[sc.k] = { d: day + 3, fc: round1(prev + (pubTrue(c, sc.k) - prev) * 0.6 + gauss(r) * sc.noise) };
+        }
+        if (m === sc.m) {
+          const act = round1(pubTrue(c, sc.k));
+          const fc = P.next[sc.k]?.fc ?? null;
+          this.publish(P, sc.k, { v: act, d: day, fc, prev: P.stats[sc.k]?.v ?? null });
+          delete P.next[sc.k];
+          if (fc !== null) this.onRelease(c, sc.k, act, fc, major, day);
+        }
       }
-      if (q === 30) this.releaseFc.set(`gdp:${id}`, Math.round((c.growth + gauss(this.rng) * 0.35) * 10) / 10);
+      // GDP：予想（4日前）→ 速報値 → 改定値 → 確定値
+      if (q === 30) { const prev = P.stats.gdp?.v ?? c.growth; P.next.gdp = { d: day + 4, fc: round1(prev + (c.growth - prev) * 0.6 + gauss(r) * 0.35) }; }
       if (q === 34) {
-        const fc = this.releaseFc.get(`gdp:${id}`) ?? c.growth;
-        const act = Math.round(c.growth * 10) / 10;
-        const sur = act - fc;
-        c.stkVal *= Math.exp(clamp(sur * 0.01, -0.02, 0.02));
-        this.news({ cat: 'world', title: `${d.short}のGDP成長率：${act.toFixed(1)}%（予想${fc.toFixed(1)}%）`, body: `${d.short}の実質GDP成長率は年率${act.toFixed(1)}%でした。${sur > 0.2 ? '予想を上回り、景気の強さが確認されました。' : sur < -0.2 ? '予想を下回り、景気減速が意識されています。' : 'ほぼ予想どおりでした。'}`, importance: Math.abs(sur) >= 0.5 ? 2 : 1, tone: sur > 0.2 ? 'pos' : sur < -0.2 ? 'neg' : 'neu', countries: [id], data: { label: '実質GDP成長率', fc, act, unit: '%' } });
+        P.gdpTrue = c.growth;
+        const act = round1(c.growth + gauss(r) * 0.4);
+        const fc = P.next.gdp?.fc ?? null;
+        this.publish(P, 'gdp', { v: act, d: day, fc, prev: P.stats.gdp?.v ?? null, stage: 'prelim', prelim: act });
+        delete P.next.gdp;
+        if (fc !== null) this.onRelease(c, 'gdp', act, fc, major, day);
       }
+      if ((q === 54 || q === 14) && P.stats.gdp && P.gdpTrue !== undefined) {
+        const g0 = P.stats.gdp;
+        const final = q === 14;
+        if (final && g0.stage !== 'revised') continue;
+        if (!final && g0.stage !== 'prelim') continue;
+        const v = round1(final ? P.gdpTrue : P.gdpTrue + gauss(r) * 0.15);
+        this.publish(P, 'gdp', { v, d: day, fc: null, prev: g0.prev, stage: final ? 'final' : 'revised', prelim: g0.prelim });
+        const diff = v - (g0.prelim ?? v);
+        // 改定による株価の反応は小さい（すでに多くの情報が出ているため）
+        if (major && Math.abs(diff) >= 0.3) {
+          c.stkVal *= Math.exp(clamp(diff * 0.004, -0.008, 0.008));
+          const d = COUNTRY_MAP[id];
+          this.news({ cat: 'world', title: `${d.short}のGDP成長率を${final ? '確定値' : '改定値'}で${diff > 0 ? '上方' : '下方'}修正：${v.toFixed(1)}%（速報値${(g0.prelim ?? v).toFixed(1)}%）`, body: `${d.short}の実質GDP成長率は、${final ? '確定値' : '改定値'}で年率${v.toFixed(1)}%に修正されました。速報の時点では集まっていなかったデータが反映されました。`, importance: 1, tone: diff > 0 ? 'pos' : 'neg', countries: [id], data: { label: `実質GDP成長率（${final ? '確定値' : '改定値'}）`, fc: g0.prelim ?? v, act: v, unit: '%' } });
+        }
+      }
+      void mx;
+    }
+    if (m === 2) this.updateAnalysts(day);
+  }
+
+  private publish(P: NonNullable<WxState['pub']>[CountryId] & {}, k: PubKey, st: PubStat) {
+    P.stats[k] = st;
+    P.log.unshift({ k, d: st.d, v: st.v, fc: st.fc, stage: st.stage });
+    if (P.log.length > 40) P.log.length = 40;
+  }
+
+  /** 発表への市場の反応（予想との差に反応する。主要国のみニュース） */
+  private onRelease(c: CountryState, k: PubKey, act: number, fc: number, major: boolean, day: number) {
+    const sur = act - fc;
+    const d = COUNTRY_MAP[c.id];
+    const id = c.id;
+    void day;
+    if (k === 'cpi') {
+      // 物価の上振れは利上げ観測 → 株安・通貨高
+      c.stkVal *= Math.exp(clamp(-sur * (major ? 0.015 : 0.008), -0.03, 0.03)); c.fx *= Math.exp(clamp(sur * 0.004, -0.01, 0.01));
+      if (major) this.news({ cat: 'world', title: `${d.short}の消費者物価：前年比${act.toFixed(1)}%（予想${fc.toFixed(1)}%）${Math.abs(sur) < 0.15 ? '' : sur > 0 ? '・予想を上回る' : '・予想を下回る'}`, body: `${Math.abs(sur) < 0.15 ? 'ほぼ予想どおりでした。' : sur > 0 ? '物価の上振れで利上げ観測が強まっています。' : '物価の下振れで利下げ観測が出ています。'}コア指数（エネルギー・食料を除く）は${(c.mx?.core ?? act).toFixed(1)}%。`, importance: Math.abs(sur) >= 0.3 ? 2 : 1, tone: sur > 0.15 ? 'neg' : sur < -0.15 ? 'pos' : 'neu', countries: [id], data: { label: '消費者物価（前年比）', fc, act, unit: '%' }, impact: { short: sur > 0 ? '債券安・通貨高・株安に傾きやすい' : '債券高・通貨安・株高に傾きやすい', long: '中央銀行の次回会合の判断材料になる' } });
+    } else if (k === 'gdp') {
+      // 成長率が前回より改善していても、予想を下回れば株価は下がりうる
+      c.stkVal *= Math.exp(clamp(sur * (major ? 0.01 : 0.005), -0.02, 0.02));
+      if (major) this.news({ cat: 'world', title: `${d.short}のGDP成長率（速報値）：${act.toFixed(1)}%（予想${fc.toFixed(1)}%）`, body: `${d.short}の実質GDP成長率は年率${act.toFixed(1)}%でした。${sur > 0.2 ? '予想を上回り、景気の強さが確認されました。' : sur < -0.2 ? '予想を下回り、景気減速が意識されています。' : 'ほぼ予想どおりでした。'}速報値は今後、改定値・確定値で修正されることがあります。`, importance: Math.abs(sur) >= 0.5 ? 2 : 1, tone: sur > 0.2 ? 'pos' : sur < -0.2 ? 'neg' : 'neu', countries: [id], data: { label: '実質GDP成長率（速報値）', fc, act, unit: '%' } });
+    } else if (k === 'unemp') {
+      c.stkVal *= Math.exp(clamp(-sur * (major ? 0.006 : 0.003), -0.01, 0.01));
+      if (major && Math.abs(sur) >= 0.3) this.news({ cat: 'world', title: `${d.short}の雇用統計：失業率${act.toFixed(1)}%（予想${fc.toFixed(1)}%）`, body: sur > 0 ? '雇用の悪化が予想以上で、景気の先行きへの警戒が強まっています。' : '雇用は予想以上に堅調です。', importance: 1, tone: sur > 0 ? 'neg' : 'pos', countries: [id], data: { label: '失業率', fc, act, unit: '%' } });
+    } else if (k === 'pmi') {
+      c.stkVal *= Math.exp(clamp(sur * (major ? 0.002 : 0.001), -0.008, 0.008));
+      if (major && Math.abs(sur) >= 1.5) this.news({ cat: 'world', title: `${d.short}の製造業景況指数：${act.toFixed(1)}（予想${fc.toFixed(1)}）`, body: act >= 50 ? '景況感の境目の50を上回り、製造業は拡大しています。' : '景況感の境目の50を下回り、製造業は縮小しています。', importance: 1, tone: sur > 0 ? 'pos' : 'neg', countries: [id], data: { label: '製造業景況指数', fc, act, unit: '' } });
+    }
+  }
+
+  /** 経済アナリストの見通し（毎月）。公表された値と市場の価格だけを使い、内部の正確な値は使わない */
+  private updateAnalysts(day: number) {
+    const w = this.w;
+    w.analysts ??= ANALYSTS.map((a) => ({ id: a.id, made: day, fc: {}, past: [], err: { g: 0, i: 0, n: 0 } }));
+    const crude = this.comms.crude;
+    const oilTrend = crude.hist.length > 6 ? Math.log(crude.price / crude.hist[crude.hist.length - 6].p) * 100 : 0;
+    for (const a of w.analysts) {
+      // 1年前の予想の答え合わせ（公表された成長率・物価と比べる）
+      const due = a.past.filter((p) => day - p.d >= YEAR);
+      for (const p of due) {
+        const st = w.pub?.[p.id]?.stats;
+        if (!st?.gdp || !st.cpi) continue;
+        a.err.g += Math.abs(st.gdp.v - p.g); a.err.i += Math.abs(st.cpi.v - p.i); a.err.n++;
+      }
+      a.past = a.past.filter((p) => day - p.d < YEAR);
+      for (const id of ANALYST_COUNTRIES) {
+        const c = this.country(id), P = w.pub?.[id];
+        if (!P?.stats.gdp || !P.stats.cpi) continue;
+        const fc = analystForecast(a.id, c, P, COUNTRY_MAP[id].target, oilTrend);
+        a.fc[id] = fc;
+        if (day % QUARTER === 2) a.past.push({ d: day, id, g: fc.g, i: fc.i });
+      }
+      a.fc.oil = Math.round((a.id === 'hawk' ? 6 : a.id === 'bear' ? -6 : a.id === 'bull' ? 3 : 0) + oilTrend * (a.id === 'long' ? 0.2 : 0.5));
+      a.made = day;
     }
   }
 

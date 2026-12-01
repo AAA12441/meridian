@@ -1,4 +1,5 @@
 // 世界経済エンジンの型定義。UI に依存しない。
+import type { MacroExt } from './macro';
 // 金額の単位：特記がない限り「基準通貨（瑞穂円）」。為替 fx[c] は「現地通貨1単位＝何円か」。
 
 export type CountryId =
@@ -118,6 +119,8 @@ export interface CountryState {
   /** 前年同期の値（前年比の計算用） */
   yLag: number[];
   cpiLag: number[];
+  /** v12：支出面のGDP・銀行・物価の内訳・利回り曲線・人口構成・財政の内訳（旧セーブには ensureMacro で補う） */
+  mx?: MacroExt;
 }
 
 export interface CommodityState {
@@ -226,6 +229,38 @@ export interface AnnualReport {
 
 export interface CalendarItem { d: number; kind: 'cb' | 'cpi' | 'gdp' | 'budget' | 'event'; country?: CountryId; title: string; forecast?: string; importance: 1 | 2 | 3 }
 
+/** 公表された経済指標（内部の正確な値とは別。発表には遅れ・予想との差・改定がある） */
+export type PubKey = 'gdp' | 'cpi' | 'core' | 'ppi' | 'unemp' | 'pmi' | 'retail' | 'tb';
+export interface PubStat {
+  v: number;              // 公表値
+  d: number;              // 発表日
+  fc: number | null;      // 市場予想
+  prev: number | null;    // 前回値
+  stage?: 'prelim' | 'revised' | 'final'; // GDP：速報値・改定値・確定値
+  prelim?: number;        // GDP：速報値（改定・確定のときに比較用に残す）
+}
+export interface PubCountry {
+  stats: Partial<Record<PubKey, PubStat>>;
+  /** 直近の発表の記録（新しい順・最大40件） */
+  log: { k: PubKey; d: number; v: number; fc: number | null; stage?: string }[];
+  /** GDP：速報値の元になった内部値（改定・確定のときに使う。画面には出さない） */
+  gdpTrue?: number;
+  /** 次の発表の市場予想（発表の数日前に出る） */
+  next: Partial<Record<PubKey, { d: number; fc: number }>>;
+}
+
+/** 経済アナリスト（公表された情報だけから予測する。予測は外れることがある） */
+export interface AnalystFc { g: number; i: number; r: number; risk: number }
+export interface Analyst {
+  id: 'bull' | 'bear' | 'hawk' | 'growth' | 'long';
+  made: number;
+  fc: Partial<Record<CountryId, AnalystFc>> & { oil?: number };
+  /** 1年前の予想（答え合わせ用） */
+  past: { d: number; id: CountryId; g: number; i: number }[];
+  /** 答え合わせの累計（成長率・インフレ率の平均絶対誤差の合計と件数） */
+  err: { g: number; i: number; n: number };
+}
+
 export interface WxState {
   v: 1;
   rs: [number, number, number, number];
@@ -246,4 +281,8 @@ export interface WxState {
   nextEventId: number;
   /** ショックテスト用：通常の確率的イベントを止める */
   quiet?: boolean;
+  /** v12：公表された経済指標（国別） */
+  pub?: Partial<Record<CountryId, PubCountry>>;
+  /** v12：経済アナリストの見通し */
+  analysts?: Analyst[];
 }

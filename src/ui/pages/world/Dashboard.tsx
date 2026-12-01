@@ -13,6 +13,7 @@ import { MAP_MODES, type MapMode } from '../../components/wx/mapModes';
 import { CountryLink, HBar, Level, MiniLine, PhaseTag, Stat, cho, cpx, fxv, lagValue, pp, relDay, sp, sr, toneOf } from '../../components/wx/util';
 import { Flag } from '../../components/wx/Flag';
 import { NewsList } from '../News';
+import { OutlookPanel, RiskPanel } from './MacroPanels';
 
 const MAJOR: CountryId[] = ['armelia', 'huaron', 'mizuho', 'eisen', 'indra', 'albion', 'lumiere', 'hanseong'];
 const KEY_COMMS = ['crude', 'gold', 'copper', 'natgas', 'wheat', 'lithium'] as const;
@@ -80,21 +81,24 @@ export function WorldDashboard() {
           <a class="panel span-12 wx-maplink" href={hrefOf('/world/map')}><MapIcon /><div><b>世界地図を開く</b><div class="tiny sub">GDP・成長率・物価・貿易ルート・資源など15の表示</div></div><ArrowRight /></a>
         )}
         <section class="panel span-4">
-          <div class="panel-head"><h2><Activity />主要国の景気</h2><span class="tiny sub">成長・物価・金利</span></div>
+          <div class="panel-head"><h2><Activity />主要国の景気</h2><span class="tiny sub">成長・物価は直近の公表値</span></div>
           <table class="t wx-t">
             <tbody>
-              {MAJOR.map((id) => { const c = wx.country(id); return (
+              {MAJOR.map((id) => { const c = wx.country(id); const ps = w.pub?.[id]?.stats; const g = ps?.gdp?.v ?? c.growth, inf = ps?.cpi?.v ?? c.infl; return (
                 <tr class="click" onClick={() => navigate(`/world/country/${id}`)}>
                   <td><CountryLink id={id} /></td>
                   <td><PhaseTag p={c.phase} small /></td>
-                  <td class={cls('num', toneOf(c.growth - 1))}>{sp(c.growth)}</td>
-                  <td class={cls('num', c.infl > 4 ? 'down' : '')}>{pp(c.infl)}</td>
+                  <td class={cls('num', toneOf(g - 1))}>{sp(g)}</td>
+                  <td class={cls('num', inf > 4 ? 'down' : '')}>{pp(inf)}</td>
                   <td class="num sub">{pp(c.rate, 2)}</td>
                 </tr>
               ); })}
             </tbody>
           </table>
         </section>
+
+        <OutlookPanel />
+        <RiskPanel ids={MAJOR} />
 
         <section class="panel span-4">
           <div class="panel-head"><h2><Globe />世界株価指数</h2><span class="tiny sub">22か国の株価（円換算・GDP加重）</span></div>

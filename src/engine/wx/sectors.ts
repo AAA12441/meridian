@@ -75,11 +75,16 @@ export interface IndInputs {
   policy: Partial<Record<IndustryId, number>>;
   shock: Partial<Record<IndustryId, number>>;
   comms: Record<CommodityId, CommodityState>;
+  /** 家計の消費（世界平均、%）：生活必需品と裁量的支出（娯楽・高額品）の伸び */
+  consumer?: { ess: number; disc: number };
 }
 
 const STAGE_MIN_DAYS = 40;
 
 /** 日次：需要・供給能力・価格・利益率・市場評価・サイクル */
+const DISC = new Set<IndustryId>(['auto', 'ev', 'hotel', 'restaurant', 'entertainment', 'retail']);
+const ESS = new Set<IndustryId>(['foodmfg', 'beverage', 'conv', 'agri', 'pharma']);
+
 export function stepIndustries(w: WxState, inp: IndInputs, r: Rng, day: number) {
   const byId = new Map(w.inds.map((x) => [x.id, x]));
   // 下流の需要超過を上流へ伝える（前日の値を使うので時間差がある。依存度×0.5で減衰し、上限あり）
@@ -92,7 +97,9 @@ export function stepIndustries(w: WxState, inp: IndInputs, r: Rng, day: number) 
   for (const s of w.inds) {
     const d = INDUSTRY_MAP[s.id];
     // 構造トレンド＋景気＋金利＋下流からの引き＋政策＋イベント
-    const target = s.trend + d.cycl * (inp.worldGap * 1.2 + inp.worldSlope * 1.5) - d.rate * (inp.worldRate - 3) * 0.8 + s.pull + (inp.policy[s.id] ?? 0) + (inp.shock[s.id] ?? 0);
+    // 家計の消費の内訳：景気悪化・物価高では娯楽・高額品が減り、生活必需品は比較的保たれる
+    const hh = inp.consumer ? (DISC.has(s.id) ? inp.consumer.disc : ESS.has(s.id) ? inp.consumer.ess : 0) * 0.8 : 0;
+    const target = s.trend + d.cycl * (inp.worldGap * 1.2 + inp.worldSlope * 1.5) - d.rate * (inp.worldRate - 3) * 0.8 + s.pull + (inp.policy[s.id] ?? 0) + (inp.shock[s.id] ?? 0) + hh;
     s.g += (clamp(target, -40, 80) - s.g) * 0.04 + gauss(r) * 0.25;
     s.dem *= Math.exp(s.g / 100 / YEAR);
     // 供給能力：毎月の設備投資が lead か月後に稼働。老朽化と、稼働率が低いときの閉鎖で減る
