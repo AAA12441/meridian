@@ -261,6 +261,24 @@ def('cs.ball_bounce', { bus: 'sfx', len: 0.1, cool: 40, max: 3, vary: 1.2, cache
   tone(c, o, { f: 3100, t, dur: 0.04, gain: 0.05, type: 'sine' });
   noise(c, o, { t, dur: 0.035, gain: 0.12, filter: 'bandpass', freq: 3800, q: 5 });
 } });
+/** ボールの投入（指ではじく音＋レールを走り出す音） */
+def('cs.launch', { bus: 'sfx', len: 0.5, cool: 300, max: 1, cache: true, build: (c, o, t) => {
+  noise(c, o, { t, dur: 0.025, gain: 0.1, filter: 'bandpass', freq: 3600, q: 4 });
+  tone(c, o, { f: 2900, t, dur: 0.03, gain: 0.04, type: 'sine' });
+  noise(c, o, { t: t + 0.02, dur: 0.4, gain: 0.04, filter: 'bandpass', freq: 2600, freqEnd: 3400, q: 2, a: 0.04, color: 'pink' });
+} });
+/** ディフレクター（金具）に当たる金属音 */
+def('cs.deflector', { bus: 'sfx', len: 0.35, cool: 120, max: 2, vary: 0.6, cache: true, build: (c, o, t) => {
+  noise(c, o, { t, dur: 0.02, gain: 0.14, filter: 'bandpass', freq: 4200, q: 6 });
+  tone(c, o, { f: 2150, t, dur: 0.22, gain: 0.03, type: 'sine' });
+  tone(c, o, { f: 3470, t, dur: 0.14, gain: 0.02, type: 'sine' });
+  tone(c, o, { f: 5230, t, dur: 0.07, gain: 0.012, type: 'sine' });
+} });
+/** 回転盤に落ちる音（木と金属の低めのコツン） */
+def('cs.drop', { bus: 'sfx', len: 0.2, cool: 120, max: 1, cache: true, build: (c, o, t) => {
+  tone(c, o, { f: 620, slide: 380, t, dur: 0.06, gain: 0.07, type: 'sine' });
+  noise(c, o, { t, dur: 0.03, gain: 0.1, filter: 'bandpass', freq: 2200, q: 3 });
+} });
 def('cs.pocket', { bus: 'sfx', len: 0.05, cool: 30, max: 2, vary: 0.5, cache: true, gain: 0.7, build: (c, o, t) => {
   noise(c, o, { t, dur: 0.02, gain: 0.07, filter: 'bandpass', freq: 2400, q: 4 });
 } });

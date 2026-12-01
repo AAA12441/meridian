@@ -96,3 +96,18 @@ export function cellRect(n: number) {
   if (n === 0) return { x: 0, y: 0, w: ZW, h: DOZ_Y };
   return { x: ZW + colOf(n) * W, y: rowOf(n) * H, w: W, h: H };
 }
+
+/** タップ位置の近くにある別のベット対象（境界付近で選び直すための候補）。最初が実際にタップした対象 */
+export function candidatesAt(x: number, y: number, r = 15): Spot[] {
+  const out: Spot[] = [];
+  const seen = new Set<string>();
+  const offs: [number, number][] = [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]];
+  for (const [dx, dy] of offs) {
+    const s = hitTest(x + dx, y + dy);
+    if (!s) continue;
+    const k = `${s.kind}:${[...s.numbers].sort((a, b) => a - b).join('-')}`;
+    if (seen.has(k)) continue;
+    seen.add(k); out.push(s);
+  }
+  return out;
+}

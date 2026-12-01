@@ -59,7 +59,7 @@ export function BetList({ bets, disabled, onRemove, onAmount }: { bets: Roulette
         const k = betKey(b);
         return (
           <div class="rl-bet-row" key={k}>
-            <svg viewBox="-16 -16 32 32" width="26" height="26" aria-hidden="true"><ChipShape v={b.amount} r={14} /></svg>
+            <svg viewBox="-17 -17 34 36" width="26" height="28" aria-hidden="true"><ChipShape v={b.amount} r={14} /></svg>
             <div class="grow">
               <div class="small">{betLabel(b)}</div>
               <div class="tiny sub">{BET_INFO[b.kind].odds}倍・当選時 {yen(b.amount * (BET_INFO[b.kind].odds + 1))}</div>
@@ -114,18 +114,18 @@ export function PnlPanel({ bets }: { bets: RouletteBet[] }) {
   );
 }
 
-const WINDOWS: [number, string][] = [[10, '直近10回'], [50, '50回'], [100, '100回'], [0, '全期間']];
+const WINDOWS: [number, string][] = [[20, '直近20回'], [100, '直近100回'], [0, '全期間']];
 
 export function StatsPanel({ rounds, session }: { rounds: RouletteRound[]; count: number; session: string }) {
-  const [w, setW] = useState(50);
+  const [w, setW] = useState(20);
   const list = w ? rounds.slice(0, w) : rounds;
   const n = list.length;
   const count = new Array(37).fill(0);
-  let red = 0, black = 0, zero = 0, odd = 0, even = 0, bet = 0, pay = 0, maxPay = 0, maxLoss = 0;
+  let red = 0, black = 0, zero = 0, odd = 0, even = 0, low = 0, high = 0, bet = 0, pay = 0, maxPay = 0, maxLoss = 0;
   const doz = [0, 0, 0];
   for (const r of list) {
     count[r.n]++;
-    if (r.n === 0) zero++; else { if (colorOf(r.n) === 'red') red++; else black++; if (r.n % 2) odd++; else even++; doz[Math.floor((r.n - 1) / 12)]++; }
+    if (r.n === 0) zero++; else { if (colorOf(r.n) === 'red') red++; else black++; if (r.n % 2) odd++; else even++; if (r.n <= 18) low++; else high++; doz[Math.floor((r.n - 1) / 12)]++; }
     bet += r.bet; pay += r.payout;
     maxPay = Math.max(maxPay, r.payout);
     maxLoss = Math.min(maxLoss, r.payout - r.bet);
@@ -149,8 +149,9 @@ export function StatsPanel({ rounds, session }: { rounds: RouletteRound[]; count
             <div><dt>総払戻額</dt><dd>{yen(pay)}</dd></div>
             <div><dt>最高払戻額</dt><dd>{yen(maxPay)}</dd></div>
             <div><dt>最大損失</dt><dd class={tone(maxLoss)}>{signedYen(maxLoss)}</dd></div>
-            <div><dt>赤／黒／0</dt><dd>{pc(red)}／{pc(black)}／{pc(zero)}</dd></div>
+            <div><dt>赤／黒／0</dt><dd>{red}／{black}／{zero}回（{pc(red)}／{pc(black)}／{pc(zero)}）</dd></div>
             <div><dt>奇数／偶数</dt><dd>{pc(odd)}／{pc(even)}</dd></div>
+            <div><dt>ロー（1〜18）／ハイ（19〜36）</dt><dd>{pc(low)}／{pc(high)}</dd></div>
             <div><dt>ダズン 1st／2nd／3rd</dt><dd>{pc(doz[0])}／{pc(doz[1])}／{pc(doz[2])}</dd></div>
             <div><dt>このセッションの収支</dt><dd class={tone(sessNet)}>{signedYen(sessNet)}（{sess.length}回）</dd></div>
           </dl>
@@ -160,6 +161,7 @@ export function StatsPanel({ rounds, session }: { rounds: RouletteRound[]; count
               {count.map((c, i) => <div title={`${i}：${c}回`}><i style={{ height: `${(c / maxCount) * 100}%` }} class={colorOf(i)} /><span>{i}</span></div>)}
             </div>
           </div>
+          <p class="tiny mute">毎回の抽選は独立しています。どの数字も毎回1/37で、よく出た数字・出ていない数字が次に出やすくなることはありません。</p>
         </>
       )}
     </div>

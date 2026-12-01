@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { BarChart3, Divide, Eraser, FastForward, Hand, ListChecks, Repeat, Scale, Undo2, X as Times } from 'lucide-preact';
+import { BarChart3, Check, Divide, Eraser, FastForward, Feather, Hand, ListChecks, Repeat, Scale, Undo2, X as Times } from 'lucide-preact';
 import {
   ANNOUNCED, BET_INFO, betKey, betLabel, colorOf, expandAnnounced, expandFinal, expandNeighbors, findBet, isValidBet, payoutFor, spin, wins,
   type Announced, type InsideKind, type RouletteBet,
 } from '../../casino/roulette';
 import { game, rev, settings, toast } from '../store';
 import { CasinoHeader } from '../components/casino';
-import { Wheel, type WheelHandle } from '../components/roulette/Wheel';
+import { Wheel, type WheelHandle, type WheelView, type SpinMode } from '../components/roulette/Wheel';
 import { BetTable, svgHit } from '../components/roulette/Table';
 import { Racetrack } from '../components/roulette/Racetrack';
 import { ChipButton, ChipShape, RL_CHIPS } from '../components/roulette/Chips';
 import { BetList, PnlPanel, PreviewPanel, StatsPanel, type PreviewData } from '../components/roulette/Panels';
-import type { Spot } from '../components/roulette/geometry';
+import { candidatesAt, type Spot } from '../components/roulette/geometry';
 import { cls, signedYen, yen } from '../format';
 import { sfx } from '../sfx';
 import { play as playSfx } from '../../audio/sounds';
@@ -34,7 +34,25 @@ function merge(base: RouletteBet[], add: RouletteBet[]): RouletteBet[] {
 }
 
 type Tab = 'table' | 'track' | 'pick';
-type Armed = { key: string; bets: RouletteBet[] } | null;
+type Armed = { key: string; bets: RouletteBet[]; alts?: Spot[] } | null;
+/** 1回の流れ：受付 → 確定（引き落とし済み）→ 回転中 → 結果確定 → 配当処理完了 */
+type Phase = 'open' | 'locked' | 'spinning' | 'result' | 'paid';
+const PHASES: [Phase, string][] = [['open', 'ベット受付中'], ['locked', 'ベット確定'], ['spinning', '回転中'], ['result', '結果確定'], ['paid', '配当処理完了']];
+const COLOR_JA = { red: '赤', black: '黒', green: '緑' } as const;
+const pref = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+const savePref = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* noop */ } };
+function useMedia(q: string) {
+  const get = () => { try { return window.matchMedia(q).matches; } catch { return false; } };
+  const [m, setM] = useState(get);
+  useEffect(() => {
+    let mq: MediaQueryList | null = null;
+    try { mq = window.matchMedia(q); } catch { return; }
+    const on = () => setM(mq!.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq?.removeEventListener?.('change', on);
+  }, [q]);
+  return m;
+}
 const PICK_KINDS: InsideKind[] = ['straight', 'split', 'street', 'trio', 'corner', 'firstfour', 'sixline'];
 
 export function Roulette() {
@@ -63,10 +81,26 @@ export function Roulette() {
   const [settle, setSettle] = useState<Set<string> | null>(null);
   const [drag, setDrag] = useState<{ v: number; x: number; y: number } | null>(null);
   const [cam, setCam] = useState(false);
+  const [phase, setPhase] = useState<Phase>('open');
+  const [view, setView] = useState<WheelView>(() => (pref('rl.view', 'tilt') === 'top' ? 'top' : 'tilt'));
+  const [lite, setLite] = useState(() => pref('rl.lite', coarse && (navigator.hardwareConcurrency || 8) <= 4 ? '1' : '0') === '1');
+  const narrow = useMedia('(max-width: 640px)');
+  const timers = useRef<number[]>([]);
+  const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(() => { if (mounted.current) fn(); }, ms)); };
+  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
   const wheelBox = useRef<HTMLDivElement>(null);
-  const camTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(camTimer.current), []);
 
+  // フェルトの細かな織り目（一度だけ生成）
+  useEffect(() => {
+    if (document.documentElement.style.getPropertyValue('--rl-noise')) return;
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 180;
+      const x = c.getContext('2d')!; const img = x.createImageData(180, 180);
+      for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 14; }
+      x.putImageData(img, 0, 0);
+      document.documentElement.style.setProperty('--rl-noise', `url(${c.toDataURL()})`);
+    } catch { /* noop */ }
+  }, []);
   const setBets = (b: RouletteBet[]) => { draft = b; setBetsRaw(b); };
   const total = sum(bets);
   const cash = game.s.cash;
@@ -78,6 +112,7 @@ export function Roulette() {
     const p = pending.current;
     if (!p) return;
     pending.current = null;
+    // 資金の確定は結果が出た時点で一度だけ（画面を離れても同じ処理）
     game.casinoResolve(p.id);
     game.s.rouletteHistory.unshift(p.n);
     if (game.s.rouletteHistory.length > 60) game.s.rouletteHistory.length = 60;
@@ -85,21 +120,25 @@ export function Roulette() {
     if (game.s.rouletteRounds.length > 1000) game.s.rouletteRounds.length = 1000;
     lastRound = p.bets;
     if (silent || !mounted.current) { draft = []; return; }
-    setSpinning(false);
-    setResult({ n: p.n, payout: p.payout, total: p.total });
-    const net = p.payout - p.total;
-    if (net > 0) sfx.play(net >= p.total * 10 ? 'bigwin' : 'win'); else if (p.payout > 0) playSfx('cs.return'); else sfx.play('lose');
-    const won = new Set(p.bets.filter((b) => wins(b, p.n)).map(betKey));
     const fast = settings.value.skipAnimations;
-    setSettle(won);
-    window.clearTimeout(camTimer.current);
-    camTimer.current = window.setTimeout(() => { if (mounted.current) setCam(false); }, fast ? 200 : 1400);
-    setTimeout(() => { if (mounted.current) { setSettle(null); setBets([]); setUndo([]); } }, fast ? 300 : 1900);
+    setResult({ n: p.n, payout: p.payout, total: p.total });
+    setPhase('result');
+    // 結果を見せてから配当を表示（音は差し引きで判断：負けに勝ちの音は鳴らさない）
+    later(() => {
+      setPhase('paid');
+      setSpinning(false);
+      const net = p.payout - p.total;
+      if (net > 0) sfx.play(net >= p.total * 10 ? 'bigwin' : 'win'); else if (p.payout > 0) playSfx('cs.return'); else sfx.play('lose');
+      if (p.payout > 0) playSfx('cs.chips');
+      setSettle(new Set(p.bets.filter((b) => wins(b, p.n)).map(betKey)));
+      setCam(false);
+      later(() => { setSettle(null); setBets([]); setUndo([]); setPhase('open'); }, fast ? 300 : 1900);
+    }, fast ? 0 : 650);
   };
 
   // ===== ベット操作 =====
   const addBets = (add: RouletteBet[]) => {
-    if (spinning || pending.current) return false;
+    if (spinning || pending.current || phase === 'locked' || phase === 'result') return false;
     if (!add.length || add.some((b) => !(b.amount > 0) || !isValidBet(b))) { sfx.play('error'); return false; }
     const need = sum(add);
     const base = settle ? [] : bets;
@@ -109,6 +148,7 @@ export function Roulette() {
     setBets(merge(base, add));
     setSettle(null);
     setResult(null);
+    setPhase('open');
     return true;
   };
   const placeSpot = (s: Spot, amount = chip) => addBets([{ kind: s.kind, numbers: s.numbers, amount }]);
@@ -140,13 +180,14 @@ export function Roulette() {
 
   // ===== テーブルのタップ／クリック =====
   const spotBets = (s: Spot, amount = chip): RouletteBet[] => [{ kind: s.kind, numbers: [...s.numbers], amount }];
-  const tapPlace = (key: string, list: RouletteBet[], pointerType: string) => {
+  const tapPlace = (key: string, list: RouletteBet[], pointerType: string, alts?: Spot[]) => {
     const needConfirm = confirmTap && pointerType !== 'mouse';
-    if (needConfirm && armed?.key !== key) { setArmed({ key, bets: list }); sfx.play('click'); return; }
+    if (needConfirm && armed?.key !== key) { setArmed({ key, bets: list, alts }); sfx.play('click'); return; }
     setArmed(null);
     addBets(list);
   };
-  const onTableTap = (s: Spot, pointerType: string) => {
+  const armSpot = (s: Spot) => { setArmed({ key: betKey(s), bets: spotBets(s), alts: armed?.alts }); sfx.play('click'); };
+  const onTableTap = (s: Spot, pointerType: string, at: { x: number; y: number }) => {
     if (tab === 'pick') {
       if (s.kind !== 'straight') return;
       const n = s.numbers[0];
@@ -155,7 +196,9 @@ export function Roulette() {
       setPicked(next); sfx.play('click');
       return;
     }
-    tapPlace(betKey(s), spotBets(s), pointerType);
+    // 境界の近くをタップしたときは、近くの別の対象も候補として出す（指で狙いにくい位置の選び直し）
+    const alts = pointerType !== 'mouse' ? candidatesAt(at.x, at.y) : undefined;
+    tapPlace(betKey(s), spotBets(s), pointerType, alts && alts.length > 1 ? alts : undefined);
   };
   const onTableRemove = (s: Spot) => removeKey(betKey(s));
 
@@ -189,7 +232,7 @@ export function Roulette() {
 
   // ===== スピン =====
   const doSpin = () => {
-    if (spinning || pending.current || total <= 0) return;
+    if (spinning || pending.current || total <= 0 || phase === 'result') return;
     if (!game.guard('roulette', 400)) return;
     const list = bets.map((b) => ({ ...b, numbers: [...b.numbers] }));
     if (sum(list) > game.s.cash) { toast('現金が足りません', 'neg'); return; }
@@ -200,15 +243,18 @@ export function Roulette() {
     const detail = `出目 ${n}（${colorOf(n) === 'red' ? '赤' : colorOf(n) === 'black' ? '黒' : '緑'}）／${list.length}件のベット${straightHit ? '／ストレート的中' : ''}`;
     pending.current = { id: game.casinoPending('roulette', sum(list), payout, detail), n, total: sum(list), payout, bets: list };
     setSpinning(true); setResult(null); setArmed(null); setHover(null); setSettle(null);
-    sfx.play('spin');
+    setPhase('locked');
+    playSfx('cs.chips');
     const s = settings.value;
-    // カメラをホイールへ：画面をホイールまで戻してからズームイン
-    window.clearTimeout(camTimer.current);
-    try { wheelBox.current?.scrollIntoView({ behavior: s.reduceMotion || s.skipAnimations ? 'auto' : 'smooth', block: 'center' }); } catch { /* noop */ }
-    if (!s.skipAnimations) setCam(true);
-    const dur = s.skipAnimations ? 1 : s.reduceMotion ? 1800 : 5800;
-    if (wheel.current) wheel.current.run(n, dur, () => finalize());
-    else finalize();
+    const mode: SpinMode = s.skipAnimations ? 'instant' : s.reduceMotion ? 'reduced' : 'normal';
+    // カメラをホイールへ：画面をホイールまで戻してから寄る
+    try { wheelBox.current?.scrollIntoView({ behavior: mode === 'normal' ? 'smooth' : 'auto', block: 'center' }); } catch { /* noop */ }
+    later(() => {
+      setPhase('spinning');
+      if (mode === 'normal') { setCam(true); sfx.play('spin'); }
+      if (wheel.current) wheel.current.run(n, mode, () => finalize());
+      else finalize();
+    }, mode === 'instant' ? 0 : 380);
   };
 
   // ===== プレビュー =====
@@ -251,132 +297,197 @@ export function Roulette() {
     </div>
   );
 
+  const busy = spinning || phase === 'locked' || phase === 'result';
+  const phaseIdx = PHASES.findIndex(([k]) => k === phase);
+  const recent = game.s.rouletteHistory.slice(0, 14);
+  const statusText = phase === 'open' ? (bets.length ? `${bets.length}件・合計 ${yen(total)}。スピンで確定します` : 'チップを選んでテーブルに置いてください')
+    : phase === 'locked' ? `合計 ${yen(result ? result.total : total)} を引き落としました。変更はできません`
+    : phase === 'spinning' ? 'ボールが止まるまでお待ちください'
+    : phase === 'result' && result ? `出目 ${result.n}（${COLOR_JA[colorOf(result.n)]}）`
+    : result ? `払い戻し ${yen(result.payout)} を受け取りました` : '';
+  const armedOne = armed && armed.bets.length === 1 ? armed.bets[0] : null;
+  const armedTotal = armed ? sum(armed.bets) : 0;
+
   return (
     <div class={cls('stack rl-page', cam && 'cam-on')}>
       <div class={cls('rl-cam-dim', cam && 'on')} aria-hidden="true" />
       <CasinoHeader title="EUROPEAN ROULETTE" sub="シングルゼロ・全ベットRTP 97.30%" rules={rules}
         right={<div class="right"><div class="tiny sub">ベット合計</div><div class="num" style={{ fontSize: 18 }}>{yen(total)}</div></div>} />
       <div class="rl2">
-        <div class="rl2-main casino">
-          <div class="rl2-top">
-            <div class={cls('rl2-wheel', cam && 'cam')} ref={wheelBox}>
-              <div class="wheel-wrap"><Wheel ref={wheel} /></div>
+        <div class="rl2-main casino rl-felt">
+          <div class="rl2-stage">
+            <div class="rl2-wheelcol">
+              <div class={cls('rl2-wheel', cam && 'cam')} ref={wheelBox}>
+                <div class={cls('wheel-wrap', view)}><Wheel ref={wheel} view={view} lite={lite} /></div>
+                <div class="rl-wheel-tools">
+                  <div class="seg" role="group" aria-label="視点">
+                    <button class={cls(view === 'tilt' && 'on')} aria-pressed={view === 'tilt'} onClick={() => { setView('tilt'); savePref('rl.view', 'tilt'); }}>斜め</button>
+                    <button class={cls(view === 'top' && 'on')} aria-pressed={view === 'top'} onClick={() => { setView('top'); savePref('rl.view', 'top'); }}>真上</button>
+                  </div>
+                  <button class={cls('btn sm', lite && 'on')} aria-pressed={lite} title="影・木目・光沢を省き、解像度を下げて描画します" onClick={() => { setLite(!lite); savePref('rl.lite', lite ? '0' : '1'); }}><Feather />軽量表示{lite ? '：オン' : ''}</button>
+                </div>
+              </div>
+              <ol class="rl-phase" aria-label="進行状況">
+                {PHASES.map(([k, l], i) => <li class={cls(i < phaseIdx && 'done', i === phaseIdx && 'now')} aria-current={i === phaseIdx ? 'step' : undefined}>{l}</li>)}
+              </ol>
               <div class="rl2-result" aria-live="polite">
-                {spinning && <button class="btn sm" onClick={() => wheel.current?.finish()}><FastForward />演出をスキップ</button>}
-                {result && !spinning && (
-                  <div class="row" style={{ gap: 12 }}>
-                    <span class="rl-hist"><span class={colorOf(result.n)} style={{ width: 46, height: 46, fontSize: 19 }}>{result.n}</span></span>
-                    <div>
-                      <div class="tiny sub">払い戻し {yen(result.payout)}／ベット {yen(result.total)}</div>
-                      <div class={cls('num', net > 0 ? 'up' : net < 0 ? 'down' : '')} style={{ fontSize: 20 }}>
-                        {net > 0 ? `${signedYen(net)} の勝ち` : net < 0 ? (result.payout > 0 ? `${signedYen(net)}（一部当選・全体では損失）` : `${signedYen(net)}`) : '±¥0（引き分け）'}
-                      </div>
+                {result && phase !== 'locked' && phase !== 'spinning' ? (
+                  <div class="rl-res">
+                    <span class={cls('rl-res-n', colorOf(result.n))}>{result.n}</span>
+                    <div class="rl-res-body">
+                      <div class="rl-res-head">{COLOR_JA[colorOf(result.n)]}・{result.n === 0 ? '0' : `${result.n % 2 ? '奇数' : '偶数'}・${result.n <= 18 ? 'ロー' : 'ハイ'}`}</div>
+                      {phase === 'result' ? <div class="small sub">配当を計算しています…</div> : (
+                        <>
+                          <dl class="rl-dl rl-res-dl">
+                            <div><dt>ベット</dt><dd>{yen(result.total)}</dd></div>
+                            <div><dt>払い戻し</dt><dd>{yen(result.payout)}</dd></div>
+                            <div><dt>差し引き</dt><dd class={net > 0 ? 'up' : net < 0 ? 'down' : ''}>{signedYen(net)}</dd></div>
+                            <div><dt>残高</dt><dd>{yen(cash)}</dd></div>
+                          </dl>
+                          <div class={cls('small', net > 0 ? 'up' : net < 0 ? 'down' : 'sub')}>
+                            {net > 0 ? '勝ち' : net < 0 ? (result.payout > 0 ? '一部のベットが当選しましたが、全体では損失です' : '外れ') : '引き分け（賭け金と同額の払い戻し）'}
+                          </div>
+                        </>
+                      )}
                     </div>
+                  </div>
+                ) : (
+                  <div class="rl-status">
+                    <span class="small">{statusText}</span>
+                    {spinning && phase === 'spinning' && <button class="btn sm" onClick={() => wheel.current?.finish()}><FastForward />演出をスキップ</button>}
                   </div>
                 )}
               </div>
-            </div>
-            <div class="rl2-preview"><PreviewPanel data={preview} armed={!!armed} /></div>
-          </div>
-
-          <div class="rl2-tabs">
-            <div class="tabs" role="tablist">
-              <button role="tab" aria-selected={tab === 'table'} class={cls(tab === 'table' && 'on')} onClick={() => { setTab('table'); setArmed(null); }}>テーブル</button>
-              <button role="tab" aria-selected={tab === 'track'} class={cls(tab === 'track' && 'on')} onClick={() => { setTab('track'); setArmed(null); }}>レーストラック</button>
-              <button role="tab" aria-selected={tab === 'pick'} class={cls(tab === 'pick' && 'on')} onClick={() => { setTab('pick'); setArmed(null); }}>数字から選ぶ</button>
-            </div>
-            <div class="row wrap rl2-opts">
-              {tab !== 'track' && (
-                <div class="seg" role="group" aria-label="テーブルの拡大">
-                  {[1, 1.5, 2].map((z) => <button class={cls(zoom === z && 'on')} aria-pressed={zoom === z} onClick={() => setZoom(z)}>{z}x</button>)}
+              {recent.length > 0 && (
+                <div class="rl-recent" aria-label="直近の出目（左が新しい）">
+                  <span class="tiny sub">直近</span>
+                  <div class="rl-hist">{recent.map((n, i) => <span class={cls(colorOf(n), i === 0 && 'latest')}>{n}</span>)}</div>
                 </div>
               )}
-              <label class="row tiny sub" style={{ gap: 6 }}><input type="checkbox" checked={confirmTap} onChange={(e) => { setConfirmTap((e.target as HTMLInputElement).checked); setArmed(null); }} />タップで確認してから置く</label>
             </div>
-          </div>
 
-          {tab === 'track' ? (
-            <div class="rl2-trackwrap">
-              <Racetrack highlight={highlight} disabled={spinning}
-                onHoverNumber={(n) => setTrackHover(n === null ? null : { n })} onHoverAnnounced={(a) => setTrackHover(a === null ? null : { a })}
-                onNumber={(n, pt) => tapPlace(`nb:${n}:${nbK}`, expandNeighbors(n, nbK, unit), pt)}
-                onAnnounced={(a, pt) => tapPlace(`an:${a}`, expandAnnounced(a, unit), pt)} />
-              <div class="row wrap" style={{ gap: 12, marginTop: 8 }}>
-                <div class="row" style={{ gap: 6 }}><span class="tiny sub">ネイバー（左右）</span>
-                  <div class="seg">{[0, 1, 2, 3, 4].map((k) => <button class={cls(nbK === k && 'on')} aria-pressed={nbK === k} onClick={() => setNbK(k)}>{k === 0 ? '単体' : `±${k}`}</button>)}</div>
+            <div class="rl2-tablecol">
+              <div class="rl2-tabs">
+                <div class="tabs" role="tablist">
+                  <button role="tab" aria-selected={tab === 'table'} class={cls(tab === 'table' && 'on')} onClick={() => { setTab('table'); setArmed(null); }}>テーブル</button>
+                  <button role="tab" aria-selected={tab === 'track'} class={cls(tab === 'track' && 'on')} onClick={() => { setTab('track'); setArmed(null); }}>レーストラック</button>
+                  <button role="tab" aria-selected={tab === 'pick'} class={cls(tab === 'pick' && 'on')} onClick={() => { setTab('pick'); setArmed(null); }}>数字から選ぶ</button>
                 </div>
-                <div class="row wrap" style={{ gap: 4 }}><span class="tiny sub">ファイナル</span>
-                  {Array.from({ length: 10 }, (_, d) => (
-                    <button class="btn sm rl-final" disabled={spinning} onMouseEnter={() => setTrackHover({ f: d })} onMouseLeave={() => setTrackHover(null)}
-                      onClick={(e) => tapPlace(`fn:${d}`, expandFinal(d, unit), (e as any).pointerType || (coarse ? 'touch' : 'mouse'))}>{d}</button>
-                  ))}
+                <div class="row wrap rl2-opts">
+                  {tab !== 'track' && !narrow && (
+                    <div class="seg" role="group" aria-label="テーブルの拡大">
+                      {[1, 1.5, 2].map((z) => <button class={cls(zoom === z && 'on')} aria-pressed={zoom === z} onClick={() => setZoom(z)}>{z}x</button>)}
+                    </div>
+                  )}
+                  <label class="row tiny sub" style={{ gap: 6 }}><input type="checkbox" checked={confirmTap} onChange={(e) => { setConfirmTap((e.target as HTMLInputElement).checked); setArmed(null); }} />タップで確認してから置く</label>
                 </div>
               </div>
-              <p class="tiny mute" style={{ marginTop: 6 }}>数字をクリックするとホイール上の左右の数字を含めてストレートで賭けます。内側の帯はコールベット（1枚 {yen(unit)} 単位）。</p>
-            </div>
-          ) : (
-            <div class={cls('rl2-tablewrap', zoom > 1 && 'zoomed')}>
-              <BetTable ref={tableRef} bets={bets} hover={tab === 'pick' ? null : hover} armed={armed ? armedSpot(armed) : null}
-                highlight={tab === 'pick' ? new Set() : highlight} picked={tab === 'pick' ? picked : new Set()} result={!spinning && result ? result.n : null} wonKeys={settle} zoom={zoom} disabled={spinning}
-                onMove={setHover} onTap={onTableTap} onRemove={onTableRemove} />
-            </div>
-          )}
 
-          {tab === 'pick' && (
-            <div class="rl2-picker">
-              <div class="chips">{PICK_KINDS.map((k) => <button class={cls('chip', pickKind === k && 'on')} aria-pressed={pickKind === k} onClick={() => { setPickKind(k); setPicked(new Set()); }}>{BET_INFO[k].name}</button>)}</div>
-              <div class="row wrap between" style={{ marginTop: 8 }}>
-                <span class="small">{pickHint[pickKind]}：<b class="mono">{[...picked].sort((a, b) => a - b).join('・') || '未選択'}</b> {pickBet ? <span class="tag pos">有効な組み合わせ</span> : picked.size ? <span class="tag neg">この組み合わせには賭けられません</span> : null}</span>
-                <div class="row">
-                  <button class="btn sm" onClick={() => setPicked(new Set())} disabled={!picked.size}>選び直す</button>
-                  <button class="btn sm gold" disabled={!pickBet || spinning} onClick={() => { if (pickBet && addBets([{ ...pickBet, amount: chip }])) setPicked(new Set()); }}><ListChecks />{yen(chip)}をベット</button>
+              {tab === 'track' ? (
+                <div class="rl2-trackwrap">
+                  <Racetrack highlight={highlight} disabled={busy}
+                    onHoverNumber={(n) => setTrackHover(n === null ? null : { n })} onHoverAnnounced={(a) => setTrackHover(a === null ? null : { a })}
+                    onNumber={(n, pt) => tapPlace(`nb:${n}:${nbK}`, expandNeighbors(n, nbK, unit), pt)}
+                    onAnnounced={(a, pt) => tapPlace(`an:${a}`, expandAnnounced(a, unit), pt)} />
+                  <div class="row wrap" style={{ gap: 12, marginTop: 8 }}>
+                    <div class="row" style={{ gap: 6 }}><span class="tiny sub">ネイバー（左右）</span>
+                      <div class="seg">{[0, 1, 2, 3, 4].map((k) => <button class={cls(nbK === k && 'on')} aria-pressed={nbK === k} onClick={() => setNbK(k)}>{k === 0 ? '単体' : `±${k}`}</button>)}</div>
+                    </div>
+                    <div class="row wrap" style={{ gap: 4 }}><span class="tiny sub">ファイナル</span>
+                      {Array.from({ length: 10 }, (_, d) => (
+                        <button class="btn sm rl-final" disabled={busy} onMouseEnter={() => setTrackHover({ f: d })} onMouseLeave={() => setTrackHover(null)}
+                          onClick={(e) => tapPlace(`fn:${d}`, expandFinal(d, unit), (e as any).pointerType || (coarse ? 'touch' : 'mouse'))}>{d}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <p class="tiny mute" style={{ marginTop: 6 }}>数字をクリックするとホイール上の左右の数字を含めてストレートで賭けます。内側の帯はコールベット（1枚 {yen(unit)} 単位）。</p>
+                </div>
+              ) : (
+                <div class={cls('rl2-tablewrap', zoom > 1 && !narrow && 'zoomed', narrow && 'vertical')}>
+                  <BetTable ref={tableRef} bets={bets} hover={tab === 'pick' ? null : hover} armed={armed ? armedSpot(armed) : null}
+                    highlight={tab === 'pick' ? new Set() : highlight} picked={tab === 'pick' ? picked : new Set()} result={!spinning && result ? result.n : null} wonKeys={settle} zoom={zoom} vertical={narrow} disabled={busy}
+                    onMove={setHover} onTap={onTableTap} onRemove={onTableRemove} />
+                </div>
+              )}
+
+              {tab === 'pick' && (
+                <div class="rl2-picker">
+                  <div class="chips">{PICK_KINDS.map((k) => <button class={cls('chip', pickKind === k && 'on')} aria-pressed={pickKind === k} onClick={() => { setPickKind(k); setPicked(new Set()); }}>{BET_INFO[k].name}</button>)}</div>
+                  <div class="row wrap between" style={{ marginTop: 8 }}>
+                    <span class="small">{pickHint[pickKind]}：<b class="mono">{[...picked].sort((a, b) => a - b).join('・') || '未選択'}</b> {pickBet ? <span class="tag pos">有効な組み合わせ</span> : picked.size ? <span class="tag neg">この組み合わせには賭けられません</span> : null}</span>
+                    <div class="row">
+                      <button class="btn sm" onClick={() => setPicked(new Set())} disabled={!picked.size}>選び直す</button>
+                      <button class="btn sm gold" disabled={!pickBet || busy} onClick={() => { if (pickBet && addBets([{ ...pickBet, amount: chip }])) setPicked(new Set()); }}><ListChecks />{yen(chip)}をベット</button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div class="rl2-chips">
+                {armed && (
+                  <div class="rl-armedbar" aria-live="polite">
+                    <div class="row between wrap" style={{ gap: 8 }}>
+                      <div class="small">
+                        <b>{armed.bets.length === 1 ? betLabel(armed.bets[0]) : `${armed.bets.length}件のベット`}</b>
+                        <span class="sub">　{armedOne ? `${BET_INFO[armedOne.kind].odds}倍・確率 ${((armedOne.numbers.length / 37) * 100).toFixed(2)}%・当選時の純利益 ${signedYen(armedOne.amount * BET_INFO[armedOne.kind].odds)}` : `合計 ${yen(armedTotal)}`}</span>
+                      </div>
+                      <div class="row" style={{ gap: 6 }}>
+                        <button class="btn sm" onClick={() => setArmed(null)}>やめる</button>
+                        <button class="btn sm gold" disabled={busy} onClick={() => { const b = armed.bets; setArmed(null); addBets(b); }}><Check />{yen(armedTotal)}を置く</button>
+                      </div>
+                    </div>
+                    {armed.alts && armed.alts.length > 1 && (
+                      <div class="rl-alts" role="group" aria-label="近くの候補">
+                        <span class="tiny sub">近くの候補</span>
+                        {armed.alts.map((a) => <button class={cls('chip', betKey(a) === armed.key && 'on')} aria-pressed={betKey(a) === armed.key} onClick={() => armSpot(a)}>{betLabel(a)}</button>)}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div class="rl-tray" role="group" aria-label="チップの額（ドラッグでテーブルに置けます）">
+                  {RL_CHIPS.map((v) => <ChipButton v={v} on={chip === v} disabled={v > cash || busy} onPick={() => { setChip(v); sfx.play('chip'); }} onDragStart={(e) => startDrag(e, v)} />)}
+                  <div class="rl-custom">
+                    <input class="input num" inputMode="numeric" placeholder="カスタム" value={custom} aria-label="カスタム金額"
+                      onInput={(e) => setCustom((e.target as HTMLInputElement).value.replace(/[^\d]/g, ''))} />
+                    <button class="btn sm" disabled={!(Number(custom) >= 100) || Number(custom) > cash} onClick={() => { setChip(Math.floor(Number(custom))); sfx.play('chip'); }}>使う</button>
+                  </div>
+                </div>
+                <div class="row wrap between rl2-actions">
+                  <div class="row wrap rl2-ops">
+                    <button class="btn sm" aria-label="1つ戻す" onClick={doUndo} disabled={busy || !undo.length}><Undo2 /><span class="lbl">1つ戻す</span></button>
+                    <button class="btn sm" aria-label="全ベット削除" onClick={clearAll} disabled={busy || !bets.length || !!settle}><Eraser /><span class="lbl">全削除</span></button>
+                    <button class="btn sm" aria-label="前回と同じベット" onClick={rebet} disabled={busy || !lastRound.length || (bets.length > 0 && !settle)}><Repeat /><span class="lbl">前回と同じ</span></button>
+                    <button class="btn sm" aria-label="2倍" onClick={() => scale(2)} disabled={busy || !bets.length || !!settle}><Times size={13} /><span class="lbl">2倍</span></button>
+                    <button class="btn sm" aria-label="半額" onClick={() => scale(0.5)} disabled={busy || !bets.length || !!settle}><Divide /><span class="lbl">半額</span></button>
+                  </div>
+                  <div class="row rl2-go">
+                    <div class="right"><div class="tiny sub">チップ {yen(chip)}／合計</div><div class="num rl-total">{yen(total)}</div></div>
+                    <button class="btn gold lg rl-spin" onClick={doSpin} disabled={busy || total <= 0 || !!settle}>{busy ? '回転中…' : 'スピン'}</button>
+                  </div>
                 </div>
               </div>
             </div>
-          )}
-
-          <div class="rl2-chips">
-            <div class="rl-tray" role="group" aria-label="チップの額（ドラッグでテーブルに置けます）">
-              {RL_CHIPS.map((v) => <ChipButton v={v} on={chip === v} disabled={v > cash || spinning} onPick={() => { setChip(v); sfx.play('chip'); }} onDragStart={(e) => startDrag(e, v)} />)}
-              <div class="rl-custom">
-                <input class="input num" inputMode="numeric" placeholder="カスタム" value={custom} aria-label="カスタム金額"
-                  onInput={(e) => setCustom((e.target as HTMLInputElement).value.replace(/[^\d]/g, ''))} />
-                <button class="btn sm" disabled={!(Number(custom) >= 100) || Number(custom) > cash} onClick={() => { setChip(Math.floor(Number(custom))); sfx.play('chip'); }}>使う</button>
-              </div>
-            </div>
-            <div class="row wrap between rl2-actions">
-              <div class="row wrap">
-                <button class="btn sm" onClick={doUndo} disabled={spinning || !undo.length}><Undo2 />1つ戻す</button>
-                <button class="btn sm" onClick={clearAll} disabled={spinning || !bets.length || !!settle}><Eraser />全ベット削除</button>
-                <button class="btn sm" onClick={rebet} disabled={spinning || !lastRound.length || (bets.length > 0 && !settle)}><Repeat />前回と同じ</button>
-                <button class="btn sm" onClick={() => scale(2)} disabled={spinning || !bets.length || !!settle}><Times size={13} />2倍</button>
-                <button class="btn sm" onClick={() => scale(0.5)} disabled={spinning || !bets.length || !!settle}><Divide />半額</button>
-              </div>
-              <div class="row">
-                <div class="right"><div class="tiny sub">選択中 {yen(chip)}／ベット合計</div><div class="num">{yen(total)}</div></div>
-                <button class="btn gold lg" onClick={doSpin} disabled={spinning || total <= 0 || !!settle}>{spinning ? '回転中…' : 'スピン'}</button>
-              </div>
-            </div>
+            <div class="rl2-preview"><PreviewPanel data={preview} armed={!!armed} /></div>
           </div>
         </div>
 
         <aside class="rl2-side">
           <section class="panel">
             <div class="panel-head"><h2><Hand />ベット内訳</h2><span class="tiny sub">{bets.length}件・{yen(total)}</span></div>
-            <BetList bets={settle ? [] : bets} disabled={spinning || !!settle} onRemove={removeKey} onAmount={setAmount} />
-          </section>
-          <section class="panel">
-            <div class="panel-head"><h2><Scale />出目ごとの損益</h2></div>
-            <div class="panel-body"><PnlPanel bets={settle ? [] : bets} /></div>
+            <BetList bets={settle ? [] : bets} disabled={busy || !!settle} onRemove={removeKey} onAmount={setAmount} />
           </section>
           <section class="panel">
             <div class="panel-head"><h2><BarChart3 />統計と出目履歴</h2></div>
             <div class="panel-body"><StatsPanel rounds={game.s.rouletteRounds} count={game.s.rouletteRounds.length} session={SESSION} /></div>
           </section>
+          <section class="panel">
+            <div class="panel-head"><h2><Scale />出目ごとの損益</h2></div>
+            <div class="panel-body"><PnlPanel bets={settle ? [] : bets} /></div>
+          </section>
         </aside>
       </div>
       {drag && (
-        <svg class="rl-ghost" style={{ left: drag.x - 22, top: drag.y - 22 }} viewBox="-18 -18 36 36" width="44" height="44" aria-hidden="true"><ChipShape v={drag.v} r={16} /></svg>
+        <svg class="rl-ghost" style={{ left: drag.x - 23, top: drag.y - 23 }} viewBox="-19 -19 38 40" width="46" height="48" aria-hidden="true"><ChipShape v={drag.v} r={16} /></svg>
       )}
     </div>
   );

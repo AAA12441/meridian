@@ -20,7 +20,7 @@ def num(s):
 
 def client(pg, x, y):
     return pg.evaluate("""([x, y]) => { const s = document.querySelector('svg.rl-table'); s.scrollIntoView({block:'center'});
-      const m = s.getScreenCTM(); const p = s.createSVGPoint(); p.x = x; p.y = y; const r = p.matrixTransform(m); return [r.x, r.y]; }""", [x, y])
+      const v = s.dataset.v === '1'; const m = s.getScreenCTM(); const p = s.createSVGPoint(); p.x = v ? -y : x; p.y = v ? x : y; const r = p.matrixTransform(m); return [r.x, r.y]; }""", [x, y])
 
 
 SPOTS = [
@@ -61,7 +61,7 @@ with sync_playwright() as p:
             pg.screenshot(path='shots/rl_desktop_hover.png')
         pg.mouse.click(cx, cy); pg.wait_for_timeout(120)
     # ドラッグ＆ドロップ：100円チップをストレート5へ
-    chip = pg.locator('button[aria-label="100円チップ"]')
+    chip = pg.locator('button[aria-label^="100円チップ"]')
     bb = chip.bounding_box()
     tx, ty = client(pg, ZW + W + 30, 90)
     pg.mouse.move(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2)
@@ -72,7 +72,7 @@ with sync_playwright() as p:
         check(label in listing, f'ベット内訳に「{label}」')
     check('ストレート 5' in listing, 'ドラッグ＆ドロップでストレート5に配置')
     # 同一箇所への追加（ドロップしたチップが選択されるので1,000円に戻す）
-    pg.click('button[aria-label="1,000円チップ"]')
+    pg.click('button[aria-label^="1,000円チップ"]')
     cx, cy = client(pg, ZW + 6 * W, 90); pg.mouse.click(cx, cy); pg.wait_for_timeout(100)
     amt = pg.locator('input[aria-label="スプリット 17・20の金額"]').input_value()
     check(amt == '2000', f'同じ位置に2枚で2,000円（{amt}）')
@@ -81,7 +81,7 @@ with sync_playwright() as p:
     pg.screenshot(path='shots/rl_desktop_bets.png', full_page=True)
     before = cash_of(pg)
     pg.click('button:has-text("スピン")'); pg.wait_for_timeout(1500)
-    n = int(pg.locator('.rl2-result .rl-hist span').first.inner_text())
+    pg.wait_for_selector('.rl-res-n', timeout=8000); n = int(pg.locator('.rl-res-n').first.inner_text())
     after = cash_of(pg)
     stakes = {'スプリット 17・20': 2000}
     payout = 0
@@ -108,7 +108,7 @@ with sync_playwright() as p:
     check(num(pg.locator('.casino-head .right .num').nth(0).inner_text()) == 7100, "1つ戻す")
     # レーストラック：ヴォワザン
     pg.click('button[role=tab]:has-text("レーストラック")'); pg.wait_for_timeout(300)
-    pg.click('button:has-text("全ベット削除")'); pg.wait_for_timeout(100)
+    pg.click('button[aria-label="全ベット削除"]'); pg.wait_for_timeout(100)
     pg.locator('.rl-zone').nth(2).click(); pg.wait_for_timeout(200)
     check(num(pg.locator('.casino-head .right .num').nth(0).inner_text()) == 9000, 'ヴォワザン（9枚）を展開して配置')
     pg.screenshot(path='shots/rl_desktop_track.png')
@@ -126,18 +126,17 @@ with sync_playwright() as p:
     pg.screenshot(path='shots/rl_mobile_top.png')
     cx, cy = client(pg, ZW + 6 * W, 90)
     pg.touchscreen.tap(cx, cy); pg.wait_for_timeout(200)
-    check('もう一度タップ' in pg.locator('.rl-preview').inner_text(), 'スマホ：1回目のタップは確認のみ')
+    check(pg.locator('.rl-armedbar').is_visible() and 'スプリット' in pg.locator('.rl-armedbar').inner_text(), 'スマホ：1回目のタップは確認のみ（確認バーに対象を表示）')
     check(num(pg.locator('.casino-head .right .num').nth(0).inner_text()) == 0, 'スマホ：1回目ではベットされない')
     cx, cy = client(pg, ZW + 6 * W, 90)
     pg.touchscreen.tap(cx, cy); pg.wait_for_timeout(200)
     check(num(pg.locator('.casino-head .right .num').nth(0).inner_text()) == 1000, 'スマホ：2回目のタップで配置')
-    pg.tap('.rl2-opts button:has-text("2x")'); pg.wait_for_timeout(300)
     pg.screenshot(path='shots/rl_mobile_zoom.png')
     pg.evaluate("document.querySelector('.rl2-main').scrollIntoView()")
     pg.screenshot(path='shots/rl_mobile_table.png', full_page=False)
     before = cash_of(pg)
     pg.tap('button:has-text("スピン")'); pg.wait_for_timeout(1500)
-    n = int(pg.locator('.rl2-result .rl-hist span').first.inner_text())
+    pg.wait_for_selector('.rl-res-n', timeout=8000); n = int(pg.locator('.rl-res-n').first.inner_text())
     after = cash_of(pg)
     exp = (18000 if n in (17, 20) else 0) - 1000
     check(abs((after - before) - exp) < 1, f'スマホ：出目{n} 純損益 {after - before} = {exp}')
