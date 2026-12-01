@@ -304,7 +304,7 @@ export function WorkPage() {
       </div>
       {confirm && (
         <Modal title={confirm === 'quit' ? '退職しますか？' : confirm === 'free' ? '独立しますか？' : '退職して資産運用に専念しますか？'} onClose={() => setConfirm(null)}>
-          <p>{confirm === 'quit' ? `${e.name}を退職します。退職金の目安：${yenFull(c.severance('quit'))}。失業手当は2か月の待期のあとに支給されます。` : confirm === 'free' ? '退職して副業案件に日中の時間を使えるようにします（報酬+15%）。' : '仕事を辞め、配当・家賃・事業の収入で暮らします。いつでも求人に応募して働けます。'}</p>
+          <p>{confirm === 'quit' ? `${e.name}を退職します。退職金の目安：${yenFull(c.severance('quit'))}。失業手当は2か月の待期のあとに支給されます。` : confirm === 'free' ? '退職して副業案件に日中の時間を使えるようにします（報酬+15%）。' : `仕事を辞め、配当・家賃・事業の収入で暮らします。いつでも求人に応募して働けます。退職金の目安：${yenFull(c.severance(c.st.fiHit ? 'retire' : 'quit'))}${c.st.fiHit ? '' : '（経済的自立の前は自己都合退職と同じ扱い）'}。`}</p>
           <div class="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
             <button class="btn" onClick={() => setConfirm(null)}>キャンセル</button>
             <button class="btn gold" onClick={() => { r(() => (confirm === 'quit' ? c.quit() : confirm === 'free' ? c.goFreelance() : c.retire())); setConfirm(null); }}>決定</button>

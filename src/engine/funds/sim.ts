@@ -356,6 +356,8 @@ export class FundSim implements Extension {
       if (net > 0) {
         h.distTotal += net;
         if (h.dist === 'reinvest' && net >= 1 && this.h.pay(net, 'fund', `分配金の再投資：${FUND_MAP[f.id].short}`)) {
+          // 再投資した分は「配当収入に連動する積立」の原資から除く（以前は再投資済みの分をもう一度積み立てていた）
+          this.st.income.dividend -= net;
           const nav = this.navNow(f.id);
           const u = net / nav;
           h.u += u; h.cost += net;
@@ -466,8 +468,9 @@ export class FundSim implements Extension {
     f.cash -= amt;
     h.u -= u; h.cost -= cost; h.paid -= h.paid * ratio;
     if (h.u < 1e-9) delete this.st.hold[id];
-    this.h.tax(pl);
+    // 売却代金を受け取ってから源泉徴収する（以前は先に徴収し、現金が少ないと税が取れずに消えていた）
     this.h.earn(amt, 'fund', `${FUND_MAP[id as FundId].short}の売却`);
+    this.h.tax(pl);
     this.dirty();
     this.pushTrade({ d: this.h.day, tick: this.h.tick, f: id, t: 'fund', side: 'sell', q: u, px: nav, amt, src: 'manual', pl });
     this.h.sound('sell');

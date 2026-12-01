@@ -1448,18 +1448,32 @@ export class ConvSim {
     return Math.max(recent, base);
   }
 
-  /** 未払金が膨らみ続けるときは、赤字の店舗から休業させて損失の拡大を止める（店長に任せた店舗のみ） */
+  /** 未払金が膨らみ続けるときは、赤字の店舗から休業させて損失の拡大を止める。
+   *  以前は店長に任せた店舗だけが対象で、店長のいない店舗は現金0でも営業を続け、未払金が際限なく増えていた
+   *  （ランダム操作の100年シミュレーションで数百億円の未払金）。全店休業後も未払金が限度を超え続ける場合は、
+   *  評価の低い休業中の店舗から売却して未払金に充てる（債権者による処分） */
   private distressGuard() {
-    const c = this.c as typeof this.c & { distress?: number };
-    if (c.arrears > this.creditLimit()) c.distress = (c.distress ?? 0) + 1; else c.distress = 0;
+    const c = this.c as typeof this.c & { distress?: number; distressLong?: number };
+    if (c.arrears > this.creditLimit()) c.distress = (c.distress ?? 0) + 1; else { c.distress = 0; c.distressLong = 0; }
     if ((c.distress ?? 0) < 5) return;
     c.distress = 0;
-    const cand = c.stores.filter((st) => st.open && st.delegated && this.hasManager(st))
-      .map((st) => ({ st, p: st.history.slice(-14).reduce((a, r) => a + netProfit(r), 0) }))
-      .filter((x) => x.p < 0).sort((a, b) => a.p - b.p)[0];
-    if (!cand) return;
-    this.setOpen(cand.st, false);
-    this.alert(cand.st.id, `${cand.st.name}：未払金が膨らんでいるため、店長が赤字店舗を一時休業にしました。現金を用意してから営業を再開してください。`, 'neg', false);
+    const loss = (st: Store) => st.history.slice(-14).reduce((a, r) => a + netProfit(r), 0);
+    const open = c.stores.filter((st) => st.open).map((st) => ({ st, p: loss(st) })).filter((x) => x.p < 0);
+    // 店長に任せた店舗を優先し、なければ赤字の店舗を休業
+    const cand = open.filter((x) => x.st.delegated && this.hasManager(x.st)).sort((a, b) => a.p - b.p)[0] ?? open.sort((a, b) => a.p - b.p)[0];
+    if (cand) {
+      this.setOpen(cand.st, false);
+      this.alert(cand.st.id, `${cand.st.name}：未払金が限度を超えて膨らんでいるため、赤字店舗を一時休業にしました。現金を用意してから営業を再開してください。`, 'neg', false);
+      return;
+    }
+    // 休業しても未払金が限度を超え続ける（5日×6回＝約30日）なら、休業中の店舗を売却して返済
+    c.distressLong = (c.distressLong ?? 0) + 1;
+    if (c.distressLong < 6) return;
+    c.distressLong = 0;
+    const closed = c.stores.filter((st) => !st.open).map((st) => ({ st, v: this.saleQuote(st).total })).sort((a, b) => a.v - b.v)[0];
+    if (!closed) return;
+    const got = this.sellStore(closed.st.id);
+    this.h.notify(`未払金が返済できないため、休業中の${closed.st.name}を売却して未払金に充てました（${got.toLocaleString()}円）`, 'neg');
   }
 
   sellStore(id: number): number {

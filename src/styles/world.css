@@ -277,7 +277,7 @@ a.wx-cty:hover span { color: var(--gold-2); }
   .nm-name { font-size: 13px; }
   .wx-tabs a { padding: 8px 10px; }
   .wx-acts li { grid-template-columns: 1fr; gap: 0; }
-  .wx-modes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
+  .wx-modes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--cpad, 12px)); padding: 0 var(--cpad, 12px); }
   .wx-modes::-webkit-scrollbar { display: none; }
   .wx .t td, .wx .t th { padding-left: 6px; padding-right: 6px; }
   .wx .t td:first-child, .wx .t th:first-child { padding-left: 10px; }

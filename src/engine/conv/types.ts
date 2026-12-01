@@ -97,5 +97,7 @@ export interface ConvState {
   nextId: number;
   globalPrice: Record<string, number>; // 一括価格設定（商品id→価格）
   arrears: number;       // 現金不足で払えなかった経費（未払金）
+  /** その日の現金の出入りの合計（取引履歴に日次でまとめて記録する。損益ではない） */
+  cashFlow?: number;
   stats: { opened: number; sold: number; closedLoss: number; support?: number; saleGain?: number };
 }

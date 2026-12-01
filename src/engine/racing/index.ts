@@ -795,7 +795,12 @@ export class RacingSim implements Extension {
       if (tie) tms[i] = tms[ord[k - 1]];
     });
     const mg = new Array<string>(n).fill('');
-    ord.forEach((i, k) => { if (k > 0) mg[i] = marginOf(tms[i] - tms[ord[k - 1]]); });
+    // 着差は確定した着順から決める（同じ順位だけが「同着」。タイムが同じでも順位が違えばハナ差）
+    ord.forEach((i, k) => {
+      if (k === 0) return;
+      const j = ord[k - 1];
+      mg[i] = rk[i] === rk[j] ? '同着' : marginOf(Math.max(0.001, (raw[i] - raw[j]) * 1000));
+    });
     const ps = new Array<string>(n).fill('');
     const l3 = new Array<number>(n).fill(0);
     const K = r.ds / 100;
@@ -900,8 +905,10 @@ export class RacingSim implements Extension {
       const keys = expand(tk.spec, { ...f, out: xo }).keys;
       let ret = 0, rf = 0;
       const hit: { k: string; y: number }[] = [];
+      // 購入後の取消・除外で頭数が減り、その券種が不成立になった場合は全額返還（例：9頭→8頭の枠連）
+      const voided = !isSold(tk.spec.t, nStart);
       for (const k of keys) {
-        if (isRefund(tk.spec.t, k, f)) { rf += tk.u; continue; }
+        if (voided || isRefund(tk.spec.t, k, f)) { rf += tk.u; continue; }
         const p = pays.find((x) => x.t === tk.spec.t && x.k === k);
         if (p) { ret += (p.y * tk.u) / 100; hit.push({ k, y: p.y }); }
       }

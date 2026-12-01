@@ -121,7 +121,8 @@ a.cr-need.ng:hover { background: var(--down-dim); }
 .cr-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cr-filters .input { width: auto; min-width: 150px; flex: 1 1 160px; max-width: 260px; }
 .cr-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--sub); cursor: pointer; min-height: 36px; }
-.cr-jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
+.cr-jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 10px; }
+.cr-job { min-width: 0; }
 .cr-job { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-2); transition: border-color 0.12s, transform 0.12s; }
 .cr-job:hover { border-color: rgba(79, 196, 180, 0.5); transform: translateY(-1px); }
 .cr-job.locked { opacity: 0.72; }

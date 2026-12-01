@@ -192,3 +192,12 @@ export function diceRoll(r: Rng, bet: number, target: number, over: boolean): Di
   const win = over ? roll > target : roll < target;
   return { roll, win, payout: win ? Math.floor(bet * mult) : 0, mult, chance };
 }
+
+/** 今の時点で残りのハンドをすべてスタンドした場合の払い戻し（中断時の精算用。実際の山札・ラウンドは変えない） */
+export function bjStandOutcome(rd: BjRound, shoe: Shoe): number {
+  const r2: BjRound = JSON.parse(JSON.stringify(rd));
+  const sh = Object.assign(Object.create(Object.getPrototypeOf(shoe)), shoe, { cards: [...shoe.cards] }) as Shoe;
+  while (r2.phase === 'player') bjStand(r2);
+  if (r2.phase === 'dealer') bjDealerPlay(r2, sh);
+  return r2.results.reduce((a, x) => a + x.payout, 0);
+}

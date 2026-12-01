@@ -92,6 +92,7 @@ let timer: ReturnType<typeof setInterval> | null = null;
 export const BASE_INTERVAL = 1500;
 export function startLoop() {
   if (timer) clearInterval(timer);
+  if (tabInactive.value) { timer = null; return; }
   const sp = settings.value.speed;
   if (sp === 0) { timer = null; return; }
   timer = setInterval(() => game.step(), BASE_INTERVAL / sp);
@@ -119,11 +120,49 @@ export function toggleFavorite(id: string) {
 
 // ===== 保存 =====
 let saveTimer: ReturnType<typeof setInterval> | null = null;
-export async function saveNow() { return saveGame(game.s); }
+export async function saveNow() { if (tabInactive.value) return false; return saveGame(game.s); }
+
+// ===== 複数タブ：同じセーブを同時に進めない =====
+// 以前は2つのタブがそれぞれ時間を進めて5秒ごとに保存し、後から保存した方が他方の進行（売買・購入など）を上書きしていた。
+// 新しく開いたタブが「開始」を知らせると、それまでのタブは直ちに保存して停止し、「このタブで続ける」を表示する。
+export const tabInactive = signal(false);
+const TAB_ID = Math.random().toString(36).slice(2, 10);
+const HB_KEY = 'meridian.activeTab';
+let chan: BroadcastChannel | null = null;
+let hbTimer: ReturnType<typeof setInterval> | null = null;
+function goInactive() {
+  if (tabInactive.value) return;
+  try { if (ready.value) saveLocalSync(game.s); } catch { /* noop */ }
+  tabInactive.value = true;
+  if (timer) clearInterval(timer);
+  timer = null;
+  if (saveTimer) clearInterval(saveTimer);
+  saveTimer = null;
+  if (hbTimer) clearInterval(hbTimer);
+  hbTimer = null;
+}
+async function claimTab() {
+  try { chan = new BroadcastChannel('meridian-tab'); } catch { return; }
+  let acked = false;
+  chan.onmessage = (ev) => {
+    const m = ev.data as { type?: string; id?: string; to?: string } | null;
+    if (m?.type === 'hello' && m.id !== TAB_ID) { goInactive(); chan?.postMessage({ type: 'ack', to: m.id }); }
+    else if (m?.type === 'ack' && m.to === TAB_ID) acked = true;
+  };
+  let other = false;
+  try { const hb = JSON.parse(localStorage.getItem(HB_KEY) ?? 'null'); other = !!hb && hb.id !== TAB_ID && Date.now() - hb.t < 4000; } catch { /* noop */ }
+  chan.postMessage({ type: 'hello', id: TAB_ID });
+  // ほかのタブが動いていれば、そのタブが保存し終えるのを待ってから読み込む
+  if (other) { const t0 = Date.now(); while (!acked && Date.now() - t0 < 1500) await new Promise((r) => setTimeout(r, 40)); }
+  const beat = () => { if (!tabInactive.value) try { localStorage.setItem(HB_KEY, JSON.stringify({ id: TAB_ID, t: Date.now() })); } catch { /* noop */ } };
+  beat();
+  hbTimer = setInterval(beat, 1500);
+}
 
 export async function boot() {
   sfx.setVolume(settings.value.muted ? 0 : settings.value.volume);
   applyMotionClass();
+  await claimTab();
   const cloud = await connectCloud();
   setCloudStore(cloud);
   cloudReady.value = !!cloud;
@@ -139,10 +178,10 @@ export async function boot() {
   startLoop();
   saveTimer = setInterval(saveNow, 5000);
   // 閉じる・切り替える瞬間は同期で書き込む（非同期の保存は完了しないことがあるため）
-  const flushSync = () => { saveLocalSync(game.s); void saveGame(game.s, true); };
+  const flushSync = () => { if (tabInactive.value) return; saveLocalSync(game.s); void saveGame(game.s, true); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushSync(); });
   window.addEventListener('pagehide', flushSync);
-  window.addEventListener('beforeunload', () => saveLocalSync(game.s));
+  window.addEventListener('beforeunload', () => { if (!tabInactive.value) saveLocalSync(game.s); });
   window.addEventListener('hashchange', () => { route.value = hashToPath(location.hash); window.scrollTo(0, 0); });
 }
 

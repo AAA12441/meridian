@@ -14,7 +14,7 @@ import { COUNTRY_MAP, MEDIA_SHORT } from '../../engine/wx';
 import { Flag as WxFlag } from '../components/wx/Flag';
 import { CoLogo } from '../components/wx/CompanyLogo';
 import { PhaseTag } from '../components/wx/util';
-import { cls, dayLabel, elapsedLabel, gameDate, pct, px, shortYen, signedYen, tone, yen } from '../format';
+import { cls, dayLabel, elapsedLabel, gameDate, pct, px, shortYen, fitYen, signedYen, tone, yen } from '../format';
 
 const CYCLE_ORDER: CycleState[] = ['recovery', 'expansion', 'boom', 'bubble', 'bust', 'slowdown', 'recession', 'crisis'];
 
@@ -238,7 +238,7 @@ function Hero() {
       <div class="hero-top">
         <div class="hero-total">
           <span class="label">純資産（資産 − 負債）</span>
-          <span class="value"><CountUp value={total} format={(v) => yen(v)} /></span>
+          <span class="value" title={yen(total)}><CountUp value={total} format={(v) => (isMobile.value ? fitYen(v, 1e11) : yen(v))} /></span>
           <div class="hero-deltas">
             <span class={tone(dDay)}>前日比 {signedYen(dDay)}（{pct(prevDay ? dDay / prevDay : 0)}）</span>
             <span class={tone(dRange)}>{RANGES.find((r) => r.k === range)!.l}で {signedYen(dRange)}</span>

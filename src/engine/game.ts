@@ -31,7 +31,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -282,6 +282,10 @@ export class Game implements ConvHost {
     if (c.consensusEps !== undefined) c.consensusEps = d(c.consensusEps);
     if (c.offerPrice !== undefined) c.offerPrice = d(c.offerPrice);
     if (c.action?.price !== undefined) c.action.price = d(c.action.price);
+    // 合併の交換比率（対象1株あたりの存続会社の株数）も分割に合わせる。
+    // 以前は比率を変えず、存続会社が分割すると対象の株主の価値が半分に、対象が分割すると2倍になっていた
+    if (c.action?.ratio !== undefined) c.action.ratio = d(c.action.ratio);
+    for (const x of s.companies) if (x !== c && x.action?.intoId === c.id && x.action.ratio !== undefined) x.action.ratio *= n;
     for (const k of c.candles) { k.o = d(k.o); k.h = d(k.h); k.l = d(k.l); k.c = d(k.c); k.v *= n; }
     for (const t of c.ticks) { t.p = d(t.p); if (t.v) t.v *= n; }
     const h = s.holdings[c.id];
@@ -408,13 +412,16 @@ export class Game implements ConvHost {
   // ===== コンビニ経営（共通ウォレット） =====
   bizPay(amount: number) {
     if (!(amount > 0)) return;
+    const before = this.s.cash;
     if (this.s.cash >= amount) this.s.cash -= amount;
     else { this.s.conv.arrears += amount - this.s.cash; this.s.cash = 0; }
+    this.convFlow(this.s.cash - before);
   }
   bizSpend(amount: number): boolean {
     if (!(amount >= 0) || !Number.isFinite(amount)) return false;
     if (amount > this.s.cash + 1e-9) return false;
     this.s.cash -= amount;
+    this.convFlow(-amount);
     return true;
   }
   bizIncome(amount: number) {
@@ -423,6 +430,16 @@ export class Game implements ConvHost {
     const pay = Math.min(c.arrears, amount);
     c.arrears -= pay;
     this.s.cash += amount - pay;
+    this.convFlow(amount - pay);
+  }
+  /** コンビニ事業の現金の出入りを記録（日次で取引履歴にまとめる） */
+  private convFlow(d: number) { if (d) this.s.conv.cashFlow = (this.s.conv.cashFlow ?? 0) + d; }
+  /** その日のコンビニの現金の出入りのうち、損益として記録した分以外（仕入れ在庫・開業費・売却代金など）を取引履歴に記録する */
+  private flushConvFlow(recorded: number) {
+    const c = this.s.conv;
+    const diff = Math.round((c.cashFlow ?? 0) - recorded);
+    c.cashFlow = 0;
+    if (diff) this.ledger('convInvest', diff < 0 ? 'コンビニ 在庫・開業費などの支出（損益外）' : 'コンビニ 在庫の減少・売却代金など（損益外）', diff);
   }
   news(title: string, body: string, tone: 'pos' | 'neg' | 'neu', importance: 1 | 2 | 3 = 1) {
     pushNews(this.s, { title, body, importance, tone, sectors: [], companies: [], kind: 'macro' });
@@ -505,13 +522,15 @@ export class Game implements ConvHost {
     if (!t.on) return 0;
     t.gain += amount;
     const due = Math.floor(Math.max(0, t.gain) * TAX_RATE);
-    const delta = due - t.withheld;
+    let delta = due - t.withheld;
+    // 現金が足りない分は今回は徴収しない（次に課税される取引の際に差額として徴収する）。
+    // 取引履歴には実際に動いた額を記録する（以前は全額を記録したあとで現金を0に戻していた）
+    if (delta > 0) delta = Math.min(delta, Math.max(0, Math.floor(this.s.cash)));
     if (delta === 0) return 0;
-    t.withheld = due;
+    t.withheld += delta;
     t.paidTotal += delta;
-    this.s.cash += -delta;
+    this.s.cash -= delta;
     this.ledger('tax', delta > 0 ? '譲渡益・配当の源泉徴収' : '税金の還付', -delta);
-    if (this.s.cash < 0) { t.withheld += this.s.cash; t.paidTotal += this.s.cash; this.s.cash = 0; }
     return delta;
   }
   setTax(on: boolean) { this.taxState().on = on; this.afterChange(); }
@@ -748,7 +767,9 @@ export class Game implements ConvHost {
     if (!(amount > 0) || !Number.isFinite(amount)) return false;
     if (amount > this.s.cash + 1e-9) return false;
     this.s.cash -= amount;
-    this.afterChange();
+    // 画面の更新は、呼び出し側が続けて保留記録（casinoPending）を登録したあとに行う。
+    // 以前はここで即座に通知していたため、全額を賭けた瞬間に「資金が尽きました」が出ることがあった
+    queueMicrotask(() => this.afterChange());
     return true;
   }
 
@@ -825,11 +846,17 @@ export class Game implements ConvHost {
       const chainBefore = s.conv.chainHistory.length;
       this.conv.closeDay();
       const ch = s.conv.chainHistory[s.conv.chainHistory.length - 1];
+      let convNet = 0;
       if (ch && s.conv.chainHistory.length !== chainBefore) {
         const net = ch.rev - ch.cogs - ch.waste - ch.wages - ch.rent - ch.util - ch.logi - ch.maint - ch.other + ch.income;
         this.ledger('conv', `コンビニ ${s.conv.stores.length}店舗の日次損益`, net);
+        convNet = Math.round(net);
       }
+      // 損益と現金の差（在庫の積み増し・開業費・店舗売却など）も記録し、取引履歴の合計が現金の動きと一致するようにする
+      this.flushConvFlow(convNet);
       for (const x of this.exts()) x.stepDay(day);
+      // 配当落ち：配当を払った分だけ株価を下げる（ファンドの受取配当もこの前に計算済み）
+      if (day % DAYS_PER_QUARTER === 30) this.exDividend();
     }
     this.wx.tick();
     stepPrices(s, this.rng);
@@ -870,6 +897,19 @@ export class Game implements ConvHost {
     }
   }
 
+  /** 配当落ち（支払日に、1株あたり配当の分だけ株価・当日の基準値を下げる）。
+   *  以前は株価が下がらず、支払日の直前に買って直後に売るだけで配当分の利益を確実に得られた */
+  private exDividend() {
+    for (const c of this.s.companies) {
+      if (c.status !== 'listed' || c.divYield <= 0) continue;
+      const y = c.margin > 0 ? c.divYield : c.divYield * 0.3;
+      const k = Math.max(0.5, 1 - y / 4);
+      c.price = Math.max(1, c.price * k);
+      c.prevClose *= k; c.dayOpen *= k; c.dayHigh *= k; c.dayLow *= k;
+      const lc = c.candles[c.candles.length - 1];
+      if (lc) { lc.o *= k; lc.h *= k; lc.l *= k; lc.c = c.price; }
+    }
+  }
   private payDividends() {
     const s = this.s;
     let sum = 0;
@@ -1163,12 +1203,16 @@ export class Game implements ConvHost {
         const newSh = Math.floor(exact);
         const cash = Math.floor((exact - newSh) * into.price);
         const costMoved = exact > 0 ? h.cost * (newSh / exact) : 0;
-        const hi = (s.holdings[into.id] ??= { shares: 0, reserved: 0, cost: 0 });
-        hi.shares += newSh;
-        hi.cost += costMoved;
+        if (newSh > 0) {
+          const hi = (s.holdings[into.id] ??= { shares: 0, reserved: 0, cost: 0 });
+          hi.shares += newSh;
+          hi.cost += costMoved;
+        }
         s.cash += cash;
+        if (cash > 0) this.ledger('stock', `${c.ticker} 合併の端数の精算`, cash);
         const value = newSh * into.price + cash;
         const realized = cash - (h.cost - costMoved);
+        this.recordClose(realized);
         this.applyTax(realized);
         this.pushTrade(c, 'sell', h.shares, value / h.shares, 0, 'delist', realized);
         if (newSh > 0) this.pushTrade(into, 'buy', newSh, costMoved / newSh, 0, 'delist');
@@ -1178,6 +1222,7 @@ export class Game implements ConvHost {
         const gross = Math.floor(h.shares * settle);
         const realized = gross - h.cost;
         s.cash += gross;
+        this.ledger('stock', `${c.ticker} 上場廃止に伴う精算`, gross);
         this.recordClose(realized);
         this.applyTax(realized);
         this.pushTrade(c, 'sell', h.shares, settle, 0, 'delist', realized);
@@ -1228,7 +1273,9 @@ export class Game implements ConvHost {
 
   /** 破産判定：現金・株式・予約資金がほぼゼロ */
   isBankrupt(): boolean {
-    return this.totalAssets() < 1000 && this.s.orders.length === 0 && this.s.pendingCasino.length === 0;
+    // 結果待ちの馬券・宝くじがある間は破産扱いにしない
+    const openBets = (this.s.racing?.tickets ?? []).some((t) => t.st === 0) || (this.lottery ? this.lottery.openTickets().length > 0 : false);
+    return this.totalAssets() < 1000 && this.s.orders.length === 0 && this.s.pendingCasino.length === 0 && !openBets;
   }
 
   rankName() { return RANKS[this.s.rankIndex].name; }

@@ -32,7 +32,18 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - **セーブ**：既存のセーブを勝手に初期化しない。企業 id を変えない。移行は「足りない項目を追加する」だけにする（`save.ts` の `migrate`、`Game` のコンストラクタ）。形式を変えたら `SAVE_VERSION` を上げ、`tests/wx_migrate.test.ts` のような移行テストを足す
 - **乱数**：世界経済は独自の乱数（`s.wx.rs`）。既存の乱数列を変える変更は、既存テストの期待値を壊すので避ける
 - **未実装を完成済みとして見せない**：準備中の機能はラベルで明示する
+- **共通ウォレット**：現金を動かす処理は必ず取引履歴（`ledger`）に同じ額を記録する（`payCash`／`earnCash`／`ledger`）。コンビニは `bizPay`・`bizSpend`・`bizIncome` が日次でまとめて記録する。`tests/integrity_random.test.ts` が「現金＋注文の拘束金の変化＝履歴の合計」を毎日検査する
+- **画面を離れたら止める**：画面で予約したタイマー・アニメーション・連続音は、アンマウント時に必ず止める（画面外で賭け・処理が続かないように）。中断したラウンドの精算額は常に最新に保つ（保留記録を更新）
+- **複数タブ**：同じセーブを同時に進めない（`store.ts` の `claimTab`）。保存・時間の進行は `tabInactive` のときは行わない
 - **ゲーム時間**：1ティック＝3時間（1日8ティック）、1か月20日、1年240日
+
+## 総合監査（バグ探し）をするとき
+
+- 資金の整合：`npx vitest run tests/integrity_random.test.ts`（長い版は `RANDOM_LONG=1`）。失敗時はシードと直近の操作が表示される
+- 再現テスト：見つけた不具合は `tests/audit_regress.test.ts` に修正前に失敗するテストとして足す
+- ゲーム全体の長期：`CENTURY=1 npx vitest run tests/game_century.test.ts`（約15分）→ `docs/sim/game_century.json`
+- 画面：`python3 scripts/e2e_audit.py http://localhost:4186/ /tmp/audit after`（79画面×11サイズ）、`scripts/e2e_audit_flows.py`、`scripts/e2e_roulette_flow.py`
+- 記録：`docs/BUG_REPORT.md`・`docs/TEST_RESULTS.md`・`docs/PERFORMANCE_REPORT.md`・`docs/SAVE_DATA_SPEC.md`
 
 ## 世界経済を調整するとき
 

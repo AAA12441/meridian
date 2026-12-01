@@ -95,6 +95,10 @@ export function Slots({ theme: tid }: { theme?: string }) {
   const spinLoop = useRef<LoopHandle | null>(null);
   const autoRef = useRef(0);
   autoRef.current = auto;
+  // 画面を離れたあとに予約済みのスピンが動かないようにする（以前はオート中に離れると、画面外で賭け続けていた）
+  const mounted = useRef(true);
+  const timers = useRef<number[]>([]);
+  const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(() => { if (mounted.current) fn(); }, ms)); };
   const lbRef = useRef(lineBet);
   lbRef.current = lineBet;
   const gridRef = useRef(grid);
@@ -109,7 +113,12 @@ export function Slots({ theme: tid }: { theme?: string }) {
   // テーマ変更時はリールを初期化
   useEffect(() => { setGrid(st.map((s, i) => windowAt(s, (i * 7) % s.length))); setRes(null); setBanner(null); setAuto(0); }, [t.id]);
   // 画面を離れたら保留中の払い戻しを確定
-  useEffect(() => () => { spinLoop.current?.stop(); anims.current.forEach((a) => a.cancel()); if (pending.current !== null) { game.casinoResolve(pending.current); pending.current = null; } }, []);
+  useEffect(() => () => {
+    mounted.current = false; autoRef.current = 0;
+    timers.current.forEach((x) => window.clearTimeout(x));
+    spinLoop.current?.stop(); anims.current.forEach((a) => a.cancel());
+    if (pending.current !== null) { game.casinoResolve(pending.current); pending.current = null; }
+  }, []);
 
   const finishRound = (r: SpinResult, payout: number, jackpotWin: number) => {
     if (pending.current !== null) { game.casinoResolve(pending.current); pending.current = null; }
@@ -128,20 +137,27 @@ export function Slots({ theme: tid }: { theme?: string }) {
     if (r.freeSpinsAwarded) toast(`フリースピン ${r.freeSpinsAwarded}回を獲得（配当×${t.freeMult}）`, 'gold');
     // オートプレイ継続
     const fs = game.s.slotFree;
-    if (fs && fs.theme === t.id && fs.left > 0) { setTimeout(() => doSpin(), settings.value.skipAnimations ? 250 : 900); return; }
+    if (fs && fs.theme === t.id && fs.left > 0) { later(() => doSpin(), settings.value.skipAnimations ? 250 : 900); return; }
     if (fs && fs.left <= 0) { toast(`フリースピン終了：合計 ${yen(fs.won)}`, 'gold'); game.s.slotFree = null; game.afterChange(); }
     if (autoRef.current > 0) {
       if (r.bonus || r.freeSpinsAwarded || jackpotWin > 0) { setAuto(0); return; }
       const left = autoRef.current - 1;
+      autoRef.current = left;
       setAuto(left);
-      if (left > 0) setTimeout(() => { if (autoRef.current > 0) doSpin(); }, settings.value.skipAnimations ? 200 : 450);
+      if (left > 0) later(() => { if (autoRef.current > 0) doSpin(); }, settings.value.skipAnimations ? 200 : 450);
     }
   };
 
   const doSpin = () => {
-    if (pending.current !== null) return;
+    if (!mounted.current || pending.current !== null) return;
     const s = game.s;
     const fs = s.slotFree && s.slotFree.theme === t.id && s.slotFree.left > 0 ? s.slotFree : null;
+    // 別のテーマのフリースピンが残っている間は有料スピンをしない（以前は新しいフリースピンで上書きされて消えていた）
+    if (!fs && s.slotFree && s.slotFree.left > 0 && s.slotFree.theme !== t.id) {
+      toast(`${THEME_MAP[s.slotFree.theme]?.name ?? '別のテーマ'}のフリースピンが残っています。先に使い切ってください`, 'neu');
+      setAuto(0); autoRef.current = 0;
+      return;
+    }
     const lb = fs ? fs.lineBet : lbRef.current;
     const bet = lb * PAYLINES.length;
     if (!fs) {
@@ -188,6 +204,7 @@ export function Slots({ theme: tid }: { theme?: string }) {
     spinLoop.current?.stop();
     spinLoop.current = reelSpin(t.sound);
     requestAnimationFrame(() => {
+      if (!mounted.current) return;
       let doneCount = 0;
       anims.current = seqs.map((seq, i) => {
         const el = reelEls.current[i]!;
@@ -300,7 +317,7 @@ export function Slots({ theme: tid }: { theme?: string }) {
             </div>
             <div class="small" style={{ color: pal.low }} aria-live="polite">
               {res && !busy ? (res.payout > 0 || res.jackpot ? `${res.lineWins.length}ライン当選${res.scatters >= 3 ? `・スキャッター${res.scatters}個` : ''}` : 'はずれ') : busy ? '回転中…（ボタンでスキップ）' : 'スピンを押してください'}
-              {otherFree && <span>　{THEME_MAP[otherFree.theme].name}にフリースピンが残っています</span>}
+              {otherFree && <span>　{THEME_MAP[otherFree.theme].name}にフリースピンが残っています（使い切るまで、このテーマでは回せません）</span>}
             </div>
           </div>
           <div class="row" style={{ gap: 6 }}>

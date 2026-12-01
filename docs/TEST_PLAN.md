@@ -11,6 +11,13 @@ npx tsc --noEmit -p .         # 型検査
 npm run build && npx vite preview --port 4173
 python3 scripts/e2e.py        # ブラウザでの総合テスト（Playwright・Chrome）
 python3 scripts/e2e_audio.py  # 音（PC・スマホ・オフライン測定）
+# 総合監査（v12.3〜）
+npx vitest run tests/integrity_random.test.ts tests/audit_regress.test.ts   # 資金の整合（ランダム操作）と監査の再現テスト
+RANDOM_LONG=1 npx vitest run tests/integrity_random.test.ts                 # 5シード×720日（約5分）
+CENTURY=1 npx vitest run tests/game_century.test.ts                          # ゲーム全体の100年×2シード（約15分）→ docs/sim/game_century.json
+python3 scripts/e2e_audit.py http://localhost:4186/ /tmp/audit after         # 全79画面×11サイズのはみ出し・エラー・DOM数
+python3 scripts/e2e_audit_flows.py http://localhost:4186/                    # 複数タブ・スロットのオート中の画面移動
+python3 scripts/e2e_roulette_flow.py http://localhost:4186/                  # ルーレットの二重スピン・スキップ・再読み込み・画面移動
 ```
 
 ## 構成
@@ -27,6 +34,10 @@ python3 scripts/e2e_audio.py  # 音（PC・スマホ・オフライン測定）
 | 経済バランス | `tests/balance_styles.test.ts` | プレイスタイル別の1年、10年の分散プレイ、セーブ容量（圧縮後 1.6MB 未満） |
 | 既存機能 | `tests/engine.test.ts`・`corporate`・`assets`・`conv`・`estate`・`lottery`・`racing`・`casino` など | 株式・IPO・上場廃止・国債・金・コンビニ・不動産・宝くじ・競馬・カジノの各ルール |
 | ブラウザ | `scripts/e2e*.py` | 売買・リロード後の資産一致・コンソールエラーなし・音の動作 |
+| 共通ウォレット（ランダム操作） | `tests/integrity_random.test.ts`・`tests/random_player.ts` | 株・指値・取消・ファンド・店舗・不動産（ローン）・就職・講座・退職・カジノ・宝くじ・競馬・金・国債をランダムに操作し、毎日「現金＋注文の拘束金の変化＝取引履歴の合計」、現金がマイナスにならない、NaN/Infinity なし、45日ごとに保存→読み込みで現金・総資産・負債が変わらないことを検査。失敗時はシードと直近60件の操作を表示 |
+| 監査の再現テスト | `tests/audit_regress.test.ts` | 枠連の不成立返還、同着表示、ローン最終回の延滞（3通り）、退職金、配当落ち、税の徴収順・履歴、合併と分割、ブラックジャックの中断精算、コンビニの未払金の上限、セーブ形式13→14 |
+| ゲーム全体の長期 | `tests/game_century.test.ts`（`CENTURY=1`） | ランダム操作のプレイヤーを入れて1日〜100年。資金の整合・NaN・株価指数の発散・セーブ容量・1ティックの処理時間 |
+| 画面の総合監査 | `scripts/e2e_audit.py` | 79画面×11サイズ（320〜2560px）。コンソールエラー・横はみ出し・画面外の要素・文字の切れ・DOM数・ヒープ |
 
 ## 公平性の確認
 

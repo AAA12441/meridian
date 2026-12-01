@@ -1,10 +1,10 @@
 // 共通ウォレットの取引履歴（すべての事業の入出金）
 export type LedgerCat =
   | 'stock' | 'dividend' | 'tax' | 'bond' | 'gold' | 'conv' | 'casino'
-  | 'estate' | 'estateOp' | 'rent' | 'loan' | 'interest' | 'lottery' | 'racing' | 'fund' | 'salary' | 'bonus' | 'side' | 'edu' | 'living' | 'other';
+  | 'convInvest' | 'estate' | 'estateOp' | 'rent' | 'loan' | 'interest' | 'lottery' | 'racing' | 'fund' | 'salary' | 'bonus' | 'side' | 'edu' | 'living' | 'other';
 
 export const LEDGER_CAT_NAME: Record<LedgerCat, string> = {
-  stock: '株式', dividend: '配当', tax: '税金', bond: '国債', gold: '金', conv: 'コンビニ', casino: 'カジノ',
+  stock: '株式', dividend: '配当', tax: '税金', bond: '国債', gold: '金', conv: 'コンビニ', convInvest: 'コンビニ（在庫・投資）', casino: 'カジノ',
   estate: '不動産売買', estateOp: '不動産経費', rent: '家賃', interest: '利子', loan: 'ローン', lottery: '宝くじ', racing: '競馬', fund: '投資信託', salary: '給与', bonus: '賞与', side: '副業', edu: '教育費', living: '生活費', other: 'その他',
 };
 

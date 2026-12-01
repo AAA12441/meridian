@@ -490,23 +490,27 @@ export class EstateSim implements Extension {
       if (nr !== l.rate) {
         const before = l.payment;
         l.rate = nr;
-        l.payment = annuity(l.balance, l.rate, l.months - l.paidMonths);
+        l.payment = annuity(Math.max(0, l.balance - l.pendingPrin), l.rate, Math.max(1, l.months - l.paidMonths));
         if (l.payment !== before) h.notify(`${l.propName}の変動金利が年${nr.toFixed(2)}%になり、返済額が月${l.payment.toLocaleString()}円に変わりました`, l.payment > before ? 'neg' : 'pos');
       }
     }
     const rm = l.rate / 100 / 12;
-    const interest = Math.round(l.balance * rm);
+    // 延滞中の元本（pendingPrin）は延滞額（overdue）に含まれているので、今月の利息・返済額は残りの元本だけで計算する
+    // （以前は残高全体で計算し、最終回の延滞を返すときに元本を二重に請求していた）
+    const out = Math.max(0, l.balance - l.pendingPrin);
+    const interest = Math.round(out * rm);
     const last = l.months - l.paidMonths <= 1;
-    const pay = last ? l.balance + interest : Math.min(l.payment, l.balance + interest);
+    const pay = last ? out + interest : Math.min(l.payment, out + interest);
     const principal = pay - interest;
     const due = pay + l.overdue;
+    if (due <= 0) { this.closeLoan(l, true); return 0; }
     if (s.cash >= due && h.pay(due, 'loan', `${l.propName} ローン返済${l.overdue ? '（延滞分を含む）' : ''}`)) {
       l.balance -= principal + l.pendingPrin;
       st.cur.interest += interest + (l.overdue - l.pendingPrin);
       st.cur.principal += principal + l.pendingPrin;
       l.paidInterest += interest + (l.overdue - l.pendingPrin);
       l.paidPrincipal += principal + l.pendingPrin;
-      st.stats.interest += interest;
+      st.stats.interest += interest + (l.overdue - l.pendingPrin);
       l.overdue = 0; l.pendingPrin = 0; l.missed = 0;
       l.paidMonths++;
       if (l.balance <= 0 || l.paidMonths >= l.months) this.closeLoan(l, true);
@@ -746,8 +750,11 @@ export class EstateSim implements Extension {
     l.balance -= l.pendingPrin;
     st.cur.interest += l.overdue - l.pendingPrin; st.cur.principal += l.pendingPrin;
     l.paidPrincipal += l.pendingPrin; l.paidInterest += l.overdue - l.pendingPrin;
+    st.stats.interest += l.overdue - l.pendingPrin;
     l.overdue = 0; l.pendingPrin = 0; l.missed = 0;
     st.score = Math.min(850, st.score + 5);
+    // 最終回の延滞を返し終えたら完済
+    if (l.balance <= 0 || l.paidMonths >= l.months) this.closeLoan(l, true);
     this.h.changed();
     return { ok: true };
   }

@@ -7,9 +7,9 @@ import {
 } from 'lucide-preact';
 import { RANKS } from '../engine/data';
 import { CYCLES } from '../engine/data';
-import { game, rev, route, navigate, hrefOf, settings, setSettings, toasts, rankUp, bankrupt, newGame } from './store';
-import { CountUp, Modal } from './components/common';
-import { cls, elapsedLabel, gameDate, signedYen, tone, yen, shortYen } from './format';
+import { game, rev, route, navigate, hrefOf, settings, setSettings, toasts, rankUp, bankrupt, newGame, tabInactive } from './store';
+import { CountUp, Modal, isMobile } from './components/common';
+import { cls, elapsedLabel, gameDate, signedYen, tone, yen, shortYen, fitYen } from './format';
 import { sfx } from './sfx';
 import { MuteButton, TitleScreen } from './components/audio';
 import { Dashboard } from './pages/Dashboard';
@@ -174,7 +174,7 @@ function TopBar() {
       <div class="topbar-inner">
         <div class="tb-total">
           <div class="label">純資産 <span class="rank-chip" title={next ? `次のランク「${next.name}」まで ${yen(next.min - total)}` : '最高ランク'}>{rank.name}</span></div>
-          <div class="value"><CountUp value={total} format={(v) => yen(v)} /></div>
+          <div class="value" title={yen(total)}><CountUp value={total} format={(v) => (isMobile.value ? fitYen(v, 1e12) : yen(v))} /></div>
           <div class="rank-bar" aria-hidden="true"><i style={{ width: `${prog * 100}%` }} /></div>
         </div>
         <div class="tb-stats">
@@ -344,6 +344,24 @@ function RankUp() {
   );
 }
 
+/** 同じゲームを別のタブで開いたとき：このタブは進行と保存を止める */
+function OtherTab() {
+  if (!tabInactive.value) return null;
+  return (
+    <div class="overlay" style={{ zIndex: 300 }}>
+      <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="othertab-t" style={{ width: 'min(420px, 100%)' }}>
+        <div class="modal-body stack">
+          <h2 id="othertab-t" style={{ margin: 0 }}>別のタブで開かれています</h2>
+          <p class="small">同じセーブデータを2つのタブで同時に進めると、片方の進行が上書きされて失われます。このタブでは時間の進行と保存を止めました。</p>
+          <div class="row" style={{ justifyContent: 'flex-end' }}>
+            <button class="btn gold" onClick={() => location.reload()}>このタブで続ける</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Bankrupt() {
   if (!bankrupt.value) return null;
   return (
@@ -411,6 +429,7 @@ export function App() {
       <Toasts />
       <RankUp />
       <Bankrupt />
+      <OtherTab />
       <TitleScreen />
     </div>
   );

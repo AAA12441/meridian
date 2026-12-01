@@ -476,6 +476,9 @@ export class CareerSim implements Extension {
     const st = this.st, a = st.apps.find((x) => x.id === appId);
     if (!a || a.stage !== 'offer' || !a.offer) return ng('承諾できる内定がありません');
     const j = JOB_MAP[a.listing.job];
+    // 内定から入社までの間に必須資格が失効した場合は入社できない（以前は確認していなかった）
+    const lapsed = (j.certs ?? []).filter((c) => !this.hasCert(c));
+    if (lapsed.length) return ng(`必須資格「${lapsed.map((c) => CERT_MAP[c].name).join('・')}」が有効でないため入社できません`);
     if (st.school && st.school.mode === 'full' && !st.school.leave && j.hours > 6 && !a.listing.intern) return ng('全日制の学校に在学中は、フルタイムの仕事に就けません');
     let raise = 0;
     if (negotiate && !a.offer.negotiated) {
@@ -536,7 +539,9 @@ export class CareerSim implements Extension {
     if (!e) return;
     // 退職月の給与（日割り）を精算
     this.payroll(this.day, true);
-    const sev = this.severance(reason === 'layoff' || reason === 'contract' ? 'layoff' : reason === 'bankrupt' ? 'bankrupt' : reason === 'retire' ? 'retire' : 'quit');
+    // 「退職して資産運用に専念」の満額の退職金は、経済的自立を達成している場合だけ（以前は誰でも満額で、
+    // 退職→通常に戻る→再就職を繰り返すと自己都合退職の2倍を受け取れた）
+    const sev = this.severance(reason === 'layoff' || reason === 'contract' ? 'layoff' : reason === 'bankrupt' ? 'bankrupt' : reason === 'retire' && st.fiHit ? 'retire' : 'quit');
     if (sev > 0) { this.h.earn(sev, 'salary', `退職金（${e.name}）`); st.totals.severance += sev; }
     st.history.unshift({ name: e.name, job: e.job, rank: this.rankName(e), start: e.start, end: this.day, reason, pay: this.monthlyPay(e), severance: sev || undefined });
     if (st.history.length > 50) st.history.length = 50;

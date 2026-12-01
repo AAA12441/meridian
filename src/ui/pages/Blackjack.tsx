@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Lightbulb } from 'lucide-preact';
 import {
-  RANK_LABEL, SUITS, Shoe, basicStrategy, bjDealerPlay, bjDeal, bjDouble, bjHit, bjSplit, bjStand, bjValue, canDouble, canSplit, isBlackjack,
+  RANK_LABEL, SUITS, Shoe, basicStrategy, bjStandOutcome, bjDealerPlay, bjDeal, bjDouble, bjHit, bjSplit, bjStand, bjValue, canDouble, canSplit, isBlackjack,
   type BjRound, type Card,
 } from '../../casino/cards';
 import { game, rev, settings, toast } from '../store';
@@ -24,7 +24,9 @@ export function PlayingCard({ c, hidden }: { c: Card; hidden?: boolean }) {
   );
 }
 
-// ページ移動してもハンドが失われないようモジュールで保持（リロード時は保留記録により返金）
+// ページ移動してもハンドが失われないようモジュールで保持。
+// リロードなどでハンドが中断した場合は「その時点で残りのハンドをすべてスタンドした」結果で精算する。
+// （以前は賭け金を全額返していたため、不利な手札を見てからリロードすれば賭けを取り消せた）
 const session: { shoe: Shoe | null; round: BjRound | null; pending: number | null; bet: number; wager: number } = { shoe: null, round: null, pending: null, bet: 1000, wager: 0 };
 
 export function Blackjack() {
@@ -56,7 +58,13 @@ export function Blackjack() {
     if (payout > session.wager) sfx.play('win'); else if (payout > 0) playSfx('cs.return'); else sfx.play('lose');
   };
 
-  const after = () => { if (session.round!.phase === 'dealer') settle(); rerender(); };
+  /** 中断に備えて、今スタンドした場合の払い戻しを保留記録に反映 */
+  const lockIn = () => {
+    const rd = session.round;
+    if (!rd || session.pending === null || rd.phase === 'done') return;
+    game.casinoUpdatePending(session.pending, session.wager, bjStandOutcome(rd, shoe));
+  };
+  const after = () => { if (session.round!.phase === 'dealer') settle(); else lockIn(); rerender(); };
 
   const deal = () => {
     if (session.round && session.round.phase !== 'done') return;
@@ -64,15 +72,16 @@ export function Blackjack() {
     if (!game.casinoDebit(bet)) { sfx.play('error'); toast('現金が足りません', 'neg'); return; }
     session.bet = bet;
     session.wager = bet;
-    session.pending = game.casinoPending('blackjack', bet, bet, 'ハンド中断のため返金');
+    session.pending = game.casinoPending('blackjack', bet, 0, 'ハンド中断（スタンドした扱いで精算）');
     session.round = bjDeal(shoe, bet);
+    lockIn();
     sfx.play('card');
     after();
   };
   const extra = (amount: number) => {
     if (!game.casinoDebit(amount)) { sfx.play('error'); toast('現金が足りません', 'neg'); return false; }
     session.wager += amount;
-    if (session.pending !== null) game.casinoUpdatePending(session.pending, session.wager, session.wager);
+    if (session.pending !== null) game.casinoUpdatePending(session.pending, session.wager, 0);
     return true;
   };
   const act = (a: 'hit' | 'stand' | 'double' | 'split') => {

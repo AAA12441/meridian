@@ -128,7 +128,7 @@
   .conv-metrics > div { align-items: flex-start; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-1); padding: 6px 8px; min-width: 0; }
   .conv-metrics .label { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .conv-metrics .num { font-size: 13px; }
-  .conv-nav { position: sticky; top: calc(var(--top) + env(safe-area-inset-top)); z-index: 20; background: rgba(8, 12, 20, 0.96); backdrop-filter: blur(8px); margin: 0 -10px; padding: 0 10px 8px; }
+  .conv-nav { position: sticky; top: calc(var(--top) + env(safe-area-inset-top)); z-index: 20; background: rgba(8, 12, 20, 0.96); backdrop-filter: blur(8px); margin: 0 calc(-1 * var(--cpad, 10px)); padding: 0 var(--cpad, 10px) 8px; }
   .conv-nav .tabs { overflow-x: auto; scrollbar-width: none; }
   .conv-nav > .row { width: 100%; display: grid !important; grid-template-columns: 1fr auto; }
   .conv-nav > .row .conv-tag { grid-column: 1 / -1; justify-self: start; }

@@ -18,6 +18,8 @@ export function short(v: number): string {
   return `${s}${Math.round(a).toLocaleString('ja-JP')}`;
 }
 export const shortYen = (v: number) => `${v < 0 ? '-' : ''}¥${short(Math.abs(v))}`;
+/** 桁が多すぎて枠に入らないときだけ「兆・億」表記にする（狭い画面の大きな数字用） */
+export const fitYen = (v: number, limit: number) => (Math.abs(v) >= limit ? shortYen(v) : yen(v));
 
 export const cls = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
 export const tone = (v: number) => (v > 0 ? 'up' : v < 0 ? 'down' : 'flat');
