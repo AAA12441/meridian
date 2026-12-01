@@ -244,6 +244,66 @@ export function AssetChart({ assets, index, height = 260 }: { assets: { t: numbe
   return <div ref={el} style={{ height, position: 'relative' }} />;
 }
 
+/** 資産の内訳の分類（ダッシュボードのグラフ） */
+export type MixKey = 'c' | 's' | 'f' | 'b' | 'k' | 'e' | 'o';
+export const MIX_CATS: { k: MixKey; label: string; color: string }[] = [
+  { k: 's', label: '株式', color: '#d1a954' },
+  { k: 'f', label: '投資信託', color: '#4fc4b4' },
+  { k: 'b', label: '国債・金', color: '#5b8def' },
+  { k: 'k', label: '事業', color: '#f2a65a' },
+  { k: 'e', label: '不動産', color: '#8c74e0' },
+  { k: 'o', label: 'その他', color: '#c9a2d8' },
+  { k: 'c', label: '現金', color: '#7d8aa0' },
+];
+type MixPoint = { t: number } & Record<MixKey | 'd', number>;
+/**
+ * 資産の内訳のグラフ。mode='stack' は分類ごとの積み上げ（線は純資産）、分類キーならその分類だけの推移
+ * 積み上げは上の層から順に「その層までの合計」を塗りつぶして重ねる
+ */
+export function AssetMixChart({ points, mode, height = 260 }: { points: MixPoint[]; mode: 'stack' | MixKey; height?: number }) {
+  const el = useRef<HTMLDivElement>(null);
+  const st = useRef<{ chart: IChartApi; layers: ISeriesApi<any>[]; net?: ISeriesApi<'Line'>; len: number } | null>(null);
+  useEffect(() => {
+    const node = el.current!;
+    const chart = createChart(node, { ...baseOptions(node, false), height, localization: { timeFormatter: (t: Time) => timeLabel(t as number, false), priceFormatter: (p: number) => `¥${Math.round(p).toLocaleString('ja-JP')}` } } as any);
+    const layers: ISeriesApi<any>[] = [];
+    let net: ISeriesApi<'Line'> | undefined;
+    if (mode === 'stack') {
+      // 上の層（合計の大きい層）から描き、下の層で塗り重ねる
+      for (let i = MIX_CATS.length - 1; i >= 0; i--) {
+        const c = MIX_CATS[i];
+        layers.push(chart.addSeries(AreaSeries, { lineColor: c.color, topColor: c.color, bottomColor: c.color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }));
+      }
+      net = chart.addSeries(LineSeries, { color: '#ffffff', lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
+    } else {
+      const c = MIX_CATS.find((x) => x.k === mode)!;
+      layers.push(chart.addSeries(AreaSeries, { lineColor: c.color, topColor: c.color + '55', bottomColor: c.color + '00', lineWidth: 2, priceLineVisible: false }));
+    }
+    st.current = { chart, layers, net, len: 0 };
+    const ro = new ResizeObserver(() => chart.applyOptions({ width: node.clientWidth }));
+    ro.observe(node);
+    return () => { ro.disconnect(); chart.remove(); st.current = null; };
+  }, [mode]);
+  useEffect(() => {
+    const S = st.current;
+    if (!S || !points.length) return;
+    const m = new Map<number, MixPoint>();
+    for (const p of points) m.set(p.t, p);
+    const pts = [...m.values()].sort((a, b) => a.t - b.t);
+    const time = (p: MixPoint) => p.t as UTCTimestamp;
+    if (mode === 'stack') {
+      S.layers.forEach((ser, j) => {
+        const i = MIX_CATS.length - 1 - j;
+        ser.setData(pts.map((p) => ({ time: time(p), value: MIX_CATS.slice(0, i + 1).reduce((a, x) => a + Math.max(0, p[x.k]), 0) })));
+      });
+      S.net!.setData(pts.map((p) => ({ time: time(p), value: MIX_CATS.reduce((a, x) => a + p[x.k], 0) - p.d })));
+    } else S.layers[0].setData(pts.map((p) => ({ time: time(p), value: p[mode] })));
+    if (pts.length !== S.len) S.chart.timeScale().fitContent();
+    S.len = pts.length;
+  }, [mode, points]);
+  return <div ref={el} style={{ height, position: 'relative' }} />;
+}
+
 /** 日付つきの系列（世界経済の四半期データなど）を描く汎用の折れ線 */
 export interface DaySeries { name: string; color: string; data: { d: number; v: number }[]; area?: boolean; scale?: 'left' | 'right' }
 export function SeriesChart({ series, height = 220, fmt = (v: number) => v.toFixed(2), base, xfmt }: { series: DaySeries[]; height?: number; fmt?: (v: number) => string; base?: number; /** 横軸の表示（日付以外の軸に使う。d は data の d） */ xfmt?: (d: number) => string }) {

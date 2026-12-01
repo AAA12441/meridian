@@ -31,7 +31,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -221,6 +221,8 @@ export class Game implements ConvHost {
       investAssets: () => g.stockValue() + (g.funds ? g.funds.assets() : 0) + g.bondValue() + g.goldValue(),
     };
     this.career = new CareerSim(ch);
+    // 資産の内訳の推移（v11）：旧セーブは今日から記録を始める
+    this.s.assetMix ??= [];
     // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
     setConvEventTraffic((st, d) => {
       let m = st === g.s && g.racing.isBigRaceDay(d) ? 1.06 : 1;
@@ -338,6 +340,14 @@ export class Game implements ConvHost {
   }
   /** 純資産（資産 − 負債）。ランクや資産推移はこの値 */
   totalAssets(): number { return this.grossAssets() - this.liabilities(); }
+  /** いまの資産の内訳（ダッシュボードのグラフ用） */
+  assetMixNow(t: number): import('./types').AssetMixPoint {
+    const s = this.s, R = Math.round;
+    const funds = this.funds ? this.funds.assets() : 0;
+    const estate = this.estate ? this.estate.assets() : 0;
+    const other = s.reservedCash + (this.lottery ? this.lottery.assets() : 0) + (this.racing ? this.racing.assets() : 0) + (this.career ? this.career.assets() : 0);
+    return { t, c: R(s.cash), s: R(this.stockValue()), f: R(funds), b: R(this.bondValue() + this.goldValue()), k: R(this.conv.valuation()), e: R(estate), o: R(other), d: R(this.liabilities()) };
+  }
   /** 資産の合計（負債を引く前） */
   grossAssets(): number { return this.s.cash + this.s.reservedCash + this.stockValue() + this.bondValue() + this.goldValue() + this.conv.valuation() + this.exts().reduce((a, x) => a + x.assets(), 0); }
   /** 負債の合計（不動産ローンなど） */
@@ -817,6 +827,8 @@ export class Game implements ConvHost {
       const total = this.totalAssets();
       s.assetHistory.push({ t: dayTime(day), v: total });
       if (s.assetHistory.length > MAX_ASSET_POINTS) s.assetHistory.splice(0, s.assetHistory.length - MAX_ASSET_POINTS);
+      (s.assetMix ??= []).push(this.assetMixNow(dayTime(day)));
+      if (s.assetMix.length > MAX_ASSET_POINTS) s.assetMix.splice(0, s.assetMix.length - MAX_ASSET_POINTS);
       s.indexHistory.push({ t: dayTime(day), v: marketIndex(s) });
       if (s.indexHistory.length > MAX_ASSET_POINTS) s.indexHistory.splice(0, s.indexHistory.length - MAX_ASSET_POINTS);
       this.trackCrisis(total);

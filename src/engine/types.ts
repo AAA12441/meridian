@@ -178,6 +178,8 @@ export interface Settings {
 }
 
 export interface AssetPoint { t: number; v: number }
+/** 資産の内訳の推移（1日1点・円・整数）。c 現金 s 株式 f 投資信託 b 国債・金 k 事業（コンビニ） e 不動産 o その他（拘束中・未受取の賞金） d 負債 */
+export interface AssetMixPoint { t: number; c: number; s: number; f: number; b: number; k: number; e: number; o: number; d: number }
 
 export interface GameState {
   version: number;
@@ -225,6 +227,8 @@ export interface GameState {
   stats: Stats;
   achievements: Record<string, number>; // id -> 達成tick
   assetHistory: AssetPoint[];
+  /** 資産の内訳の推移（v11） */
+  assetMix?: AssetMixPoint[];
   indexHistory: AssetPoint[];
   nextId: number;
   rankIndex: number;

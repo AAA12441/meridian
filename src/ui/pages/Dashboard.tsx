@@ -7,7 +7,7 @@ import { goldAsk } from '../../engine/gold';
 import { dayChange, marketIndex } from '../../engine/market';
 import type { CycleState } from '../../engine/types';
 import { game, hrefOf, navigate, rev } from '../store';
-import { AssetChart } from '../components/charts';
+import { AssetChart, AssetMixChart, MIX_CATS, type MixKey } from '../components/charts';
 import { CountUp, Empty, Logo, Spark, isMobile } from '../components/common';
 import { NewsList } from './News';
 import { COUNTRY_MAP, MEDIA_SHORT } from '../../engine/wx';
@@ -206,6 +206,8 @@ function Hero() {
   const g = game;
   const s = g.s;
   const [range, setRange] = useState('3m');
+  const [view, setView] = useState<'total' | 'stack' | MixKey>(() => { try { return (localStorage.getItem('meridian.dashView') as any) || 'total'; } catch { return 'total'; } });
+  const pickView = (v: typeof view) => { setView(v); try { localStorage.setItem('meridian.dashView', v); } catch { /* 保存できなくても表示は切り替える */ } };
   const total = g.totalAssets();
   const hist = s.assetHistory;
   const prevDay = hist.length > 1 ? hist[hist.length - 2].v : START_CASH;
@@ -217,6 +219,7 @@ function Hero() {
   const parts = [
     { label: '現金', value: s.cash, color: '#7d8aa0' },
     { label: '株式', value: g.stockValue(), color: 'var(--gold)' },
+    { label: '投資信託', value: g.funds ? g.funds.assets() : 0, color: '#4fc4b4' },
     { label: '国債', value: g.bondValue(), color: '#5b8def' },
     { label: '金', value: g.goldValue(), color: '#e8c547' },
     { label: 'コンビニ', value: Math.max(0, g.bizValue()), color: '#f2a65a' },
@@ -225,6 +228,11 @@ function Hero() {
     { label: '注文・申込で拘束中', value: s.reservedCash, color: '#8a6c30' },
   ].filter((p) => p.value > 0.5);
   const sum = parts.reduce((a, p) => a + p.value, 0) || 1;
+  // 内訳の推移：記録＋いまの値
+  const mixHist = s.assetMix ?? [];
+  const mixNow = g.assetMixNow((mixHist[mixHist.length - 1]?.t ?? hist[hist.length - 1].t) + 1);
+  const mixLive = [...mixHist, mixNow];
+  const mixShown = n ? mixLive.slice(-n - 1) : mixLive;
   return (
     <section class="panel hero-panel span-12">
       <div class="hero-top">
@@ -247,11 +255,22 @@ function Hero() {
           </ul>
         </div>
       </div>
+      <div class="hero-views" role="group" aria-label="グラフの表示">
+        {([['total', '総資産'], ['stack', '内訳'], ...MIX_CATS.map((c) => [c.k, c.label])] as [string, string][]).map(([k, l]) => {
+          const col = MIX_CATS.find((c) => c.k === k)?.color;
+          return <button class={cls('chip', view === k && 'on')} aria-pressed={view === k} onClick={() => pickView(k as any)}>{col && <i class="dot" style={{ background: col }} />}{l}</button>;
+        })}
+      </div>
       <div class="hero-chart-head">
-        <span class="tiny sub"><span class="gold">━</span> 総資産　<span style={{ color: '#5b8def' }}>━</span> 総合指数</span>
+        <span class="tiny sub">{view === 'total' ? <><span class="gold">━</span> 総資産　<span style={{ color: '#5b8def' }}>━</span> 総合指数</> : view === 'stack' ? <>分類ごとの積み上げ　<span style={{ color: '#fff' }}>━</span> 純資産（負債を引いた額）</> : <>{MIX_CATS.find((c) => c.k === view)!.label}の評価額{mixNow ? `：${yen(mixNow[view as MixKey])}` : ''}</>}</span>
         <div class="seg" role="group" aria-label="表示期間">{RANGES.map((r) => <button class={cls(range === r.k && 'on')} aria-pressed={range === r.k} onClick={() => setRange(r.k)}>{r.l}</button>)}</div>
       </div>
-      <div class="hero-chart"><AssetChart key={range} assets={shown} index={n ? s.indexHistory.slice(-n - 1) : s.indexHistory} height={isMobile.value ? 200 : 260} /></div>
+      {view === 'total'
+        ? <div class="hero-chart"><AssetChart key={range} assets={shown} index={n ? s.indexHistory.slice(-n - 1) : s.indexHistory} height={isMobile.value ? 200 : 260} /></div>
+        : <div class="hero-chart">
+            {mixShown.length < 3 && <p class="tiny sub" style={{ marginBottom: 4 }}>内訳の記録はこの版から始まります（1日1点）。時間が進むとグラフが伸びていきます。</p>}
+            <AssetMixChart key={`${range}:${view}`} points={mixShown} mode={view as 'stack' | MixKey} height={isMobile.value ? 200 : 260} />
+          </div>}
     </section>
   );
 }
