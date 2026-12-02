@@ -1,8 +1,9 @@
 /* パーソナルアドバイザー（接頭辞 av-）。既存の暗い面と金の差し色に合わせ、書面のような静かな見た目にする */
 .av-app { display: grid; gap: 14px; }
 .av-face { flex: none; border-radius: 50%; display: block; }
-.av-id { display: flex; align-items: center; gap: 14px; padding: 16px; }
-.av-id .who { min-width: 0; flex: 1; }
+.av-id { display: flex; align-items: center; gap: 14px; padding: 16px; flex-wrap: wrap; }
+.av-id .who { min-width: 0; flex: 1 1 200px; }
+.av-id-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .av-id .name { font-size: 18px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.25; }
 .av-id .role { color: var(--sub); font-size: 12.5px; }
 .av-id .motto { margin-top: 4px; font-size: 13px; color: var(--gold-2); }
@@ -148,7 +149,10 @@
 }
 @media (max-width: 520px) {
   .av-tbl table { min-width: 340px; }
-  .av-tbl th:first-child, .av-tbl td:first-child { min-width: 92px; }
+  .av-tbl th:first-child, .av-tbl td:first-child { min-width: 116px; }
+  .av-id-acts { flex: 1 1 100%; }
+  .av-id-acts .btn { flex: 1 1 0; min-height: 44px; }
+  .av-id .who { flex: 1 1 0; }
   .av-tbl th, .av-tbl td { padding: 6px 7px; }
   .av-tiers { grid-template-columns: 1fr; }
   .av-id { padding: 14px; }
@@ -202,4 +206,20 @@
   .av-qty input { flex: 1; min-width: 90px; }
   .av-acts2 .btn { flex: 1 1 46%; min-height: 44px; }
   .av-qty .btn { height: 44px; min-width: 44px; }
+}
+
+/* 列の多い表：PCは全部、スマホは主な列だけ（残りは詳細・内訳で見られる） */
+.av-tbl-perf table { min-width: 720px; } .av-tbl-props table { min-width: 640px; } .av-tbl-done table { min-width: 760px; }
+@media (max-width: 900px) {
+  .av-tbl-perf table, .av-tbl-cmp table, .av-tbl-props table { min-width: 0; }
+  .av-tbl-perf :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(6), :nth-child(7), :nth-child(8), :nth-child(9)) { display: none; }
+  .av-tbl-cmp :is(th, td):is(:nth-child(2), :nth-child(3)) { display: none; }
+  .av-tbl-props :is(th, td):is(:nth-child(3), :nth-child(5), :nth-child(6)) { display: none; }
+  .av-tbl-done table { min-width: 500px; }
+  .av-tbl-done :is(th, td):is(:nth-child(2), :nth-child(5), :nth-child(7), :nth-child(9)) { display: none; }
+  .av-tbl td { white-space: normal; }
+  .av-tbl th { white-space: nowrap; }
+  .av-tbl td:not(:first-child) { white-space: nowrap; }
+  .av-tbl-props td:nth-child(4) { white-space: normal; }
+  .av-tbl-cmp th:nth-child(4) { white-space: normal; }
 }

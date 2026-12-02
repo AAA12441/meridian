@@ -2,7 +2,7 @@
 // 注文はプレイヤーが「注文を確定する」を押したときだけ、既存の売買処理で実行する
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { ArrowRight, Check, Minus, Plus } from 'lucide-preact';
-import { Empty, Modal } from '../../components/common';
+import { Empty, Modal, isMobile } from '../../components/common';
 import type { PersonaId, Proposal } from '../../../engine/advisor/types';
 import { EVAL_DAYS, EVAL_MAIN, PERSONAS, PERSONA_MAP, PROP_KIND, PROP_STATUS } from '../../../engine/advisor/defs';
 import { diffAt, evalDone, isOpen, OPEN_BY_RANK } from '../../../engine/advisor/trade';
@@ -27,7 +27,7 @@ function Facts({ p }: { p: Proposal }) {
   const q = p.side === 'sell' && held > 0 ? game.quote(p.cid, 'sell', Math.min(p.qty, held)) : null;
   const rows: [string, string, string?][] = [
     ['提案日時', `${dayLabel(p.d)} ${(p.tick % 8) * 3}時`], [p.t === 'fund' ? '提案時の基準価額' : '提案時の株価', yen(p.px0, p.px0 < 1000 ? 1 : 0)], [p.t === 'fund' ? '現在の基準価額' : '現在の株価', `${yen(now, now < 1000 ? 1 : 0)}（${sp(now / p.px0 - 1)}）`, tone(now - p.px0)],
-    ['平均取得単価', held > 0 ? yen(avg, avg < 1000 ? 1 : 0) : '—'], ['現在の保有株数', p.t === 'fund' ? `評価額 ${shortYen(game.funds.holdingValue(p.cid))}` : `${held.toLocaleString('ja-JP')}株`],
+    ['平均取得単価', held > 0 ? yen(avg, avg < 1000 ? 1 : 0) : '—'], [p.t === 'fund' ? '現在の保有額' : '現在の保有株数', p.t === 'fund' ? shortYen(game.funds.holdingValue(p.cid)) : `${held.toLocaleString('ja-JP')}株`],
     [p.side === 'hold' ? '対象の株数' : `推奨${p.side === 'buy' ? '購入' : '売却'}${p.t === 'fund' ? '額' : '株数'}`, p.t === 'fund' ? yen(p.qty) : `${p.qty.toLocaleString('ja-JP')}株`], ['推奨売買金額', yen(p.amt)],
     ['現在の含み損益', held > 0 ? `${signedYen(pl)}（${sp(pl / h!.cost)}）` : '—', tone(pl)], ['売却した場合の確定損益', q && held > 0 ? signedYen(q.total - avg * q.qty) : '—', q ? tone(q.total - avg * q.qty) : ''],
     ['想定保有期間', p.horizon ? `約${p.horizon >= 240 ? `${p.horizon / 240}年` : `${Math.round(p.horizon / 20)}か月`}` : '—'], ['提案の有効期限', dayLabel(p.expire)], ['優先度', ['', '通常', '高', '最優先'][p.prio]],
@@ -146,8 +146,8 @@ export function DoneTab() {
       <section class="panel span-12">
         <div class="panel-head"><h2>実行済みの取引</h2><span class="tiny sub">{rows.length}件</span></div>
         {rows.length ? (
-          <div class="av-tbl" style={{ margin: 12 }} tabIndex={0} role="region" aria-label="実行済みの取引">
-            <table style={{ minWidth: 760 }}>
+          <div class="av-tbl av-tbl-done" style={{ margin: 12 }} tabIndex={0} role="region" aria-label="実行済みの取引">
+            <table>
               <thead><tr><th>銘柄</th><th>提案</th><th>約定日</th><th>株数/金額</th><th>提案時の価格</th><th>約定価格</th><th>手数料</th><th>実現損益</th><th>現在値</th><th>未実現損益</th><th>収益率</th></tr></thead>
               <tbody>{rows.map(({ p, x }) => { const now = curPx(p), buy = p.side === 'buy'; const sh = p.t === 'fund' ? x.amt / x.px : x.qty; const un = buy ? sh * (now - x.px) - x.fee : null; return (
                 <tr class="go" onClick={() => navigate(`/advisor/prop/${p.id}`)}>
@@ -168,7 +168,7 @@ export function DoneTab() {
 function LineChart({ series, h = 180 }: { series: { label: string; color: string; pts: [number, number][] }[]; h?: number }) {
   const all = series.flatMap((s) => s.pts);
   if (all.length < 2) return <Empty>記録が増えるとグラフを表示します。</Empty>;
-  const W = 600, L = 54, R = 10, T = 10, B = 22;
+  const W = isMobile.value ? 360 : 600, L = 54, R = 10, T = 10, B = 22;
   const x0 = Math.min(...all.map((p) => p[0])), x1 = Math.max(...all.map((p) => p[0]), x0 + 1);
   const y0 = Math.min(0, ...all.map((p) => p[1])), y1 = Math.max(0, ...all.map((p) => p[1]), y0 + 1);
   const X = (v: number) => L + ((v - x0) / (x1 - x0)) * (W - L - R), Y = (v: number) => T + (1 - (v - y0) / (y1 - y0)) * (h - T - B);
@@ -222,8 +222,8 @@ export function PerfTab() {
     <div class="grid g-12">
       <section class="panel span-12">
         <div class="panel-head"><h2>アドバイザー別の成績</h2><div class="seg" role="group" aria-label="期間">{PERIODS.map(([n, l]) => <button class={cls(per === n && 'on')} aria-pressed={per === n} onClick={() => setPer(n)}>{l}</button>)}</div></div>
-        <div class="av-tbl" style={{ margin: 12 }} tabIndex={0} role="region" aria-label="アドバイザー別の成績">
-          <table style={{ minWidth: 720 }}>
+        <div class="av-tbl av-tbl-perf" style={{ margin: 12 }} tabIndex={0} role="region" aria-label="アドバイザー別の成績">
+          <table>
             <thead><tr><th>アドバイザー</th><th>提案数</th><th>採用率</th><th>成功率</th><th>従った場合の差額</th><th>回避した損失</th><th>取り逃がした利益</th><th>買い提案の平均</th><th>市場平均</th></tr></thead>
             <tbody>
               {[null, ...PERSONAS.map((p) => p.id)].map((id) => { const x = adv.perf(id, from); return (
@@ -236,7 +236,7 @@ export function PerfTab() {
             </tbody>
           </table>
         </div>
-        <div class="av-fine">成功率＝提案から1か月後に「従った場合」が「従わなかった場合」を上回った提案の割合。1か月たっていない提案は含めません。担当外のアドバイザーの成績は、同じ時期に出した参考提案（注文はできません）の追跡です。行を選ぶと下の内訳が切り替わります。過去の成績は、今後の成績を約束するものではありません。</div>
+        <div class="av-fine">成功率＝提案から1か月後に「従った場合」が「従わなかった場合」を上回った提案の割合。1か月たっていない提案は含めません。担当外のアドバイザーの成績は、同じ時期に出した参考提案（注文はできません）の追跡です。行を選ぶと下の内訳が切り替わります（スマホでは主な列だけを表示し、残りは下の内訳に出します）。過去の成績は、今後の成績を約束するものではありません。</div>
       </section>
       <section class="panel span-12">
         <div class="panel-head"><h2>{who ? <><Face id={who} size={22} />{PERSONA_MAP[who].name}の成績</> : '全員の合計'}</h2>{who && who !== adv.st.persona && <button class="btn sm" onClick={() => { adv.setPersona(who); toast(`担当を${PERSONA_MAP[who].name}に変更しました`, 'neu'); }}>この人を担当にする</button>}</div>
@@ -279,8 +279,8 @@ export function PropsTab() {
     <section class="panel">
       <div class="panel-head"><h2>過去の提案</h2><div class="seg" role="group" aria-label="絞り込み">{([['mine', '自分への提案'], ['adopted', '採用した'], ['no', '採用しなかった'], ['all', '参考提案も含む']] as const).map(([k, l]) => <button class={cls(f === k && 'on')} aria-pressed={f === k} onClick={() => setF(k)}>{l}</button>)}</div></div>
       {list.length ? (
-        <div class="av-tbl" style={{ margin: 12 }} tabIndex={0} role="region" aria-label="過去の提案">
-          <table style={{ minWidth: 640 }}>
+        <div class="av-tbl av-tbl-props" style={{ margin: 12 }} tabIndex={0} role="region" aria-label="過去の提案">
+          <table>
             <thead><tr><th>銘柄</th><th>提案</th><th>提案日</th><th>対応</th><th>提案時</th><th>現在</th><th>1か月後の差額</th></tr></thead>
             <tbody>{list.slice(0, 150).map((p) => { const e = p.ev[K], now = curPx(p); return (
               <tr class="go" onClick={() => navigate(`/advisor/prop/${p.id}`)}>
@@ -307,7 +307,7 @@ export function PropDetail({ id }: { id: number }) {
   const evs = EVAL_DAYS.filter(([n]) => p.ev[String(n)]).map(([n]) => [p.d + n, p.ev[String(n)].px] as [number, number]);
   const have = pts.filter((x) => x[0] >= p.d - 30);
   const series = have.length > 1 && have[0][0] <= p.d ? have : [[p.d, p.px0] as [number, number], ...evs, ...(evalDone(p) ? [] : [[game.day, curPx(p)] as [number, number]])].sort((a, b) => a[0] - b[0]);
-  const W = 600, H = 200, L = 54, R = 10, T = 12, B = 22;
+  const W = isMobile.value ? 360 : 600, H = isMobile.value ? 210 : 200, L = 54, R = 10, T = 12, B = 22;
   const x0 = Math.min(...series.map((s) => s[0]), p.d), x1 = Math.max(...series.map((s) => s[0]), p.d + 1), y0 = Math.min(...series.map((s) => s[1]), p.px0) * 0.98, y1 = Math.max(...series.map((s) => s[1]), p.px0) * 1.02;
   const X = (v: number) => L + ((v - x0) / (x1 - x0)) * (W - L - R), Y = (v: number) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
   const liveDiff = Math.round(diffAt(game, p, curPx(p)));
@@ -329,8 +329,8 @@ export function PropDetail({ id }: { id: number }) {
       </section>
       <section class="panel">
         <div class="panel-head"><h2>従った場合と従わなかった場合</h2><span class={cls('num', tone(liveDiff))}>いま {sgn(liveDiff)}</span></div>
-        <div class="av-tbl" style={{ margin: 12 }} tabIndex={0} role="region" aria-label="期間ごとの比較">
-          <table><thead><tr><th>時点</th><th>そのときの価格</th><th>提案時との差</th><th>従った場合 − 従わなかった場合</th><th>評価</th></tr></thead>
+        <div class="av-tbl av-tbl-cmp" style={{ margin: 12 }} tabIndex={0} role="region" aria-label="期間ごとの比較">
+          <table><thead><tr><th>時点</th><th>そのときの価格</th><th>提案時との差</th><th>差額（従った − 従わなかった）</th><th>評価</th></tr></thead>
             <tbody>{EVAL_DAYS.map(([n, label]) => { const e = p.ev[String(n)]; return <tr><td>{label}</td><td>{e ? yen(e.px, 1) : '—'}</td><td class={e ? tone(e.px - p.px0) : ''}>{e ? sp(e.px / p.px0 - 1) : '—'}</td><td class={e ? tone(e.diff) : ''}>{e ? sgn(e.diff) : `あと${Math.max(0, p.d + n - game.day)}日`}</td><td>{e ? diffWord(p, e.diff) : '評価前'}</td></tr>; })}</tbody></table>
         </div>
         <div class="av-fine">

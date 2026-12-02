@@ -58,7 +58,11 @@ with sync_playwright() as p:
         v0 = pg.locator('.av-tbl tbody tr').last.inner_text()
         pg.locator('.av-inputs input').first.fill('900000'); pg.wait_for_timeout(300)
         check(pg.locator('.av-tbl tbody tr').last.inner_text() != v0, f'{tag}: 前提を変えても試算が変わらない')
-        for sub in ['', '/chat', '/notices', '/goals', '/plan', '/contract', '/log']:
+        # 担当者の名前が押しつぶされて縦書きにならないこと（売買提案のボタンが並んだとき）
+        pg.evaluate("() => { const g = window.__game; g.s.cash = 9e6; for (let i = 0; i < 8 * 3; i++) g.step(); g.afterChange(); }"); go('/advisor')
+        box = pg.evaluate("(() => { const r = document.querySelector('.av-id .name').getBoundingClientRect(); return [r.width, r.height]; })()")
+        check(box[0] >= 120 and box[1] <= 70, f'{tag}: 担当者名の欄がつぶれている {box}')
+        for sub in ['', '/trade', '/done', '/perf', '/props', '/chat', '/notices', '/goals', '/plan', '/contract', '/log']:
             go('/advisor' + sub)
             check(pg.evaluate("document.documentElement.scrollWidth") <= w, f'{tag}: {sub or "/"} が横にはみ出す')
             small = pg.evaluate("[...document.querySelectorAll('.av-app button')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.height < 24); }).length")

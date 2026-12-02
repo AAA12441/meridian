@@ -47,7 +47,7 @@ function Overview() {
             <div class="role">{P.title}・専門：{P.field}</div>
             <div class="motto">「{P.motto}」</div>
           </div>
-          <div class="row" style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <div class="av-id-acts">
             {adv.proposals().length > 0 && <button class="btn" onClick={() => navigate('/advisor/trade')}>売買提案 {adv.proposals().length}件<ArrowRight /></button>}
             <button class="btn gold" onClick={() => navigate('/advisor/chat')}><MessagesSquare />相談する</button>
           </div>
