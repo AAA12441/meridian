@@ -97,8 +97,8 @@
 .rl-recent .rl-hist span { flex: none; width: 24px; height: 24px; font-size: 11px; font-family: var(--display); }
 .rl-recent .rl-hist span.latest { box-shadow: 0 0 0 2px #f0d48f; }
 .rl-hist span.red { background: #b51f30; } .rl-hist span.black { background: #171717; border: 1px solid #3a3a3a; } .rl-hist span.green { background: #126044; }
-.rl-num { font-family: var(--display); font-size: 21px; font-weight: 700; fill: #f2ebdd; pointer-events: none; }
-.rl-out { font-family: var(--display); font-size: 15px; font-weight: 700; letter-spacing: 0.04em; fill: #f2ebdd; pointer-events: none; }
+.rl-num { font-family: var(--mono); font-size: 17px; font-weight: 500; fill: #f6f1e4; pointer-events: none; }
+.rl-out { font-family: var(--sans); font-size: 15px; font-weight: 600; fill: #f0e6cc; pointer-events: none; }
 .rl-out-sub { font-family: var(--sans); font-size: 10.5px; fill: rgba(242, 235, 221, 0.7); pointer-events: none; }
 .rl2-tablewrap { border-radius: 6px; }
 .rl-table.vertical { width: 100%; max-width: 380px; margin: 0 auto; }

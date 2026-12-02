@@ -15,11 +15,12 @@ export type SpinMode = 'normal' | 'reduced' | 'instant';
 export interface WheelHandle { run: (result: number, mode: SpinMode, onDone: () => void) => void; finish: () => void }
 
 // 盤の寸法（外周の半径 R に対する比）
+// v12.4.9：見た目を v12.2 より前の平面の盤に戻した（外枠・8つのダイヤモンド・ポケット・金のスポーク）
 const G = {
-  rim: 1, rimIn: 0.935, track: 0.905, trackIn: 0.862, defl: 0.79, rotor: 0.705,
-  ring: 0.625, pocketIn: 0.505, cone: 0.5, ball: 0.03,
+  rim: 1, rimIn: 0.86, track: 0.92, trackIn: 0.86, defl: 0.93, rotor: 0.84,
+  ring: 0.62, pocketIn: 0.5, cone: 0.5, ball: 0.032,
 };
-const POCKET = { red: '#b51f30', black: '#171717', green: '#126044' };
+const POCKET = { red: '#a8242f', black: '#14191f', green: '#0d6b45' };
 /** 指で操作する端末（スマホ・タブレット） */
 const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const TILT = 0.6;       // 斜め視点の縦の縮み
@@ -34,174 +35,62 @@ function layer(px: number) {
   return c;
 }
 
-/** 静止部分：木枠・真鍮の縁・ボールトラック・斜面・ディフレクター */
-function drawBowl(R: number, dpr: number, lite: boolean) {
+/** 静止部分：外枠・ボールの走る溝・ダイヤモンド（ボールが当たる位置に置く） */
+function drawBowl(R: number, dpr: number, _lite: boolean) {
   const cv = layer(R * 2 * dpr);
   const x = cv.getContext('2d')!;
   x.scale(dpr, dpr); x.translate(R, R);
-  // 木枠（マホガニー）
-  const wood = x.createRadialGradient(0, 0, R * 0.86, 0, 0, R);
-  wood.addColorStop(0, '#2a140d'); wood.addColorStop(0.55, '#5a2f20'); wood.addColorStop(0.85, '#4b281d'); wood.addColorStop(1, '#2b150e');
-  x.fillStyle = wood; x.beginPath(); x.arc(0, 0, R, 0, TAU); x.fill();
-  // 木目：わずかに揺らいだ同心円の筋
-  if (!lite) {
-    const rnd = prng(7);
-    x.save(); x.beginPath(); x.arc(0, 0, R, 0, TAU); x.arc(0, 0, R * G.trackIn, 0, TAU, true); x.clip();
-    for (let i = 0; i < 70; i++) {
-      const r0 = R * (G.trackIn + rnd() * (1 - G.trackIn));
-      const a0 = rnd() * TAU, span = 0.4 + rnd() * 1.8;
-      x.strokeStyle = rnd() < 0.5 ? `rgba(20,8,4,${0.15 + rnd() * 0.25})` : `rgba(140,80,50,${0.06 + rnd() * 0.12})`;
-      x.lineWidth = 0.4 + rnd() * 1.1;
-      x.beginPath();
-      for (let k = 0; k <= 24; k++) {
-        const a = a0 + (span * k) / 24;
-        const rr = r0 + Math.sin(a * 9 + i) * R * 0.004;
-        if (k === 0) x.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); else x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-      }
-      x.stroke();
-    }
+  const grad = x.createRadialGradient(0, 0, R * 0.6, 0, 0, R);
+  grad.addColorStop(0, '#2b1a0d'); grad.addColorStop(1, '#5a3a1c');
+  x.fillStyle = grad; x.beginPath(); x.arc(0, 0, R, 0, TAU); x.fill();
+  x.strokeStyle = '#d1a954'; x.lineWidth = 1.5; x.beginPath(); x.arc(0, 0, R - 1, 0, TAU); x.stroke();
+  x.fillStyle = '#120c06'; x.beginPath(); x.arc(0, 0, R * 0.86, 0, TAU); x.fill();
+  x.fillStyle = '#b8924a';
+  const s = Math.max(3, R * 2 * 0.011);
+  for (const a0 of DEFLECTORS) {
+    const a = a0 - Math.PI / 2, rr = R * G.defl;
+    x.save(); x.translate(Math.cos(a) * rr, Math.sin(a) * rr); x.rotate(a);
+    x.beginPath(); x.moveTo(-s * 1.6, 0); x.lineTo(0, -s * 0.7); x.lineTo(s * 1.6, 0); x.lineTo(0, s * 0.7); x.closePath(); x.fill();
     x.restore();
   }
-  // 真鍮の縁
-  const brass = (r: number, w: number, a = 1) => {
-    const g = x.createLinearGradient(-r, -r, r, r);
-    g.addColorStop(0, `rgba(242,226,170,${a})`); g.addColorStop(0.45, `rgba(201,169,106,${a})`); g.addColorStop(1, `rgba(110,84,40,${a})`);
-    x.strokeStyle = g; x.lineWidth = w; x.beginPath(); x.arc(0, 0, r, 0, TAU); x.stroke();
-  };
-  brass(R - R * 0.01, R * 0.02);
-  // ボールトラック（磨いた木の壁と溝）
-  const tr = x.createRadialGradient(0, 0, R * G.trackIn, 0, 0, R * G.rimIn);
-  tr.addColorStop(0, '#1b0d08'); tr.addColorStop(0.6, '#3a1d13'); tr.addColorStop(0.92, '#6b3a26'); tr.addColorStop(1, '#22100a');
-  x.fillStyle = tr; x.beginPath(); x.arc(0, 0, R * G.rimIn, 0, TAU); x.arc(0, 0, R * G.trackIn, 0, TAU, true); x.fill();
-  brass(R * G.rimIn, R * 0.008, 0.9);
-  // 斜面（ステーター）
-  const sl = x.createRadialGradient(0, 0, R * G.rotor, 0, 0, R * G.trackIn);
-  sl.addColorStop(0, '#0c0705'); sl.addColorStop(0.5, '#24140d'); sl.addColorStop(1, '#3d2216');
-  x.fillStyle = sl; x.beginPath(); x.arc(0, 0, R * G.trackIn, 0, TAU); x.arc(0, 0, R * G.rotor, 0, TAU, true); x.fill();
-  brass(R * G.trackIn, R * 0.006, 0.7);
-  // ディフレクター：放射方向と接線方向を交互に（真鍮の菱形）
-  DEFLECTORS.forEach((a, i) => {
-    const s = R * 0.028;
-    x.save(); x.rotate(a - Math.PI / 2); x.translate(0, -R * G.defl);
-    if (i % 2) x.rotate(Math.PI / 2);
-    x.fillStyle = 'rgba(0,0,0,.45)'; x.beginPath(); x.ellipse(s * 0.25, s * 0.35, s * 0.9, s * 1.7, 0, 0, TAU); x.fill();
-    const g = x.createLinearGradient(-s, -s * 1.6, s, s * 1.6);
-    g.addColorStop(0, '#f4e3ac'); g.addColorStop(0.5, '#c9a96a'); g.addColorStop(1, '#6e5428');
-    x.fillStyle = g;
-    x.beginPath(); x.moveTo(0, -s * 1.6); x.lineTo(s * 0.75, 0); x.lineTo(0, s * 1.6); x.lineTo(-s * 0.75, 0); x.closePath(); x.fill();
-    x.strokeStyle = 'rgba(60,40,15,.8)'; x.lineWidth = 0.6; x.stroke();
-    x.restore();
-  });
-  // 回転盤の影
-  const sh = x.createRadialGradient(0, 0, R * G.rotor * 0.98, 0, 0, R * (G.rotor + 0.05));
-  sh.addColorStop(0, 'rgba(0,0,0,.75)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
-  x.fillStyle = sh; x.beginPath(); x.arc(0, 0, R * (G.rotor + 0.05), 0, TAU); x.fill();
   return cv;
 }
 
-/** 回転盤（角度0で描いておき、毎フレーム回す） */
-function drawRotor(R: number, dpr: number, lite: boolean) {
+/** 回転盤（角度0で描いておき、毎フレーム回す）：ポケット・数字・中央のコーンと金のスポーク */
+function drawRotor(R: number, dpr: number, _lite: boolean) {
   const rr = R * G.rotor;
   const cv = layer(rr * 2 * dpr);
   const x = cv.getContext('2d')!;
   x.scale(dpr, dpr); x.translate(rr, rr);
-  // 外周の縁（回転盤の金属リング）
-  x.fillStyle = '#1a120c'; x.beginPath(); x.arc(0, 0, rr, 0, TAU); x.fill();
-  const seg = (r0: number, r1: number, i: number) => { const a0 = i * STEP - STEP / 2 - Math.PI / 2; x.beginPath(); x.arc(0, 0, r1, a0, a0 + STEP); x.arc(0, 0, r0, a0 + STEP, a0, true); x.closePath(); };
-  // 数字の帯
+  const r1 = R * G.rotor, r2 = R * G.ring, r3 = R * G.pocketIn;
+  x.font = `600 ${Math.max(9, R * 2 * 0.032)}px JetBrains Mono, monospace`;
+  x.textAlign = 'center'; x.textBaseline = 'middle';
   for (let i = 0; i < 37; i++) {
     const n = WHEEL_ORDER[i];
-    seg(R * G.ring, rr - R * 0.006, i);
-    x.fillStyle = POCKET[colorOf(n)]; x.fill();
+    const a0 = i * STEP - STEP / 2 - Math.PI / 2;
+    x.fillStyle = POCKET[colorOf(n)];
+    x.beginPath(); x.arc(0, 0, r1, a0, a0 + STEP); x.arc(0, 0, r3, a0 + STEP, a0, true); x.closePath(); x.fill();
+    x.strokeStyle = 'rgba(209,169,84,0.55)'; x.lineWidth = 0.8; x.stroke();
+    const am = a0 + STEP / 2, tr = (r1 + r2) / 2;
+    x.save(); x.translate(Math.cos(am) * tr, Math.sin(am) * tr); x.rotate(am + Math.PI / 2);
+    x.fillStyle = '#f1ece0'; x.fillText(String(n), 0, 0); x.restore();
   }
-  // ポケット（底）：内側に向かって暗く
-  for (let i = 0; i < 37; i++) {
-    const n = WHEEL_ORDER[i];
-    seg(R * G.pocketIn, R * G.ring, i);
-    x.fillStyle = POCKET[colorOf(n)]; x.fill();
+  x.strokeStyle = 'rgba(209,169,84,0.6)'; x.lineWidth = 1;
+  x.beginPath(); x.arc(0, 0, r2, 0, TAU); x.stroke();
+  const cg = x.createRadialGradient(-R * 0.08, -R * 0.08, 2, 0, 0, r3);
+  cg.addColorStop(0, '#6d4b22'); cg.addColorStop(1, '#2a1a0a');
+  x.fillStyle = cg; x.beginPath(); x.arc(0, 0, r3 - 1, 0, TAU); x.fill();
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    x.strokeStyle = '#d1a954'; x.lineWidth = 3; x.lineCap = 'round';
+    x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(a) * r3 * 0.55, Math.sin(a) * r3 * 0.55); x.stroke();
   }
-  const pk = x.createRadialGradient(0, 0, R * G.pocketIn, 0, 0, R * G.ring);
-  pk.addColorStop(0, 'rgba(0,0,0,.55)'); pk.addColorStop(0.35, 'rgba(0,0,0,.15)'); pk.addColorStop(0.8, 'rgba(0,0,0,.3)'); pk.addColorStop(1, 'rgba(0,0,0,.7)');
-  x.fillStyle = pk; x.beginPath(); x.arc(0, 0, R * G.ring, 0, TAU); x.arc(0, 0, R * G.pocketIn, 0, TAU, true); x.fill();
-  // 帯の上の立体感
-  const rg = x.createRadialGradient(0, 0, R * G.ring, 0, 0, rr);
-  rg.addColorStop(0, 'rgba(255,255,255,.10)'); rg.addColorStop(0.6, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(0,0,0,.35)');
-  x.fillStyle = rg; x.beginPath(); x.arc(0, 0, rr, 0, TAU); x.arc(0, 0, R * G.ring, 0, TAU, true); x.fill();
-  // 数字
-  x.fillStyle = '#f2ebdd'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.font = `700 ${Math.max(7, R * 0.056)}px Cinzel, 'Times New Roman', serif`;
-  for (let i = 0; i < 37; i++) {
-    const a = i * STEP - Math.PI / 2, tr = (R * G.ring + rr) / 2;
-    x.save(); x.translate(Math.cos(a) * tr, Math.sin(a) * tr); x.rotate(a + Math.PI / 2);
-    x.fillText(String(WHEEL_ORDER[i]), 0, R * 0.004); x.restore();
-  }
-  // 仕切り（フレット）：帯の区切りの真鍮線と、ポケットの金属の仕切り
-  for (let i = 0; i < 37; i++) {
-    const a = i * STEP + STEP / 2 - Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
-    x.strokeStyle = 'rgba(201,169,106,.85)'; x.lineWidth = Math.max(0.6, R * 0.004);
-    x.beginPath(); x.moveTo(c * R * G.ring, s * R * G.ring); x.lineTo(c * (rr - R * 0.006), s * (rr - R * 0.006)); x.stroke();
-    // 金属の仕切り：明るい面と暗い面の2本で厚みを出す
-    const r0 = R * (G.pocketIn - 0.005), r1 = R * (G.ring + 0.004);
-    const nx = -s, ny = c, w = Math.max(0.8, R * 0.006);
-    x.strokeStyle = '#3c3a36'; x.lineWidth = w * 1.8;
-    x.beginPath(); x.moveTo(c * r0 + nx * w * 0.4, s * r0 + ny * w * 0.4); x.lineTo(c * r1 + nx * w * 0.4, s * r1 + ny * w * 0.4); x.stroke();
-    x.strokeStyle = lite ? '#c8c6c0' : '#e6e3db'; x.lineWidth = w;
-    x.beginPath(); x.moveTo(c * r0, s * r0); x.lineTo(c * r1, s * r1); x.stroke();
-  }
-  // 真鍮の境界線
-  for (const r of [G.ring, G.pocketIn]) { x.strokeStyle = '#c9a96a'; x.lineWidth = Math.max(0.8, R * 0.006); x.beginPath(); x.arc(0, 0, R * r, 0, TAU); x.stroke(); }
-  x.strokeStyle = '#8c7040'; x.lineWidth = Math.max(1, R * 0.008); x.beginPath(); x.arc(0, 0, rr - R * 0.004, 0, TAU); x.stroke();
-  // コーン（木）：中心ほど高い＝明るい
-  const cone = x.createRadialGradient(0, 0, R * 0.05, 0, 0, R * G.cone);
-  cone.addColorStop(0, '#8a5232'); cone.addColorStop(0.5, '#5e321f'); cone.addColorStop(1, '#2b150d');
-  x.fillStyle = cone; x.beginPath(); x.arc(0, 0, R * G.cone, 0, TAU); x.fill();
-  if (!lite) {
-    const rnd = prng(11);
-    for (let i = 0; i < 40; i++) {
-      const a = rnd() * TAU, r0 = R * (0.08 + rnd() * 0.1), r1 = R * (0.3 + rnd() * 0.19);
-      x.strokeStyle = `rgba(20,8,4,${0.12 + rnd() * 0.2})`; x.lineWidth = 0.5 + rnd();
-      x.beginPath(); x.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); x.lineTo(Math.cos(a + 0.04) * r1, Math.sin(a + 0.04) * r1); x.stroke();
-    }
-  }
-  x.strokeStyle = 'rgba(201,169,106,.55)'; x.lineWidth = Math.max(0.8, R * 0.005); x.beginPath(); x.arc(0, 0, R * 0.3, 0, TAU); x.stroke();
-  // ターレット（十字の真鍮）
-  const brassG = x.createLinearGradient(-R * 0.2, -R * 0.2, R * 0.2, R * 0.2);
-  brassG.addColorStop(0, '#f6e7b4'); brassG.addColorStop(0.5, '#c9a96a'); brassG.addColorStop(1, '#6e5428');
-  for (let k = 0; k < 4; k++) {
-    const a = (k * Math.PI) / 2 + Math.PI / 4, c = Math.cos(a), s = Math.sin(a);
-    x.strokeStyle = 'rgba(0,0,0,.45)'; x.lineWidth = R * 0.034; x.lineCap = 'round';
-    x.beginPath(); x.moveTo(R * 0.01, R * 0.015); x.lineTo(c * R * 0.2 + R * 0.01, s * R * 0.2 + R * 0.015); x.stroke();
-    x.strokeStyle = brassG; x.lineWidth = R * 0.026;
-    x.beginPath(); x.moveTo(0, 0); x.lineTo(c * R * 0.2, s * R * 0.2); x.stroke();
-    x.fillStyle = brassG; x.beginPath(); x.arc(c * R * 0.22, s * R * 0.22, R * 0.03, 0, TAU); x.fill();
-  }
-  x.fillStyle = brassG; x.beginPath(); x.arc(0, 0, R * 0.065, 0, TAU); x.fill();
-  x.strokeStyle = 'rgba(70,50,20,.9)'; x.lineWidth = 1; x.stroke();
-  x.fillStyle = '#fbf0c8'; x.beginPath(); x.arc(-R * 0.018, -R * 0.018, R * 0.018, 0, TAU); x.fill();
+  x.fillStyle = '#f0d48f'; x.beginPath(); x.arc(0, 0, r3 * 0.12, 0, TAU); x.fill();
   return cv;
 }
 
-/** 固定の照明（左上からの光沢と周辺の陰り）。回転しない */
-function drawLight(R: number, dpr: number) {
-  const cv = layer(R * 2 * dpr);
-  const x = cv.getContext('2d')!;
-  x.scale(dpr, dpr); x.translate(R, R);
-  x.save(); x.beginPath(); x.arc(0, 0, R, 0, TAU); x.clip();
-  const hi = x.createRadialGradient(-R * 0.4, -R * 0.45, 0, -R * 0.4, -R * 0.45, R * 1.1);
-  hi.addColorStop(0, 'rgba(255,240,210,.16)'); hi.addColorStop(0.45, 'rgba(255,240,210,.04)'); hi.addColorStop(1, 'rgba(255,240,210,0)');
-  x.fillStyle = hi; x.fillRect(-R, -R, R * 2, R * 2);
-  const lo = x.createRadialGradient(R * 0.3, R * 0.35, R * 0.4, R * 0.3, R * 0.35, R * 1.2);
-  lo.addColorStop(0, 'rgba(0,0,0,0)'); lo.addColorStop(1, 'rgba(0,0,0,.35)');
-  x.fillStyle = lo; x.fillRect(-R, -R, R * 2, R * 2);
-  // トラックの反射（左上の弧）
-  x.lineCap = 'round';
-  x.strokeStyle = 'rgba(255,236,200,.22)'; x.lineWidth = R * 0.012;
-  x.beginPath(); x.arc(0, 0, R * 0.92, Math.PI * 1.05, Math.PI * 1.45); x.stroke();
-  x.strokeStyle = 'rgba(255,236,200,.12)'; x.lineWidth = R * 0.008;
-  x.beginPath(); x.arc(0, 0, R * 0.6, Math.PI * 1.1, Math.PI * 1.4); x.stroke();
-  x.restore();
-  return cv;
-}
+/** 照明は使わない（平面の盤） */
+function drawLight(_R: number, _dpr: number): HTMLCanvasElement | null { return null; }
 
 /** ボールの半径方向の位置（0..1）→ 盤上の半径（R比） */
 function ballRadius(rad: number) {
@@ -268,6 +157,7 @@ export const Wheel = forwardRef<WheelHandle, { view: WheelView; lite: boolean }>
           s.resultIdx = p.pocket;
           s.ballRel = p.pocket * STEP;
           s.plan = null;
+          s.dirty = true; // 止まった位置と結果の縁取りを必ず描く（軽量表示の待機中は描き直しが止まるため）
           const fn = s.onDone; s.onDone = null; fn?.();
         }
       } else {
@@ -297,7 +187,7 @@ export const Wheel = forwardRef<WheelHandle, { view: WheelView; lite: boolean }>
         // 静止部分（台の側面・木枠・ディフレクター）と照明は、盤の下と上に重ねた別のキャンバスに一度だけ描く（v12.4.8 軽量化）。
         // 毎フレームは回転盤とボールだけを描く
         if (!cache || cache.key !== key) {
-          cache = { key, bowl: drawBowl(R, dpr, lt), rotor: drawRotor(R, dpr, lt), light: lt ? null : drawLight(R, dpr) };
+          cache = { key, bowl: drawBowl(R, dpr, lt), rotor: drawRotor(R, dpr, lt), light: drawLight(R, dpr) };
           for (const [el, draw] of [[bg.current, 'bg'], [fg.current, 'fg']] as const) {
             if (!el) continue;
             el.width = Math.round(cw * dpr); el.height = Math.round(ch * dpr);
@@ -332,28 +222,27 @@ export const Wheel = forwardRef<WheelHandle, { view: WheelView; lite: boolean }>
         // 結果のポケットを縁取り（静止後のみ）
         if (!s.plan && s.resultIdx >= 0) {
           const a0 = s.resultIdx * STEP - STEP / 2 - Math.PI / 2;
-          ctx.strokeStyle = '#f0d48f'; ctx.lineWidth = Math.max(1.5, R * 0.012);
-          if (!lt) { ctx.shadowColor = 'rgba(240,212,143,.9)'; ctx.shadowBlur = R * 0.05; }
-          ctx.beginPath(); ctx.arc(0, 0, rr - R * 0.006, a0, a0 + STEP); ctx.arc(0, 0, R * G.pocketIn, a0 + STEP, a0, true); ctx.closePath(); ctx.stroke();
+          ctx.strokeStyle = '#f0d48f'; ctx.lineWidth = 2.5;
+          if (!lt) { ctx.shadowColor = '#f0d48f'; ctx.shadowBlur = 12; }
+          ctx.beginPath(); ctx.arc(0, 0, rr, a0, a0 + STEP); ctx.arc(0, 0, R * G.pocketIn, a0 + STEP, a0, true); ctx.closePath(); ctx.stroke();
           ctx.shadowBlur = 0;
+          // 当たりの数字を金色に
+          const am = a0 + STEP / 2, tr = (rr + R * G.ring) / 2;
+          ctx.save(); ctx.translate(Math.cos(am) * tr, Math.sin(am) * tr); ctx.rotate(am + Math.PI / 2);
+          ctx.font = `600 ${Math.max(9, R * 2 * 0.032)}px JetBrains Mono, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = POCKET[colorOf(WHEEL_ORDER[s.resultIdx])]; ctx.beginPath(); ctx.arc(0, 0, R * 0.045, 0, TAU); ctx.fill();
+          ctx.fillStyle = '#f0d48f'; ctx.fillText(String(WHEEL_ORDER[s.resultIdx]), 0, 0); ctx.restore();
         }
         ctx.restore();
-        // ボールの影（盤面上）
-        if (showBall) {
-          const a = ballAng - Math.PI / 2, br = ballR * R;
-          const off = R * (0.012 + ballZ * 0.05);
-          ctx.fillStyle = `rgba(0,0,0,${0.5 - Math.min(0.3, ballZ * 0.2)})`;
-          ctx.beginPath(); ctx.ellipse(Math.cos(a) * br + off, Math.sin(a) * br + off, R * G.ball * (1 + ballZ * 0.3), R * G.ball * 0.8 * (1 + ballZ * 0.3), 0, 0, TAU); ctx.fill();
-        }
         ctx.restore();
         // ボール本体（視点の縮みは位置だけにかけ、球は丸いまま）
         if (showBall) {
           const a = ballAng - Math.PI / 2, br = ballR * R;
           const bx = cx + Math.cos(a) * br;
-          const by = cy + Math.sin(a) * br * ky - ballZ * R * (tilt ? 0.12 : 0.05);
-          const r = R * G.ball * (1 + (tilt ? 0 : ballZ * 0.12));
-          const g = ctx.createRadialGradient(bx - r * 0.35, by - r * 0.4, r * 0.1, bx, by, r);
-          g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, '#eceae4'); g.addColorStop(1, '#8d8a84');
+          const by = cy + Math.sin(a) * br * ky - ballZ * R * (tilt ? 0.12 : 0.02);
+          const r = Math.max(4, R * G.ball);
+          const g = ctx.createRadialGradient(bx - 2, by - 2, 1, bx, by, r * 1.12);
+          g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#b9b9b9');
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, r, 0, TAU); ctx.fill();
         }
         s.drawMs += performance.now() - t0;

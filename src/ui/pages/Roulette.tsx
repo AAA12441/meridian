@@ -85,7 +85,8 @@ export function Roulette() {
   const [drag, setDrag] = useState<{ v: number; x: number; y: number } | null>(null);
   const [cam, setCam] = useState(false);
   const [phase, setPhase] = useState<Phase>('open');
-  const [view, setView] = useState<WheelView>(() => (pref('rl.view', 'tilt') === 'top' ? 'top' : 'tilt'));
+  // v12.4.9：盤は v12.2 より前の真上からの見た目に戻した（斜め視点は廃止）
+  const view: WheelView = 'top';
   const [lite, setLite] = useState(() => pref('rl.lite', coarse && (navigator.hardwareConcurrency || 8) <= 4 ? '1' : '0') === '1');
   const narrow = useMedia('(max-width: 640px)');
   const timers = useRef<number[]>([]);
@@ -93,17 +94,6 @@ export function Roulette() {
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
   const wheelBox = useRef<HTMLDivElement>(null);
 
-  // フェルトの細かな織り目（一度だけ生成）
-  useEffect(() => {
-    if (document.documentElement.style.getPropertyValue('--rl-noise')) return;
-    try {
-      const c = document.createElement('canvas'); c.width = c.height = 180;
-      const x = c.getContext('2d')!; const img = x.createImageData(180, 180);
-      for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 14; }
-      x.putImageData(img, 0, 0);
-      document.documentElement.style.setProperty('--rl-noise', `url(${c.toDataURL()})`);
-    } catch { /* noop */ }
-  }, []);
   const setBets = (b: RouletteBet[]) => { draft = b; setBetsRaw(b); };
   const total = sum(bets);
   const cash = cashSig.value;
@@ -317,17 +307,13 @@ export function Roulette() {
       <CasinoHeader title="EUROPEAN ROULETTE" sub="シングルゼロ・全ベットRTP 97.30%" rules={rules}
         right={<div class="right"><div class="tiny sub">ベット合計</div><div class="num" style={{ fontSize: 18 }}>{yen(total)}</div></div>} />
       <div class="rl2">
-        <div class="rl2-main casino rl-felt">
+        <div class="rl2-main casino">
           <div class="rl2-stage">
             <div class="rl2-wheelcol">
               <div class={cls('rl2-wheel', cam && 'cam')} ref={wheelBox}>
                 <div class={cls('wheel-wrap', view)}><Wheel ref={wheel} view={view} lite={lite} /></div>
                 <div class="rl-wheel-tools">
-                  <div class="seg" role="group" aria-label="視点">
-                    <button class={cls(view === 'tilt' && 'on')} aria-pressed={view === 'tilt'} onClick={() => { setView('tilt'); savePref('rl.view', 'tilt'); }}>斜め</button>
-                    <button class={cls(view === 'top' && 'on')} aria-pressed={view === 'top'} onClick={() => { setView('top'); savePref('rl.view', 'top'); }}>真上</button>
-                  </div>
-                  <button class={cls('btn sm', lite && 'on')} aria-pressed={lite} title="影・木目・光沢を省き、解像度を下げて描画します" onClick={() => { setLite(!lite); savePref('rl.lite', lite ? '0' : '1'); }}><Feather />軽量表示{lite ? '：オン' : ''}</button>
+                  <button class={cls('btn sm', lite && 'on')} aria-pressed={lite} title="解像度を下げ、待機中は盤を止めて描画します" onClick={() => { setLite(!lite); savePref('rl.lite', lite ? '0' : '1'); }}><Feather />軽量表示{lite ? '：オン' : ''}</button>
                 </div>
               </div>
               <ol class="rl-phase" aria-label="進行状況">

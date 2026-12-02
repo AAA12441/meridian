@@ -4,8 +4,9 @@ import { betKey, colorOf, type RouletteBet } from '../../../casino/roulette';
 import { CW, DOZ_H, DOZ_Y, EVEN_H, EVEN_KINDS, EVEN_Y, GRID_R, H, VIEW, W, ZW, cellRect, hitTest, spotPos, type Spot } from './geometry';
 import { ChipStack } from './Chips';
 
-const FILL = { red: '#b51f30', black: '#171717', green: '#126044' };
-const LINE = 'rgba(201,169,106,.75)';
+// v12.4.9：見た目を v12.2 より前（フェルト以前）に戻す。縦向き表示・チップの山積みなど操作面はそのまま
+const FILL = { red: '#a8242f', black: '#14191f', green: '#0d6b45' };
+const LINE = 'rgba(240,212,143,.45)';
 
 /** 縦向き表示（スマホ）：盤面の座標 (x, y) を画面の (−y, x) に回す */
 const toView = (v: boolean, x: number, y: number) => (v ? { x: -y, y: x } : { x, y });
@@ -41,7 +42,7 @@ export interface TableProps {
   onRemove: (s: Spot) => void;
 }
 
-const EVEN_LABEL: Record<string, [string, string]> = { low: ['1–18', 'ロー'], even: ['EVEN', '偶数'], red: ['', '赤'], black: ['', '黒'], odd: ['ODD', '奇数'], high: ['19–36', 'ハイ'] };
+const EVEN_LABEL: Record<string, [string, string]> = { low: ['1-18', ''], even: ['偶数', ''], red: ['', '赤'], black: ['', '黒'], odd: ['奇数', ''], high: ['19-36', ''] };
 
 export const BetTable = forwardRef<SVGSVGElement, TableProps>(function BetTable(p, ref) {
   const lastType = useRef('mouse');
@@ -57,7 +58,6 @@ export const BetTable = forwardRef<SVGSVGElement, TableProps>(function BetTable(
     nums.push(
       <g>
         <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={FILL[c]} stroke={LINE} stroke-width={1} />
-        <rect x={r.x + 3} y={r.y + 3} width={r.w - 6} height={r.h - 6} fill="none" stroke="rgba(255,255,255,.06)" />
         <text x={cx} y={cy} text-anchor="middle" dominant-baseline="central" class="rl-num" transform={upright(cx, cy)}>{n}</text>
         {hl.has(n) && <rect x={r.x + 1} y={r.y + 1} width={r.w - 2} height={r.h - 2} class="rl-hl" />}
         {p.picked.has(n) && <rect x={r.x + 3} y={r.y + 3} width={r.w - 6} height={r.h - 6} class="rl-picked" />}
@@ -94,7 +94,6 @@ export const BetTable = forwardRef<SVGSVGElement, TableProps>(function BetTable(
       onContextMenu={(e) => { e.preventDefault(); if (p.disabled) return; const r = pick(e); if (r?.s) p.onRemove(r.s); }}>
       <g transform={v ? 'matrix(0 1 -1 0 0 0)' : undefined}>
         <rect x={VIEW.x} y={VIEW.y} width={VIEW.w} height={VIEW.h} fill="transparent" />
-        <rect x={-5} y={-5} width={GRID_R + CW + 10} height={EVEN_Y + EVEN_H + 10} rx={6} fill="none" stroke="rgba(201,169,106,.35)" stroke-width={1} />
         <path d={`M${ZW} 0 L${ZW * 0.32} 0 L0 ${DOZ_Y / 2} L${ZW * 0.32} ${DOZ_Y} L${ZW} ${DOZ_Y} Z`} fill={FILL.green} stroke={LINE} />
         {hl.has(0) && <path d={`M${ZW} 1 L${ZW * 0.33} 1 L1.5 ${DOZ_Y / 2} L${ZW * 0.33} ${DOZ_Y - 1} L${ZW} ${DOZ_Y - 1} Z`} class="rl-hl" />}
         {p.picked.has(0) && <circle cx={ZW / 2} cy={DOZ_Y / 2} r={18} class="rl-picked" />}
@@ -102,7 +101,7 @@ export const BetTable = forwardRef<SVGSVGElement, TableProps>(function BetTable(
         <text x={ZW * 0.6} y={DOZ_Y / 2} text-anchor="middle" dominant-baseline="central" class="rl-num" transform={upright(ZW * 0.6, DOZ_Y / 2)}>0</text>
         {nums}
         {[0, 1, 2].map((row) => outsideBox(GRID_R, row * H, CW, H, ['2:1', ''], Array.from({ length: 12 }, (_, i) => i * 3 + (3 - row)), `col${row}`))}
-        {[0, 1, 2].map((d) => outsideBox(ZW + d * W * 4, DOZ_Y, W * 4, DOZ_H, [['1st 12', '2nd 12', '3rd 12'][d], ['1〜12', '13〜24', '25〜36'][d]], Array.from({ length: 12 }, (_, i) => d * 12 + i + 1), `doz${d}`))}
+        {[0, 1, 2].map((d) => outsideBox(ZW + d * W * 4, DOZ_Y, W * 4, DOZ_H, [['1st 12', '2nd 12', '3rd 12'][d], ''], Array.from({ length: 12 }, (_, i) => d * 12 + i + 1), `doz${d}`))}
         {EVEN_KINDS.map((k, i) => {
           const nums2 = { low: [1, 18], high: [19, 36] } as Record<string, number[]>;
           let covered: number[] = [];
@@ -114,7 +113,7 @@ export const BetTable = forwardRef<SVGSVGElement, TableProps>(function BetTable(
             return (
               <g key={k}>
                 {outsideBox(x, y, W * 2, EVEN_H, ['', ''], covered)}
-                <path d={`M${x + W} ${y + 8} L${x + W + 28} ${y + EVEN_H / 2} L${x + W} ${y + EVEN_H - 8} L${x + W - 28} ${y + EVEN_H / 2} Z`} fill={FILL[k]} stroke="rgba(201,169,106,.9)" stroke-width={1.2} />
+                <path d={`M${x + W} ${y + 9} L${x + W + 26} ${y + EVEN_H / 2} L${x + W} ${y + EVEN_H - 9} L${x + W - 26} ${y + EVEN_H / 2} Z`} fill={FILL[k]} stroke="rgba(240,212,143,.7)" />
                 <title>{EVEN_LABEL[k][1]}</title>
               </g>
             );
