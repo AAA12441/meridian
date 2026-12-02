@@ -320,7 +320,14 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .toast-link:hover { border-color: var(--gold); }
 .toast-link:active { background-color: var(--panel-3); }
 .toast-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-.toast-go { display: flex; align-items: center; justify-content: flex-end; gap: 2px; margin-top: 4px; font-size: 11.5px; color: var(--gold); }
+.toast-go { display: inline-flex; align-items: center; gap: 1px; margin-left: auto; font-size: 11.5px; color: var(--gold); white-space: nowrap; }
+/* 通知の高さを抑える（v12.4.4）：見出し2行まで・影響1行・下の行に種類と「詳細へ」 */
+.toast { padding: 7px 11px; line-height: 1.45; }
+.toast-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.toast .nw-impact { margin-top: 0; font-size: 11.5px; line-height: 1.4; min-width: 0; flex: 1; }
+.toast .nw-impact > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.toast-foot { display: flex; align-items: center; gap: 8px; margin-top: 2px; min-width: 0; }
+.toast-foot .s { margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .toast-go svg { width: 14px; height: 14px; }
 /* 保有銘柄に関係するニュース・通知：文字色を金色にし、「保有銘柄」の目印を付ける（色だけに頼らない） */
 .toast.mine { color: var(--gold-2); border-color: rgba(209, 169, 84, 0.45); border-left-color: var(--gold); background: linear-gradient(90deg, rgba(209, 169, 84, 0.14), rgba(209, 169, 84, 0) 60%), var(--panel-2); }
@@ -586,7 +593,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   .modal { width: 100% !important; max-height: 92vh; border-radius: 14px 14px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); animation: sheetUp 0.22s ease-out; }
   @keyframes sheetUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
   /* 通知は上部に（下の操作ボタンを隠さない） */
-  .toasts { top: calc(var(--top) + 8px + env(safe-area-inset-top)); bottom: auto; left: 10px; right: 10px; width: auto; }
+  .toasts { top: calc(var(--top) + 8px + env(safe-area-inset-top)); bottom: auto; left: 10px; right: 10px; width: auto; gap: 6px; }
   .toasts .toast:nth-last-child(n + 3) { display: none; }
   .kpis.desktop-kpis { display: none; }
   .biz-cards { grid-template-columns: 1fr; gap: 8px; }
@@ -1006,5 +1013,4 @@ html { -webkit-tap-highlight-color: transparent; }
 .nw-impact.down .nw-impact-a, .nw-impact.down > span:last-child { color: var(--down); }
 .nw-impact.mixed .nw-impact-a { color: var(--gold); }
 .nw-impact-n { color: var(--sub); }
-.toast .nw-impact { font-size: 12px; margin-top: 3px; }
 

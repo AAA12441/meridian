@@ -332,13 +332,18 @@ function Toasts() {
   return (
     <div class="toasts" role="status" aria-live="polite">
       {toasts.value.map((t) => {
-        const body = <>{t.mine && <span class="toast-mine">保有銘柄</span>}{t.text}{t.impact && <ImpactLine im={t.impact} />}{t.sub && <div class="s">{t.sub}</div>}</>;
+        // 高さを抑える：見出しは2行まで＋下に1行（株価への影響の見込み、無ければ種類）と「詳細へ」を並べる。
+        // 影響の補足はニュース画面で見られる。「重要ニュース」の文字は影響があるときは省く
+        const go = t.go && <span class="toast-go" aria-hidden="true">詳細<ChevronRight /></span>;
+        const foot = t.impact
+          ? <div class="toast-foot"><ImpactLine im={t.impact} compact />{go}</div>
+          : (t.sub || go) && <div class="toast-foot">{t.sub && <span class="s">{t.sub}</span>}{go}</div>;
+        const body = <><div class="toast-t">{t.mine && <span class="toast-mine">保有銘柄</span>}{t.text}</div>{foot}</>;
         // 銘柄に関係する通知はタップでその銘柄の詳細へ
         return t.go ? (
           <a class={cls('toast toast-link', t.tone, t.mine && 'mine')} key={t.id} href={hrefOf(t.go)} aria-label={`${t.text}（${t.goLabel}）`}
             onClick={(e) => { e.preventDefault(); dismissToast(t.id); navigate(t.go!); }}>
             {body}
-            <span class="toast-go" aria-hidden="true">{t.goLabel}<ChevronRight /></span>
           </a>
         ) : <div class={cls('toast', t.tone, t.mine && 'mine')} key={t.id}>{body}</div>;
       })}
