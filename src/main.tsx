@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { installViewportFix } from './ui/viewportFix';
 import './styles/main.css';
 import './styles/conv.css';
 import './styles/world.css';
@@ -16,3 +17,5 @@ function Root() {
 render(<Root />, document.getElementById('app')!);
 startAudio();
 void boot();
+
+installViewportFix();

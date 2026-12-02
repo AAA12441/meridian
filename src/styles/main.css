@@ -1047,3 +1047,11 @@ html { -webkit-tap-highlight-color: transparent; }
 .chart-scale button { min-width: 34px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line-2); background: rgba(17, 24, 34, 0.86); color: var(--sub); font: inherit; font-size: 13px; font-weight: 600; }
 .chart-scale button.on { color: var(--gold); border-color: var(--gold); }
 .chart-scale button:disabled { opacity: 0.45; }
+
+/* スマホ：見えている範囲とレイアウトの画面がずれたとき（キーボードを閉じた後など）、上下のバーを見えている端に合わせる（viewportFix.ts） */
+@media (max-width: 900px) {
+  .bottom-nav, .sub-nav, .mobile-cta { transform: translate3d(0, var(--vv-bottom, 0px), 0); }
+  .topbar { transform: translate3d(0, var(--vv-top, 0px), 0); }
+}
+/* 横のはみ出しを隠すとき、body を独立したスクロール領域にしない（iPhone で固定バーの位置がずれる原因になる） */
+@supports (overflow: clip) { body { overflow-x: clip; } }
