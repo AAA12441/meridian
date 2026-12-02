@@ -41,3 +41,9 @@
 ## 容量
 
 ゲーム全体の100年シミュレーション（`docs/sim/game_century.json`）で、圧縮前のJSONは開始時 約1.1MB → 1年 約2.8MB → 100年 約6.5MB。圧縮後は `tests/balance_styles.test.ts` で 1.6MB 未満（10年）を確認している。チャート・履歴は件数の上限で切り詰める。
+
+## v16：パーソナルアドバイザー（`s.advisor`）
+
+- 追加項目：`advisor`（契約ランク `tier`・担当 `persona`・支払い済みの期限 `paidUntil`・通知 `notices`・通知の設定 `notifyOn`/`mute`・重複防止 `marks`・目標 `goals`・相談の履歴 `log`・累計の契約料 `fees`・前日の値 `prev`）。型は `src/engine/advisor/types.ts`
+- 移行：旧セーブ（v15以前）は `AdvisorSim` のコンストラクタが無料契約の初期状態を追加するだけ。既存の現金・保有・企業・履歴は変えない（`tests/advisor.test.ts`「旧バージョン（v15）のセーブ」）
+- 取引履歴の区分に `advisor`（アドバイザー料）を追加

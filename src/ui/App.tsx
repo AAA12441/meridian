@@ -3,7 +3,7 @@ import {
   LayoutDashboard, CandlestickChart, Layers, Briefcase, Newspaper, Dices, CircleDot, Cherry, Trophy, History, Settings as Cog,
   Pause, Play, Spade, Club, Dice5, Menu, Crown, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart,
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
-  Search, Receipt, Laptop, BookOpen, Network, Award, Globe, Coins, Gem, Repeat, GitCompare, Wallet, ChevronRight, ChevronDown,
+  Search, Receipt, Laptop, BookOpen, Network, Award, Globe, Coins, Gem, Repeat, GitCompare, Wallet, ChevronRight, ChevronDown, MessagesSquare,
 } from 'lucide-preact';
 import { RANKS } from '../engine/data';
 import { SPEEDS, type GameSpeed } from '../engine/types';
@@ -14,6 +14,7 @@ import { cls, elapsedLabel, gameDate, signedYen, tone, yen, shortYen, fitYen } f
 import { sfx } from './sfx';
 import { MuteButton, TitleScreen } from './components/audio';
 import { Dashboard } from './pages/Dashboard';
+import { AdvisorApp } from './pages/advisor';
 import { Market } from './pages/Market';
 import { StockDetail } from './pages/StockDetail';
 import { Sectors } from './pages/Sectors';
@@ -51,6 +52,7 @@ import { CareerApp, LearnApp, careerActive, learnActive } from './pages/career';
 const NAV = [
   { group: '投資', items: [
     { path: '/', label: 'ダッシュボード', icon: LayoutDashboard },
+    { path: '/advisor', label: 'アドバイザー', icon: MessagesSquare },
     { path: '/market', label: '株式市場', icon: CandlestickChart },
     { path: '/funds', label: 'インデックス・ETF', icon: PiggyBank },
     { path: '/dividend/stocks', label: '高配当株式', icon: Gem },
@@ -127,6 +129,7 @@ function Sidebar() {
   const cur = route.value;
   rev.value;
   const orders = game.s.orders.length;
+  const unread = game.advisor.unread();
   return (
     <nav class="side" aria-label="メインメニュー">
       <a class="brand" href={hrefOf('/')}>
@@ -140,6 +143,7 @@ function Sidebar() {
             <a href={hrefOf(it.path)} class={cls('nav-item', isActive(it.path, cur) && 'active')} aria-current={isActive(it.path, cur) ? 'page' : undefined} onClick={() => sfx.play('click')}>
               <it.icon />{it.label}
               {it.path === '/portfolio' && orders > 0 && <span class="badge" title="未約定の注文">{orders}</span>}
+              {it.path === '/advisor' && unread > 0 && <span class="badge dot" title="アドバイザーからの未読の通知">{unread}</span>}
             </a>
           ))}
         </>
@@ -255,6 +259,7 @@ type NavItem = { path: string; label: string; icon: any };
 /** 下部タブごとのページ一覧（スマホの下部に横スクロールで表示） */
 const SUB_NAV: Record<string, NavItem[]> = {
   home: [
+    { path: '/advisor', label: 'アドバイザー', icon: MessagesSquare },
     { path: '/market', label: '株式市場', icon: CandlestickChart },
     { path: '/funds', label: 'インデックス・ETF', icon: PiggyBank },
     { path: '/dividend', label: '配当金管理', icon: Coins },
@@ -456,6 +461,7 @@ function Page() {
   if (parts[0] === 'lottery') return <LotteryApp path={r} />;
   if (parts[0] === 'racing') return <RacingApp path={r} />;
   if (parts[0] === 'career') return <CareerApp path={r} />;
+  if (parts[0] === 'advisor') return <AdvisorApp path={r} />;
   if (parts[0] === 'learn') return <LearnApp path={r} />;
   switch (r) {
     case '/': return <Dashboard />;

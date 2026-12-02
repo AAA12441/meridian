@@ -19,6 +19,7 @@ import { LotterySim } from './lottery';
 import { RacingSim } from './racing';
 import { FundSim, type FundHost } from './funds/sim';
 import { CareerSim, type CareerHost } from './career/sim';
+import { AdvisorSim } from './advisor/sim';
 import { setConvCommodityCost, setConvEventTraffic, setConvSkillLogi } from './conv/sim';
 import { setEstateItDemand } from './estate/calc';
 import { wxOf } from './wx/registry';
@@ -33,7 +34,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -120,6 +121,8 @@ export class Game implements ConvHost {
   funds!: FundSim;
   /** 仕事・キャリア・学習 */
   career!: CareerSim;
+  /** パーソナルアドバイザー（助言・通知。売買などは実行しない） */
+  advisor!: AdvisorSim;
   /** 追加システムから本体を操作する窓口 */
   host!: ExtHost;
   wx!: WorldEconomy;
@@ -227,6 +230,8 @@ export class Game implements ConvHost {
       investAssets: () => g.stockValue() + (g.funds ? g.funds.assets() : 0) + g.bondValue() + g.goldValue(),
     };
     this.career = new CareerSim(ch);
+    // パーソナルアドバイザー（旧セーブには無料契約の初期状態だけを追加する）
+    this.advisor = new AdvisorSim(this, this.host);
     // 資産の内訳の推移（v11）：旧セーブは今日から記録を始める
     this.s.assetMix ??= [];
     // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
@@ -383,6 +388,7 @@ export class Game implements ConvHost {
     const x: Extension[] = [this.estate, this.lottery, this.racing];
     if (this.funds) x.push(this.funds);
     if (this.career) x.push(this.career);
+    if (this.advisor) x.push(this.advisor);
     return x;
   }
   extCalendar(from: number, to: number): CalEvent[] { return this.exts().flatMap((x) => x.calendar(from, to)); }

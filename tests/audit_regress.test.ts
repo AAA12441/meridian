@@ -290,7 +290,7 @@ describe('セーブ形式15への移行（配当・高配当企業・配当フ�
     const text = JSON.stringify({ app: 'kabu-casino', version: 14, savedAt: Date.now(), checksum: checksum(raw), data: '@@' }).replace('"@@"', raw);
     const g2 = new Game(deserialize(text));
     expect(g2.s.version).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(15);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(15); // v16：アドバイザーの追加（tests/advisor.test.ts に移行テスト）
     expect(g2.s.companies.slice(0, before.ids.length).map((c) => c.id)).toEqual(before.ids);
     expect(g2.s.companies.slice(0, before.ids.length).map((c) => c.price)).toEqual(before.prices);
     expect(g2.s.cash).toBe(before.cash);

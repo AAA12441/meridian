@@ -213,6 +213,8 @@ export interface GameState {
   funds?: import('./funds/types').FundsState;
   /** 仕事・キャリア・学習（v10） */
   career?: import('./career/types').CareerState;
+  /** パーソナルアドバイザー（v16） */
+  advisor?: import('./advisor/types').AdvisorState;
   gold?: import('./gold').GoldState;
   /** 特定口座（源泉徴収あり）の年間損益と源泉徴収額 */
   tax?: { year: number; gain: number; withheld: number; on: boolean; paidTotal: number; history: { year: number; gain: number; tax: number }[] };

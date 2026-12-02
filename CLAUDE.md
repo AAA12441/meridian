@@ -19,6 +19,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - `src/engine/wx/macro.ts`：v12 の拡張（支出面のGDP・金利の時間差・銀行・物価の内訳・利回り曲線・人口・財政）。各国の `c.mx`。公表値は `w.pub`、アナリストは `w.analysts`。画面に出すのは公表値（内部の真の値は出さない）
 - `src/engine/funds/`：投資信託・ETF・積立（`FundSim` は Extension。基準価額は組入企業から計算）。設計は `docs/FUNDS_AND_PLANS.md`
 - `src/engine/career/`：仕事・キャリア・学習（`CareerSim` は Extension。独自の乱数 `career.rs`）。設計は `docs/CAREER_SYSTEM.md`
+- `src/engine/advisor/`：パーソナルアドバイザー（`AdvisorSim` は Extension。外部AIなし・乱数なし・公開情報だけを読む。助言と通知のみで売買などは実行しない）。設計は `docs/ADVISOR_SYSTEM.md`
 - `src/casino/`：カジノの抽選と配当（純関数）
 - `src/audio/`：Web Audio による実行時合成の BGM・効果音
 - `src/ui/`：画面。ルートはハッシュ（`'/a/b'` ⇔ `'#a-b'`、セグメント内に `-` を使わない）

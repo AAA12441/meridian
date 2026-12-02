@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { AdvisorCard } from './advisor';
 import { Activity, AlertTriangle, ArrowRight, Briefcase, CalendarClock, ChevronLeft, ChevronRight, CandlestickChart, Dices, Gauge, Gift, Globe, Landmark, ListChecks, Newspaper, Receipt, Rocket, Sparkles, Store as StoreIcon, TrendingUp, Wallet, Building, Ticket, Flag } from 'lucide-preact';
 import { CYCLES, SECTOR_MAP, START_CASH } from '../../engine/data';
 import { REASON_NAME } from '../../engine/corporate';
@@ -465,6 +466,7 @@ export function Dashboard() {
       <div class="grid g-12">
         <Hero />
         <Briefing />
+        <div class="span-12"><AdvisorCard /></div>
         <div class="span-12"><BizCards /></div>
         <div class="span-6"><Holdings /></div>
         <div class="span-6"><IncomeSources /></div>

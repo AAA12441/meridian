@@ -1,0 +1,218 @@
+// パーソナルアドバイザー：契約・相談・自動通知・目標・履歴。
+// 助言は支援であり、株の売買・転職・契約などを勝手に実行しない。ゲームの乱数は使わず、公開されている数字だけを読む。
+import type { Game } from '../game';
+import type { ExtHost, Extension } from '../ext';
+import type { CalEvent } from '../calendar';
+import { JOB_MAP } from '../career/jobs';
+import type { AdvGoal, AdvNotice, AdvisorState, Answer, Finding, GoalKind, NoticeKind, PersonaId, TierId } from './types';
+import { GOAL_KINDS, PERSONA_MAP, TIER_MAP, tierRank } from './defs';
+import { bankRisk, findings, health, man, months, pc, prioritize, spc, type BankRisk, type Health } from './analyze';
+import { takeSnap, type Snap } from './snapshot';
+import { classify, type IntentId } from './intent';
+import { ACTIONS_BY_RANK, answer, makeCtx } from './answer';
+import { goalStatus, type GoalStatus } from './project';
+
+export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+const ok = <T extends object>(x?: T) => ({ ok: true, ...(x ?? {}) }) as { ok: true } & T;
+const ng = (error: string): { ok: false; error: string } => ({ ok: false, error });
+const DAYS_MONTH = 20;
+export const MAX_NOTICES = 60, MAX_LOG = 60, MAX_GOALS = 8;
+/** 無料でも届く通知（基本的なリスクの警告と自分で設定したもの） */
+const FREE_NOTICES: NoticeKind[] = ['bankrupt', 'cash', 'casino', 'jobloss', 'goal', 'contract'];
+
+export const newAdvisorState = (day: number): AdvisorState => ({
+  v: 1, tier: 'free', persona: 'balance', hired: day, paidUntil: 0, lastDay: day, seq: 0, notices: [], notifyOn: true, mute: {}, marks: {}, goals: [], log: [], fees: 0, prev: {}, nextId: 1,
+});
+
+export interface Overview { sn: Snap; health: Health; risk: BankRisk; all: Finding[]; top: Finding[]; hidden: number; today: string }
+
+export class AdvisorSim implements Extension {
+  private cache: { key: string; v: Overview } | null = null;
+  constructor(readonly g: Game, readonly h: ExtHost) {
+    // 旧セーブには新しい項目だけを追加する（既存のデータは変えない）
+    const st = (h.s.advisor ??= newAdvisorState(h.day));
+    st.notices ??= []; st.mute ??= {}; st.marks ??= {}; st.goals ??= []; st.log ??= []; st.prev ??= {}; st.nextId ??= 1; st.seq ??= 0; st.fees ??= 0;
+    if (!TIER_MAP[st.tier]) st.tier = 'free';
+    if (!PERSONA_MAP[st.persona]) st.persona = 'balance';
+  }
+  get st(): AdvisorState { return this.h.s.advisor!; }
+  get day() { return this.h.day; }
+  get rank() { return tierRank(this.st.tier); }
+
+  /** 月額の契約料（賃金の水準に連動。100円単位） */
+  monthlyFee(t: TierId = this.st.tier): number { return Math.round(TIER_MAP[t].fee * this.g.career.wageIdx() / 100) * 100; }
+
+  // ===== 契約 =====
+  /** 契約ランクを変える。上げるときは新しいランクの1か月分をその場で支払う。下げるときは支払い済みの期間が終わるまで料金はかからない */
+  hire(t: TierId): Result {
+    const st = this.st;
+    if (!TIER_MAP[t]) return ng('契約ランクが見つかりません');
+    if (t === st.tier) return ng('すでにこのランクで契約しています');
+    const up = tierRank(t) > tierRank(st.tier);
+    if (up) {
+      const fee = this.monthlyFee(t);
+      if (!this.h.pay(fee, 'advisor', `${TIER_MAP[t].name}の契約料`)) return ng(`現金が足りません（契約料 ¥${fee.toLocaleString('ja-JP')}）`);
+      st.fees += fee;
+      st.paidUntil = this.day + DAYS_MONTH;
+    } else if (t === 'free') st.paidUntil = 0;
+    st.tier = t; st.hired = this.day;
+    this.cache = null;
+    this.h.changed();
+    return ok();
+  }
+  setPersona(id: PersonaId): Result {
+    if (!PERSONA_MAP[id]) return ng('アドバイザーが見つかりません');
+    this.st.persona = id; this.st.ctx = undefined; this.cache = null;
+    this.h.changed();
+    return ok();
+  }
+  /** 契約料の更新（月に1回）。払えないときは無料に戻す */
+  private renew(day: number) {
+    const st = this.st;
+    if (st.tier === 'free' || day < st.paidUntil) return;
+    const fee = this.monthlyFee();
+    if (this.h.pay(fee, 'advisor', `${TIER_MAP[st.tier].name}の契約料`)) { st.fees += fee; st.paidUntil = day + DAYS_MONTH; }
+    else {
+      const was = TIER_MAP[st.tier].name;
+      st.tier = 'free'; st.paidUntil = 0;
+      this.push('contract', 2, '契約を無料アドバイザーに戻しました', `現金が足りず、${was}の契約料（¥${fee.toLocaleString('ja-JP')}）を支払えませんでした。基本的な警告は引き続きお届けします。`, '/advisor/contract', 'contract', 1, true);
+    }
+  }
+
+  // ===== 相談 =====
+  overview(): Overview {
+    const s = this.h.s, st = this.st;
+    const key = `${s.tick}:${s.nextId}:${Math.round(s.cash)}:${st.tier}:${st.persona}:${st.goals.length}`;
+    if (this.cache?.key === key) return this.cache.v;
+    const sn = takeSnap(this.g);
+    const all = prioritize(findings(sn), st.persona);
+    const n = ACTIONS_BY_RANK[this.rank];
+    const top = all.slice(0, n);
+    const v: Overview = { sn, health: health(sn), risk: bankRisk(sn), all, top, hidden: Math.max(0, all.length - n), today: top[0] ? `${top[0].title}。${top[0].fix}` : '大きな問題はありません。今の形を続け、月に一度だけ点検しましょう。' };
+    this.cache = { key, v };
+    return v;
+  }
+  /** 質問に答える（状態は相談の記録と文脈だけが変わる。売買・契約などは一切実行しない） */
+  ask(q: string, persona?: PersonaId): Answer {
+    const st = this.st;
+    const text = q.trim().slice(0, 200);
+    const p = classify(text, this.h.s.companies, st.ctx);
+    const who = persona ?? st.persona;
+    const a = answer(makeCtx(this.g, who, st.tier, st.seq, p));
+    st.seq++;
+    if (p.intent !== 'unknown' && p.intent !== 'greet' && p.intent !== 'help') st.ctx = { intent: p.intent, cid: p.cid };
+    st.log.unshift({ d: this.day, q: text, intent: p.intent, persona: who, head: a.head });
+    if (st.log.length > MAX_LOG) st.log.length = MAX_LOG;
+    this.h.changed();
+    return a;
+  }
+  /** 指定した意図の回答（おすすめ質問のボタン・画面の部品用。記録には残さない） */
+  peek(intent: IntentId, persona?: PersonaId): Answer {
+    return answer(makeCtx(this.g, persona ?? this.st.persona, this.st.tier, this.st.seq, { intent, score: 9 }));
+  }
+
+  // ===== 目標 =====
+  addGoal(kind: GoalKind, value = 0, target?: string): Result {
+    const st = this.st;
+    if (!GOAL_KINDS.some((k) => k.id === kind)) return ng('目標の種類が見つかりません');
+    if (st.goals.length >= MAX_GOALS) return ng(`目標は${MAX_GOALS}件までです`);
+    if ((kind === 'assets' || kind === 'divMonth' || kind === 'salary') && !(value >= 1000 && value <= 1e13)) return ng('目標額は1,000円以上で入力してください');
+    if (kind === 'job' && !JOB_MAP[target ?? '']) return ng('職業を選んでください');
+    if (st.goals.some((x) => x.kind === kind && x.value === value && x.target === target)) return ng('同じ目標がすでにあります');
+    const sn = this.overview().sn;
+    const base = kind === 'assets' ? sn.total : kind === 'divMonth' || kind === 'divLife' ? sn.div.monthly : kind === 'salary' ? sn.job?.pay ?? 0 : kind === 'debtFree' ? sn.debt : 0;
+    st.goals.push({ id: st.nextId++, kind, value: Math.round(value), target, set: this.day, base });
+    this.cache = null;
+    this.h.changed();
+    return ok();
+  }
+  removeGoal(id: number): Result { this.st.goals = this.st.goals.filter((x) => x.id !== id); this.cache = null; this.h.changed(); return ok(); }
+  goalStatus(goal: AdvGoal): GoalStatus { return goalStatus(this.g, this.overview().sn, goal); }
+
+  // ===== 通知 =====
+  unread(): number { return this.st.notices.reduce((a, n) => a + (n.read ? 0 : 1), 0); }
+  markRead(id?: number) { for (const n of this.st.notices) if (id === undefined || n.id === id) n.read = true; this.h.changed(); }
+  clearNotices() { this.st.notices = []; this.h.changed(); }
+  setNotify(on: boolean) { this.st.notifyOn = on; this.h.changed(); }
+  setMute(kind: NoticeKind, muted: boolean) { if (muted) this.st.mute[kind] = true; else delete this.st.mute[kind]; this.h.changed(); }
+  private allowed(kind: NoticeKind) { return this.st.notifyOn && !this.st.mute[kind] && (this.rank >= 1 || FREE_NOTICES.includes(kind)); }
+  /** 通知を出す。同じキーは cd 日のあいだ繰り返さない */
+  private push(kind: NoticeKind, sev: 1 | 2 | 3, title: string, body: string, route: string | undefined, key: string, cd: number, force = false): boolean {
+    const st = this.st, d = this.day;
+    if (!force && !this.allowed(kind)) return false;
+    if (st.marks[key] !== undefined && d - st.marks[key] < cd) return false;
+    st.marks[key] = d;
+    st.notices.unshift({ id: st.nextId++, d, kind, sev, title, body, route });
+    if (st.notices.length > MAX_NOTICES) st.notices.length = MAX_NOTICES;
+    if (sev >= 2) this.h.notify(`アドバイザー：${title}`, sev === 3 ? 'neg' : 'neu');
+    return true;
+  }
+  private scan(day: number) {
+    const st = this.st, g = this.g, s = this.h.s;
+    const sn = takeSnap(g);
+    const risk = bankRisk(sn);
+    const prev = st.prev, first = prev.cycle === undefined;
+    const base = sn.stock + sn.fund;
+    if (risk.level === 2) this.push('bankrupt', 3, '破産のおそれが高まっています', `${risk.reasons[0]}。娯楽への支出を止め、収入の確保を最優先にしてください。`, '/advisor', 'bankrupt', 20);
+    else if (sn.fundMonths !== null && sn.fundMonths < 3 && sn.total > 0 && sn.expense.livingRef > 0 && (sn.invested > 0 || sn.saving < 0)) this.push('cash', sn.fundMonths < 1 ? 3 : 2, '生活資金が少なくなっています', `現金 ${man(sn.cash)} は支出の約${months(sn.fundMonths)}分です。目安は3〜6か月分。${sn.invested > 0 ? '新しい投資を控えて現金を厚くしてください。' : '収支の赤字を先に止めてください。'}`, '/advisor', 'cash', 40);
+    if (sn.idx.d1 !== null && sn.idx.d1 <= -0.04 || sn.idx.d5 !== null && sn.idx.d5 <= -0.09) {
+      const x = sn.idx.d1 !== null && sn.idx.d1 <= -0.04 ? sn.idx.d1 : sn.idx.d5!;
+      this.push('crash', base > 0 ? 3 : 2, '株式市場が急落しました', `市場全体が ${spc(x)}。${base > 0 ? `あなたの株式・投資信託（${man(base)}）も影響を受けます。現金は支出の${sn.fundMonths === null ? '—' : months(sn.fundMonths)}分あり、${(sn.fundMonths ?? 9) >= 3 ? 'あわてて売る必要はありません。' : '生活費のために売らずに済むかを確認してください。'}` : '株式を持っていないため、資産への直接の影響はありません。'}`, '/advisor/chat', 'crash', 10);
+    }
+    const ah = s.assetHistory, b5 = ah.length > 5 ? ah[ah.length - 6].v : null;
+    if (b5 !== null && b5 > 100_000) { const ch = sn.total / b5 - 1; if (Math.abs(ch) >= 0.15) this.push('swing', 2, ch > 0 ? '純資産が大きく増えました' : '純資産が大きく減りました', `この5日で ${spc(ch)}（${man(sn.total - b5)}）。${ch > 0 ? '増えた分で偏りが強まっていないか、配分を確認しましょう。' : '原因が1つの銘柄や賭けに集中していないか確認しましょう。'}`, '/advisor', 'swing', 10); }
+    // 保有企業の業績・配当（前日の値との比較。初日は基準を記録するだけ）
+    const co: Record<string, [number, number]> = {};
+    for (const p of sn.pos) {
+      const dps = p.c.dv?.dps ?? 0, eps = p.c.lastEps ?? 0;
+      co[p.c.id] = [dps, eps];
+      const was = prev.co?.[p.c.id];
+      if (!was) continue;
+      if (dps < was[0] * 0.97) this.push('divcut', 2, `${p.c.name}が${dps <= 0 ? '無配' : '減配'}になりました`, `年間の1株配当が ${was[0].toFixed(1)} → ${dps.toFixed(1)}。保有 ${p.shares.toLocaleString('ja-JP')}株で、受け取る配当は年およそ ${man((was[0] - dps) * p.shares * g.fxOf(p.c))} 減ります。配当が目的なら、持ち続ける理由を見直してください。`, `/stock/${p.c.id}`, `div:${p.c.id}`, 40);
+      if (eps !== was[1] && (eps < was[1] * 0.7 || (eps < 0 && was[1] >= 0))) this.push('earnings', 2, `${p.c.name}の業績が悪化しました`, `直近の決算の1株利益が ${was[1].toFixed(1)} → ${eps.toFixed(1)}。保有額 ${man(p.value)}（株式・投資信託の${pc(p.w, 0)}）。一時的な要因か、続く悪化かを確認してください。`, `/stock/${p.c.id}`, `earn:${p.c.id}`, 40);
+    }
+    prev.co = co;
+    if (base > sn.total * 0.3 && sn.topW > 0.4 && sn.pos[0]) this.push('concentration', 2, '投資が1銘柄に集中しています', `${sn.pos[0].c.name}が株式・投資信託の${pc(sn.topW, 0)}（${man(sn.pos[0].value)}）を占めています。この銘柄が30%下がると ${man(sn.pos[0].value * 0.3)} の損失です。`, '/portfolio', 'conc', 60);
+    if (!first && prev.cycle !== sn.cycle.id && sn.cycle.tone === 'neg') this.push('recession', sn.cycle.id === 'crisis' || sn.cycle.id === 'bust' ? 3 : 2, `景気が「${sn.cycle.name}」に入りました`, `${base > 0 ? `株式・投資信託（${man(base)}）は下げやすい局面です。` : ''}${sn.job ? '求人が減り、賞与も下がりやすくなります。' : '求人が減るため、仕事探しは早めに。'}現金は支出の${sn.fundMonths === null ? '—' : months(sn.fundMonths)}分です。`, '/advisor/chat', `cyc:${sn.cycle.id}`, 30);
+    prev.cycle = sn.cycle.id;
+    if (prev.rate === undefined) prev.rate = sn.rate;
+    else if (Math.abs(sn.rate - prev.rate) >= 0.5) {
+      const up = sn.rate > prev.rate;
+      if (this.push('rate', 2, `政策金利が${up ? '上がりました' : '下がりました'}`, `${prev.rate.toFixed(2)}% → ${sn.rate.toFixed(2)}%。${sn.debt > 0 ? `負債 ${man(sn.debt)} の利息は年およそ ${man(Math.abs(sn.rate - prev.rate) / 100 * sn.debt)} ${up ? '増える' : '減る'}計算です。` : ''}${up ? '金利の上昇は株価と債券価格の重しになります。' : '金利の低下は株価と債券価格の支えになります。'}`, '/world', 'rate', 5)) prev.rate = sn.rate;
+      else if (!this.allowed('rate')) prev.rate = sn.rate;
+    }
+    const jobNow = g.career.st.job?.job ?? null;
+    if (!first && prev.job && !jobNow && sn.mode === 'normal') this.push('jobloss', 3, '仕事を失いました', `給与収入がなくなります。現金は支出の${sn.fundMonths === null ? '—' : months(sn.fundMonths)}分。${sn.ready.length ? `応募できる求人が${sn.ready.length}件あります。` : '応募できる求人を探してください。'}`, '/career/jobs', 'jobloss', 5);
+    prev.job = jobNow;
+    const readyIds = sn.ready.map((r) => r.j.id);
+    if (!first && sn.job) for (const r of sn.ready) if (!(prev.ready ?? []).includes(r.j.id) && r.pay > sn.job.pay * 1.15) { this.push('jobready', 1, `「${r.j.name}」に応募できるようになりました`, `月給 ${man(r.pay)}（今より月 ${man(r.pay - sn.job.pay)}）・採用見込み ${pc(r.chance, 0)}。`, `/career/listing/${r.l.id}`, `ready:${r.j.id}`, 60); break; }
+    prev.ready = readyIds;
+    const gl = sn.expense.gamble;
+    if (gl > 10_000 && gl > Math.max(sn.income.total * 0.2, sn.total * 0.05)) this.push('casino', gl > sn.total * 0.15 ? 3 : 2, '娯楽の損失が膨らんでいます', `直近1か月で ${man(gl)} の損失です（純資産の${pc(gl / Math.max(sn.total, 1), 0)}）。どのゲームも続けるほど損失が積み上がる設計です。1か月の上限を決めてください。`, '/advisor/chat', 'casino', 20);
+    for (const goal of st.goals) {
+      if (goal.done !== undefined) continue;
+      const gs = goalStatus(g, sn, goal);
+      if (gs.done) { goal.done = day; this.push('goal', 2, `目標を達成しました：${gs.title}`, '次の目標を設定すると、そこから逆算した行動をお伝えできます。', '/advisor/goals', `goal:${goal.id}`, 1, true); }
+    }
+    // 古い記録の掃除
+    for (const k of Object.keys(st.marks)) if (day - st.marks[k] > 240) delete st.marks[k];
+  }
+
+  // ===== Extension =====
+  stepDay(day: number) {
+    const st = this.st;
+    if (day <= st.lastDay) return;
+    st.lastDay = day;
+    this.renew(day);
+    this.scan(day);
+    this.cache = null;
+  }
+  stepTick() {}
+  assets() { return 0; }
+  liabilities() { return 0; }
+  calendar(from: number, to: number): CalEvent[] {
+    const st = this.st;
+    if (st.tier === 'free' || st.paidUntil < from || st.paidUntil > to) return [];
+    return [{ day: st.paidUntil, kind: 'event', label: 'アドバイザー契約の更新', sub: `${TIER_MAP[st.tier].name}・¥${this.monthlyFee().toLocaleString('ja-JP')}`, route: '/advisor/contract' }];
+  }
+}
