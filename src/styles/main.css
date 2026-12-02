@@ -1018,3 +1018,19 @@ html { -webkit-tap-highlight-color: transparent; }
 /* 株式市場「海外」の国チップ：横に並びきらない分は行の中でスクロールさせ、画面の幅を広げない（v12.4.5） */
 .mkt-filters, .mkt-filters > .row { min-width: 0; max-width: 100%; }
 .mkt-filters .cty-chips { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+
+/* ホームの保有銘柄：5銘柄ずつのページを横スワイプで切り替え（縦のスクロールはホームのまま） */
+.hold-pages { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.hold-pages::-webkit-scrollbar { display: none; }
+.hold-page { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.hold-pager { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px 10px 8px; border-top: 1px solid var(--line); }
+.hold-pager .btn { min-width: 36px; min-height: 32px; justify-content: center; }
+.hold-dots { display: flex; gap: 6px; }
+.hold-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: var(--line-2); cursor: pointer; position: relative; }
+.hold-dots button::after { content: ''; position: absolute; inset: -8px; }
+.hold-dots button.on { background: var(--gold); width: 18px; border-radius: 4px; }
+@media (min-width: 901px) { .hide-md-up { display: none; } }
+@media (max-width: 900px) {
+  .hold-list button { grid-template-columns: 24px minmax(0, 1fr) auto; }
+  .hl-pl { white-space: nowrap; min-width: 78px; }
+}

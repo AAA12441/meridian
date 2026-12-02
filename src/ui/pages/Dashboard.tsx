@@ -1,12 +1,12 @@
-import { useState } from 'preact/hooks';
-import { Activity, AlertTriangle, ArrowRight, Briefcase, CalendarClock, CandlestickChart, Dices, Gauge, Gift, Globe, Landmark, ListChecks, Newspaper, Receipt, Rocket, Sparkles, Store as StoreIcon, TrendingUp, Wallet, Building, Ticket, Flag } from 'lucide-preact';
+import { useRef, useState } from 'preact/hooks';
+import { Activity, AlertTriangle, ArrowRight, Briefcase, CalendarClock, ChevronLeft, ChevronRight, CandlestickChart, Dices, Gauge, Gift, Globe, Landmark, ListChecks, Newspaper, Receipt, Rocket, Sparkles, Store as StoreIcon, TrendingUp, Wallet, Building, Ticket, Flag } from 'lucide-preact';
 import { CYCLES, SECTOR_MAP, START_CASH } from '../../engine/data';
 import { REASON_NAME } from '../../engine/corporate';
 import { INCOME_CATS, LEDGER_CAT_NAME, type LedgerCat } from '../../engine/ledger';
 import { goldAsk } from '../../engine/gold';
 import { dayChange, marketIndex } from '../../engine/market';
 import type { CycleState } from '../../engine/types';
-import { game, hrefOf, navigate, rev } from '../store';
+import { game, hrefOf, navigate, rev, settings } from '../store';
 import { AssetChart, AssetMixChart, MIX_CATS, type MixKey } from '../components/charts';
 import { CountUp, Empty, Logo, Spark, isMobile } from '../components/common';
 import { NewsList } from './News';
@@ -363,26 +363,66 @@ function IncomeSources() {
   );
 }
 
-/** 保有銘柄（評価額の大きい順） */
+/** 1ページに並べる保有銘柄の数 */
+const HOLD_PAGE = 5;
+
+/**
+ * 保有銘柄（評価額の大きい順）。全銘柄を見られるよう、5銘柄ずつのページを横にスワイプして切り替える。
+ * 縦のスクロール領域を入れ子にすると、ホームを縦にスクロールしようとした指が一覧に吸われるため、横方向にした。
+ */
 function Holdings() {
   rev.value;
   const g = game;
   const rows = Object.entries(g.s.holdings).map(([id, h]) => ({ c: g.company(id), h })).filter((r) => r.c && r.h.shares > 0)
     .map((r) => ({ ...r, value: r.h.shares * r.c!.price, pl: r.h.shares * r.c!.price - r.h.cost })).sort((a, b) => b.value - a.value);
+  const pages: (typeof rows)[] = [];
+  for (let i = 0; i < rows.length; i += HOLD_PAGE) pages.push(rows.slice(i, i + HOLD_PAGE));
+  const ref = useRef<HTMLDivElement>(null);
+  const [page, setPage] = useState(0);
+  const cur = Math.min(page, Math.max(0, pages.length - 1));
+  const go = (i: number) => {
+    const el = ref.current;
+    if (!el) return;
+    const n = Math.max(0, Math.min(pages.length - 1, i));
+    el.scrollTo({ left: n * el.clientWidth, behavior: settings.value.reduceMotion ? 'auto' : 'smooth' });
+  };
+  const onScroll = () => {
+    const el = ref.current;
+    if (el && el.clientWidth) setPage(Math.round(el.scrollLeft / el.clientWidth));
+  };
   return (
     <section class="panel">
-      <div class="panel-head"><h2><Briefcase />保有銘柄</h2><a class="link" href={hrefOf('/portfolio')}>すべて<ArrowRight /></a></div>
+      <div class="panel-head">
+        <h2><Briefcase />保有銘柄{rows.length > 0 && <span class="tiny sub" style={{ marginLeft: 6, fontWeight: 500 }}>{rows.length}銘柄</span>}</h2>
+        <a class="link" href={hrefOf('/portfolio')}>すべて<ArrowRight /></a>
+      </div>
       {rows.length === 0 ? <Empty>まだ株式を保有していません。<br /><button class="btn sm" onClick={() => navigate('/market')}>銘柄を探す</button></Empty> : (
-        <ul class="hold-list">
-          {rows.slice(0, 6).map(({ c, h, value, pl }) => (
-            <li><button onClick={() => navigate(`/stock/${c!.id}`)}>
-              <CoLogo c={c!} size={26} />
-              <span class="hl-name"><b>{c!.ticker}</b><span class="tiny sub ellipsis">{c!.name}・{h.shares.toLocaleString()}株</span></span>
-              <span class="hl-val"><b class="num">{yen(Math.round(value))}</b><span class={cls('tiny num', tone(dayChange(c!)))}>本日 {pct(dayChange(c!))}</span></span>
-              <span class={cls('hl-pl', pl >= 0 ? 'pos' : 'neg')}><b class="num">{pct(pl / h.cost, 1)}</b><span class="tiny num">{signedYen(Math.round(pl))}</span></span>
-            </button></li>
-          ))}
-        </ul>
+        <>
+          <div class="hold-pages" ref={ref} onScroll={onScroll} aria-roledescription="カルーセル" aria-label={`保有銘柄 ${pages.length}ページ`}>
+            {pages.map((pg, pi) => (
+              <ul class="hold-list hold-page" aria-label={`${pi + 1}ページ目（${pi * HOLD_PAGE + 1}〜${pi * HOLD_PAGE + pg.length}銘柄目）`}>
+                {pg.map(({ c, h, value, pl }) => (
+                  <li><button onClick={() => navigate(`/stock/${c!.id}`)} tabIndex={pi === cur ? 0 : -1}>
+                    <CoLogo c={c!} size={26} />
+                    <span class="hl-name"><b>{c!.ticker}</b><span class="tiny sub ellipsis">{c!.name}・{h.shares.toLocaleString()}株</span></span>
+                    <span class="hl-val"><b class="num">{yen(Math.round(value))}</b><span class={cls('tiny num', tone(dayChange(c!)))}>本日 {pct(dayChange(c!))}</span></span>
+                    <span class={cls('hl-pl', pl >= 0 ? 'pos' : 'neg')}><b class="num">{pct(pl / h.cost, 1)}</b><span class="tiny num">{signedYen(Math.round(pl))}</span></span>
+                  </button></li>
+                ))}
+              </ul>
+            ))}
+          </div>
+          {pages.length > 1 && (
+            <div class="hold-pager">
+              <button class="btn sm ghost" aria-label="前のページ" disabled={cur === 0} onClick={() => go(cur - 1)}><ChevronLeft /></button>
+              <span class="hold-dots" role="tablist" aria-label="ページ">
+                {pages.map((_, i) => <button role="tab" aria-selected={i === cur} aria-label={`${i + 1}ページ目`} class={cls(i === cur && 'on')} onClick={() => go(i)} />)}
+              </span>
+              <span class="tiny sub num">{cur + 1} / {pages.length}<span class="hide-md-up">・横にスワイプ</span></span>
+              <button class="btn sm ghost" aria-label="次のページ" disabled={cur >= pages.length - 1} onClick={() => go(cur + 1)}><ChevronRight /></button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );
