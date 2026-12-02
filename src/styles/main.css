@@ -1014,3 +1014,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .nw-impact.mixed .nw-impact-a { color: var(--gold); }
 .nw-impact-n { color: var(--sub); }
 
+
+/* 株式市場「海外」の国チップ：横に並びきらない分は行の中でスクロールさせ、画面の幅を広げない（v12.4.5） */
+.mkt-filters, .mkt-filters > .row { min-width: 0; max-width: 100%; }
+.mkt-filters .cty-chips { flex: 1 1 100%; min-width: 0; max-width: 100%; }
