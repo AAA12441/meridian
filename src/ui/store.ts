@@ -36,13 +36,23 @@ export function currentStore() {
   return list.find((s) => s.id === convStoreId.value) ?? list[0] ?? null;
 }
 
-export interface Toast { id: number; text: string; tone: 'pos' | 'neg' | 'neu' | 'gold'; sub?: string; /** 保有銘柄に関係する通知（文字色を変える） */ mine?: boolean; /** 株価への影響（見込み） */ impact?: NewsImpact }
+export interface Toast { id: number; text: string; tone: 'pos' | 'neg' | 'neu' | 'gold'; sub?: string; /** 保有銘柄に関係する通知（文字色を変える） */ mine?: boolean; /** 株価への影響（見込み） */ impact?: NewsImpact; /** タップしたときに開く画面（銘柄ニュースなら銘柄詳細） */ go?: string; goLabel?: string }
 export const toasts = signal<Toast[]>([]);
 let toastId = 1;
-export function toast(text: string, tone: Toast['tone'] = 'neu', sub?: string, mine?: boolean, impact?: NewsImpact | null) {
-  const t = { id: toastId++, text, tone, sub, mine, impact: impact ?? undefined };
+export function toast(text: string, tone: Toast['tone'] = 'neu', sub?: string, mine?: boolean, impact?: NewsImpact | null, go?: { path: string; label: string } | null) {
+  const t: Toast = { id: toastId++, text, tone, sub, mine, impact: impact ?? undefined, go: go?.path, goLabel: go?.label };
   toasts.value = [...toasts.value.slice(-3), t];
-  setTimeout(() => { toasts.value = toasts.value.filter((x) => x.id !== t.id); }, 4200);
+  // タップできる通知は少し長めに出す
+  setTimeout(() => dismissToast(t.id), go ? 7000 : 4200);
+}
+export function dismissToast(id: number) { toasts.value = toasts.value.filter((x) => x.id !== id); }
+/** ニュース・通知に関係する銘柄のうち、詳細画面を開ける最初の1社 */
+function stockLink(ids: (string | undefined)[] | undefined): { path: string; label: string } | null {
+  for (const id of ids ?? []) {
+    const c = id ? game.company(id) : undefined;
+    if (c) return { path: `/stock/${c.id}`, label: `${c.ticker}の詳細を見る` };
+  }
+  return null;
 }
 
 export let game: Game = new Game(newState('normal'));
@@ -95,10 +105,10 @@ function onEvent(e: GameEvent) {
     case 'news': if (e.importance >= 3) {
       const mine = holdsAny(e.companies);
       const im = e.item ? newsImpact(e.item, (id) => game.company(id)?.ticker) : null;
-      toast(e.title, 'neu', mine ? '保有銘柄の重要ニュース' : '重要ニュース', mine, im);
+      toast(e.title, 'neu', mine ? '保有銘柄の重要ニュース' : '重要ニュース', mine, im, stockLink(e.companies));
     } break;
     case 'delist': toast(`${e.name}の上場廃止で ¥${Math.round(e.loss).toLocaleString()} の損失`, 'neg', undefined, true); break;
-    case 'notice': toast(e.text, e.tone ?? 'neu', undefined, !!e.cid && holdsAny([e.cid], true)); break;
+    case 'notice': toast(e.text, e.tone ?? 'neu', undefined, !!e.cid && holdsAny([e.cid], true), null, stockLink([e.cid])); break;
   }
 }
 

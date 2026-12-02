@@ -41,7 +41,11 @@ export function NewsList({ items, compact }: { items: NewsItem[]; compact?: bool
         <article class="news-item" key={n.id}>
           <div class={cls('tone', n.tone, n.importance >= 3 && 'i3')} aria-hidden="true" />
           <div style={{ minWidth: 0 }}>
-            <h4>{n.title}</h4>
+            {(() => {
+              // 銘柄のニュースは見出しをタップしてその銘柄の詳細へ
+              const co = n.companies.map((id) => game.company(id)).find((c) => c);
+              return <h4>{co ? <a class="news-link" href={hrefOf(`/stock/${co.id}`)} title={`${co.ticker}の詳細を見る`}>{n.title}</a> : n.title}</h4>;
+            })()}
             {(() => { const im = newsImpact(n, (id) => game.company(id)?.ticker); return im ? <ImpactLine im={im} compact={compact} /> : null; })()}
             {n.importance >= 2 && !compact && <p class="small sub" style={{ marginTop: 2 }}>{n.body}</p>}
             {n.data && !compact && <DataLine d={n.data} />}

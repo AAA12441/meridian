@@ -310,6 +310,18 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .toast.neg { border-left-color: var(--down); }
 .toast.gold { border-left-color: var(--gold); }
 .toast .s { color: var(--sub); font-size: 11.5px; margin-top: 2px; font-family: var(--mono); }
+/* ニュースの見出し（銘柄ニュースは銘柄詳細へのリンク） */
+.news-link { color: inherit; text-decoration: none; }
+.news-link:hover { color: var(--gold-2); text-decoration: underline; text-underline-offset: 3px; }
+.news-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 2px; }
+
+/* タップで銘柄の詳細へ移れる通知 */
+.toast-link { display: block; color: inherit; text-decoration: none; cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
+.toast-link:hover { border-color: var(--gold); }
+.toast-link:active { background-color: var(--panel-3); }
+.toast-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.toast-go { display: flex; align-items: center; justify-content: flex-end; gap: 2px; margin-top: 4px; font-size: 11.5px; color: var(--gold); }
+.toast-go svg { width: 14px; height: 14px; }
 /* 保有銘柄に関係するニュース・通知：文字色を金色にし、「保有銘柄」の目印を付ける（色だけに頼らない） */
 .toast.mine { color: var(--gold-2); border-color: rgba(209, 169, 84, 0.45); border-left-color: var(--gold); background: linear-gradient(90deg, rgba(209, 169, 84, 0.14), rgba(209, 169, 84, 0) 60%), var(--panel-2); }
 .toast.mine .s { color: var(--gold); }

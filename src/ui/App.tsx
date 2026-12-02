@@ -3,11 +3,11 @@ import {
   LayoutDashboard, CandlestickChart, Layers, Briefcase, Newspaper, Dices, CircleDot, Cherry, Trophy, History, Settings as Cog,
   Pause, Play, Spade, Club, Dice5, Menu, Crown, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart,
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
-  Search, Receipt, Laptop, BookOpen, Network, Award, Globe, Coins, Gem, Repeat, GitCompare, Wallet,
+  Search, Receipt, Laptop, BookOpen, Network, Award, Globe, Coins, Gem, Repeat, GitCompare, Wallet, ChevronRight,
 } from 'lucide-preact';
 import { RANKS } from '../engine/data';
 import { CYCLES } from '../engine/data';
-import { game, rev, route, navigate, hrefOf, settings, setSettings, toasts, rankUp, bankrupt, newGame, tabInactive } from './store';
+import { game, rev, route, navigate, hrefOf, settings, setSettings, toasts, dismissToast, rankUp, bankrupt, newGame, tabInactive } from './store';
 import { CountUp, Modal, isMobile } from './components/common';
 import { cls, elapsedLabel, gameDate, signedYen, tone, yen, shortYen, fitYen } from './format';
 import { sfx } from './sfx';
@@ -331,11 +331,17 @@ function BottomNav() {
 function Toasts() {
   return (
     <div class="toasts" role="status" aria-live="polite">
-      {toasts.value.map((t) => (
-        <div class={cls('toast', t.tone, t.mine && 'mine')} key={t.id}>
-          {t.mine && <span class="toast-mine">保有銘柄</span>}{t.text}{t.impact && <ImpactLine im={t.impact} />}{t.sub && <div class="s">{t.sub}</div>}
-        </div>
-      ))}
+      {toasts.value.map((t) => {
+        const body = <>{t.mine && <span class="toast-mine">保有銘柄</span>}{t.text}{t.impact && <ImpactLine im={t.impact} />}{t.sub && <div class="s">{t.sub}</div>}</>;
+        // 銘柄に関係する通知はタップでその銘柄の詳細へ
+        return t.go ? (
+          <a class={cls('toast toast-link', t.tone, t.mine && 'mine')} key={t.id} href={hrefOf(t.go)} aria-label={`${t.text}（${t.goLabel}）`}
+            onClick={(e) => { e.preventDefault(); dismissToast(t.id); navigate(t.go!); }}>
+            {body}
+            <span class="toast-go" aria-hidden="true">{t.goLabel}<ChevronRight /></span>
+          </a>
+        ) : <div class={cls('toast', t.tone, t.mine && 'mine')} key={t.id}>{body}</div>;
+      })}
     </div>
   );
 }
