@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   AreaSeries, CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, LineStyle, createChart, createSeriesMarkers,
   type IChartApi, type ISeriesApi, type SeriesMarker, type Time, type UTCTimestamp,
 } from 'lightweight-charts';
 import { EPOCH, TICKS_PER_DAY } from '../../engine/data';
 import type { Candle } from '../../engine/types';
-import { px, short } from '../format';
+import { cls, px, short } from '../format';
 
 const C = { up: '#1ec98f', down: '#f04a5d', grid: 'rgba(31,42,58,0.55)', text: '#8a9ab2', gold: '#d1a954', blue: '#5b8def', violet: '#a77bff' };
 
@@ -21,8 +21,50 @@ function timeLabel(t: number, intraday: boolean) {
   return day < 0 ? `前${-day}日` : `${y}年${d}日`;
 }
 
+/** 指で操作する端末か（スマホ・タブレット） */
+export const isTouch = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+
+/**
+ * 指で操作する端末では、グラフの上の縦の動きを画面のスクロールに渡す（v12.4.7）。
+ * 以前は右の数値（価格軸）を縦になぞると縦軸の拡大縮小になり、画面が下にスクロールしなかった。
+ * 横のドラッグ（期間の移動）と2本指の拡大縮小はそのまま。縦軸の調整はグラフ右上のボタン（ScaleControls）で行う
+ */
+function touchOptions() {
+  if (!isTouch()) return {};
+  return {
+    handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+    handleScale: { axisPressedMouseMove: { time: true, price: false }, axisDoubleClickReset: { time: true, price: true }, mouseWheel: true, pinch: true },
+  };
+}
+
+/** 縦軸の調整（指で操作する端末向け）：拡大・縮小・自動に戻す */
+export function ScaleControls({ chart, scaleId = 'right' }: { chart: () => IChartApi | null | undefined; scaleId?: string }) {
+  const [manual, setManual] = useState(false);
+  if (!isTouch()) return null;
+  const zoom = (f: number) => {
+    const c = chart();
+    if (!c) return;
+    const ps = c.priceScale(scaleId);
+    const r = ps.getVisibleRange();
+    if (!r) return;
+    const mid = (r.from + r.to) / 2, half = ((r.to - r.from) / 2) * f;
+    ps.setAutoScale(false);
+    ps.setVisibleRange({ from: mid - half, to: mid + half });
+    setManual(true);
+  };
+  const auto = () => { const c = chart(); if (!c) return; c.priceScale(scaleId).setAutoScale(true); setManual(false); };
+  return (
+    <div class="chart-scale" role="group" aria-label="縦軸の調整">
+      <button onClick={() => zoom(0.8)} aria-label="縦軸を拡大">＋</button>
+      <button onClick={() => zoom(1.25)} aria-label="縦軸を縮小">−</button>
+      <button class={cls(manual && 'on')} onClick={auto} aria-label="縦軸を自動に戻す" disabled={!manual}>自動</button>
+    </div>
+  );
+}
+
 function baseOptions(el: HTMLElement, intraday: boolean) {
   return {
+    ...touchOptions(),
     width: el.clientWidth, height: el.clientHeight,
     layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: C.text, fontFamily: 'JetBrains Mono, monospace', fontSize: 11, panes: { separatorColor: '#1f2a3a', separatorHoverColor: '#2a374b' } },
     grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } },
@@ -224,7 +266,7 @@ export function StockChart(p: StockChartProps) {
     if (p.costLine && p.costLine > 0) s.cost = s.main.createPriceLine({ price: p.costLine, color: C.blue, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: '平均取得' });
   }, [p.costLine, p.resetKey, p.mode, p.intraday, p.ma, p.showRsi, p.showMacd]);
 
-  return <div ref={el} style={{ position: 'absolute', inset: 0 }} />;
+  return <div style={{ position: 'absolute', inset: 0 }}><div ref={el} style={{ position: 'absolute', inset: 0 }} /><ScaleControls chart={() => st.current?.chart} /></div>;
 }
 
 /** 総資産推移と市場指数（比較用に開始点を揃える） */
@@ -259,7 +301,7 @@ export function AssetChart({ assets, index, height = 260 }: { assets: { t: numbe
     if (a.length !== s.len) s.chart.timeScale().fitContent();
     s.len = a.length;
   }, [assets, assets.length, assets[assets.length - 1]?.v, index?.length]);
-  return <div ref={el} style={{ height, position: 'relative' }} />;
+  return <div class="chart-wrap" style={{ height, position: 'relative' }}><div ref={el} style={{ height, position: 'relative' }} /><ScaleControls chart={() => st.current?.chart} /></div>;
 }
 
 /** 資産の内訳の分類（ダッシュボードのグラフ） */
@@ -319,7 +361,7 @@ export function AssetMixChart({ points, mode, height = 260 }: { points: MixPoint
     if (pts.length !== S.len) S.chart.timeScale().fitContent();
     S.len = pts.length;
   }, [mode, points]);
-  return <div ref={el} style={{ height, position: 'relative' }} />;
+  return <div class="chart-wrap" style={{ height, position: 'relative' }}><div ref={el} style={{ height, position: 'relative' }} /><ScaleControls chart={() => st.current?.chart} /></div>;
 }
 
 /** 日付つきの系列（世界経済の四半期データなど）を描く汎用の折れ線 */

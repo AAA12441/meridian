@@ -1034,3 +1034,9 @@ html { -webkit-tap-highlight-color: transparent; }
   .hold-list button { grid-template-columns: 24px minmax(0, 1fr) auto; }
   .hl-pl { white-space: nowrap; min-width: 78px; }
 }
+
+/* グラフの縦軸の調整ボタン（指で操作する端末だけ。縦になぞると画面がスクロールするため） */
+.chart-scale { position: absolute; top: 6px; left: 8px; z-index: 3; display: flex; gap: 4px; }
+.chart-scale button { min-width: 34px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line-2); background: rgba(17, 24, 34, 0.86); color: var(--sub); font: inherit; font-size: 13px; font-weight: 600; }
+.chart-scale button.on { color: var(--gold); border-color: var(--gold); }
+.chart-scale button:disabled { opacity: 0.45; }
