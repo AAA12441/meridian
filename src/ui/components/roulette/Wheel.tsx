@@ -20,6 +20,8 @@ const G = {
   ring: 0.625, pocketIn: 0.505, cone: 0.5, ball: 0.03,
 };
 const POCKET = { red: '#b51f30', black: '#171717', green: '#126044' };
+/** 指で操作する端末（スマホ・タブレット） */
+const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const TILT = 0.6;       // 斜め視点の縦の縮み
 const DEPTH = 0.1;      // 斜め視点の側面の厚み（R比）
 
@@ -212,14 +214,20 @@ interface St {
   rotor: number; rotorW: number; plan: SpinPlan | null; t0: number; rate: number; ev: number; skip: boolean;
   onDone: null | (() => void); roll: LoopHandle | null; resultIdx: number; ballRel: number;
   visible: boolean; raf: number; last: number; frames: number; drawMs: number;
+  /** 最後に描いた時刻（フレームの間引き用）と、待機中に描き直しが必要か */
+  lastDraw: number; dirty: boolean;
 }
 
 export const Wheel = forwardRef<WheelHandle, { view: WheelView; lite: boolean }>(function Wheel({ view, lite }, ref) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const st = useRef<St>({ rotor: 0, rotorW: 0.25, plan: null, t0: 0, rate: 1, ev: 0, skip: false, onDone: null, roll: null, resultIdx: -1, ballRel: 0, visible: true, raf: 0, last: 0, frames: 0, drawMs: 0 });
+  const bg = useRef<HTMLCanvasElement>(null);
+  const fg = useRef<HTMLCanvasElement>(null);
+  const st = useRef<St>({ rotor: 0, rotorW: 0.25, plan: null, t0: 0, rate: 1, ev: 0, skip: false, onDone: null, roll: null, resultIdx: -1, ballRel: 0, visible: true, raf: 0, last: 0, frames: 0, drawMs: 0, lastDraw: 0, dirty: true });
   const opts = useRef({ view, lite });
   opts.current = { view, lite };
   const kick = useRef<() => void>(() => { /* noop */ });
+  // 視点・軽量表示の切り替えで描き直す
+  useEffect(() => { kick.current(); }, [view, lite]);
 
   useEffect(() => {
     const cv = canvas.current!;
@@ -269,34 +277,56 @@ export const Wheel = forwardRef<WheelHandle, { view: WheelView; lite: boolean }>
       }
       if (!s.plan && s.resultIdx >= 0) { showBall = true; ballAng = s.rotor + s.ballRel; ballR = ballRadius(1); ballZ = 0; }
 
+      // ===== 描画の間引き（軽量化 v12.4.8） =====
+      // スピン中：通常60fps・軽量表示30fps。待機中：盤がゆっくり回るだけなので通常20fps、軽量表示は回さず止める
+      const fps = s.plan ? (lt ? 30 : 60) : lt ? 0 : 20;
+      const due = s.dirty || (fps > 0 && now - s.lastDraw >= 1000 / fps - 4);
       // ===== 描画 =====
-      if (s.visible && cv.clientWidth > 40) {
+      if (due && s.visible && cv.clientWidth > 40) {
+        s.lastDraw = now; s.dirty = false;
         const t0 = performance.now();
-        const dpr = lt ? 1 : Math.min(2, window.devicePixelRatio || 1);
+        // 解像度：スマホは1.5倍まで（2倍との差はほぼ見えず、描く画素は約半分）。軽量表示は1倍
+        const dpr = lt ? 1 : Math.min(COARSE ? 1.5 : 2, window.devicePixelRatio || 1);
         const cw = cv.clientWidth, ch = cv.clientHeight;
         if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
         const tilt = v === 'tilt';
         const R = tilt ? Math.min(cw / 2 - 6, (ch - 12) / (2 * TILT + DEPTH + 0.08)) : Math.min(cw, ch) / 2 - 4;
-        const key = `${Math.round(R)}:${dpr}:${lt}:${fontsReady}`;
-        if (!cache || cache.key !== key) cache = { key, bowl: drawBowl(R, dpr, lt), rotor: drawRotor(R, dpr, lt), light: lt ? null : drawLight(R, dpr) };
+        const key = `${Math.round(R)}:${dpr}:${lt}:${fontsReady}:${v}:${cw}x${ch}`;
         const cx = cw / 2, cy = tilt ? 6 + R * 0.08 + R * TILT : ch / 2;
         const ky = tilt ? TILT : 1;
+        // 静止部分（台の側面・木枠・ディフレクター）と照明は、盤の下と上に重ねた別のキャンバスに一度だけ描く（v12.4.8 軽量化）。
+        // 毎フレームは回転盤とボールだけを描く
+        if (!cache || cache.key !== key) {
+          cache = { key, bowl: drawBowl(R, dpr, lt), rotor: drawRotor(R, dpr, lt), light: lt ? null : drawLight(R, dpr) };
+          for (const [el, draw] of [[bg.current, 'bg'], [fg.current, 'fg']] as const) {
+            if (!el) continue;
+            el.width = Math.round(cw * dpr); el.height = Math.round(ch * dpr);
+            const x = el.getContext('2d')!;
+            x.setTransform(dpr, 0, 0, dpr, 0, 0);
+            x.clearRect(0, 0, cw, ch);
+            if (draw === 'bg') {
+              if (tilt) {
+                x.fillStyle = 'rgba(0,0,0,.45)';
+                x.beginPath(); x.ellipse(cx + R * 0.03, cy + R * DEPTH + R * 0.05, R * 1.02, R * TILT * 1.04, 0, 0, TAU); x.fill();
+                const side = x.createLinearGradient(cx - R, 0, cx + R, 0);
+                side.addColorStop(0, '#2a140d'); side.addColorStop(0.35, '#5a2f20'); side.addColorStop(0.7, '#3b1f15'); side.addColorStop(1, '#1a0b07');
+                x.fillStyle = side;
+                x.beginPath(); x.ellipse(cx, cy + R * DEPTH, R, R * TILT, 0, 0, Math.PI); x.lineTo(cx - R, cy); x.ellipse(cx, cy, R, R * TILT, 0, Math.PI, 0, true); x.closePath(); x.fill();
+                x.strokeStyle = 'rgba(201,169,106,.7)'; x.lineWidth = 1.2;
+                x.beginPath(); x.ellipse(cx, cy + R * DEPTH, R, R * TILT, 0, 0, Math.PI); x.stroke();
+              }
+              x.translate(cx, cy); x.scale(1, ky);
+              x.drawImage(cache.bowl, -R, -R, R * 2, R * 2);
+            } else if (cache.light) {
+              x.translate(cx, cy); x.scale(1, ky);
+              x.drawImage(cache.light, -R, -R, R * 2, R * 2);
+            }
+          }
+        }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, cw, ch);
-        // 斜め視点：台の影と側面
-        if (tilt) {
-          ctx.fillStyle = 'rgba(0,0,0,.45)';
-          ctx.beginPath(); ctx.ellipse(cx + R * 0.03, cy + R * DEPTH + R * 0.05, R * 1.02, R * TILT * 1.04, 0, 0, TAU); ctx.fill();
-          const side = ctx.createLinearGradient(cx - R, 0, cx + R, 0);
-          side.addColorStop(0, '#2a140d'); side.addColorStop(0.35, '#5a2f20'); side.addColorStop(0.7, '#3b1f15'); side.addColorStop(1, '#1a0b07');
-          ctx.fillStyle = side;
-          ctx.beginPath(); ctx.ellipse(cx, cy + R * DEPTH, R, R * TILT, 0, 0, Math.PI); ctx.lineTo(cx - R, cy); ctx.ellipse(cx, cy, R, R * TILT, 0, Math.PI, 0, true); ctx.closePath(); ctx.fill();
-          ctx.strokeStyle = 'rgba(201,169,106,.7)'; ctx.lineWidth = 1.2;
-          ctx.beginPath(); ctx.ellipse(cx, cy + R * DEPTH, R, R * TILT, 0, 0, Math.PI); ctx.stroke();
-        }
         ctx.save();
         ctx.translate(cx, cy); ctx.scale(1, ky);
-        ctx.drawImage(cache.bowl, -R, -R, R * 2, R * 2);
         const rr = R * G.rotor;
         ctx.save(); ctx.rotate(s.rotor); ctx.drawImage(cache.rotor, -rr, -rr, rr * 2, rr * 2);
         // 結果のポケットを縁取り（静止後のみ）
@@ -315,7 +345,6 @@ export const Wheel = forwardRef<WheelHandle, { view: WheelView; lite: boolean }>
           ctx.fillStyle = `rgba(0,0,0,${0.5 - Math.min(0.3, ballZ * 0.2)})`;
           ctx.beginPath(); ctx.ellipse(Math.cos(a) * br + off, Math.sin(a) * br + off, R * G.ball * (1 + ballZ * 0.3), R * G.ball * 0.8 * (1 + ballZ * 0.3), 0, 0, TAU); ctx.fill();
         }
-        if (cache.light) ctx.drawImage(cache.light, -R, -R, R * 2, R * 2);
         ctx.restore();
         // ボール本体（視点の縮みは位置だけにかけ、球は丸いまま）
         if (showBall) {
@@ -330,10 +359,14 @@ export const Wheel = forwardRef<WheelHandle, { view: WheelView; lite: boolean }>
         s.drawMs += performance.now() - t0;
         s.frames++;
       }
-      // 次のフレーム：画面外で静止中なら止める
-      if (s.plan || s.visible) s.raf = requestAnimationFrame(frame);
+      // 次のフレーム：画面外で静止中なら止める。軽量表示の待機中は描き直しの必要があるときだけ
+      const idleStop = !s.plan && opts.current.lite && !s.dirty;
+      if ((s.plan || s.visible) && !idleStop) s.raf = requestAnimationFrame(frame);
     };
-    kick.current = () => { const s = st.current; if (!s.raf) { s.last = performance.now(); s.raf = requestAnimationFrame(frame); } };
+    kick.current = () => { const s = st.current; s.dirty = true; if (!s.raf) { s.last = performance.now(); s.raf = requestAnimationFrame(frame); } };
+    // 大きさが変わったら描き直す（軽量表示の待機中は止まっているため）
+    let ro: ResizeObserver | null = null;
+    try { ro = new ResizeObserver(() => kick.current()); ro.observe(cv); } catch { /* noop */ }
     kick.current();
     // 画面外では描画しない
     let io: IntersectionObserver | null = null;
@@ -348,6 +381,7 @@ export const Wheel = forwardRef<WheelHandle, { view: WheelView; lite: boolean }>
       if (s.raf) cancelAnimationFrame(s.raf);
       s.raf = 0;
       io?.disconnect();
+      ro?.disconnect();
       s.roll?.stop(0.1); s.roll = null;
       delete (window as any).__rlPerf;
     };
@@ -376,5 +410,11 @@ export const Wheel = forwardRef<WheelHandle, { view: WheelView; lite: boolean }>
     },
   }), []);
 
-  return <canvas ref={canvas} class={`rl-wheel-cv ${view}`} role="img" aria-label="ルーレット盤" />;
+  return (
+    <div class="rl-wheel-stack">
+      <canvas ref={bg} class="rl-wheel-layer" aria-hidden="true" />
+      <canvas ref={canvas} class={`rl-wheel-cv ${view}`} role="img" aria-label="ルーレット盤" />
+      <canvas ref={fg} class="rl-wheel-layer top" aria-hidden="true" />
+    </div>
+  );
 });

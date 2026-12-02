@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useComputed } from '@preact/signals';
 import { BarChart3, Check, Divide, Eraser, FastForward, Feather, Hand, ListChecks, Repeat, Scale, Undo2, X as Times } from 'lucide-preact';
 import {
   ANNOUNCED, BET_INFO, betKey, betLabel, colorOf, expandAnnounced, expandFinal, expandNeighbors, findBet, isValidBet, payoutFor, spin, wins,
@@ -56,7 +57,9 @@ function useMedia(q: string) {
 const PICK_KINDS: InsideKind[] = ['straight', 'split', 'street', 'trio', 'corner', 'firstfour', 'sixline'];
 
 export function Roulette() {
-  rev.value;
+  // 軽量化（v12.4.8）：ゲームの時間が進むたびに画面全体（テーブル・レーストラック）を描き直さない。
+  // 現金が変わったときだけ描き直す（ほかの表示は自分の操作で更新される）
+  const cashSig = useComputed(() => { rev.value; return game.s.cash; });
   const wheel = useRef<WheelHandle>(null);
   const tableRef = useRef<SVGSVGElement>(null);
   const mounted = useRef(true);
@@ -103,7 +106,7 @@ export function Roulette() {
   }, []);
   const setBets = (b: RouletteBet[]) => { draft = b; setBetsRaw(b); };
   const total = sum(bets);
-  const cash = game.s.cash;
+  const cash = cashSig.value;
 
   // 画面を離れたら保留中の払い戻しを即時に確定
   useEffect(() => () => { mounted.current = false; if (pending.current) finalize(true); }, []);
