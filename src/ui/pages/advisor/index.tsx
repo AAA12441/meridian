@@ -7,6 +7,7 @@ import { game, hrefOf, navigate, rev } from '../../store';
 import { cls, shortYen, pctPlain } from '../../format';
 import { AvTabs, Face, LockNote, RankTag } from './shared';
 import { Chat, Contract, Goals, Log, Notices, Plan } from './pages';
+import { DoneTab, PerfTab, PropDetail, PropsTab, TradeTab } from './trade';
 
 export const advisorActive = (cur: string) => cur === '/advisor' || cur.startsWith('/advisor/');
 
@@ -47,6 +48,7 @@ function Overview() {
             <div class="motto">「{P.motto}」</div>
           </div>
           <div class="row" style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {adv.proposals().length > 0 && <button class="btn" onClick={() => navigate('/advisor/trade')}>売買提案 {adv.proposals().length}件<ArrowRight /></button>}
             <button class="btn gold" onClick={() => navigate('/advisor/chat')}><MessagesSquare />相談する</button>
           </div>
         </div>
@@ -153,8 +155,8 @@ export function AdvisorCard() {
 
 export function AdvisorApp({ path }: { path: string }) {
   rev.value;
-  const sub = path.split('/').filter(Boolean)[1];
-  const page = sub === undefined ? <Overview /> : sub === 'chat' ? <Chat /> : sub === 'notices' ? <Notices /> : sub === 'goals' ? <Goals /> : sub === 'plan' ? <Plan /> : sub === 'contract' ? <Contract /> : sub === 'log' ? <Log /> : <Empty>ページが見つかりません。</Empty>;
+  const [, sub, arg] = path.split('/').filter(Boolean);
+  const page = sub === 'trade' ? <TradeTab /> : sub === 'done' ? <DoneTab /> : sub === 'perf' ? <PerfTab /> : sub === 'props' ? <PropsTab /> : sub === 'prop' ? <PropDetail id={Number(arg)} /> : sub === undefined ? <Overview /> : sub === 'chat' ? <Chat /> : sub === 'notices' ? <Notices /> : sub === 'goals' ? <Goals /> : sub === 'plan' ? <Plan /> : sub === 'contract' ? <Contract /> : sub === 'log' ? <Log /> : <Empty>ページが見つかりません。</Empty>;
   return (
     <div class="av-app">
       <div class="page-head" style={{ marginBottom: 0 }}><div><h1>パーソナルアドバイザー</h1><p>いまのゲーム内の数字を分析して助言します。売買や転職を代わりに実行することはありません。</p></div></div>

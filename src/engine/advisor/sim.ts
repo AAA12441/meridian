@@ -11,11 +11,16 @@ import { takeSnap, type Snap } from './snapshot';
 import { classify, type IntentId } from './intent';
 import { ACTIONS_BY_RANK, answer, makeCtx } from './answer';
 import { goalStatus, type GoalStatus } from './project';
+import type { PropStatus, Proposal, TradeState } from './types';
+import { PROP_KIND } from './defs';
+import { OPEN_BY_RANK, draft, execute, isOpen, newTradeState, onExDiv, onSell, onSplit, perfOf, preview, record, stepProps, type Perf, type Preview } from './trade';
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const ok = <T extends object>(x?: T) => ({ ok: true, ...(x ?? {}) }) as { ok: true } & T;
 const ng = (error: string): { ok: false; error: string } => ({ ok: false, error });
 const DAYS_MONTH = 20;
+import { PERSONAS } from './defs';
+const PERSONAS_IDS = PERSONAS.map((p) => p.id);
 export const MAX_NOTICES = 60, MAX_LOG = 60, MAX_GOALS = 8;
 /** 無料でも届く通知（基本的なリスクの警告と自分で設定したもの） */
 const FREE_NOTICES: NoticeKind[] = ['bankrupt', 'cash', 'casino', 'jobloss', 'goal', 'contract'];
@@ -34,7 +39,9 @@ export class AdvisorSim implements Extension {
     st.notices ??= []; st.mute ??= {}; st.marks ??= {}; st.goals ??= []; st.log ??= []; st.prev ??= {}; st.nextId ??= 1; st.seq ??= 0; st.fees ??= 0;
     if (!TIER_MAP[st.tier]) st.tier = 'free';
     if (!PERSONA_MAP[st.persona]) st.persona = 'balance';
+    st.tp ??= newTradeState(); // v17：売買提案（旧セーブには空の記録を追加）
   }
+  get tp(): TradeState { return (this.st.tp ??= newTradeState()); }
   get st(): AdvisorState { return this.h.s.advisor!; }
   get day() { return this.h.day; }
   get rank() { return tierRank(this.st.tier); }
@@ -168,6 +175,8 @@ export class AdvisorSim implements Extension {
       co[p.c.id] = [dps, eps];
       const was = prev.co?.[p.c.id];
       if (!was) continue;
+      if (dps < was[0] * 0.97) (this.tp.flags[p.c.id] ??= {}).cut = day;
+      if (eps !== was[1] && (eps < was[1] * 0.7 || (eps < 0 && was[1] >= 0))) (this.tp.flags[p.c.id] ??= {}).earn = day;
       if (dps < was[0] * 0.97) this.push('divcut', 2, `${p.c.name}が${dps <= 0 ? '無配' : '減配'}になりました`, `年間の1株配当が ${was[0].toFixed(1)} → ${dps.toFixed(1)}。保有 ${p.shares.toLocaleString('ja-JP')}株で、受け取る配当は年およそ ${man((was[0] - dps) * p.shares * g.fxOf(p.c))} 減ります。配当が目的なら、持ち続ける理由を見直してください。`, `/stock/${p.c.id}`, `div:${p.c.id}`, 40);
       if (eps !== was[1] && (eps < was[1] * 0.7 || (eps < 0 && was[1] >= 0))) this.push('earnings', 2, `${p.c.name}の業績が悪化しました`, `直近の決算の1株利益が ${was[1].toFixed(1)} → ${eps.toFixed(1)}。保有額 ${man(p.value)}（株式・投資信託の${pc(p.w, 0)}）。一時的な要因か、続く悪化かを確認してください。`, `/stock/${p.c.id}`, `earn:${p.c.id}`, 40);
     }
@@ -194,9 +203,57 @@ export class AdvisorSim implements Extension {
       const gs = goalStatus(g, sn, goal);
       if (gs.done) { goal.done = day; this.push('goal', 2, `目標を達成しました：${gs.title}`, '次の目標を設定すると、そこから逆算した行動をお伝えできます。', '/advisor/goals', `goal:${goal.id}`, 1, true); }
     }
+    this.proposeDaily(day, sn);
     // 古い記録の掃除
     for (const k of Object.keys(st.marks)) if (day - st.marks[k] > 240) delete st.marks[k];
   }
+
+  // ===== 売買提案 =====
+  /** 1日1回：担当者の提案を作り、過去の提案を評価する。担当外の人の提案も参考として1日1人ずつ記録する（成績の比較用） */
+  private proposeDaily(day: number, sn: Snap) {
+    const st = this.st, tp = this.tp, g = this.g;
+    stepProps(g, tp, sn);
+    if (this.rank < 1) return;
+    const next = () => st.nextId++;
+    let open = tp.props.filter(isOpen).length, added = 0, top: Proposal | null = null;
+    for (const d of draft(g, sn, st.persona, tp)) {
+      if (open >= OPEN_BY_RANK[this.rank] || added >= 2) break;
+      const p = record(g, tp, st.persona, d, false, next);
+      if (p) { open++; added++; if (!top || p.prio > top.prio) top = p; }
+    }
+    if (top && top.prio >= 2) this.push('proposal', top.prio === 3 ? 3 : 2, `売買提案：${top.name}の${PROP_KIND[top.kind].name}`, `${top.reasons[0]}。提案の内容と理由を確認してください（注文はご自身で確定するまで行われません）。`, '/advisor/trade', `prop:${top.id}`, 1);
+    const others = PERSONAS_IDS.filter((x) => x !== st.persona);
+    const pid = others[day % others.length];
+    const ds = draft(g, sn, pid, tp);
+    for (const d of ds) if (record(g, tp, pid, d, true, next)) break;
+  }
+  proposals(open = true): Proposal[] { return this.tp.props.filter((p) => !p.shadow && (open ? isOpen(p) : true)); }
+  prop(id: number): Proposal | undefined { return this.tp.props.find((p) => p.id === id); }
+  markSeen() { let ch = false; for (const p of this.tp.props) if (p.status === 'new') { p.status = 'seen'; ch = true; } if (ch) this.h.changed(); }
+  /** 見送り（期限までは後で実行できる）・拒否（受付を終える）。どちらも提案後の値動きは追跡を続ける */
+  respond(id: number, to: 'deferred' | 'rejected' | 'adopted'): Result {
+    const p = this.prop(id);
+    if (!p || !isOpen(p) || p.status === 'partial') return ng('この提案は受付を終えています');
+    if (to === 'adopted' && p.side !== 'hold') return ng('売買の提案は注文で採用してください');
+    p.status = to as PropStatus; p.sd = this.day;
+    this.h.changed();
+    return ok();
+  }
+  preview(id: number, qty: number): Preview | null { const p = this.prop(id); return p ? preview(this.g, p, qty) : null; }
+  /** 提案に沿って注文する（プレイヤーが確定したときだけ呼ぶ）。既存の売買処理を使う */
+  execute(id: number, qty: number): Result<{ px: number; qty: number }> {
+    const p = this.prop(id);
+    if (!p) return ng('提案が見つかりません');
+    const r = execute(this.g, this.tp, p, qty);
+    this.cache = null;
+    if (r.ok) this.h.changed();
+    return r;
+  }
+  perf(persona: PersonaId | null, from?: number): Perf { return perfOf(this.g, this.tp, persona, from); }
+  /** 本体からの通知：株の売却（どの画面からでも）・権利落ち・株式分割 */
+  onSell(cid: string, qty: number, sharesBefore: number, realized: number) { onSell(this.tp, this.day, cid, qty, sharesBefore, realized); }
+  onExDividend(cid: string, perYen: number) { onExDiv(this.tp, this.day, cid, perYen); }
+  onSplit(cid: string, n: number) { onSplit(this.tp, cid, n); }
 
   // ===== Extension =====
   stepDay(day: number) {

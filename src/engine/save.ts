@@ -72,6 +72,7 @@ export function migrate(d: any, from: number): GameState {
   // v15：配当（企業ごとの配当方針 c.dv・権利 divEnt・受取記録 divLog/divBook）、高配当企業・配当ファンドの追加は
   // Game の初期化（ensureDividends・addMissingCompanies・FundSim.ensure）で足りない項目だけを追加する
   // v16：パーソナルアドバイザー（s.advisor）は Game の初期化（AdvisorSim）で無料契約の初期状態を追加する
+  // v17：売買提案（s.advisor.tp）は AdvisorSim の初期化で空の記録を追加する
   d.version = SAVE_VERSION;
   return d as GameState;
 }

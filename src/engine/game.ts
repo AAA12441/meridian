@@ -34,7 +34,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -305,6 +305,7 @@ export class Game implements ConvHost {
     const f = s.flow;
     if (f) { if (f.buy[c.id]) f.buy[c.id] *= n; if (f.sell[c.id]) f.sell[c.id] *= n; }
     this.funds?.onSplit(c, n);
+    this.advisor?.onSplit(c.id, n);
     splitDiv(c, n);
     if (h?.shares) this.emit({ type: 'notice', text: `${c.name}が1株→${n}株の株式分割。保有株は${h.shares.toLocaleString()}株になりました`, tone: 'gold', cid: c.id });
   }
@@ -669,6 +670,8 @@ export class Game implements ConvHost {
 
   private pushTrade(c: Company, side: Side, qty: number, price: number, fee: number, orderType: OrderType, realized?: number) {
     this.s.trades.unshift({ id: this.s.nextId++, tick: this.s.tick, day: this.day, companyId: c.id, ticker: c.ticker, side, qty, price, fee, orderType, realized });
+    // アドバイザーの提案で買った株の売却は、どの画面から売っても担当者の成績に反映する（この時点で保有株数は減らした後）
+    if (side === 'sell' && realized !== undefined) this.advisor?.onSell(c.id, qty, orderType === 'delist' ? qty : (this.s.holdings[c.id]?.shares ?? 0) + qty, realized);
     if (this.s.trades.length > MAX_TRADES) this.s.trades.length = MAX_TRADES;
   }
 
@@ -992,6 +995,7 @@ export class Game implements ConvHost {
             s.divEnt.push({ k: key, cid: c.id, tk: c.ticker, nm: c.name, sh: h.shares, per: perYen, amt: Math.floor(h.shares * perYen), ex: day, pay: dv.next.pay, ...(dv.next.sp ? { sp: dv.next.sp * fx } : {}), cty: c.cty ?? 'mizuho', sec: c.sector });
           }
           this.funds?.onExDividend(c, perYen);
+          this.advisor?.onExDividend(c.id, perYen);
         }
       }
     }

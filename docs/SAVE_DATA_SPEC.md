@@ -47,3 +47,8 @@
 - 追加項目：`advisor`（契約ランク `tier`・担当 `persona`・支払い済みの期限 `paidUntil`・通知 `notices`・通知の設定 `notifyOn`/`mute`・重複防止 `marks`・目標 `goals`・相談の履歴 `log`・累計の契約料 `fees`・前日の値 `prev`）。型は `src/engine/advisor/types.ts`
 - 移行：旧セーブ（v15以前）は `AdvisorSim` のコンストラクタが無料契約の初期状態を追加するだけ。既存の現金・保有・企業・履歴は変えない（`tests/advisor.test.ts`「旧バージョン（v15）のセーブ」）
 - 取引履歴の区分に `advisor`（アドバイザー料）を追加
+
+## v17：アドバイザーの売買提案（`s.advisor.tp`）
+
+- 追加項目：`tp.props`（提案。提案時の価格・数量・理由・対応状況・約定 `exec`・期間ごとの評価 `ev`）、`tp.lots`（提案で買った株数：企業→担当者）、`tp.real`（担当者ごとの実際の購入額・実現損益・配当）、`tp.pl`（実際の損益の記録）、`tp.flags`、`tp.cd`
+- 移行：v16 以前は `AdvisorSim` のコンストラクタが空の記録を追加するだけ（`tests/advisor_trade.test.ts`「セーブ」）

@@ -14,11 +14,11 @@ export const TIERS: TierDef[] = [
   { id: 'free', rank: 0, name: '無料アドバイザー', fee: 0, desc: '基本的な資産の点検と、資金不足・破産リスクの警告',
     features: ['資産健全度スコア（総合点）', '基本的な質問への回答', '資金不足・破産リスクの警告', '優先行動を1件'] },
   { id: 'standard', rank: 1, name: '一般アドバイザー', fee: 10_000, desc: '資産・株式・キャリアを項目別に分析',
-    features: ['資産健全度の内訳', '株式・ポートフォリオ診断', '銘柄の提案（理由とリスク付き）', 'キャリア・スキルの分析', '優先行動を3件'] },
+    features: ['資産健全度の内訳', '株式・ポートフォリオ診断', '売買提案（同時に3件まで）と提案後の成績評価', 'キャリア・スキルの分析', '優先行動を3件'] },
   { id: 'senior', rank: 2, name: '上級アドバイザー', fee: 50_000, desc: '世界経済と長期の試算まで踏み込む',
-    features: ['一般の全機能', '世界経済の詳しい分析', 'ニュースが自分に与える影響', '投資戦略の比較', '長期の資産シミュレーション', '優先行動を5件'] },
+    features: ['一般の全機能', '売買提案を6件まで・選択肢の比較', '世界経済の詳しい分析', 'ニュースが自分に与える影響', '投資戦略の比較', '長期の資産シミュレーション', '優先行動を5件'] },
   { id: 'private', rank: 3, name: '専属プライベートアドバイザー', fee: 250_000, desc: 'すべての分析と、あなた専用の計画・レポート',
-    features: ['上級の全機能', '総合レポート', '下落時の耐久力の点検（リスク管理）', '複数の将来シナリオ', '目標から逆算した行動計画', 'セカンドオピニオンを全員から'] },
+    features: ['上級の全機能', '売買提案を8件まで', '総合レポート', '下落時の耐久力の点検（リスク管理）', '複数の将来シナリオ', '目標から逆算した行動計画', 'セカンドオピニオンを全員から'] },
 ];
 export const TIER_MAP = Object.fromEntries(TIERS.map((t) => [t.id, t])) as Record<TierId, TierDef>;
 export const tierRank = (t: TierId) => TIER_MAP[t].rank;
@@ -65,6 +65,12 @@ export const PERSONAS: PersonaDef[] = [
   { id: 'risk', name: '黒川 玲', title: 'リスク管理型', field: '損失の管理・資金の持続性', motto: '最悪の場合でも続けられるか、を先に確かめる', style: '集中・借入・賭けの大きさを数字で点検。下がったときに困らない形を優先する', hue: 0,
     w: W(1.3, 1.5, 0.8, 1.6, 0.8, 1.6, 1.2, 0.8, 0.8), mix: { cash: 30, index: 40, dividend: 10, growth: 5, bond: 15 },
     voice: { open: ['まず危ない所を点検します。', '損失の面から確認します。', '最悪の場合を先に見ます。'], close: ['利益より先に、失ってよい額を決めてください。', '一つの出来事で計画が崩れない形にしましょう。'] } },
+  { id: 'contra', name: '氷室 朔也', title: '逆張り型', field: '売られすぎた銘柄の見極め', motto: '皆が売るとき、会社の中身を見る', style: '大きく下げた銘柄のうち、業績と財務が崩れていないものを探す。理由のある下落には手を出さない', hue: 285,
+    w: W(1, 1, 1.3, 1, 0.8, 1, 1.2, 0.8, 1), mix: { cash: 20, index: 25, dividend: 15, growth: 30, bond: 10 },
+    voice: { open: ['下げた理由から確認します。', '値段ではなく中身で見ます。', '悲観の中身を分けて考えます。'], close: ['安いことは買う理由になりません。中身が崩れていないことが条件です。', '下げが続くこともあります。分けて買い、額を抑えてください。'] } },
+  { id: 'trend', name: '速水 航', title: 'トレンド型', field: '株価の方向と市場の流れ', motto: '流れに逆らわず、崩れたら降りる', style: '上がっている銘柄・業種に乗り、流れが崩れたら早めに減らす。損を小さく切ることを重視', hue: 100,
+    w: W(1, 1, 1.2, 0.9, 0.8, 1, 1.3, 0.8, 1), mix: { cash: 20, index: 35, dividend: 5, growth: 35, bond: 5 },
+    voice: { open: ['値動きの方向から見ます。', '流れを確認します。', '市場の向きに沿って考えます。'], close: ['流れは突然変わります。崩れたら早めに減らしてください。', '当たり外れより、損を小さくすることが大事です。'] } },
 ];
 export const PERSONA_MAP = Object.fromEntries(PERSONAS.map((p) => [p.id, p])) as Record<PersonaId, PersonaDef>;
 
@@ -83,6 +89,7 @@ export const NOTICE_KINDS: { id: NoticeKind; name: string; desc: string }[] = [
   { id: 'casino', name: '娯楽での大きな損失', desc: 'カジノ・宝くじ・競馬の損失が膨らんだとき' },
   { id: 'goal', name: '目標の達成', desc: '設定した目標に届いたとき' },
   { id: 'contract', name: '契約のお知らせ', desc: '契約料の支払い・更新できなかったとき' },
+  { id: 'proposal', name: '売買提案', desc: '優先度の高い売買提案が出たとき' },
 ];
 
 export const GOAL_KINDS: { id: GoalKind; name: string; unit: string; presets?: number[] }[] = [
@@ -97,3 +104,16 @@ export const GOAL_KINDS: { id: GoalKind; name: string; unit: string; presets?: n
 
 /** カジノの理論上の還元率（各ゲームの実際の設定値。スロットは台ごとに計算する） */
 export const BJ_RTP = 0.995, BACCARAT_RTP = 0.9894, DICE_RTP = 0.99;
+
+import type { PropKind, PropStatus } from './types';
+export const PROP_KIND: Record<PropKind, { name: string; side: 'buy' | 'sell' | 'hold'; tone: 'buy' | 'sell' | 'cut' | 'take' | 'hold' }> = {
+  buy: { name: '新規購入', side: 'buy', tone: 'buy' }, add: { name: '追加購入', side: 'buy', tone: 'buy' }, avgdown: { name: 'ナンピン買い', side: 'buy', tone: 'buy' },
+  toIndex: { name: 'インデックスファンドへ', side: 'buy', tone: 'buy' }, toDividend: { name: '高配当へ', side: 'buy', tone: 'buy' },
+  trim: { name: '一部売却', side: 'sell', tone: 'sell' }, sellall: { name: '全株売却', side: 'sell', tone: 'sell' }, rebalance: { name: 'リバランス', side: 'sell', tone: 'sell' }, raiseCash: { name: '現金比率の引き上げ', side: 'sell', tone: 'sell' },
+  stoploss: { name: '損切り', side: 'sell', tone: 'cut' }, takeprofit: { name: '利益確定', side: 'sell', tone: 'take' }, hold: { name: '継続保有', side: 'hold', tone: 'hold' },
+};
+export const PROP_STATUS: Record<PropStatus, string> = { new: '新規提案', seen: '未対応', adopted: '採用済み', partial: '一部採用', deferred: '見送り', rejected: '拒否', expired: '有効期限切れ', withdrawn: '撤回' };
+/** 比較する期間（ゲーム内の日数） */
+export const EVAL_DAYS: [number, string][] = [[1, '1日後'], [7, '1週間後'], [20, '1か月後'], [60, '3か月後'], [120, '6か月後'], [240, '1年後']];
+/** 成功率・回避損失の集計に使う評価期間（日） */
+export const EVAL_MAIN = 20;

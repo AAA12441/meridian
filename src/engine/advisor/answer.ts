@@ -110,12 +110,13 @@ function aRich(c: Ctx): Answer {
 }
 
 /** 銘柄の候補（いま上場していて公開されている指標だけで選ぶ。値上がりを保証しない） */
-export function pickStocks(c: Ctx, n = 4): { co: Company; reason: string; risk: string; yld: number; per: number | null }[] {
+export function pickStocks(c: Pick<Ctx, 'g' | 'sn' | 'P'>, n = 4): { co: Company; reason: string; risk: string; yld: number; per: number | null }[] {
   const { g, sn, P } = c;
   const held = new Map(sn.pos.map((p) => [p.c.id, p.w]));
   const heldSec = new Set(sn.sectorW.filter((x) => x.w > 0.2).map((x) => x.id));
   const tr = new Map(sn.sectorTrend.map((x) => [x.id, x.m20]));
   const rows: { co: Company; sc: number; m: ReturnType<typeof divMetrics> }[] = [];
+  let r20: Map<string, number> | undefined;
   for (const co of g.s.companies) {
     if (co.status !== 'listed' || co.action || !(co.price > 0) || (held.get(co.id) ?? 0) > 0.2) continue;
     if (sn.cash >= 10_000 && co.price > sn.cash * 0.5) continue;
@@ -127,6 +128,12 @@ export function pickStocks(c: Ctx, n = 4): { co: Company; reason: string; risk: 
     else if (P.id === 'income') sc = m.yld >= 0.03 && m.safety >= 50 ? y * 1.2 + m.safety / 20 + (co.dv?.streak ?? 0) * 0.1 : -99;
     else if (P.id === 'risk') sc = co.health * 2 - co.risk * 2 - co.vol * 140 + (heldSec.has(co.sector) ? -2 : 2);
     else if (P.id === 'macro') sc = (tr.get(co.sector) ?? 0) * 40 + co.health + y * 0.2;
+    else if (P.id === 'contra' || P.id === 'trend') {
+      const k = co.candles, b = k.length > 20 ? k[k.length - 21].c : 0, m20 = b > 0 ? co.price / b - 1 : 0;
+      // 逆張り：大きく下げたが中身（成長・利益・財務）が崩れていない銘柄。トレンド：上がっている銘柄と業種
+      sc = P.id === 'contra' ? (m20 <= -0.08 && co.health >= 4 && co.growth >= 0 && co.margin > 0 ? -m20 * 40 + co.health : -99) : (m20 > 0.03 ? m20 * 40 + (tr.get(co.sector) ?? 0) * 30 + co.health * 0.5 : -99);
+      if (sc > -50) (r20 ??= new Map()).set(co.id, m20);
+    }
     if (heldSec.has(co.sector)) sc -= 1;
     rows.push({ co, sc, m });
   }
@@ -141,6 +148,7 @@ export function pickStocks(c: Ctx, n = 4): { co: Company; reason: string; risk: 
     if (P.id === 'growth' || co.growth >= 0.08) why.push(`売上成長率 年${pc(co.growth, 0)}・営業利益率 ${pc(co.margin, 0)}`);
     if (P.id === 'stable' || P.id === 'risk' || co.health >= 4) why.push(`財務健全性 ${co.health}/5・日々の値動き 約${pc(co.vol)}`);
     if (P.id === 'macro') why.push(`${SECTOR_MAP[co.sector].name}は直近1か月で ${spc(tr.get(co.sector) ?? 0)}`);
+    if (r20?.has(co.id)) why.unshift(P.id === 'contra' ? `1か月で ${spc(r20.get(co.id)!)} と大きく下げたが、売上成長 年${pc(co.growth, 0)}・財務健全性 ${co.health}/5 は保たれている` : `1か月で ${spc(r20.get(co.id)!)} と上昇の流れにある`);
     if (!heldSec.has(co.sector) && sn.pos.length) why.push('今の保有と違う業種で、分散になる');
     const rk: string[] = [`投資リスク ${co.risk}/5`];
     if (m.per !== null && m.per > 35) rk.push(`PER ${m.per.toFixed(1)}倍と割高で、期待が外れると下げが大きい`);
@@ -177,7 +185,7 @@ function aPicks(c: Ctx): Answer {
     sec(H.why, [...fu.map((f) => `${f.d.short || f.d.name}：信託報酬 年${f.d.fee}%・連動の目標は${f.d.bench}`), ...st.map((r) => `${r.co.name}：${r.reason}`)]),
     sec(H.fix, [`1回で買う額は投資に回せる現金の2〜3割までにし、数回に分けて買う`, sn.fundMonths !== null && sn.fundMonths < 3 ? '現金が支出の3か月分を下回っています。買う前に現金を増やすことを優先してください' : '買ったあとも1銘柄が全体の2割を超えないようにする']),
     sec(H.risk, [...st.map((r) => `${r.co.name}：${r.risk}`), '候補は今の指標で選んだもので、値上がりを約束するものではありません。株価は下がることがあります']),
-  ], [...fu.slice(0, 1).map((f) => L(`${f.d.short || f.d.name}を見る`, `/fund/${f.d.id}`)), ...st.slice(0, 2).map((r) => L(`${r.co.ticker}を見る`, `/stock/${r.co.id}`)), L('株式市場', '/market')], ['今の投資方針に問題はある？', 'セカンドオピニオンを聞きたい', '投資戦略を比較して'], { table });
+  ], [...fu.slice(0, 1).map((f) => L(`${f.d.short || f.d.name}を見る`, `/fund/${f.d.id}`)), ...st.slice(0, 2).map((r) => L(`${r.co.ticker}を見る`, `/stock/${r.co.id}`)), L('売買提案を見る', '/advisor/trade')], ['今の投資方針に問題はある？', 'セカンドオピニオンを聞きたい', '投資戦略を比較して'], { table });
 }
 function fallReasons(c: Ctx, co: Company): string[] {
   const { g, sn } = c, rs: string[] = [];

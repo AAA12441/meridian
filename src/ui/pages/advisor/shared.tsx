@@ -1,14 +1,18 @@
 // パーソナルアドバイザーの画面で共通に使う部品
 import { useEffect, useRef } from 'preact/hooks';
-import { Bell, FileText, History, LineChart, Lock, MessagesSquare, ShieldCheck, Target, UserCog } from 'lucide-preact';
+import { ArrowLeftRight, Bell, FileText, History, LineChart, ListChecks, Lock, MessagesSquare, ShieldCheck, Target, Trophy, UserCog } from 'lucide-preact';
 import type { Answer, PersonaId, TierId } from '../../../engine/advisor/types';
 import { PERSONA_MAP, PERSONAS, TIER_MAP } from '../../../engine/advisor/defs';
 import { game, hrefOf, navigate } from '../../store';
 import { cls } from '../../format';
 
 export const AV_TABS = [
-  { path: '/advisor', label: '概要', icon: ShieldCheck },
-  { path: '/advisor/chat', label: '相談する', icon: MessagesSquare },
+  { path: '/advisor', label: '総合分析', icon: ShieldCheck },
+  { path: '/advisor/trade', label: '売買提案', icon: ArrowLeftRight },
+  { path: '/advisor/done', label: '実行済み取引', icon: ListChecks },
+  { path: '/advisor/perf', label: '投資成績', icon: Trophy },
+  { path: '/advisor/props', label: '提案履歴', icon: FileText },
+  { path: '/advisor/chat', label: 'チャット相談', icon: MessagesSquare },
   { path: '/advisor/notices', label: '通知', icon: Bell },
   { path: '/advisor/goals', label: '目標', icon: Target },
   { path: '/advisor/plan', label: '将来の試算', icon: LineChart },
@@ -24,9 +28,11 @@ export function AvTabs({ cur }: { cur: string }) {
     if (nav && a) nav.scrollLeft = Math.max(0, a.offsetLeft - nav.clientWidth / 2 + a.clientWidth / 2);
   }, [cur]);
   const unread = game.advisor.unread();
+  const nProp = game.advisor.proposals().length;
+  const act = cur.startsWith('/advisor/prop/') ? '/advisor/props' : cur;
   return (
     <nav class="wx-tabs" ref={ref} aria-label="アドバイザーのメニュー">
-      {AV_TABS.map((it) => <a href={hrefOf(it.path)} class={cls(cur === it.path && 'on')} aria-current={cur === it.path ? 'page' : undefined}><it.icon />{it.label}{it.path === '/advisor/notices' && unread > 0 ? `（${unread}）` : ''}</a>)}
+      {AV_TABS.map((it) => <a href={hrefOf(it.path)} class={cls(act === it.path && 'on')} aria-current={act === it.path ? 'page' : undefined}><it.icon />{it.label}{it.path === '/advisor/notices' && unread > 0 ? `（${unread}）` : ''}{it.path === '/advisor/trade' && nProp > 0 ? `（${nProp}）` : ''}</a>)}
     </nav>
   );
 }

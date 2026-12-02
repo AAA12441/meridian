@@ -2,11 +2,11 @@
 // 外部のAIは使わない。ゲーム内の公開されている数字だけを読み、ルールと計算で助言を組み立てる。
 
 export type TierId = 'free' | 'standard' | 'senior' | 'private';
-export type PersonaId = 'stable' | 'growth' | 'income' | 'index' | 'career' | 'macro' | 'risk' | 'balance';
+export type PersonaId = 'stable' | 'growth' | 'income' | 'index' | 'career' | 'macro' | 'risk' | 'balance' | 'contra' | 'trend';
 
 export type NoticeKind =
   | 'crash' | 'earnings' | 'divcut' | 'swing' | 'cash' | 'jobloss' | 'jobready' | 'recession'
-  | 'rate' | 'concentration' | 'casino' | 'goal' | 'bankrupt' | 'contract';
+  | 'rate' | 'concentration' | 'casino' | 'goal' | 'bankrupt' | 'contract' | 'proposal';
 
 export interface AdvNotice {
   id: number;
@@ -60,6 +60,8 @@ export interface AdvisorState {
   fees: number;
   /** 前日の値（変化の検出用） */
   prev: { rate?: number; cycle?: string; job?: string | null; idx?: number; co?: Record<string, [number, number]>; ready?: string[] };
+  /** 売買提案・実行の記録・成績（v17） */
+  tp?: TradeState;
   /** 直前の相談（「もっと詳しく」などの文脈） */
   ctx?: { intent: string; cid?: string };
   nextId: number;
@@ -100,4 +102,71 @@ export interface Finding {
   link?: AnsLink;
   /** 無料でも必ず伝える基本的な警告 */
   basic?: boolean;
+}
+
+// ===== 売買提案（v17） =====
+export type PropKind = 'buy' | 'add' | 'avgdown' | 'trim' | 'sellall' | 'stoploss' | 'takeprofit' | 'hold' | 'rebalance' | 'toIndex' | 'toDividend' | 'raiseCash';
+/** 提案への対応状況。評価の進み具合（評価中・評価完了）は ev から求める */
+export type PropStatus = 'new' | 'seen' | 'adopted' | 'partial' | 'deferred' | 'rejected' | 'expired' | 'withdrawn';
+export interface PropExec { d: number; tick: number; qty: number; px: number; fee: number; amt: number; realized?: number }
+/** 評価時点の価格・「従った場合 − 従わなかった場合」の差（円）・市場指数 */
+export interface PropEval { px: number; diff: number; idx: number }
+export interface Proposal {
+  id: number;
+  persona: PersonaId;
+  /** 担当外のアドバイザーの参考提案（成績の比較用。注文はできない） */
+  shadow?: boolean;
+  kind: PropKind;
+  side: 'buy' | 'sell' | 'hold';
+  t: 'stock' | 'fund';
+  /** 企業 id またはファンド id */
+  cid: string;
+  name: string;
+  tk: string;
+  d: number;
+  tick: number;
+  /** 提案時点の株価（ファンドは基準価額）と市場指数 */
+  px0: number;
+  idx0: number;
+  /** 推奨株数（ファンドは金額＝円） */
+  qty: number;
+  amt: number;
+  /** 提案時点の保有株数・平均取得単価・含み損益 */
+  held0: number;
+  avg0: number;
+  pl0: number;
+  /** 想定保有期間（日）・有効期限（日） */
+  horizon: number;
+  expire: number;
+  prio: 1 | 2 | 3;
+  /** 確信度 0〜100：分析条件がどれだけそろっているかの目安（利益が出る確率ではない） */
+  conf: number;
+  reasons: string[];
+  risks: string[];
+  /** 比べた選択肢 */
+  alts?: { label: string; note: string }[];
+  status: PropStatus;
+  sd: number;
+  note?: string;
+  exec: PropExec[];
+  ev: Record<string, PropEval>;
+  /** 提案後の1株あたり配当（円・税引前） */
+  div: number;
+  /** 一部採用のまま有効期限を過ぎて、受付を終えた */
+  closed?: boolean;
+  /** 上場廃止などで追跡を終えたときの最終価格 */
+  end?: number;
+}
+export interface TradeReal { buy: number; sell: number; fee: number; realized: number; div: number }
+export interface TradeState {
+  props: Proposal[];
+  /** アドバイザーの提案で買った株数（企業 → 担当者 → 株数）。売却時は平均取得単価の方式に合わせて比例で減らす */
+  lots: Record<string, Partial<Record<PersonaId, number>>>;
+  real: Partial<Record<PersonaId, TradeReal>>;
+  /** 実際の損益の記録（k: r=実現損益 d=配当） */
+  pl: { d: number; p: PersonaId; v: number; cid: string; k: 'r' | 'd' }[];
+  /** 企業ごとの直近の悪材料（減配・業績悪化を検出した日） */
+  flags: Record<string, { cut?: number; earn?: number }>;
+  /** 同じ提案を繰り返さないための記録 */
+  cd: Record<string, number>;
 }
