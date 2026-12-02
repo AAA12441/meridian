@@ -59,9 +59,19 @@ export let game: Game = new Game(newState('normal'));
 let unsub: (() => void) | null = null;
 
 let raf = 0;
+let stepping = false;       // ゲームループの時間進行中か（操作による変化と区別する）
+let lastStepDraw = 0;
+let stepDrawTimer: ReturnType<typeof setTimeout> | null = null;
+/** 時間の進行で描き直す最短間隔（ms）。16倍速では1ティック約94msごとに画面全体を描き直すと遅い端末で追いつかないため */
+const STEP_DRAW_GAP = 280;
 function bump() {
+  if (stepping && settings.value.speed >= 8) {
+    if (raf || stepDrawTimer) return;
+    const wait = STEP_DRAW_GAP - (performance.now() - lastStepDraw);
+    if (wait > 0) { stepDrawTimer = setTimeout(() => { stepDrawTimer = null; bump(); }, wait); return; }
+  }
   if (raf) return;
-  raf = requestAnimationFrame(() => { raf = 0; rev.value++; });
+  raf = requestAnimationFrame(() => { raf = 0; lastStepDraw = performance.now(); if (stepDrawTimer) { clearTimeout(stepDrawTimer); stepDrawTimer = null; } rev.value++; });
 }
 
 function attach(g: Game) {
@@ -90,7 +100,9 @@ function holdsAny(ids: string[] | undefined, wasHeld = false): boolean {
 }
 
 function onEvent(e: GameEvent) {
-  if (e.type !== 'tick' && e.type !== 'conv') scheduleQuickSave();
+  // 操作の直後だけすぐ保存する。時間の進行で起きた変化は5秒ごとの自動保存と、閉じる・切り替えるときの保存に任せる
+  // （以前は進行中の変化でも毎回セーブ全体を圧縮しており、16倍速では1秒に2〜3回になって遅い端末で処理が追いつかなかった）
+  if (!stepping && e.type !== 'tick' && e.type !== 'conv') scheduleQuickSave();
   sfx.event(e);
   switch (e.type) {
     case 'tick': tickRev.value++; bump(); bankrupt.value = game.isBankrupt(); break;
@@ -120,7 +132,8 @@ export function startLoop() {
   if (tabInactive.value) { timer = null; return; }
   const sp = settings.value.speed;
   if (sp === 0) { timer = null; return; }
-  timer = setInterval(() => game.step(), BASE_INTERVAL / sp);
+  // 進行中に予約された後処理（マイクロタスク）も進行として扱うため、フラグはマイクロタスクで戻す
+  timer = setInterval(() => { stepping = true; try { game.step(); } finally { queueMicrotask(() => { stepping = false; }); } }, BASE_INTERVAL / sp);
 }
 
 export function setSettings(patch: Partial<Settings>) {
@@ -244,4 +257,4 @@ export const nextRank = () => RANKS[game.s.rankIndex + 1];
 export { saveTimer, hasCloud };
 
 // 動作確認用（URLに ?debug を付けた時のみ）
-if (typeof location !== 'undefined' && location.search.includes('debug')) Object.defineProperty(window, '__game', { get: () => game });
+if (typeof location !== 'undefined' && location.search.includes('debug')) { Object.defineProperty(window, '__game', { get: () => game }); Object.defineProperty(window, '__rev', { get: () => rev.value }); }

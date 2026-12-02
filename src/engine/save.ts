@@ -2,6 +2,7 @@ import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
 import { SAVE_VERSION } from './game';
 import { newConvState } from './conv/sim';
 import type { GameState, Settings } from './types';
+import { SPEEDS } from './types';
 
 const DB = 'kabu-casino';
 const STORE = 'saves';
@@ -276,7 +277,11 @@ export function loadSettings(): Settings {
   try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* noop */ }
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (raw) {
+      const s = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } as Settings;
+      if (s.speed !== 0 && !(SPEEDS as readonly number[]).includes(s.speed)) s.speed = 1; // 不正な値（手で書き換えた等）は1倍速に
+      return s;
+    }
   } catch { /* noop */ }
   return { ...DEFAULT_SETTINGS, reduceMotion: reduce };
 }

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { SPEEDS } from '../../engine/types';
 import { Download, HardDrive, RotateCcw, SlidersHorizontal, Upload, Volume2 } from 'lucide-preact';
 import { DIFFICULTY } from '../../engine/data';
 import type { Difficulty } from '../../engine/types';
@@ -69,9 +70,9 @@ export function SettingsPage() {
             <Row title="演出を軽減" desc="アニメーションを短く・控えめにします"><Toggle checked={s.reduceMotion} onChange={(v) => setSettings({ reduceMotion: v })} label="演出を軽減" /></Row>
             <Row title="演出をスキップ" desc="ルーレットやスロットの結果をすぐに表示します"><Toggle checked={s.skipAnimations} onChange={(v) => setSettings({ skipAnimations: v })} label="演出をスキップ" /></Row>
             <Row title="点滅を抑える" desc="価格のフラッシュ表示や当選時の点滅・コイン演出を止めます"><Toggle checked={s.noFlash} onChange={(v) => setSettings({ noFlash: v })} label="点滅を抑える" /></Row>
-            <Row title="時間の速さ" desc="1倍速で1.5秒ごとに市場が動きます">
-              <div class="seg">
-                {([0, 1, 2, 4] as const).map((v) => <button class={s.speed === v ? 'on' : ''} onClick={() => setSettings({ speed: v })} aria-pressed={s.speed === v}>{v === 0 ? '停止' : `${v}倍`}</button>)}
+            <Row title="時間の速さ" desc="1倍速で1.5秒ごとに市場が動きます（1日＝12秒）。16倍速なら1日0.75秒">
+              <div class="seg speed-seg">
+                {([0, ...SPEEDS] as const).map((v) => <button class={s.speed === v ? 'on' : ''} onClick={() => setSettings({ speed: v })} aria-pressed={s.speed === v}>{v === 0 ? '停止' : `${v}倍`}</button>)}
               </div>
             </Row>
           </div>

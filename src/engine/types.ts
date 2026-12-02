@@ -182,9 +182,13 @@ export interface Settings {
   reduceMotion: boolean;
   skipAnimations: boolean;
   noFlash: boolean;
-  speed: 0 | 1 | 2 | 4;
+  speed: GameSpeed;
   favorites: string[];
 }
+
+/** 時間の速さ（0＝一時停止）。1倍速で1ティック1.5秒 */
+export const SPEEDS = [0.5, 1, 2, 4, 8, 16] as const;
+export type GameSpeed = 0 | (typeof SPEEDS)[number];
 
 export interface AssetPoint { t: number; v: number }
 /** 資産の内訳の推移（1日1点・円・整数）。c 現金 s 株式 f 投資信託 b 国債・金 k 事業（コンビニ） e 不動産 o その他（拘束中・未受取の賞金） d 負債 */

@@ -3,9 +3,10 @@ import {
   LayoutDashboard, CandlestickChart, Layers, Briefcase, Newspaper, Dices, CircleDot, Cherry, Trophy, History, Settings as Cog,
   Pause, Play, Spade, Club, Dice5, Menu, Crown, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart,
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
-  Search, Receipt, Laptop, BookOpen, Network, Award, Globe, Coins, Gem, Repeat, GitCompare, Wallet, ChevronRight,
+  Search, Receipt, Laptop, BookOpen, Network, Award, Globe, Coins, Gem, Repeat, GitCompare, Wallet, ChevronRight, ChevronDown,
 } from 'lucide-preact';
 import { RANKS } from '../engine/data';
+import { SPEEDS, type GameSpeed } from '../engine/types';
 import { CYCLES } from '../engine/data';
 import { game, rev, route, navigate, hrefOf, settings, setSettings, toasts, dismissToast, rankUp, bankrupt, newGame, tabInactive } from './store';
 import { CountUp, Modal, isMobile } from './components/common';
@@ -158,7 +159,6 @@ function TopBar() {
   const rank = RANKS[s.rankIndex];
   const next = RANKS[s.rankIndex + 1];
   const prog = next ? Math.max(0, Math.min(1, (total - rank.min) / (next.min - rank.min))) : 1;
-  const sp = settings.value.speed;
   const day = g.day;
   const gd = gameDate(day);
   const fun = s.stats.casinoNet + g.lottery.stats().net + g.racing.stats().net;
@@ -200,15 +200,54 @@ function TopBar() {
             <span class="cd-d">{gd.dom}日（{gd.wd}）・{CYCLES[s.economy.state].name}</span>
           </div>
           <MuteButton />
-          <div class="speed" role="group" aria-label="時間の速さ">
-            <button class={cls(sp === 0 && 'on')} onClick={() => setSettings({ speed: 0 })} aria-label="一時停止" aria-pressed={sp === 0}><Pause /></button>
-            {([1, 2, 4] as const).map((v) => (
-              <button class={cls(sp === v && 'on')} onClick={() => setSettings({ speed: v })} aria-pressed={sp === v} aria-label={`${v}倍速`}>{v === 1 ? <Play /> : `${v}x`}</button>
-            ))}
-          </div>
+          <SpeedControl />
         </div>
       </div>
     </header>
+  );
+}
+
+const speedLabel = (v: number) => (v === 0.5 ? '0.5x' : `${v}x`);
+
+/** 時間の速さ。PCは全部を並べ、スマホは「停止・再生・倍速の選択」にまとめる（上部バーの幅が足りないため） */
+function SpeedControl() {
+  const sp = settings.value.speed;
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const pick = (v: GameSpeed) => { setSettings({ speed: v }); setOpen(false); };
+  const btn = (v: GameSpeed) => (
+    <button class={cls(sp === v && 'on')} onClick={() => pick(v)} aria-pressed={sp === v} aria-label={v === 0 ? '一時停止' : `${v}倍速`}>
+      {v === 0 ? <Pause /> : v === 1 ? <Play /> : speedLabel(v)}
+    </button>
+  );
+  if (!isMobile.value) return <div class="speed" role="group" aria-label="時間の速さ">{btn(0)}{SPEEDS.map(btn)}</div>;
+  const other = sp !== 0 && sp !== 1;
+  return (
+    <div class="speed-wrap" ref={box}>
+      <div class="speed" role="group" aria-label="時間の速さ">
+        {btn(0)}{btn(1)}
+        <button class={cls('speed-more', other && 'on')} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={`倍速を選ぶ（いま${sp === 0 ? '停止中' : `${sp}倍速`}）`}>
+          {other ? speedLabel(sp) : '倍速'}<ChevronDown />
+        </button>
+      </div>
+      {open && (
+        <div class="speed-menu" role="menu" aria-label="時間の速さ">
+          {SPEEDS.map((v) => (
+            <button role="menuitemradio" aria-checked={sp === v} class={cls(sp === v && 'on')} onClick={() => pick(v)}>
+              <span>{v}倍速</span><span class="tiny sub">{v === 1 ? '標準' : `1日 ${+(12 / v).toFixed(2)}秒`}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
