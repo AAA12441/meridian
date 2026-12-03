@@ -6,7 +6,7 @@ export type PersonaId = 'stable' | 'growth' | 'income' | 'index' | 'career' | 'm
 
 export type NoticeKind =
   | 'crash' | 'earnings' | 'divcut' | 'swing' | 'cash' | 'jobloss' | 'jobready' | 'recession'
-  | 'rate' | 'concentration' | 'casino' | 'goal' | 'bankrupt' | 'contract' | 'proposal';
+  | 'rate' | 'concentration' | 'casino' | 'goal' | 'bankrupt' | 'contract' | 'proposal' | 'auto';
 
 export interface AdvNotice {
   id: number;
@@ -60,6 +60,8 @@ export interface AdvisorState {
   fees: number;
   /** 前日の値（変化の検出用） */
   prev: { rate?: number; cycle?: string; job?: string | null; idx?: number; co?: Record<string, [number, number]>; ready?: string[] };
+  /** 自動運用（v18）。オンのあいだ、担当アドバイザーの売買提案を1日1回の点検のときに推奨どおり注文する。初期値はオフ */
+  auto?: { on: boolean; /** 買い1回の上限（純資産に対する%） */ cap: number; since: number; /** 自動で実行した注文の数 */ n: number };
   /** 売買提案・実行の記録・成績（v17） */
   tp?: TradeState;
   /** 直前の相談（「もっと詳しく」などの文脈） */
@@ -108,7 +110,7 @@ export interface Finding {
 export type PropKind = 'buy' | 'add' | 'avgdown' | 'trim' | 'sellall' | 'stoploss' | 'takeprofit' | 'hold' | 'rebalance' | 'toIndex' | 'toDividend' | 'raiseCash';
 /** 提案への対応状況。評価の進み具合（評価中・評価完了）は ev から求める */
 export type PropStatus = 'new' | 'seen' | 'adopted' | 'partial' | 'deferred' | 'rejected' | 'expired' | 'withdrawn';
-export interface PropExec { d: number; tick: number; qty: number; px: number; fee: number; amt: number; realized?: number }
+export interface PropExec { d: number; tick: number; qty: number; px: number; fee: number; amt: number; realized?: number; /** 自動運用による注文 */ auto?: boolean }
 /** 評価時点の価格・「従った場合 − 従わなかった場合」の差（円）・市場指数 */
 export interface PropEval { px: number; diff: number; idx: number }
 export interface Proposal {

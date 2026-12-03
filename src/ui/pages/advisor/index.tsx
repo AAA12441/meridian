@@ -43,7 +43,7 @@ function Overview() {
         <div class="av-id">
           <Face id={st.persona} size={64} />
           <div class="who">
-            <div class="name">{P.name} <RankTag tier={st.tier} /></div>
+            <div class="name">{P.name} <RankTag tier={st.tier} />{adv.autoOn && <a class="av-rank" style={{ marginLeft: 6 }} href={hrefOf('/advisor/trade')}>自動運用中</a>}</div>
             <div class="role">{P.title}・専門：{P.field}</div>
             <div class="motto">「{P.motto}」</div>
           </div>

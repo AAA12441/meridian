@@ -52,3 +52,7 @@
 
 - 追加項目：`tp.props`（提案。提案時の価格・数量・理由・対応状況・約定 `exec`・期間ごとの評価 `ev`）、`tp.lots`（提案で買った株数：企業→担当者）、`tp.real`（担当者ごとの実際の購入額・実現損益・配当）、`tp.pl`（実際の損益の記録）、`tp.flags`、`tp.cd`
 - 移行：v16 以前は `AdvisorSim` のコンストラクタが空の記録を追加するだけ（`tests/advisor_trade.test.ts`「セーブ」）
+
+## v18：自動運用（`s.advisor.auto`）
+
+- 追加項目：`auto = { on, cap, since, n }`、約定の記録に `exec[].auto`。項目がない旧セーブはオフとして扱う（`tests/advisor_trade.test.ts`「自動運用」）

@@ -40,6 +40,7 @@ export class AdvisorSim implements Extension {
     if (!TIER_MAP[st.tier]) st.tier = 'free';
     if (!PERSONA_MAP[st.persona]) st.persona = 'balance';
     st.tp ??= newTradeState(); // v17：売買提案（旧セーブには空の記録を追加）
+    // v18：自動運用は項目がなければオフ（旧セーブで勝手に売買を始めない）
   }
   get tp(): TradeState { return (this.st.tp ??= newTradeState()); }
   get st(): AdvisorState { return this.h.s.advisor!; }
@@ -221,11 +222,56 @@ export class AdvisorSim implements Extension {
       const p = record(g, tp, st.persona, d, false, next);
       if (p) { open++; added++; if (!top || p.prio > top.prio) top = p; }
     }
-    if (top && top.prio >= 2) this.push('proposal', top.prio === 3 ? 3 : 2, `売買提案：${top.name}の${PROP_KIND[top.kind].name}`, `${top.reasons[0]}。提案の内容と理由を確認してください（注文はご自身で確定するまで行われません）。`, '/advisor/trade', `prop:${top.id}`, 1);
+    if (top && top.prio >= 2) this.push('proposal', top.prio === 3 ? 3 : 2, `売買提案：${top.name}の${PROP_KIND[top.kind].name}`, `${top.reasons[0]}。${st.auto?.on ? '自動運用がオンのため、この点検で推奨どおり注文します。' : '提案の内容と理由を確認してください（注文はご自身で確定するまで行われません）。'}`, '/advisor/trade', `prop:${top.id}`, 1);
+    this.autoRun(day, sn);
     const others = PERSONAS_IDS.filter((x) => x !== st.persona);
     const pid = others[day % others.length];
     const ds = draft(g, sn, pid, tp);
     for (const d of ds) if (record(g, tp, pid, d, true, next)) break;
+  }
+  /** 自動運用のオン・オフと、買い1回の上限（純資産に対する%）。オンにできるのは売買提案が使える契約（一般以上）のとき */
+  setAuto(on: boolean, cap?: number): Result {
+    const st = this.st;
+    if (on && this.rank < 1) return ng('自動運用は一般アドバイザー以上の契約で利用できます');
+    const a = (st.auto ??= { on: false, cap: 10, since: this.day, n: 0 });
+    if (cap !== undefined) a.cap = Math.max(1, Math.min(50, Math.round(cap)));
+    if (on && !a.on) a.since = this.day;
+    a.on = on;
+    this.h.changed();
+    return ok();
+  }
+  get autoOn(): boolean { return !!this.st.auto?.on && this.rank >= 1; }
+  /** 自動運用：担当アドバイザーの未対応の提案を、推奨の数量で注文する（1日3件まで）。注文は手動と同じ既存の売買処理を通す。
+   *  買いは「純資産の cap% まで」「注文後も現金が支出の3か月分以上残る」範囲に抑える。売り（損切り・リバランスなど）は推奨どおり。見送り・拒否した提案には手を出さない */
+  private autoRun(day: number, sn: Snap) {
+    const st = this.st, a = st.auto, g = this.g;
+    if (!a?.on || this.rank < 1) return;
+    const floor = (sn.expense.livingRef + sn.expense.loan) * 3;
+    const done: string[] = [], skipped: string[] = [];
+    let n = 0;
+    for (const p of this.tp.props.filter((x) => isOpen(x) && x.persona === st.persona && (x.status === 'new' || x.status === 'seen')).sort((x, y) => y.prio - x.prio || x.id - y.id)) {
+      if (n >= 3) break;
+      if (p.side === 'hold') { p.status = 'adopted'; p.sd = day; continue; }
+      let qty = p.qty - p.exec.reduce((s, x) => s + x.qty, 0);
+      if (p.side === 'buy') {
+        const capAmt = Math.max(0, sn.total) * a.cap / 100;
+        const px = p.t === 'fund' ? 1 : g.company(p.cid)?.price ?? p.px0;
+        qty = Math.min(qty, Math.floor(capAmt / px));
+        if (p.t === 'fund') qty = Math.floor(qty / 1000) * 1000;
+      }
+      let pv = qty > 0 ? preview(g, p, qty) : null;
+      if (pv && !pv.ok && pv.max > 0 && pv.max < qty) { qty = pv.max; pv = preview(g, p, qty); }
+      if (!pv || !pv.ok) { skipped.push(`${p.name}（${pv?.error ?? '上限の範囲で買える数量がありません'}）`); continue; }
+      if (p.side === 'buy' && pv.cashAfter < floor) { skipped.push(`${p.name}（買うと現金が支出の3か月分を下回るため）`); continue; }
+      const r = execute(g, this.tp, p, qty);
+      if (!r.ok) { skipped.push(`${p.name}（${r.error}）`); continue; }
+      p.exec[p.exec.length - 1].auto = true;
+      a.n++; n++;
+      done.push(`${p.name}を${PROP_KIND[p.kind].name}（${p.t === 'fund' ? `¥${qty.toLocaleString('ja-JP')}` : `${r.qty.toLocaleString('ja-JP')}株・約定 ¥${Math.round(r.px).toLocaleString('ja-JP')}`}）`);
+    }
+    if (done.length) this.push('auto', 2, `自動運用：${done.length}件の注文を実行しました`, `${done.join('、')}。${skipped.length ? `見送り：${skipped.join('、')}。` : ''}内容は「実行済み取引」で確認できます。`, '/advisor/done', `auto:${day}`, 0);
+    else if (skipped.length) this.push('auto', 1, '自動運用：注文を見送りました', `${skipped.join('、')}。`, '/advisor/trade', 'auto:skip', 5);
+    this.cache = null;
   }
   proposals(open = true): Proposal[] { return this.tp.props.filter((p) => !p.shadow && (open ? isOpen(p) : true)); }
   prop(id: number): Proposal | undefined { return this.tp.props.find((p) => p.id === id); }

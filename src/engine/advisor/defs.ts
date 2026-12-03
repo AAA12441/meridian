@@ -90,6 +90,7 @@ export const NOTICE_KINDS: { id: NoticeKind; name: string; desc: string }[] = [
   { id: 'goal', name: '目標の達成', desc: '設定した目標に届いたとき' },
   { id: 'contract', name: '契約のお知らせ', desc: '契約料の支払い・更新できなかったとき' },
   { id: 'proposal', name: '売買提案', desc: '優先度の高い売買提案が出たとき' },
+  { id: 'auto', name: '自動運用の報告', desc: '自動運用で注文を実行したとき・実行できなかったとき' },
 ];
 
 export const GOAL_KINDS: { id: GoalKind; name: string; unit: string; presets?: number[] }[] = [

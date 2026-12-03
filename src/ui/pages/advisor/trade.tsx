@@ -2,7 +2,7 @@
 // 注文はプレイヤーが「注文を確定する」を押したときだけ、既存の売買処理で実行する
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { ArrowRight, Check, Minus, Plus } from 'lucide-preact';
-import { Empty, Modal, isMobile } from '../../components/common';
+import { Empty, Modal, Toggle, isMobile } from '../../components/common';
 import type { PersonaId, Proposal } from '../../../engine/advisor/types';
 import { EVAL_DAYS, EVAL_MAIN, PERSONAS, PERSONA_MAP, PROP_KIND, PROP_STATUS } from '../../../engine/advisor/defs';
 import { diffAt, evalDone, isOpen, OPEN_BY_RANK } from '../../../engine/advisor/trade';
@@ -18,7 +18,7 @@ const unit = (p: Proposal) => (p.t === 'fund' ? '円' : '株');
 const curPx = (p: Proposal) => p.end ?? (p.t === 'fund' ? (game.funds.fund(p.cid) ? game.funds.navNow(p.cid) : p.px0) : game.company(p.cid)?.price ?? p.px0);
 const KindTag = ({ p }: { p: Proposal }) => <span class={cls('av-kind', PROP_KIND[p.kind].tone)}>{PROP_KIND[p.kind].name}</span>;
 const evalLabel = (p: Proposal) => (evalDone(p) ? '評価完了' : isOpen(p) && p.status !== 'partial' ? '' : '評価中');
-const StTag = ({ p }: { p: Proposal }) => <span class={cls('av-st', p.status)}>{p.shadow ? '参考（担当外）' : PROP_STATUS[p.status]}{evalLabel(p) && `・${evalLabel(p)}`}</span>;
+const StTag = ({ p }: { p: Proposal }) => <span class={cls('av-st', p.status)}>{p.shadow ? '参考（担当外）' : PROP_STATUS[p.status]}{p.exec.some((x) => x.auto) && '（自動）'}{evalLabel(p) && `・${evalLabel(p)}`}</span>;
 const diffWord = (p: Proposal, d: number) => (p.side === 'sell' ? (d >= 0 ? '回避できた損失' : '取り逃がした利益') : p.side === 'buy' ? (d >= 0 ? '買って得た分' : '買って失った分') : d >= 0 ? '持ち続けて得た分' : '持ち続けて失った分');
 
 function Facts({ p }: { p: Proposal }) {
@@ -113,6 +113,42 @@ function PropCard({ p, full }: { p: Proposal; full?: boolean }) {
   );
 }
 
+/** 自動運用のオン・オフ。オンにするときは内容を確認してから */
+function AutoPanel() {
+  rev.value; // 自動で注文された件数などを描き直す
+  const adv = game.advisor, a = adv.st.auto, on = adv.autoOn, cap = a?.cap ?? 10;
+  const [ask, setAsk] = useState(false);
+  const P = PERSONA_MAP[adv.st.persona];
+  const turn = (v: boolean) => { const r = adv.setAuto(v); if (r.ok) { sfx.play('click'); toast(v ? '自動運用をオンにしました' : '自動運用をオフにしました', v ? 'gold' : 'neu'); } else toast(r.error, 'neg'); setAsk(false); };
+  return (
+    <section class="panel">
+      <div class="av-set" style={{ borderTop: 0 }}>
+        <span><b>自動運用</b>{on && <span class="av-rank" style={{ marginLeft: 8 }}>オン</span>}<small>{on ? `${P.name}（${P.title}）の提案どおりに、1日1回の点検で自動的に注文しています（これまで${a?.n ?? 0}件）` : 'オンにすると、担当アドバイザーの売買提案を自動で注文します。オフのあいだは自動では売買しません'}</small></span>
+        <Toggle checked={on} onChange={(v) => (v ? setAsk(true) : turn(false))} label="自動運用" />
+      </div>
+      {on && (
+        <div class="av-set">
+          <span>買い1回の上限<small>純資産に対する割合。売り（損切り・リバランスなど）は推奨どおりに実行します</small></span>
+          <div class="seg" role="group" aria-label="買い1回の上限">{[5, 10, 20].map((c) => <button class={cls(cap === c && 'on')} aria-pressed={cap === c} onClick={() => adv.setAuto(true, c)}>{c}%</button>)}</div>
+        </div>
+      )}
+      {ask && (
+        <Modal title="自動運用をオンにしますか？" onClose={() => setAsk(false)}>
+          <ul style={{ margin: 0, paddingLeft: '1.2em', lineHeight: 1.8, fontSize: 13.5 }}>
+            <li>担当の <b>{P.name}（{P.title}）</b> が出す売買提案を、1日1回の点検のときに推奨の数量で自動的に注文します（1日3件まで）。確認の画面は出ません。</li>
+            <li>買いは1回につき純資産の{cap}%まで。買ったあとに現金が支出の3か月分を下回る注文はしません。</li>
+            <li>損切り・一部売却・リバランスなどの売りは、推奨どおりに実行します。</li>
+            <li>あなたが見送り・拒否した提案は実行しません。担当を変えると、新しい担当の提案に従います。</li>
+            <li>利益を約束するものではありません。提案が外れて損失が出ることがあります。結果は「実行済み取引」「投資成績」と通知で確認できます。</li>
+            <li>いつでもこのスイッチでオフにできます。</li>
+          </ul>
+          <div class="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}><button class="btn" onClick={() => setAsk(false)}>やめる</button><button class="btn gold" onClick={() => turn(true)}>オンにする</button></div>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
 export function TradeTab() {
   rev.value;
   const adv = game.advisor;
@@ -121,7 +157,8 @@ export function TradeTab() {
   const ps = adv.proposals().sort((a, b) => b.prio - a.prio || b.d - a.d);
   return (
     <div style={{ display: 'grid', gap: 12 }}>
-      <div class="tiny sub">提案は最大{OPEN_BY_RANK[adv.rank]}件。注文は「注文を確定する」を押したときだけ行われます。見送り・拒否した提案も、その後の値動きを追跡して成績に反映します。</div>
+      <AutoPanel />
+      <div class="tiny sub">提案は最大{OPEN_BY_RANK[adv.rank]}件。{adv.autoOn ? '自動運用がオンのあいだは、1日1回の点検のときに未対応の提案を推奨どおり注文します（ここで先に見送る・拒否すると、その提案は自動では実行しません）。' : '注文は「注文を確定する」を押したときだけ行われます。'}見送り・拒否した提案も、その後の値動きを追跡して成績に反映します。</div>
       {ps.length ? ps.map((p) => <PropCard key={p.id} p={p} />) : <section class="panel"><Empty>いま出ている提案はありません。保有銘柄や市場に変化があると、1日に1回の点検で提案が出ます。</Empty></section>}
     </div>
   );
@@ -151,7 +188,7 @@ export function DoneTab() {
               <thead><tr><th>銘柄</th><th>提案</th><th>約定日</th><th>株数/金額</th><th>提案時の価格</th><th>約定価格</th><th>手数料</th><th>実現損益</th><th>現在値</th><th>未実現損益</th><th>収益率</th></tr></thead>
               <tbody>{rows.map(({ p, x }) => { const now = curPx(p), buy = p.side === 'buy'; const sh = p.t === 'fund' ? x.amt / x.px : x.qty; const un = buy ? sh * (now - x.px) - x.fee : null; return (
                 <tr class="go" onClick={() => navigate(`/advisor/prop/${p.id}`)}>
-                  <td>{p.name}<br /><span class="tiny sub">{PERSONA_MAP[p.persona].name}・#{p.id}</span></td><td>{PROP_KIND[p.kind].name}</td><td>{dayLabel(x.d)}</td><td>{p.t === 'fund' ? yen(x.amt) : `${x.qty.toLocaleString('ja-JP')}株`}</td>
+                  <td>{p.name}{x.auto && <span class="av-rank" style={{ marginLeft: 6 }}>自動</span>}<br /><span class="tiny sub">{PERSONA_MAP[p.persona].name}・#{p.id}</span></td><td>{PROP_KIND[p.kind].name}</td><td>{dayLabel(x.d)}</td><td>{p.t === 'fund' ? yen(x.amt) : `${x.qty.toLocaleString('ja-JP')}株`}</td>
                   <td>{yen(p.px0, 1)}</td><td>{yen(x.px, 1)}</td><td>{yen(x.fee)}</td><td class={tone(x.realized ?? 0)}>{x.realized !== undefined ? signedYen(x.realized) : '—'}</td>
                   <td>{yen(now, 1)}</td><td class={tone(un ?? 0)}>{un !== null ? signedYen(un) : '—'}</td><td class={tone(un ?? x.realized ?? 0)}>{un !== null ? sp(un / Math.max(1, x.amt)) : x.realized !== undefined ? sp(x.realized / Math.max(1, x.amt - x.realized)) : '—'}</td>
                 </tr>

@@ -73,6 +73,7 @@ export function migrate(d: any, from: number): GameState {
   // Game の初期化（ensureDividends・addMissingCompanies・FundSim.ensure）で足りない項目だけを追加する
   // v16：パーソナルアドバイザー（s.advisor）は Game の初期化（AdvisorSim）で無料契約の初期状態を追加する
   // v17：売買提案（s.advisor.tp）は AdvisorSim の初期化で空の記録を追加する
+  // v18：自動運用（s.advisor.auto）。項目がない旧セーブはオフとして扱う
   d.version = SAVE_VERSION;
   return d as GameState;
 }

@@ -209,3 +209,65 @@ describe('セーブ', () => {
     expect(g3.s.advisor!.tp!.props.length).toBeGreaterThan(0);
   });
 });
+
+describe('自動運用', () => {
+  test('初期状態はオフで、オフのあいだは注文しない。無料契約ではオンにできない', () => {
+    const g = mk(51);
+    expect(g.advisor.autoOn).toBe(false);
+    expect(g.advisor.setAuto(true).ok).toBe(false);
+    tier(g, 'private');
+    days(g, 12);
+    expect(g.s.trades.length).toBe(0);
+    expect(Object.keys(g.funds.st.hold).length).toBe(0);
+    expect(g.s.advisor!.tp!.props.every((p) => p.exec.length === 0)).toBe(true);
+  });
+  test('オンにすると担当者の提案を推奨どおり注文する。現金・保有・取引履歴は一致し、上限と現金の下限を守る', () => {
+    const g = mk(52, 8_000_000); tier(g, 'private'); g.advisor.setPersona('growth');
+    const [a] = home(g, 1);
+    g.marketOrder(a.id, 'buy', Math.floor(1_200_000 / a.price));
+    g.s.holdings[a.id].cost *= 1.4; a.growth = -0.1; a.margin = -0.05; a.health = 2; // 損切りの対象
+    expect(g.advisor.setAuto(true, 10).ok).toBe(true);
+    let cash = g.s.cash + g.s.reservedCash, lid = g.s.ledger![0].id;
+    for (let d = 0; d < 15; d++) {
+      days(g, 1);
+      const add = g.s.ledger!.filter((e) => e.id > lid).reduce((s, e) => s + e.amount, 0);
+      expect(Math.abs(g.s.cash + g.s.reservedCash - cash - add)).toBeLessThan(1.01); // 現金の変化＝取引履歴の合計
+      cash = g.s.cash + g.s.reservedCash; lid = g.s.ledger![0].id;
+    }
+    const ps = g.s.advisor!.tp!.props, ex = ps.flatMap((p) => p.exec.map((x) => ({ p, x })));
+    expect(ex.length).toBeGreaterThan(0);
+    expect(ex.every((e) => e.x.auto === true && !e.p.shadow && e.p.persona === 'growth')).toBe(true);
+    expect(g.s.holdings[a.id]?.shares ?? 0).toBeLessThan(Math.floor(1_200_000 / a.price)); // 損切りを実行した
+    for (const e of ex) if (e.p.side === 'buy') expect(e.x.amt).toBeLessThanOrEqual(g.s.stats.peakAssets * 0.1 + 1); // 買い1回は純資産の10%まで
+    expect(g.s.cash).toBeGreaterThan(g.career.livingCost() * 3 - 1);
+    expect(g.s.advisor!.auto!.n).toBe(ex.length);
+    expect(g.s.advisor!.notices.some((n) => n.kind === 'auto')).toBe(true);
+    // 同じ提案を二重に注文しない
+    for (const p of ps) expect(p.exec.reduce((s, x) => s + x.qty, 0)).toBeLessThanOrEqual(p.qty);
+    // オフにすると止まる
+    g.advisor.setAuto(false);
+    const n = g.s.trades.length, fp = JSON.stringify(g.funds.st.hold);
+    days(g, 10);
+    expect(g.s.trades.length).toBe(n); expect(JSON.stringify(g.funds.st.hold)).toBe(fp);
+  });
+  test('見送り・拒否した提案には手を出さない。v17 のセーブではオフのまま', () => {
+    const g = mk(53); tier(g, 'private'); g.advisor.setPersona('growth');
+    days(g, 3);
+    const open = g.advisor.proposals();
+    expect(open.length).toBeGreaterThan(0);
+    for (const p of open) g.advisor.respond(p.id, p.id % 2 ? 'deferred' : 'rejected');
+    const ids = new Set(open.map((p) => p.id));
+    g.advisor.setAuto(true);
+    days(g, 2);
+    for (const p of g.s.advisor!.tp!.props) if (ids.has(p.id)) expect(p.exec.length).toBe(0);
+    const d = deserialize(serialize(g.s)) as any;
+    delete d.advisor.auto; d.version = 17;
+    const raw = JSON.stringify(d);
+    const g2 = new Game(deserialize(JSON.stringify({ app: 'kabu-casino', version: 17, savedAt: Date.now(), checksum: checksum(raw), data: '@@' }).replace('"@@"', raw)));
+    g2.guardMs = 0;
+    expect(g2.advisor.autoOn).toBe(false);
+    const n = g2.s.trades.length;
+    days(g2, 6);
+    expect(g2.s.trades.length).toBe(n);
+  });
+});
