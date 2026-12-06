@@ -10,9 +10,9 @@ import { AudioPanel } from '../components/audio';
 
 function Row({ title, desc, children }: { title: string; desc?: string; children: any }) {
   return (
-    <div class="row between" style={{ padding: '12px 0', borderBottom: '1px solid rgba(31,42,58,.7)', gap: 16 }}>
-      <div><div style={{ fontWeight: 600 }}>{title}</div>{desc && <div class="small sub">{desc}</div>}</div>
-      <div class="row" style={{ flex: 'none' }}>{children}</div>
+    <div class="row between wrap set-row">
+      <div class="grow" style={{ minWidth: 180 }}><div style={{ fontWeight: 600 }}>{title}</div>{desc && <div class="small sub">{desc}</div>}</div>
+      <div class="row" style={{ flex: 'none', maxWidth: '100%' }}>{children}</div>
     </div>
   );
 }
@@ -57,6 +57,18 @@ export function SettingsPage() {
     <div class="stack">
       <div class="page-head"><div><h1>設定</h1><p>サウンド・演出・ゲーム進行・セーブデータを管理します</p></div></div>
       <div class="grid g-12">
+        <section class="panel span-12">
+          <div class="panel-head"><h2><SlidersHorizontal />表示と通知</h2></div>
+          <div class="panel-body">
+            <Row title="画面のテーマ" desc="ライト（基本）・ダーク・端末の設定に合わせる。カジノ・宝くじ・競馬は暗い配色のままです">
+              <div class="seg speed-seg">{([['light', 'ライト'], ['dark', 'ダーク'], ['auto', '端末に合わせる']] as const).map(([k, l]) => <button class={(s.theme ?? 'light') === k ? 'on' : ''} aria-pressed={(s.theme ?? 'light') === k} onClick={() => setSettings({ theme: k })}>{l}</button>)}</div>
+            </Row>
+            <Row title="画面に出す通知" desc="出さない通知も「通知」の一覧に残ります">
+              <div class="seg speed-seg">{([['urgent', '緊急だけ'], ['important', '重要以上'], ['all', 'すべて']] as const).map(([k, l]) => <button class={(s.popups ?? 'important') === k ? 'on' : ''} aria-pressed={(s.popups ?? 'important') === k} onClick={() => setSettings({ popups: k })}>{l}</button>)}</div>
+            </Row>
+            <Row title="はじめての案内" desc="ホームに「次にやること」を表示します"><Toggle checked={!s.guideDone} onChange={(v) => setSettings({ guideDone: !v })} label="はじめての案内を表示" /></Row>
+          </div>
+        </section>
         <section class="panel span-6">
           <div class="panel-head"><h2><Volume2 />サウンド</h2></div>
           <div class="panel-body">

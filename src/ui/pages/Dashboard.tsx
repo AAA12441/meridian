@@ -1,4 +1,11 @@
 import { useRef, useState } from 'preact/hooks';
+import { Check, ChevronDown, ChevronUp, Factory, SlidersHorizontal } from 'lucide-preact';
+import { actionItems } from '../actions';
+import { LEVEL_NAME } from '../notify';
+import { metrics } from '../../engine/firm/model';
+import { opProfit } from '../../engine/conv/sim';
+import { Donut, Modal, Toggle } from '../components/common';
+import { setSettings } from '../store';
 import { AdvisorCard } from './advisor';
 import { Activity, AlertTriangle, ArrowRight, Briefcase, CalendarClock, ChevronLeft, ChevronRight, CandlestickChart, Dices, Gauge, Gift, Globe, Landmark, ListChecks, Newspaper, Receipt, Rocket, Sparkles, Store as StoreIcon, TrendingUp, Wallet, Building, Ticket, Flag } from 'lucide-preact';
 import { CYCLES, SECTOR_MAP, START_CASH } from '../../engine/data';
@@ -202,7 +209,7 @@ function BizCards() {
 const RANGES = [{ k: '1m', l: '1か月', n: 20 }, { k: '3m', l: '3か月', n: 60 }, { k: '1y', l: '1年', n: 240 }, { k: 'all', l: '全期間', n: 0 }];
 
 /** 総資産と推移・内訳 */
-function Hero() {
+function Hero({ compact }: { compact?: boolean } = {}) {
   rev.value;
   const g = game;
   const s = g.s;
@@ -235,20 +242,20 @@ function Hero() {
   const mixLive = [...mixHist, mixNow];
   const mixShown = n ? mixLive.slice(-n - 1) : mixLive;
   return (
-    <section class="panel hero-panel span-12">
+    <section class={cls('panel hero-panel', compact && 'compact')}>
       <div class="hero-top">
-        <div class="hero-total">
+        {!compact && <div class="hero-total">
           <span class="label">純資産（資産 − 負債）</span>
-          <span class="value" title={yen(total)}><CountUp value={total} format={(v) => (isMobile.value ? fitYen(v, 1e11) : yen(v))} /></span>
+          <span class="value" title={yen(total)}><CountUp value={total} format={(v) => (isMobile.value ? fitYen(v, 1e10) : yen(v))} /></span>
           <div class="hero-deltas">
             <span class={tone(dDay)}>前日比 {signedYen(dDay)}（{pct(prevDay ? dDay / prevDay : 0)}）</span>
             <span class={tone(dRange)}>{RANGES.find((r) => r.k === range)!.l}で {signedYen(dRange)}</span>
             <span class={tone(dStart)}>開始から {pct(dStart, 1)}</span>
           </div>
           {g.liabilities() > 0 && <div class="hero-debt small">資産 {yen(Math.round(g.grossAssets()))}　負債 <b class="down">−{yen(Math.round(g.liabilities()))}</b></div>}
-        </div>
+        </div>}
         <div class="hero-mix" aria-label="資産の内訳">
-          <div class="mix-bar">{parts.map((p) => <i style={{ width: `${(p.value / sum) * 100}%`, background: p.color }} title={`${p.label} ${yen(Math.round(p.value))}`} />)}</div>
+          <Donut size={isMobile.value ? 112 : 128} slices={parts.map((p) => ({ label: p.label, value: p.value, color: p.color }))} center={<span class="tiny sub">資産構成</span>} />
           <ul class="mix-list">
             {parts.map((p) => (
               <li><i style={{ background: p.color }} /><span>{p.label}</span><b class="num">{shortYen(p.value)}</b><span class="num sub">{((p.value / sum) * 100).toFixed(1)}%</span></li>
@@ -263,7 +270,7 @@ function Hero() {
         })}
       </div>
       <div class="hero-chart-head">
-        <span class="tiny sub">{view === 'total' ? <><span class="gold">━</span> 総資産　<span style={{ color: '#5b8def' }}>━</span> 総合指数</> : view === 'stack' ? <>分類ごとの積み上げ　<span style={{ color: '#fff' }}>━</span> 純資産（負債を引いた額）</> : <>{MIX_CATS.find((c) => c.k === view)!.label}の評価額{mixNow ? `：${yen(mixNow[view as MixKey])}` : ''}</>}</span>
+        <span class="tiny sub">{view === 'total' ? <><span class="gold">━</span> 総資産　<span style={{ color: '#5b8def' }}>━</span> 総合指数</> : view === 'stack' ? <>分類ごとの積み上げ　<span style={{ color: 'var(--text)' }}>━</span> 純資産（負債を引いた額）</> : <>{MIX_CATS.find((c) => c.k === view)!.label}の評価額{mixNow ? `：${yen(mixNow[view as MixKey])}` : ''}</>}</span>
         <div class="seg" role="group" aria-label="表示期間">{RANGES.map((r) => <button class={cls(range === r.k && 'on')} aria-pressed={range === r.k} onClick={() => setRange(r.k)}>{r.l}</button>)}</div>
       </div>
       {view === 'total'
@@ -315,7 +322,7 @@ function Briefing() {
   if (coupon !== undefined) items.push({ tone: 'pos', icon: Landmark, text: '国債の利払い', sub: coupon === 0 ? '本日' : `あと${coupon}日`, go: '/bonds' });
   if (!items.length) items.push({ tone: 'neu', icon: Sparkles, text: '特に予定はありません', sub: '市場をながめるか、新しい投資先を探してみましょう', go: '/market' });
   return (
-    <section class="panel span-12 brief">
+    <section class="panel brief">
       <div class="panel-head"><h2><ListChecks />今日のチェック</h2><span class="tiny sub">{dayLabel(day)}</span></div>
       <div class="brief-list">
         {items.slice(0, 8).map((b) => (
@@ -454,31 +461,235 @@ function WorldCard() {
   );
 }
 
-export function Dashboard() {
+// ====================== ホーム（v15） ======================
+/** 本日の収支（配当・給与・家賃・事業など。資産の売買は含めない） */
+function todayFlow(): number {
+  const day = game.day;
+  let v = 0;
+  for (const e of game.s.ledger ?? []) { if (e.day < day) break; if (INCOME_CATS.includes(e.cat)) v += e.amount; }
+  return v;
+}
+/** 直近20日の分類ごとの入出金 */
+function monthOf(cats: LedgerCat[]): number {
+  const from = game.day - 19;
+  let v = 0;
+  for (const e of game.s.ledger ?? []) { if (e.day < from) break; if (cats.includes(e.cat)) v += e.amount; }
+  return v;
+}
+
+/** 最優先の情報：日時・純資産・使える現金・前日比・本日の収支 */
+function Summary() {
+  rev.value;
+  const g = game, s = g.s;
+  const total = g.totalAssets();
+  const hist = s.assetHistory;
+  const prevDay = hist.length > 1 ? hist[hist.length - 2].v : START_CASH;
+  const dDay = total - prevDay;
+  const flow = todayFlow();
+  const gd = gameDate(g.day);
+  return (
+    <section class="panel home-sum span-12">
+      <div class="home-sum-date"><CalendarClock /><span>{gd.year}年目 {gd.month}月{gd.dom}日（{gd.wd}）</span><span class="tag">{CYCLES[s.economy.state].name}</span><span class="sub small">開始から{elapsedLabel(g.day)}</span></div>
+      <div class="home-sum-main">
+        <div class="home-sum-total">
+          <span class="label">純資産（資産−負債）</span>
+          <b class="num" title={yen(total)}><CountUp value={total} format={(v) => (isMobile.value ? fitYen(v, 1e10) : yen(v))} /></b>
+          <span class={cls('small num', tone(dDay), dDay > 0 ? 'sign-up' : dDay < 0 ? 'sign-down' : '')}>前日比 {signedYen(dDay)}（{pct(prevDay ? dDay / prevDay : 0)}）</span>
+        </div>
+        <div class="home-sum-kpis">
+          <a href={hrefOf('/history')}><span class="label">使える現金</span><b class="num">{fitYen(s.cash, 1e9)}</b>{s.reservedCash > 0 && <small class="sub">注文で拘束 {shortYen(s.reservedCash)}</small>}</a>
+          <a href={hrefOf('/history')}><span class="label">本日の収支</span><b class={cls('num', tone(flow))}>{signedYen(Math.round(flow))}</b><small class="sub">配当・給与・家賃・事業など</small></a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** 重要な情報：収入源と借入（タップで詳細へ） */
+function IncomeTiles() {
+  rev.value;
+  const g = game, s = g.s;
+  const firms = g.firm ? g.firm.active().filter((f) => g.firm.playerShares(f) > 0 || g.firm.votePct(f) > 0.5) : [];
+  const firmOp = firms.reduce((a, f) => a + metrics(f).op / 12, 0);
+  const convOp = s.conv.stores.length && !s.conv.corp ? s.conv.chainHistory.slice(-20).reduce((a, r) => a + opProfit(r), 0) : 0;
+  const es = g.estate.summary();
+  const tiles: { k: string; label: string; v: number; sub: string; go: string; sign?: boolean }[] = [
+    { k: 'stock', label: '株式の損益', v: g.investmentPL(), sub: `含み ${signedYen(Math.round(g.unrealized()))}・確定と配当を含む`, go: '/portfolio', sign: true },
+    { k: 'biz', label: '事業の営業利益（月）', v: firmOp + convOp, sub: firms.length || s.conv.stores.length ? `会社 ${firms.length}社・コンビニ ${s.conv.stores.length}店` : 'まだ事業はありません', go: firms.length ? '/firm' : s.conv.stores.length ? '/conv/dashboard' : '/firm/new', sign: true },
+    { k: 'pay', label: '給与・役員報酬（月）', v: (g.career.st.job ? g.career.monthlyPay() * 0.8 : 0) + monthOf(['exec']), sub: g.career.st.job ? `${g.career.st.job.name ?? '勤務中'}` : '仕事に就いていません', go: '/career' },
+    { k: 'div', label: '配当（直近1か月）', v: monthOf(['dividend']), sub: '税引前', go: '/dividend' },
+    { k: 'rent', label: '不動産収入（月）', v: es.rentMonthly - es.expenseMonthly, sub: es.count ? `${es.count}件` : '物件はありません', go: '/estate', sign: true },
+    { k: 'debt', label: '借入金', v: g.liabilities(), sub: g.liabilities() > 0 ? '不動産ローンなど' : '借入はありません', go: '/estate/loans' },
+  ];
+  return (
+    <div class="home-tiles span-12">
+      {tiles.map((t) => (
+        <a class="home-tile" href={hrefOf(t.go)}>
+          <span class="label">{t.label}</span>
+          <b class={cls('num', t.sign ? tone(t.v) : t.k === 'debt' && t.v > 0 ? 'down' : '')}>{t.sign ? signedYen(Math.round(t.v)) : t.k === 'debt' && t.v > 0 ? `−${shortYen(t.v)}` : shortYen(Math.round(t.v))}</b>
+          <small class="sub ellipsis">{t.sub}</small>
+        </a>
+      ))}
+    </div>
+  );
+}
+
+/** 対応が必要な事項（緊急→重要→予定の順。上位だけ表示し、残りは通知の一覧へ） */
+function ActionCenter() {
+  rev.value;
+  const items = actionItems(game);
+  const top = items.slice(0, 6);
+  const urgent = items.filter((x) => x.level === 'urgent').length, imp = items.filter((x) => x.level === 'important').length;
+  return (
+    <section class="panel span-12 home-act">
+      <div class="panel-head"><h2><ListChecks />対応が必要な事項{urgent + imp > 0 && <span class="tag neg">{urgent ? `緊急 ${urgent}` : ''}{urgent && imp ? '・' : ''}{imp ? `重要 ${imp}` : ''}</span>}</h2><a class="link" href={hrefOf('/inbox')}>すべて・通知<ArrowRight /></a></div>
+      <div class="panel-body">
+        {top.length ? <ul class="act-list">{top.map((a) => (
+          <li><button class={cls('act-item', a.level)} onClick={() => navigate(a.go)}>
+            <span class="act-lv">{LEVEL_NAME[a.level]}</span><a.icon /><span class="act-t"><b>{a.text}</b>{a.sub && <small>{a.sub}</small>}</span><ChevronRight />
+          </button></li>
+        ))}</ul> : <p class="small sub">いま対応が必要な事項はありません。市場をながめるか、新しい投資先を探してみましょう。</p>}
+        {items.length > top.length && <a class="btn sm block" style={{ marginTop: 8 }} href={hrefOf('/inbox')}>ほか{items.length - top.length}件を見る</a>}
+      </div>
+    </section>
+  );
+}
+
+/** 経営中の企業（問題がある会社を先に・問題がなければ簡潔に） */
+function FirmsCard() {
+  rev.value;
+  const sim = game.firm;
+  const fs = sim ? sim.active().filter((f) => !sim.parentOf(f)) : [];
+  if (!fs.length && !game.s.conv.stores.length) return (
+    <section class="panel">
+      <div class="panel-head"><h2><Factory />経営中の企業</h2></div>
+      <div class="panel-body stack" style={{ gap: 8 }}><p class="small sub">会社を作ると、売上・利益・資金の状況がここに出ます。</p><a class="btn sm" href={hrefOf('/firm/new')}><Rocket />会社を設立する</a></div>
+    </section>
+  );
+  const rows = fs.map((f) => { const m = metrics(f); const bad = f.ap > 0 || (f.lossMonths ?? 0) >= 6 || f.approvals.length + f.decisions.length > 0; return { f, m, bad }; }).sort((a, b) => Number(b.bad) - Number(a.bad) || b.f.value - a.f.value);
+  return (
+    <section class="panel">
+      <div class="panel-head"><h2><Factory />経営中の企業</h2><a class="link" href={hrefOf('/firm')}>企業一覧<ArrowRight /></a></div>
+      <ul class="home-firms">
+        {rows.slice(0, 5).map(({ f, m, bad }) => (
+          <li><a href={hrefOf(`/firm/${f.id}`)}>
+            <span class="hf-n"><b class="ellipsis">{f.name}</b><small class="sub">{f.listing.status === 'listed' ? '上場' : '非上場'}・現金 {shortYen(f.cash)}</small></span>
+            <span class={cls('hf-st', f.ap > 0 ? 'neg' : bad ? 'warn' : 'ok')}>{f.ap > 0 ? '資金不足' : (f.lossMonths ?? 0) >= 6 ? '赤字続き' : bad ? '判断待ち' : '順調'}</span>
+            <b class={cls('num', tone(m.op))}>{signedYen(Math.round(m.op / 12))}<small class="sub">/月</small></b>
+          </a></li>
+        ))}
+        {game.s.conv.stores.length > 0 && !game.s.conv.corp && <li><a href={hrefOf('/conv/dashboard')}><span class="hf-n"><b>コンビニ（個人事業）</b><small class="sub">{game.s.conv.stores.length}店舗</small></span><span class="hf-st ok">運営中</span><b class="num">{shortYen(game.bizValue())}</b></a></li>}
+      </ul>
+    </section>
+  );
+}
+
+/** 重要なニュース（重要度2以上を優先） */
+function ImportantNews() {
   rev.value;
   const s = game.s;
+  const items = [...s.news.filter((n) => n.importance >= 2), ...s.news.filter((n) => n.importance < 2)].slice(0, 4);
   return (
-    <div class="stack dash">
-      <div class="page-head">
-        <div><h1>ダッシュボード</h1><p>{dayLabel(game.day)}（{gameDate(game.day).wd}）・{CYCLES[s.economy.state].name}・開始から{elapsedLabel(game.day)}</p></div>
-        <div class="row"><button class="btn sm" onClick={() => navigate('/market')}><Activity />取引する</button><button class="btn sm gold" onClick={() => navigate('/casino')}>カジノへ</button></div>
+    <section class="panel">
+      <div class="panel-head"><h2><Newspaper />重要ニュース</h2><a class="link" href={hrefOf('/news')}>すべて<ArrowRight /></a></div>
+      <NewsList items={items} />
+    </section>
+  );
+}
+
+/** はじめての案内：いまの状況から次にやることを3つまで示す（閉じられる） */
+function Guide() {
+  rev.value;
+  if (settings.value.guideDone) return null;
+  const g = game, s = g.s;
+  const steps = [
+    { done: Object.values(s.holdings).some((h) => h.shares > 0) || g.funds.assets() > 0, t: '株か投資信託を買ってみる', d: '迷ったら全世界株式のインデックスを少額から', go: '/funds' },
+    { done: !!g.career.st.job, t: '仕事に就いて毎月の収入を作る', d: '未経験でも応募できる求人があります', go: '/career/jobs' },
+    { done: (s.funds?.plans?.length ?? 0) > 0, t: '積立を設定して自動で投資する', d: '毎月決まった額を買い付けます', go: '/funds/plans' },
+    { done: (g.firm?.st.firms.length ?? 0) > 0 || s.conv.stores.length > 0, t: '事業を始める（会社かコンビニ）', d: '資金に余裕ができたら。会社のお金と個人のお金は別です', go: '/firm/new' },
+    { done: g.day > 40, t: '世界経済とニュースを見る', d: '金利・為替・景気が投資と経営に効きます', go: '/world' },
+  ];
+  const left = steps.filter((x) => !x.done);
+  if (!left.length) return null;
+  return (
+    <section class="panel span-12 home-guide">
+      <div class="panel-head"><h2><Sparkles />次にやること（{steps.length - left.length}/{steps.length}）</h2><button class="link" onClick={() => setSettings({ guideDone: true })}>案内を閉じる</button></div>
+      <ol class="home-steps">{steps.map((x) => <li class={cls(x.done && 'done')}><a href={hrefOf(x.go)}><span class="hs-ck">{x.done ? <Check /> : null}</span><span><b>{x.t}</b><small class="sub">{x.d}</small></span>{!x.done && <ChevronRight />}</a></li>)}</ol>
+      <p class="tiny sub" style={{ padding: '0 14px 12px' }}>決まった遊び方はありません。投資・経営・仕事・娯楽を自由に選んでください（案内はヘルプからもう一度表示できます）。</p>
+    </section>
+  );
+}
+
+/** ホームに並べるカード。プレイヤーが表示・非表示と順番を変えられる */
+const CARDS: { id: string; label: string; wide?: boolean; el: () => preact.JSX.Element | null }[] = [
+  { id: 'actions', label: '対応が必要な事項', wide: true, el: () => <ActionCenter /> },
+  { id: 'income', label: '収入・借入のまとめ', wide: true, el: () => <IncomeTiles /> },
+  { id: 'assets', label: '資産推移と資産構成', wide: true, el: () => <Hero compact /> },
+  { id: 'firms', label: '経営中の企業', el: () => <FirmsCard /> },
+  { id: 'advisor', label: 'アドバイザーからの提案', el: () => <AdvisorCard /> },
+  { id: 'holdings', label: '保有銘柄', el: () => <Holdings /> },
+  { id: 'news', label: '重要ニュース', el: () => <ImportantNews /> },
+  { id: 'sources', label: '収益源（直近1か月）', el: () => <IncomeSources /> },
+  { id: 'world', label: '世界経済', el: () => <WorldCard /> },
+  { id: 'biz', label: '事業ごとの状況', wide: true, el: () => <BizCards /> },
+  { id: 'movers', label: '市場指数と注目銘柄', wide: true, el: () => <Movers /> },
+  { id: 'economy', label: '国内の経済状況', el: () => <EconomyPanel /> },
+  { id: 'recent', label: '最近の取引', el: () => <RecentActivity limit={7} /> },
+];
+const DEFAULT_HIDDEN = ['biz', 'movers', 'economy', 'recent'];
+function layout() {
+  const h = settings.value.home;
+  const order = [...(h?.order ?? []).filter((id) => CARDS.some((c) => c.id === id)), ...CARDS.map((c) => c.id).filter((id) => !(h?.order ?? []).includes(id))];
+  return { order, hidden: h?.hidden ?? DEFAULT_HIDDEN };
+}
+
+function EditHome({ onClose }: { onClose: () => void }) {
+  rev.value;
+  const { order, hidden } = layout();
+  const save = (o: string[], hd: string[]) => setSettings({ home: { order: o, hidden: hd } });
+  const move = (i: number, d: number) => { const o = [...order]; const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; save(o, hidden); };
+  const toggle = (id: string) => save(order, hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id]);
+  return (
+    <Modal title="ホームの表示を編集" onClose={onClose}>
+      <p class="small sub" style={{ marginBottom: 8 }}>表示するカードと順番を選べます。最上部の「純資産・現金・本日の収支」はいつも表示します。</p>
+      <ul class="home-edit">
+        {order.map((id, i) => {
+          const c = CARDS.find((x) => x.id === id)!;
+          return (
+            <li class={cls(hidden.includes(id) && 'off')}>
+              <Toggle checked={!hidden.includes(id)} onChange={() => toggle(id)} label={`${c.label}を表示`} />
+              <span>{c.label}</span>
+              <button class="btn sm ghost" aria-label={`${c.label}を上へ`} disabled={i === 0} onClick={() => move(i, -1)}><ChevronUp /></button>
+              <button class="btn sm ghost" aria-label={`${c.label}を下へ`} disabled={i === order.length - 1} onClick={() => move(i, 1)}><ChevronDown /></button>
+            </li>
+          );
+        })}
+      </ul>
+      <div class="row" style={{ justifyContent: 'space-between', marginTop: 12 }}>
+        <button class="btn sm ghost" onClick={() => setSettings({ home: undefined })}>最初の並びに戻す</button>
+        <button class="btn gold" onClick={onClose}>完了</button>
+      </div>
+    </Modal>
+  );
+}
+
+export function Dashboard() {
+  rev.value;
+  const [edit, setEdit] = useState(false);
+  const { order, hidden } = layout();
+  const shown = order.filter((id) => !hidden.includes(id)).map((id) => CARDS.find((c) => c.id === id)!);
+  return (
+    <div class="stack dash home">
+      <div class="page-head home-head">
+        <div><h1>ホーム</h1></div>
+        <button class="btn sm ghost" onClick={() => setEdit(true)}><SlidersHorizontal />表示を編集</button>
       </div>
       <div class="grid g-12">
-        <Hero />
-        <Briefing />
-        <div class="span-12"><AdvisorCard /></div>
-        <div class="span-12"><BizCards /></div>
-        <div class="span-6"><Holdings /></div>
-        <div class="span-6"><IncomeSources /></div>
-        <div class="span-12"><Movers /></div>
-        <div class="span-12"><WorldCard /></div>
-        <div class="span-4"><EconomyPanel /></div>
-        <section class="panel span-4">
-          <div class="panel-head"><h2><Newspaper />最新経済ニュース</h2><a class="link" href={hrefOf('/news')}>すべて<ArrowRight /></a></div>
-          <NewsList items={s.news.slice(0, 4)} />
-        </section>
-        <div class="span-4"><RecentActivity limit={7} /></div>
+        <Summary />
+        <Guide />
+        {shown.map((c) => <div class={c.wide ? 'span-12' : 'span-6'}>{c.el()}</div>)}
       </div>
+      {edit && <EditHome onClose={() => setEdit(false)} />}
     </div>
   );
 }

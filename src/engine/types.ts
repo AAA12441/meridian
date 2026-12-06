@@ -196,6 +196,14 @@ export interface Settings {
   noFlash: boolean;
   speed: GameSpeed;
   favorites: string[];
+  /** 画面のテーマ（v15）：light＝明るい（基本）、dark＝暗い、auto＝端末の設定に合わせる */
+  theme?: 'light' | 'dark' | 'auto';
+  /** 画面に出す通知（v15）：all＝すべて、important＝重要以上、urgent＝緊急だけ（ほかは通知の一覧にだけ残る） */
+  popups?: 'all' | 'important' | 'urgent';
+  /** ホームに出すカードの順番と非表示（v15） */
+  home?: { order: string[]; hidden: string[] };
+  /** 初めての人向けの案内を閉じたか（v15） */
+  guideDone?: boolean;
 }
 
 /** 時間の速さ（0＝一時停止）。1倍速で1ティック1.5秒 */

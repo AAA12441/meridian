@@ -19,6 +19,7 @@ import { CompanyProfilePanel, FinancialsPanel } from './stockProfile';
 import { NewsList } from './News';
 import { ActionBanner } from './Corporate';
 import { REASON_NAME } from '../../engine/corporate';
+import { AdviceBox } from '../components/Advice';
 import { cls, pct, pctPlain, px, qty as fq, short, signedYen, tone, yen } from '../format';
 import { sfx } from '../sfx';
 
@@ -137,6 +138,7 @@ function OrderPanel({ c }: { c: Company }) {
               <div><span class="sub">スリッページ</span><span class="num">{q ? pctPlain(q.impact / 2, 2) : '—'}</span></div>
               <div><span class="sub">手数料</span><span class="num">{q ? yen(q.fee) : '—'}</span></div>
               <div class="total"><span>{side === 'buy' ? '支払総額' : '受取総額'}</span><span class="num">{q ? yen(q.total) : '—'}</span></div>
+              <div><span class="sub">売買後の現金</span><span class={cls('num', q && side === 'buy' && g.s.cash - q.total < 0 && 'down')}>{q ? yen(Math.round(g.s.cash + (side === 'buy' ? -q.total : q.total))) : '—'}</span></div>
               {side === 'sell' && q && g.s.holdings[c.id] && g.taxState().on && (() => {
                 const pl = q.total - (g.s.holdings[c.id].cost / g.s.holdings[c.id].shares) * qty;
                 const t = g.taxState();
@@ -166,6 +168,9 @@ function OrderPanel({ c }: { c: Company }) {
   );
 }
 
+/** この銘柄の売却で確定した損益（取引記録の範囲） */
+const realizedOf = (cid: string) => Math.round(game.s.trades.filter((t) => t.companyId === cid && t.realized !== undefined).reduce((a, t) => a + (t.realized ?? 0), 0));
+
 function Position({ c }: { c: Company }) {
   rev.value;
   const h = game.s.holdings[c.id];
@@ -181,6 +186,7 @@ function Position({ c }: { c: Company }) {
             <div><dt>評価額</dt><dd>{yen(h.shares * c.price)}</dd></div>
             <div><dt>含み損益</dt><dd class={tone(h.shares * c.price - h.cost)}>{signedYen(h.shares * c.price - h.cost)}（{pct(c.price / (h.cost / h.shares) - 1)}）</dd></div>
             <div><dt>本日の損益</dt><dd class={tone(c.price - c.prevClose)}>{signedYen(h.shares * (c.price - c.prevClose))}</dd></div>
+            <div><dt>実現損益（この銘柄の売却分）</dt><dd class={tone(realizedOf(c.id))}>{signedYen(realizedOf(c.id))}</dd></div>
             <div><dt>税引後の手取り</dt><dd>{yen(Math.floor(h.shares * c.price - Math.max(0, h.shares * c.price - h.cost) * (game.taxState().on ? TAX_RATE : 0)))}</dd></div>
           </dl>
         </div>
@@ -314,6 +320,7 @@ export function StockDetail({ id }: { id: string }) {
         <div class="span-3 stack">
           <OrderPanel c={c} />
           <Position c={c} />
+            <AdviceBox ctx={{ kind: 'stock', cid: c.id }} />
         </div>
         <section class="panel span-6">
           <div class="panel-head"><h2><ListOrdered />板情報</h2><span class="tiny sub">売気配 {px(ba.ask)}・買気配 {px(ba.bid)}</span></div>

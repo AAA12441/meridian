@@ -438,7 +438,7 @@ export class LotterySim implements Extension {
     }
     if (mine.length) {
       const won = mine.reduce((a, p) => a + p.prize, 0);
-      if (won > 0) this.h.notify(`${d.name} ${drawLabel(d, n)}：当選 ¥${won.toLocaleString()}（宝くじ売り場で受け取れます）`, won >= 1e6 ? 'gold' : 'pos');
+      if (won > 0) this.h.notify(`${d.name} ${drawLabel(d, n)}：当選 ${won.toLocaleString()}円（宝くじ売り場で受け取れます）`, won >= 1e6 ? 'gold' : 'pos');
       else this.h.notify(`${d.name} ${drawLabel(d, n)}：今回は当選がありませんでした`, 'neu');
     }
   }

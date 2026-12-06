@@ -47,11 +47,13 @@ export function WorldTabs({ cur }: { cur: string }) {
   );
 }
 
+import { AdviceBox } from '../../components/Advice';
+
 export function WorldApp({ path }: { path: string }) {
   const parts = path.split('/').filter(Boolean);
   const sub = parts[1];
   let page;
-  if (!sub) page = <WorldDashboard />;
+  if (!sub) page = <><WorldDashboard /><AdviceBox ctx={{ kind: 'world' }} max={3} title="アドバイザーの見立て（経済イベントの影響）" /></>;
   else if (sub === 'map') page = <MapPage />;
   else if (sub === 'country' && parts[2] && parts[2] in COUNTRY_MAP) page = <CountryPage id={parts[2] as CountryId} />;
   else if (sub === 'industries') page = <IndustriesPage />;

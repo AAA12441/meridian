@@ -98,7 +98,7 @@ export function goalStatus(g: Game, sn: Snap, goal: AdvGoal): GoalStatus {
     }
     case 'debtFree': {
       const m = sn.expense.loan > 0 ? sn.debt / sn.expense.loan : null;
-      return { title: '借金を完済する', now: `残り ${man(sn.debt)}`, target: '¥0', pct: goal.base > 0 ? clamp(1 - sn.debt / goal.base, 0, 1) : sn.debt <= 0 ? 1 : 0, done: sn.debt <= 0, eta: sn.debt <= 0 ? '達成済み' : m ? `今の返済額で約${months(m)}（利息を除く目安）` : '返済の予定がありません',
+      return { title: '借金を完済する', now: `残り ${man(sn.debt)}`, target: '0円', pct: goal.base > 0 ? clamp(1 - sn.debt / goal.base, 0, 1) : sn.debt <= 0 ? 1 : 0, done: sn.debt <= 0, eta: sn.debt <= 0 ? '達成済み' : m ? `今の返済額で約${months(m)}（利息を除く目安）` : '返済の予定がありません',
         need: sn.debt > 0 ? `毎月の返済 ${man(sn.expense.loan)}。繰上げ返済で期間を縮められます` : '負債はありません', advice: '金利の高い借入から先に返すと利息が減ります', path: '/estate/loans' };
     }
     default: {

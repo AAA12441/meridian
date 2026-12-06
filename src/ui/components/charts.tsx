@@ -7,7 +7,17 @@ import { EPOCH, TICKS_PER_DAY } from '../../engine/data';
 import type { Candle } from '../../engine/types';
 import { cls, px, short } from '../format';
 
-const C = { up: '#1ec98f', down: '#f04a5d', grid: 'rgba(31,42,58,0.55)', text: '#8a9ab2', gold: '#d1a954', blue: '#5b8def', violet: '#a77bff' };
+const C = { up: '#1ec98f', down: '#f04a5d', grid: 'rgba(31,42,58,0.55)', text: '#8a9ab2', gold: '#d1a954', blue: '#5b8def', violet: '#a77bff', line: '#1f2a3a', line2: '#2a374b', label: '#1c2636', main: '#ffffff' };
+/** テーマ（ライト・ダーク）の色をグラフに読み込む。グラフを作るたびに、置かれた場所の色を使う（カジノなどの暗い画面にも合う） */
+function refreshColors(el?: Element) {
+  try {
+    const cs = getComputedStyle(el ?? document.documentElement);
+    const v = (n: string, d: string) => cs.getPropertyValue(n).trim() || d;
+    C.up = v('--up', C.up); C.down = v('--down', C.down); C.text = v('--sub', C.text); C.gold = v('--gold', C.gold); C.blue = v('--blue', C.blue);
+    C.line = v('--line', C.line); C.line2 = v('--line-2', C.line2); C.label = v('--panel-3', C.label); C.main = v('--text', C.main);
+    C.grid = C.line;
+  } catch { /* 色を読めなくても既定の色で描く */ }
+}
 
 function timeLabel(t: number, intraday: boolean) {
   const sec = t - EPOCH;
@@ -63,14 +73,15 @@ export function ScaleControls({ chart, scaleId = 'right' }: { chart: () => IChar
 }
 
 function baseOptions(el: HTMLElement, intraday: boolean) {
+  refreshColors(el);
   return {
     ...touchOptions(),
     width: el.clientWidth, height: el.clientHeight,
-    layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: C.text, fontFamily: 'JetBrains Mono, monospace', fontSize: 11, panes: { separatorColor: '#1f2a3a', separatorHoverColor: '#2a374b' } },
+    layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: C.text, fontFamily: 'JetBrains Mono, monospace', fontSize: 11, panes: { separatorColor: C.line, separatorHoverColor: C.line2 } },
     grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } },
-    crosshair: { mode: CrosshairMode.Normal, vertLine: { color: '#5d6b80', labelBackgroundColor: '#1c2636' }, horzLine: { color: '#5d6b80', labelBackgroundColor: '#1c2636' } },
-    rightPriceScale: { borderColor: '#1f2a3a' },
-    timeScale: { borderColor: '#1f2a3a', rightOffset: 4, tickMarkFormatter: (t: Time) => timeLabel(t as number, intraday) },
+    crosshair: { mode: CrosshairMode.Normal, vertLine: { color: C.text, labelBackgroundColor: C.label }, horzLine: { color: C.text, labelBackgroundColor: C.label } },
+    rightPriceScale: { borderColor: C.line },
+    timeScale: { borderColor: C.line, rightOffset: 4, tickMarkFormatter: (t: Time) => timeLabel(t as number, intraday) },
     localization: { timeFormatter: (t: Time) => timeLabel(t as number, intraday), priceFormatter: (p: number) => px(p) },
   };
 }
@@ -275,7 +286,7 @@ export function AssetChart({ assets, index, height = 260 }: { assets: { t: numbe
   const st = useRef<{ chart: IChartApi; a: ISeriesApi<'Area'>; i?: ISeriesApi<'Line'>; len: number } | null>(null);
   useEffect(() => {
     const node = el.current!;
-    const chart = createChart(node, { ...baseOptions(node, false), height, localization: { timeFormatter: (t: Time) => timeLabel(t as number, false), priceFormatter: (p: number) => `¥${Math.round(p).toLocaleString('ja-JP')}` } } as any);
+    const chart = createChart(node, { ...baseOptions(node, false), height, localization: { timeFormatter: (t: Time) => timeLabel(t as number, false), priceFormatter: (p: number) => `${Math.round(p).toLocaleString('ja-JP')}円` } } as any);
     const a = chart.addSeries(AreaSeries, { lineColor: C.gold, topColor: 'rgba(209,169,84,0.22)', bottomColor: 'rgba(209,169,84,0.0)', lineWidth: 2, priceLineVisible: false });
     let i: ISeriesApi<'Line'> | undefined;
     if (index) {
@@ -325,7 +336,7 @@ export function AssetMixChart({ points, mode, height = 260 }: { points: MixPoint
   const st = useRef<{ chart: IChartApi; layers: ISeriesApi<any>[]; net?: ISeriesApi<'Line'>; len: number } | null>(null);
   useEffect(() => {
     const node = el.current!;
-    const chart = createChart(node, { ...baseOptions(node, false), height, localization: { timeFormatter: (t: Time) => timeLabel(t as number, false), priceFormatter: (p: number) => `¥${Math.round(p).toLocaleString('ja-JP')}` } } as any);
+    const chart = createChart(node, { ...baseOptions(node, false), height, localization: { timeFormatter: (t: Time) => timeLabel(t as number, false), priceFormatter: (p: number) => `${Math.round(p).toLocaleString('ja-JP')}円` } } as any);
     const layers: ISeriesApi<any>[] = [];
     let net: ISeriesApi<'Line'> | undefined;
     if (mode === 'stack') {
@@ -334,7 +345,7 @@ export function AssetMixChart({ points, mode, height = 260 }: { points: MixPoint
         const c = MIX_CATS[i];
         layers.push(chart.addSeries(AreaSeries, { lineColor: c.color, topColor: c.color, bottomColor: c.color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }));
       }
-      net = chart.addSeries(LineSeries, { color: '#ffffff', lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
+      net = chart.addSeries(LineSeries, { color: C.main, lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
     } else {
       const c = MIX_CATS.find((x) => x.k === mode)!;
       layers.push(chart.addSeries(AreaSeries, { lineColor: c.color, topColor: c.color + '55', bottomColor: c.color + '00', lineWidth: 2, priceLineVisible: false }));
@@ -385,7 +396,7 @@ export function SeriesChart({ series, height = 220, fmt = (v: number) => v.toFix
     const s = series.map((x) => x.area
       ? chart.addSeries(AreaSeries, { lineColor: x.color, topColor: x.color + '33', bottomColor: x.color + '00', lineWidth: 2, priceLineVisible: false, priceScaleId: x.scale ?? 'right' })
       : chart.addSeries(LineSeries, { color: x.color, lineWidth: 2, priceLineVisible: false, priceScaleId: x.scale ?? 'right' }));
-    if (series.some((x) => x.scale === 'left')) chart.applyOptions({ leftPriceScale: { visible: true, borderColor: '#1f2a3a' } });
+    if (series.some((x) => x.scale === 'left')) chart.applyOptions({ leftPriceScale: { visible: true, borderColor: C.line } });
     if (base !== undefined && s[0]) s[0].createPriceLine({ price: base, color: 'rgba(138,154,178,0.45)', lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false });
     st.current = { chart, s, key: '' };
     const ro = new ResizeObserver(() => { chart.applyOptions({ width: node.clientWidth }); chart.timeScale().fitContent(); });

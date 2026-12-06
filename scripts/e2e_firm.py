@@ -28,8 +28,13 @@ with sync_playwright() as p:
         for _ in range(3):
             if pg.locator('.rankup button').count(): pg.locator('.rankup button').first.click(); pg.wait_for_timeout(300)
         pg.click('button.chip:has-text("SaaS")'); pg.wait_for_timeout(200)
+        pg.click('button:has-text("次へ")'); pg.wait_for_timeout(200)
         pg.fill('input[placeholder^="例：みなと"]', 'あおぞらソフト株式会社')
         pg.wait_for_timeout(200)
+        pg.click('button:has-text("次へ")'); pg.wait_for_timeout(200)
+        pg.screenshot(path=f'{OUT}/{tag}_new_step3.png', full_page=True)
+        pg.click('button:has-text("次へ")'); pg.wait_for_timeout(200)
+        pg.screenshot(path=f'{OUT}/{tag}_new_step4.png', full_page=True)
         pg.click('button:has-text("この内容で設立する")'); pg.wait_for_timeout(600)
         h = pg.evaluate('location.hash')
         check(h.startswith('#firm-f'), f'設立後に会社の画面へ移動 {h}')
@@ -39,7 +44,7 @@ with sync_playwright() as p:
         for _ in range(3):
             if pg.locator('.rankup button').count(): pg.locator('.rankup button').first.click(); pg.wait_for_timeout(300)
         fid = h.split('-')[1]
-        for tab in ['', 'fin', 'biz', 'hr', 'rd', 'fund', 'holders', 'ipo', 'ma', 'policy', 'news']:
+        for tab in ['', 'fin', 'biz', 'hr', 'fund', 'holders', 'ipo', 'policy', 'news']:
             pg.evaluate(f"location.hash='/firm/{fid}{('/' + tab) if tab else ''}'"); pg.wait_for_timeout(350)
             # 横はみ出しの確認
             over = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")

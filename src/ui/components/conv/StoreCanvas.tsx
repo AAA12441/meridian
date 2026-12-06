@@ -204,7 +204,7 @@ export function StoreCanvas({ store }: { store: Store }) {
           a.x = tgt.x; a.y = tgt.y;
           a.path.shift();
           if (tgt.wait) a.wait = tgt.wait * (settings.value.reduceMotion ? 0.5 : 1);
-          if (tgt.pay && a.amount) pushPop(a.x, a.y - 1, `+¥${a.amount.toLocaleString()}`);
+          if (tgt.pay && a.amount) pushPop(a.x, a.y - 1, `+${a.amount.toLocaleString()}円`);
         } else { a.x += (dx / d) * mv; a.y += (dy / d) * mv; a.dir = dx < 0 ? -1 : 1; }
       }
       S.agents = S.agents.filter((a) => !a.dead);

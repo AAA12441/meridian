@@ -18,7 +18,8 @@ ROUTES = ['/', '/market', '/sectors', '/portfolio', '/bonds', '/news', '/calenda
           '/casino', '/casino/roulette', '/casino/blackjack', '/casino/baccarat', '/casino/dice', '/casino/poker', '/casino/hilo', '/casino/slots',
           '/lottery', '/lottery/draw', '/lottery/loto', '/lottery/numbers', '/lottery/scratch', '/lottery/tickets', '/lottery/results',
           '/racing', '/racing/bet', '/racing/race', '/racing/watch', '/racing/results', '/racing/tickets', '/racing/horses', '/racing/win5',
-          '/world', '/world/map', '/world/country/armelia', '/world/fx', '/world/commodities', '/world/industries', '/world/history', '/world/report']
+          '/world', '/world/map', '/world/country/armelia', '/world/fx', '/world/commodities', '/world/industries', '/world/history', '/world/report',
+          '/more', '/inbox', '/help', '/advisor', '/firm', '/firm/new', '/dividend', '/dividend/stocks']
 SIZES = [(320, 568), (375, 667), (390, 844), (393, 852), (430, 932), (768, 1024), (1024, 768), (1280, 720), (1440, 900), (1920, 1080), (2560, 1440)]
 if os.environ.get('SIZES'):
     SIZES = [tuple(map(int, s.split('x'))) for s in os.environ['SIZES'].split(',')]
@@ -55,6 +56,8 @@ with sync_playwright() as p:
         mob = w < 900
         ctx = b.new_context(viewport={'width': w, 'height': h}, is_mobile=mob and w < 700, has_touch=mob, device_scale_factor=2 if w < 700 else 1)
         ctx.add_init_script("localStorage.setItem('meridian.audio', JSON.stringify({asked:true,titleScreen:false,muteAll:true}))")
+        if os.environ.get('THEME'):  # light / dark を指定して確認
+            ctx.add_init_script("(() => { const k='kabu-casino:settings'; let s={}; try { s=JSON.parse(localStorage.getItem(k)||'{}'); } catch(e){} s.theme='%s'; localStorage.setItem(k, JSON.stringify(s)); })()" % os.environ['THEME'])
         pg = ctx.new_page()
         errs = []
         pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)[:200]))

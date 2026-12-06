@@ -28,14 +28,23 @@ export const MEGA_TECH: { ticker: string; role: string }[] = [
 
 type SortKey = 'ticker' | 'price' | 'change' | 'volume' | 'cap' | 'per' | 'div' | 'risk';
 
+const mm: { q: string; sector: string; region: 'all' | 'home' | 'foreign' | CountryId; limit: number; tab: Tab; sort: { k: SortKey; d: 1 | -1 } } = { q: '', sector: 'all', region: 'all', limit: 60, tab: 'all', sort: { k: 'cap', d: -1 } };
+
 export function Market() {
   rev.value;
-  const [q, setQ] = useState('');
-  const [sector, setSector] = useState<string>('all');
-  const [region, setRegion] = useState<'all' | 'home' | 'foreign' | CountryId>('all');
-  const [limit, setLimit] = useState(60);
-  const [tab, setTab] = useState<Tab>(() => (location.hash.includes('ipo') ? 'corp' : 'all'));
-  const [sort, setSort] = useState<{ k: SortKey; d: 1 | -1 }>({ k: 'cap', d: -1 });
+  // 銘柄の画面から戻ったときに、検索・絞り込み・並び順・表示件数を選び直さなくてよいよう覚えておく
+  const [q, setQ0] = useState(mm.q);
+  const [sector, setSector0] = useState<string>(mm.sector);
+  const [region, setRegion0] = useState<'all' | 'home' | 'foreign' | CountryId>(mm.region);
+  const [limit, setLimit0] = useState(mm.limit);
+  const [tab, setTab0] = useState<Tab>(() => (location.hash.includes('ipo') ? 'corp' : mm.tab));
+  const [sort, setSort0] = useState<{ k: SortKey; d: 1 | -1 }>(mm.sort);
+  const setQ = (v: string) => { mm.q = v; setQ0(v); };
+  const setSector = (v: string) => { mm.sector = v; setSector0(v); };
+  const setRegion = (v: typeof region) => { mm.region = v; setRegion0(v); };
+  const setLimit = (v: number) => { mm.limit = v; setLimit0(v); };
+  const setTab = (v: Tab) => { mm.tab = v; setTab0(v); };
+  const setSort = (v: { k: SortKey; d: 1 | -1 }) => { mm.sort = v; setSort0(v); };
   const favs = settings.value.favorites;
   const s = game.s;
   const idx = marketIndex(s);

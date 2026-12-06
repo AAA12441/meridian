@@ -26,6 +26,10 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - `src/casino/`：カジノの抽選と配当（純関数）
 - `src/audio/`：Web Audio による実行時合成の BGM・効果音
 - `src/ui/`：画面。ルートはハッシュ（`'/a/b'` ⇔ `'#a-b'`、セグメント内に `-` を使わない）
+  - `ui/nav.ts`：画面の分類（ホーム／投資／ビジネス／世界／その他）・下部ナビ・サイドバー・戻る先の唯一の定義。画面を足したらここに1行
+  - `ui/actions.ts`：ホームの「対応が必要な事項」（緊急／重要／一般）。`ui/notify.ts`：通知の分類・まとめ・通知一覧
+  - `ui/components/Advice.tsx`：画面ごとのアドバイザーの提案（公開情報だけ。根拠・メリット・リスク・確からしさを必ず出す）
+  - 見た目は `docs/DESIGN_SYSTEM.md`。色は CSS 変数だけを使う（ライトが標準、ダークも同じ変数で動く）。カジノ・宝くじ・競馬は `.scene-dark`。金額は `format.ts` の `yen`／`shortYen`／`signedYen`（「¥」を使わない）
 - `tests/`：Vitest。`wx_harness.ts` は世界経済の長期試験用
 
 ## 守ること

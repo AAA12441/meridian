@@ -7,10 +7,17 @@ import { connectCloud } from './cloud';
 import type { Difficulty, Settings } from '../engine/types';
 import { sfx } from './sfx';
 import { SCENARIOS } from '../engine/wx/scenarios';
+import { classify, pushNote, shouldPopup, type Level } from './notify';
+import { actionItems, alertCount } from './actions';
+export { inbox, inboxUnread } from './notify';
 
 export const ready = signal(false);
 export const rev = signal(0);          // 状態変化のたびに増える（描画トリガー）
 export const tickRev = signal(0);      // 市場ティックごとに増える
+/** ホームの「対応が必要な事項」のうち緊急・重要の数（下部ナビのバッジ。1.5秒に1回まで計算） */
+export const homeAlerts = signal(0);
+/** アプリの中で画面を移動したことがあるか（「戻る」で前の画面へ戻れるか） */
+export const backable = signal(false);
 export const settings = signal<Settings>(loadSettings());
 /** ルートとURLハッシュの相互変換（ハッシュはスラッシュなしの英数字とハイフンのみ） */
 export function pathToHash(path: string): string {
@@ -36,14 +43,31 @@ export function currentStore() {
   return list.find((s) => s.id === convStoreId.value) ?? list[0] ?? null;
 }
 
-export interface Toast { id: number; text: string; tone: 'pos' | 'neg' | 'neu' | 'gold'; sub?: string; /** 保有銘柄に関係する通知（文字色を変える） */ mine?: boolean; /** 株価への影響（見込み） */ impact?: NewsImpact; /** タップしたときに開く画面（銘柄ニュースなら銘柄詳細） */ go?: string; goLabel?: string }
+export interface Toast { id: number; text: string; tone: 'pos' | 'neg' | 'neu' | 'gold'; level?: Level; sub?: string; /** 保有銘柄に関係する通知（文字色を変える） */ mine?: boolean; /** 株価への影響（見込み） */ impact?: NewsImpact; /** タップしたときに開く画面（銘柄ニュースなら銘柄詳細） */ go?: string; goLabel?: string }
 export const toasts = signal<Toast[]>([]);
 let toastId = 1;
-export function toast(text: string, tone: Toast['tone'] = 'neu', sub?: string, mine?: boolean, impact?: NewsImpact | null, go?: { path: string; label: string } | null) {
-  const t: Toast = { id: toastId++, text, tone, sub, mine, impact: impact ?? undefined, go: go?.path, goLabel: go?.label };
-  toasts.value = [...toasts.value.slice(-3), t];
-  // タップできる通知は少し長めに出す
-  setTimeout(() => dismissToast(t.id), go ? 7000 : 4200);
+export function toast(text: string, tone: Toast['tone'] = 'neu', sub?: string, mine?: boolean, impact?: NewsImpact | null, go?: { path: string; label: string } | null, level?: Level) {
+  const t: Toast = { id: toastId++, text, tone, sub, mine, impact: impact ?? undefined, go: go?.path, goLabel: go?.label, level };
+  toasts.value = [...toasts.value.slice(-2), t];
+  // タップできる通知・緊急の通知は長めに出す
+  setTimeout(() => dismissToast(t.id), level === 'urgent' ? 10000 : go ? 7000 : 4200);
+}
+/** ゲームからの通知：重要度を決めて一覧に残し、設定に応じて画面にも出す。短い間に続いたときは「ほか◯件」にまとめる */
+let batchN = 0, batchId = 0;
+function notifyGame(text: string, tone: Toast['tone'], o: { sub?: string; mine?: boolean; impact?: NewsImpact | null; go?: { path: string; label: string } | null; level?: Level; always?: boolean } = {}) {
+  const level = classify(text, tone, o.level ?? (o.mine ? 'important' : undefined));
+  const note = pushNote({ day: game.day, level, text, sub: o.sub, tone, go: o.go?.path });
+  if (!note && !o.always) return;
+  const how = o.always ? 'show' : shouldPopup(level, settings.value.popups ?? 'important');
+  if (how === 'show') toast(text, tone, o.sub, o.mine, o.impact, o.go, level);
+  else if (how === 'batch') {
+    batchN++;
+    dismissToast(batchId);
+    const t: Toast = { id: toastId++, text: `ほか${batchN}件の通知`, tone: 'neu', sub: '通知の一覧で確認できます', go: '/inbox', goLabel: '通知の一覧を開く' };
+    batchId = t.id;
+    toasts.value = [...toasts.value.slice(-2), t];
+    setTimeout(() => { dismissToast(t.id); if (batchId === t.id) batchN = 0; }, 6000);
+  }
 }
 export function dismissToast(id: number) { toasts.value = toasts.value.filter((x) => x.id !== id); }
 /** ニュース・通知に関係する銘柄のうち、詳細画面を開ける最初の1社 */
@@ -53,6 +77,25 @@ function stockLink(ids: (string | undefined)[] | undefined): { path: string; lab
     if (c) return { path: `/stock/${c.id}`, label: `${c.ticker}の詳細を見る` };
   }
   return null;
+}
+
+/** 通知の文面から関係する画面を推定する（会社名・コンビニ・不動産など） */
+function guessLink(text: string): { path: string; label: string } | null {
+  const f = game.firm?.st.firms.find((x) => text.includes(x.name));
+  if (f) return { path: `/firm/${f.id}`, label: `${f.name}を開く` };
+  if (/コンビニ|店舗|店長/.test(text)) return { path: '/conv', label: 'コンビニを開く' };
+  if (/物件|家賃|不動産|ローン/.test(text)) return { path: '/estate', label: '不動産を開く' };
+  if (/給与|内定|採用|昇進|講座|資格|スキル/.test(text)) return { path: '/career', label: 'キャリアを開く' };
+  if (/積立|ファンド|投資信託/.test(text)) return { path: '/funds', label: 'ファンドを開く' };
+  if (/アドバイザー/.test(text)) return { path: '/advisor', label: 'アドバイザーを開く' };
+  return null;
+}
+let alertsAt = 0;
+function refreshAlerts(force = false) {
+  const now = performance.now();
+  if (!force && now - alertsAt < 1500) return;
+  alertsAt = now;
+  try { homeAlerts.value = alertCount(actionItems(game)); } catch { /* 計算に失敗してもゲームは続ける */ }
 }
 
 export let game: Game = new Game(newState('normal'));
@@ -71,7 +114,7 @@ function bump() {
     if (wait > 0) { stepDrawTimer = setTimeout(() => { stepDrawTimer = null; bump(); }, wait); return; }
   }
   if (raf) return;
-  raf = requestAnimationFrame(() => { raf = 0; lastStepDraw = performance.now(); if (stepDrawTimer) { clearTimeout(stepDrawTimer); stepDrawTimer = null; } rev.value++; });
+  raf = requestAnimationFrame(() => { raf = 0; lastStepDraw = performance.now(); if (stepDrawTimer) { clearTimeout(stepDrawTimer); stepDrawTimer = null; } rev.value++; refreshAlerts(); });
 }
 
 function attach(g: Game) {
@@ -79,6 +122,7 @@ function attach(g: Game) {
   game = g;
   unsub = g.on(onEvent);
   rev.value++;
+  refreshAlerts(true);
 }
 
 /** 操作のたびに少し待ってから同期保存（連続操作は1回にまとめる） */
@@ -108,19 +152,22 @@ function onEvent(e: GameEvent) {
     case 'tick': tickRev.value++; bump(); bankrupt.value = game.isBankrupt(); break;
     case 'change': bump(); bankrupt.value = game.isBankrupt(); break;
     case 'trade':
-      toast(`${e.ticker} ${e.qty.toLocaleString()}株を${e.side === 'buy' ? '購入' : '売却'}しました`, e.side === 'buy' ? 'neu' : (e.realized ?? 0) >= 0 ? 'pos' : 'neg',
-        `${e.orderType === 'market' ? '成行' : e.orderType === 'limit' ? '指値' : '逆指値'}・約定 ¥${e.price.toLocaleString(undefined, { maximumFractionDigits: 1 })}${e.realized !== undefined ? `・確定損益 ${e.realized >= 0 ? '+' : ''}¥${Math.round(e.realized).toLocaleString()}` : ''}`);
+      // 自分の操作の結果はいつも画面に出す
+      notifyGame(`${e.ticker} ${e.qty.toLocaleString()}株を${e.side === 'buy' ? '購入' : '売却'}しました`, e.side === 'buy' ? 'neu' : (e.realized ?? 0) >= 0 ? 'pos' : 'neg', {
+        sub: `${e.orderType === 'market' ? '成行' : e.orderType === 'limit' ? '指値' : '逆指値'}・約定 ${e.price.toLocaleString(undefined, { maximumFractionDigits: 1 })}円${e.realized !== undefined ? `・確定損益 ${e.realized >= 0 ? '+' : '−'}${Math.abs(Math.round(e.realized)).toLocaleString()}円` : ''}`,
+        level: e.orderType === 'market' ? 'normal' : 'important', always: e.orderType === 'market', go: (() => { const c = game.s.companies.find((x) => x.ticker === e.ticker); return c ? { path: `/stock/${c.id}`, label: '銘柄を見る' } : null; })(),
+      });
       break;
-    case 'dividend': toast(`配当金 ¥${e.amount.toLocaleString()} を受け取りました`, 'gold'); break;
+    case 'dividend': notifyGame(`配当金 ${e.amount.toLocaleString()}円 を受け取りました`, 'gold', { level: 'important', go: { path: '/dividend', label: '配当金管理を見る' } }); break;
     case 'rank': rankUp.value = e.index; break;
-    case 'achievement': toast(`実績を解除：${e.name}`, 'gold'); break;
+    case 'achievement': notifyGame(`実績を解除：${e.name}`, 'gold', { level: 'important', go: { path: '/achievements', label: '実績を見る' } }); break;
     case 'news': if (e.importance >= 3) {
       const mine = holdsAny(e.companies);
       const im = e.item ? newsImpact(e.item, (id) => game.company(id)?.ticker) : null;
-      toast(e.title, 'neu', mine ? '保有銘柄の重要ニュース' : '重要ニュース', mine, im, stockLink(e.companies));
+      notifyGame(e.title, 'neu', { sub: mine ? '保有銘柄の重要ニュース' : '重要ニュース', mine, impact: im, go: stockLink(e.companies) ?? { path: '/news', label: 'ニュースを見る' }, level: 'important' });
     } break;
-    case 'delist': toast(`${e.name}の上場廃止で ¥${Math.round(e.loss).toLocaleString()} の損失`, 'neg', undefined, true); break;
-    case 'notice': toast(e.text, e.tone ?? 'neu', undefined, !!e.cid && holdsAny([e.cid], true), null, stockLink([e.cid])); break;
+    case 'delist': notifyGame(`${e.name}の上場廃止で ${Math.round(e.loss).toLocaleString()}円 の損失`, 'neg', { mine: true, level: 'urgent' }); break;
+    case 'notice': notifyGame(e.text, e.tone ?? 'neu', { mine: !!e.cid && holdsAny([e.cid], true), go: stockLink([e.cid]) ?? guessLink(e.text) }); break;
   }
 }
 
@@ -143,6 +190,20 @@ export function setSettings(patch: Partial<Settings>) {
   if (patch.speed !== undefined && patch.speed !== prev.speed) startLoop();
   sfx.setVolume(settings.value.muted ? 0 : settings.value.volume);
   applyMotionClass();
+  if (patch.theme !== undefined) applyTheme();
+}
+
+/** テーマ（ライト・ダーク・端末に合わせる）を画面に反映する */
+let mqDark: MediaQueryList | null = null;
+export const themeNow = signal<'light' | 'dark'>('light');
+export function applyTheme() {
+  const pref = settings.value.theme ?? 'light';
+  try { mqDark ??= matchMedia('(prefers-color-scheme: dark)'); } catch { /* 古いブラウザ */ }
+  const t = pref === 'auto' ? (mqDark?.matches ? 'dark' : 'light') : pref;
+  document.documentElement.dataset.theme = t;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#080c14' : '#f5f7fa');
+  themeNow.value = t;
 }
 
 export function applyMotionClass() {
@@ -200,6 +261,8 @@ async function claimTab() {
 export async function boot() {
   sfx.setVolume(settings.value.muted ? 0 : settings.value.volume);
   applyMotionClass();
+  applyTheme();
+  try { mqDark?.addEventListener('change', () => { if (settings.value.theme === 'auto') applyTheme(); }); } catch { /* noop */ }
   await claimTab();
   const cloud = await connectCloud();
   setCloudStore(cloud);
@@ -220,11 +283,24 @@ export async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushSync(); });
   window.addEventListener('pagehide', flushSync);
   window.addEventListener('beforeunload', () => { if (!tabInactive.value) saveLocalSync(game.s); });
-  window.addEventListener('hashchange', () => { route.value = hashToPath(location.hash); window.scrollTo(0, 0); });
+  // 画面ごとのスクロール位置：リンク・ボタンで進んだときは先頭から、「戻る」で戻ったときは前の位置に戻す
+  document.addEventListener('click', (e) => { const a = (e.target as Element | null)?.closest?.('a[href^="#"]'); if (a) forward = true; }, true);
+  window.addEventListener('hashchange', () => {
+    scrollMemo.set(route.value, window.scrollY);
+    const next = hashToPath(location.hash);
+    route.value = next;
+    backable.value = true;
+    const y = forward ? 0 : scrollMemo.get(next) ?? 0;
+    forward = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, y)));
+  });
 }
 
+const scrollMemo = new Map<string, number>();
+let forward = false;
 export function navigate(path: string) {
   const h = pathToHash(path);
+  forward = location.hash.slice(1) !== h;
   try { if (location.hash.slice(1) !== h) location.hash = h; } catch { /* noop */ }
   route.value = path;
 }

@@ -10,6 +10,7 @@ import { metrics, steadyMargin } from '../../../engine/firm/model';
 import type { FirmIndId, PolicyId } from '../../../engine/firm/types';
 import { ConfirmHost, F, FirmMark, KV, ListChip, ManInput, Sec, StageChip, act, pc, tn, yo } from './parts';
 import { FirmPage } from './firm';
+import { AdviceBox } from '../../components/Advice';
 
 export function FirmApp({ path }: { path: string }) {
   rev.value;
@@ -132,7 +133,8 @@ function FirmCard({ id, depth = 0 }: { id: string; depth?: number }) {
   );
 }
 
-// ====================== 設立 ======================
+// ====================== 設立（手順形式） ======================
+const FOUND_STEPS = ['業種', '会社の概要', '資本金と資金調達', '確認'];
 function FoundPage({ preset }: { preset?: FirmIndId }) {
   rev.value;
   const sim = F();
@@ -149,6 +151,7 @@ function FoundPage({ preset }: { preset?: FirmIndId }) {
   const [policy, setPolicy] = useState<PolicyId>('stable');
   const [loan, setLoan] = useState(0);
   const [angel, setAngel] = useState(0);
+  const [step, setStep] = useState(0);
   const pick = (id: FirmIndId) => { const x = FIRM_IND[id]; setInd(id); setCap(defCap(x)); setEmp(Math.max(1, Math.ceil(x.staff))); setUnits(id === 'conv' ? 0 : 1); };
   const bad = sim.foundCheck({ ind, capital: cap, founderPct: pct / 100 });
   const mineCash = cap * pct / 100;
@@ -165,9 +168,12 @@ function FoundPage({ preset }: { preset?: FirmIndId }) {
   };
   return (
     <div class="fm-app">
-      <header class="fm-home-h"><div><h1>会社の設立</h1><p class="sub small">数値は日本の業界平均などを参考にした「ゲーム独自の設定値」です。</p></div><a class="btn ghost" href={hrefOf('/firm')}>戻る</a></header>
-      <div class="fm-found">
-        <Sec title={<><Building2 />業種</>}>
+      <header class="fm-home-h"><div><h1>会社の設立</h1><p class="sub small">数値は日本の業界平均などを参考にした「ゲーム独自の設定値」です。</p></div></header>
+      <ol class="fm-stepper" aria-label="設立の手順">
+        {FOUND_STEPS.map((t, i) => <li class={cls(i < step && 'done', i === step && 'cur')}><button onClick={() => i < step && setStep(i)} disabled={i > step} aria-current={i === step ? 'step' : undefined}><span class="n">{i < step ? '✓' : i + 1}</span>{t}</button></li>)}
+      </ol>
+      <div class="fm-found one">
+        {step === 0 && <Sec title={<><Building2 />業種</>}>
           {groups.map((g) => (
             <div class="fm-indg">
               <div class="sub small">{GROUP_NAME[g]}</div>
@@ -189,16 +195,16 @@ function FoundPage({ preset }: { preset?: FirmIndId }) {
             ]} />
             {ind === 'conv' && <p class="small fm-note"><Store />{convN > 0 ? `いま経営している${convN}店舗を現物出資として会社に引き継ぎます。以後の出店・経費は会社の口座から払います。` : '会社としてコンビニ事業を始めます。店舗は「コンビニ店舗一覧・本部」から会社の資金で出店します。'}</p>}
           </div>
-        </Sec>
-        <Sec title="会社の概要">
+        </Sec>}
+        {step === 1 && <Sec title="会社の概要">
           <div class="fm-form">
             <div class="field"><label>会社名</label><input class="input" value={name} maxLength={24} placeholder="例：みなと食堂株式会社" onInput={(e) => setName((e.target as HTMLInputElement).value)} /></div>
             <div class="field"><label>事業内容（任意）</label><input class="input" value={desc} maxLength={60} placeholder={d.desc} onInput={(e) => setDesc((e.target as HTMLInputElement).value)} /></div>
             <div class="field"><label>本社所在地</label><select class="input" value={hq} onChange={(e) => setHq((e.target as HTMLSelectElement).value)}>{HQ_CITIES.map((c) => <option>{c}</option>)}</select></div>
             <div class="field"><label>経営方針</label><select class="input" value={policy} onChange={(e) => setPolicy((e.target as HTMLSelectElement).value as PolicyId)}>{POLICIES.map((p) => <option value={p.id}>{p.name}</option>)}</select><span class="small sub">{POLICIES.find((p) => p.id === policy)?.desc}</span></div>
           </div>
-        </Sec>
-        <Sec title={<><Wallet />資本金と資金調達</>}>
+        </Sec>}
+        {step === 2 && <Sec title={<><Wallet />資本金と資金調達</>}>
           <div class="fm-form">
             <ManInput label="資本金" value={cap} onInput={setCap} step={100} />
             <div class="field"><label>あなたの持株比率：{pct}%（残りは共同創業者が出資）</label><input type="range" min={10} max={100} step={5} value={pct} onInput={(e) => setPct(Number((e.target as HTMLInputElement).value))} aria-label="あなたの持株比率" /></div>
@@ -217,11 +223,25 @@ function FoundPage({ preset }: { preset?: FirmIndId }) {
           ]} />
           {loan > 0 && <p class="small fm-warn"><AlertTriangle />個人保証つきの借入は、会社が倒産すると返しきれなかった分をあなたが払います。</p>}
           {angel > 0 && <p class="small sub">エンジェル投資家の出資で、あなたの持株比率は下がります（評価額は資本金の1.5倍か出資額の3倍の大きい方）。</p>}
-          <div class="form-err" role="alert">{bad ?? (mineCash > game.s.cash ? '出資額が現金を超えています' : !name.trim() ? '会社名を入力してください' : '')}</div>
+          <div class="form-err" role="alert">{bad ?? (mineCash > game.s.cash ? '出資額が現金を超えています' : '')}</div>
+        </Sec>}
+        {step === 2 && <AdviceBox ctx={{ kind: 'found', ind, capital: mineCash, emp, loan, cash: game.s.cash, months: burn > 0 ? Math.floor(startCash / burn) : 99 }} title="アドバイザーの助言（業種・初期費用）" />}
+        {step === 3 && <Sec title="内容の確認">
+          <KV rows={[
+            ['会社名', name || '（未入力）'], ['業種', d.name], ['本社', hq], ['経営方針', POLICIES.find((p) => p.id === policy)?.name ?? ''],
+            ['資本金', yo(cap)], ['あなたの持株比率', `${pct}%`], ['あなたの出資額（現金から）', yo(mineCash), mineCash > game.s.cash ? 'down' : ''],
+            ['創業融資（個人保証）', loan > 0 ? yo(loan) : 'なし'], ['エンジェル投資家', angel > 0 ? yo(angel) : 'なし'],
+            ['最初の従業員', `${emp}人`], ...(ind !== 'conv' ? [[`最初の${d.unit}`, `${units}`] as [string, string]] : []),
+            ['設立後の会社の現金（目安）', yo(startCash), startCash < 0 ? 'down' : ''], ['売上がなくても続けられる期間', burn > 0 ? `約${Math.max(0, Math.floor(startCash / burn))}か月` : '—'],
+          ]} />
+          <div class="form-err" role="alert">{bad ?? (mineCash > game.s.cash ? '出資額が現金を超えています' : !name.trim() ? '会社名を入力してください（手順2）' : '')}</div>
           <button class="btn gold lg block" disabled={!!bad || !name.trim() || mineCash > game.s.cash} onClick={submit}><Rocket />この内容で設立する</button>
-        </Sec>
+        </Sec>}
       </div>
-      {sim.active().length === 0 && <Empty>設立した会社は「会社経営」の一覧に表示されます。</Empty>}
+      <div class="fm-stepnav">
+        <button class="btn" disabled={step === 0} onClick={() => setStep(step - 1)}>戻る</button>
+        {step < 3 && <button class="btn gold" disabled={step === 1 && !name.trim()} onClick={() => setStep(step + 1)}>次へ：{FOUND_STEPS[step + 1]}</button>}
+      </div>
     </div>
   );
 }

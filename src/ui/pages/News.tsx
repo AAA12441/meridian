@@ -5,6 +5,7 @@ import type { CountryId, IndustryId, NewsCat } from '../../engine/wx/types';
 import { flowOf, levelOf } from '../../engine/wx/flow/engine';
 import { TPL_MAP } from '../../engine/wx/flow/templates';
 import { FLOW_CAT_NAME, SEV_NAME, type ArchNews, type FlowCat, type Sev } from '../../engine/wx/flow/types';
+import { FIRM_IND } from '../../engine/firm/industries';
 import { CYCLE6_NAME, CYCLE6_ORDER, convRelated, cycle6, flowCatOf, holdingRelated, sevOf, type Cycle6 } from '../../engine/newsMeta';
 import { Flag } from '../components/wx/Flag';
 import { SECTOR_MAP } from '../../engine/data';
@@ -205,17 +206,38 @@ function CyclePanel() {
 type Tab = 'latest' | 'top' | 'mine' | 'conv' | 'search';
 const TABS: { id: Tab; label: string; icon: typeof Newspaper }[] = [
   { id: 'latest', label: '最新', icon: Newspaper }, { id: 'top', label: '重要', icon: Zap }, { id: 'mine', label: '保有資産', icon: Briefcase },
-  { id: 'conv', label: 'コンビニ', icon: StoreIcon }, { id: 'search', label: '過去検索', icon: Search },
+  { id: 'conv', label: '自社事業', icon: StoreIcon }, { id: 'search', label: '過去検索', icon: Search },
 ];
+
+/** 画面を離れても選んだタブと絞り込みを覚えておく（戻ったときに選び直さなくてよいように） */
+const memo: { tab: Tab; cat: 'all' | 'home' | FlowCat; minSev: 0 | Sev; cty: '' | CountryId; ind: '' | IndustryId; q: string } = { tab: 'latest', cat: 'all', minSev: 0, cty: '', ind: '', q: '' };
+
+/** 自社事業（コンビニ・経営する会社）に関係するニュース */
+function bizRelated(n: NewsItem): boolean {
+  if (convRelated(n)) return true;
+  const fs = game.firm?.active() ?? [];
+  if (!fs.length) return false;
+  for (const f of fs) {
+    if (f.listing.cid && n.companies.includes(f.listing.cid)) return true;
+    for (const sg of f.segs) { const d = FIRM_IND[sg.ind]; if (n.sectors.includes(d.sector) || n.inds?.includes(d.wx)) return true; }
+  }
+  return false;
+}
 
 export function NewsPage() {
   rev.value;
-  const [tab, setTab] = useState<Tab>('latest');
-  const [cat, setCat] = useState<'all' | 'home' | FlowCat>('all');
-  const [minSev, setMinSev] = useState<0 | Sev>(0);
-  const [cty, setCty] = useState<'' | CountryId>('');
-  const [ind, setInd] = useState<'' | IndustryId>('');
-  const [q, setQ] = useState('');
+  const [tab, setTab0] = useState<Tab>(memo.tab);
+  const [cat, setCat0] = useState<'all' | 'home' | FlowCat>(memo.cat);
+  const [minSev, setMinSev0] = useState<0 | Sev>(memo.minSev);
+  const [cty, setCty0] = useState<'' | CountryId>(memo.cty);
+  const [ind, setInd0] = useState<'' | IndustryId>(memo.ind);
+  const [q, setQ0] = useState(memo.q);
+  const setTab = (v: Tab) => { memo.tab = v; setTab0(v); };
+  const setCat = (v: typeof cat) => { memo.cat = v; setCat0(v); };
+  const setMinSev = (v: 0 | Sev) => { memo.minSev = v; setMinSev0(v); };
+  const setCty = (v: '' | CountryId) => { memo.cty = v; setCty0(v); };
+  const setInd = (v: '' | IndustryId) => { memo.ind = v; setInd0(v); };
+  const setQ = (v: string) => { memo.q = v; setQ0(v); };
   const [showFilter, setShowFilter] = useState(false);
   const [limit, setLimit] = useState(40);
   const [open, setOpen] = useState<NewsItem | null>(null);
@@ -227,12 +249,12 @@ export function NewsPage() {
     for (const id of ids) { const c = game.company(id); if (!c) continue; if (c.ind) inds.add(c.ind); sectors.add(c.sector); countries.add(c.cty ?? 'mizuho'); }
     return { ids, inds, sectors, countries };
   }, [rev.value, tab]);
-  const hasConv = s.conv.stores.length > 0;
+  const hasConv = s.conv.stores.length > 0 || (game.firm?.active().length ?? 0) > 0;
   const breaking = s.news.filter((n) => sevOf(n) >= 4 && day - n.day <= 3).slice(0, 3);
   let items = s.news;
   if (tab === 'top') items = items.filter((n) => sevOf(n) >= 3);
   else if (tab === 'mine') items = items.filter((n) => holdingRelated(n, held));
-  else if (tab === 'conv') items = items.filter(convRelated);
+  else if (tab === 'conv') items = items.filter(bizRelated);
   if (cat === 'home') items = items.filter((n) => !n.countries?.length || n.countries.includes('mizuho'));
   else if (cat !== 'all') items = items.filter((n) => flowCatOf(n) === cat);
   if (minSev) items = items.filter((n) => sevOf(n) >= minSev);
@@ -247,7 +269,7 @@ export function NewsPage() {
   const filtered = cat !== 'all' || minSev > 0 || cty !== '' || ind !== '' || kw !== '';
   const reset = () => { setCat('all'); setMinSev(0); setCty(''); setInd(''); setQ(''); };
   const empty = tab === 'mine' && held.ids.size === 0 ? '株式を保有すると、その銘柄・産業・国に関係するニュースがここに集まります。'
-    : tab === 'conv' && !hasConv ? 'コンビニに関係するニュース（食品・物流・人件費・消費・訪日客など）はまだありません。'
+    : tab === 'conv' && !hasConv ? '経営している会社・コンビニに関係するニュースはまだありません（会社を作るか出店すると、その業界のニュースが集まります）。'
     : '該当するニュースはありません。';
   return (
     <div class="stack nw">
@@ -303,7 +325,7 @@ export function NewsPage() {
           <div class="nw-count tiny sub">
             {tab === 'search' ? `直近 ${items.length}件・過去 ${archHits.length}件` : `${items.length}件`}
             {tab === 'mine' && held.ids.size > 0 && '（保有銘柄・同じ産業・保有銘柄の国に関係するニュース）'}
-            {tab === 'conv' && '（食品・物流・人件費・消費・訪日客・決済など、店舗の売上や経費に関係するニュース）'}
+            {tab === 'conv' && '（経営している会社の業界・コンビニの売上や経費に関係するニュース）'}
           </div>
           {items.length ? <NewsList items={items.slice(0, limit)} /> : tab !== 'search' || !archHits.length ? <Empty>{empty}</Empty> : null}
           {items.length > limit && <div class="nw-more"><button class="btn" onClick={() => setLimit(limit + 40)}>さらに表示（残り{items.length - limit}件）</button></div>}

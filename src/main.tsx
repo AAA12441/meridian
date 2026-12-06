@@ -10,7 +10,7 @@ import { boot, ready } from './ui/store';
 import { startAudio } from './audio/bind';
 
 function Root() {
-  if (!ready.value) return <div style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', color: '#8a9ab2' }}>市場を準備しています…</div>;
+  if (!ready.value) return <div style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', color: 'var(--sub)', background: 'var(--bg)' }}>市場を準備しています…</div>;
   return <App />;
 }
 

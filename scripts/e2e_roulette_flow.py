@@ -42,7 +42,7 @@ with sync_playwright() as p:
     for i in range(ROUNDS):
         place(pg, layouts[i % len(layouts)])
         c0 = g(pg, 'G.s.cash'); r0 = g(pg, 'G.s.stats.casinoRounds')
-        total = int(pg.locator('.rl-total').inner_text().replace('¥', '').replace(',', ''))
+        total = int(pg.locator('.rl-total').inner_text().replace('¥', '').replace('円', '').replace(',', ''))
         check(total > 0, f'round {i}: bet placed')
         # 二重スピン：ダブルクリック＋連打
         spin.dblclick(); pg.mouse.click(0, 0)
@@ -71,7 +71,7 @@ with sync_playwright() as p:
     # 画面移動（回転中に離れる）：精算は1回だけ
     place(pg, [(0.3, 0.2)])
     c0 = g(pg, 'G.s.cash'); r0 = g(pg, 'G.s.stats.casinoRounds')
-    total = int(pg.locator('.rl-total').inner_text().replace('¥', '').replace(',', ''))
+    total = int(pg.locator('.rl-total').inner_text().replace('¥', '').replace('円', '').replace(',', ''))
     try:
         spin.click(timeout=5000)
     except Exception:
@@ -87,7 +87,7 @@ with sync_playwright() as p:
     # 再読み込み（回転中）：保存されていた保留分が読み込み時に1回だけ精算される
     place(pg, [(0.5, 0.5), (0.2, 0.9)])
     c0 = g(pg, 'G.s.cash'); r0 = g(pg, 'G.s.stats.casinoRounds')
-    total = int(pg.locator('.rl-total').inner_text().replace('¥', '').replace(',', ''))
+    total = int(pg.locator('.rl-total').inner_text().replace('¥', '').replace('円', '').replace(',', ''))
     spin.click(); pg.wait_for_timeout(1200)
     pay = g(pg, 'G.s.pendingCasino[0].payout')
     pg.reload(); pg.wait_for_timeout(2500)
@@ -103,7 +103,7 @@ with sync_playwright() as p:
     except Exception:
         pg.screenshot(path='/tmp/rl/e2e_fail2.png'); print(pg.locator('.rl-chip-btn').nth(0).evaluate('e => e.outerHTML.slice(0,200)')); raise
     place(pg, [(0.3, 0.2), (0.4, 0.2), (0.5, 0.2), (0.6, 0.2), (0.7, 0.2), (0.8, 0.2)])
-    total = int(pg.locator('.rl-total').inner_text().replace('¥', '').replace(',', ''))
+    total = int(pg.locator('.rl-total').inner_text().replace('¥', '').replace('円', '').replace(',', ''))
     check(total == 1000, f'insufficient: total {total} == 1000 (cash 1500, 1000 chips)')
     check(not errs, f'page errors: {errs}')
     b.close()

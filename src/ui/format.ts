@@ -1,7 +1,8 @@
+/** 金額の表示を統一（v15）：12,500円／125万円／1.25億円／1.25兆円。正確な額は yen、概略は shortYen */
 export const yen = (v: number, frac = 0) =>
-  `${v < 0 ? '-' : ''}¥${Math.abs(v).toLocaleString('ja-JP', { maximumFractionDigits: frac, minimumFractionDigits: frac })}`;
+  `${v < 0 ? '-' : ''}${Math.abs(v).toLocaleString('ja-JP', { maximumFractionDigits: frac, minimumFractionDigits: frac })}円`;
 
-export const signedYen = (v: number) => `${v > 0 ? '+' : v < 0 ? '-' : '±'}¥${Math.round(Math.abs(v)).toLocaleString('ja-JP')}`;
+export const signedYen = (v: number) => `${v > 0 ? '+' : v < 0 ? '-' : '±'}${Math.round(Math.abs(v)).toLocaleString('ja-JP')}円`;
 
 /** 株価表示：1000円未満は小数1桁 */
 export const px = (v: number) => v.toLocaleString('ja-JP', { minimumFractionDigits: v < 1000 ? 1 : 0, maximumFractionDigits: v < 1000 ? 1 : 0 });
@@ -17,7 +18,7 @@ export function short(v: number): string {
   if (a >= 1e4) return `${s}${(a / 1e4).toFixed(a >= 1e6 ? 0 : 1)}万`;
   return `${s}${Math.round(a).toLocaleString('ja-JP')}`;
 }
-export const shortYen = (v: number) => `${v < 0 ? '-' : ''}¥${short(Math.abs(v))}`;
+export const shortYen = (v: number) => `${v < 0 ? '-' : ''}${short(Math.abs(v))}円`;
 /** 桁が多すぎて枠に入らないときだけ「兆・億」表記にする（狭い画面の大きな数字用） */
 export const fitYen = (v: number, limit: number) => (Math.abs(v) >= limit ? shortYen(v) : yen(v));
 

@@ -276,7 +276,7 @@ export async function clearSave() {
 export const lastLocalSave = () => lastLocal;
 
 export const DEFAULT_SETTINGS: Settings = {
-  volume: 0.6, muted: false, reduceMotion: false, skipAnimations: false, noFlash: false, speed: 1, favorites: [],
+  volume: 0.6, muted: false, reduceMotion: false, skipAnimations: false, noFlash: false, speed: 1, favorites: [], theme: 'light', popups: 'important',
 };
 
 export function loadSettings(): Settings {

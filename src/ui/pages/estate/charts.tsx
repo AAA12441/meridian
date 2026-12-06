@@ -95,10 +95,10 @@ export function FlowChart({ data, height = 240 }: { data: FlowBar[]; height?: nu
       {hv && (
         <div class="es-tip wide" style={{ left: `${((x(hover!) + bw / 2) / W) * 100}%` }}>
           <span>{hv.label}</span>
-          <span>家賃 <b class="num">¥{hv.inc.toLocaleString()}</b></span>
-          <span>経費 <b class="num">¥{hv.exp.toLocaleString()}</b></span>
-          <span>返済 <b class="num">¥{hv.loan.toLocaleString()}</b></span>
-          <span>純収支 <b class={`num ${net(hv) >= 0 ? 'up' : 'down'}`}>{net(hv) >= 0 ? '+' : '-'}¥{Math.abs(net(hv)).toLocaleString()}</b></span>
+          <span>家賃 <b class="num">{hv.inc.toLocaleString()}円</b></span>
+          <span>経費 <b class="num">{hv.exp.toLocaleString()}円</b></span>
+          <span>返済 <b class="num">{hv.loan.toLocaleString()}円</b></span>
+          <span>純収支 <b class={`num ${net(hv) >= 0 ? 'up' : 'down'}`}>{net(hv) >= 0 ? '+' : '-'}{Math.abs(net(hv)).toLocaleString()}円</b></span>
         </div>
       )}
     </div>
@@ -111,7 +111,7 @@ export function ShareBar({ items }: { items: { label: string; value: number; col
   return (
     <div class="es-share">
       <div class="es-share-bar">{items.filter((x) => x.value > 0).map((x) => <i style={{ width: `${(x.value / tot) * 100}%`, background: x.color }} title={`${x.label} ${((x.value / tot) * 100).toFixed(1)}%`} />)}</div>
-      <ul>{items.filter((x) => x.value > 0).map((x) => <li><i style={{ background: x.color }} /><span>{x.label}</span><b class="num">{((x.value / tot) * 100).toFixed(1)}%</b><span class="num sub">¥{short(x.value)}</span></li>)}</ul>
+      <ul>{items.filter((x) => x.value > 0).map((x) => <li><i style={{ background: x.color }} /><span>{x.label}</span><b class="num">{((x.value / tot) * 100).toFixed(1)}%</b><span class="num sub">{short(x.value)}円</span></li>)}</ul>
     </div>
   );
 }

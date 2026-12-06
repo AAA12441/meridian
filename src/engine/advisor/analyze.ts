@@ -4,13 +4,13 @@ import { PERSONA_MAP } from './defs';
 import { clamp, type Snap } from './snapshot';
 import { SKILL_MAP } from '../career/skills';
 
-export const yen = (v: number) => `${v < 0 ? '-' : ''}¥${Math.round(Math.abs(v)).toLocaleString('ja-JP')}`;
+export const yen = (v: number) => `${v < 0 ? '-' : ''}${Math.round(Math.abs(v)).toLocaleString('ja-JP')}円`;
 export function man(v: number): string {
   const a = Math.abs(v), s = v < 0 ? '-' : '';
-  if (a >= 1e12) return `${s}¥${(a / 1e12).toFixed(2)}兆`;
-  if (a >= 1e8) return `${s}¥${(a / 1e8).toFixed(a >= 1e10 ? 0 : 2)}億`;
-  if (a >= 1e4) return `${s}¥${(a / 1e4).toFixed(a >= 1e6 ? 0 : 1)}万`;
-  return `${s}¥${Math.round(a).toLocaleString('ja-JP')}`;
+  if (a >= 1e12) return `${s}${(a / 1e12).toFixed(2)}兆円`;
+  if (a >= 1e8) return `${s}${(a / 1e8).toFixed(a >= 1e10 ? 0 : 2)}億円`;
+  if (a >= 1e4) return `${s}${(a / 1e4).toFixed(a >= 1e6 ? 0 : 1)}万円`;
+  return `${s}${Math.round(a).toLocaleString('ja-JP')}円`;
 }
 export const pc = (v: number, d = 1) => `${(v * 100).toFixed(d)}%`;
 export const spc = (v: number, d = 1) => `${v > 0 ? '+' : ''}${(v * 100).toFixed(d)}%`;

@@ -17,7 +17,7 @@
 .es-head p { color: var(--es-sub); font-size: 12.5px; margin-top: 4px; max-width: 640px; }
 .es-head-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); gap: 4px 22px; }
 .es-kpi { display: flex; flex-direction: column; min-width: 0; }
-.es-kpi-l { font-size: 11px; color: var(--es-sub); white-space: nowrap; }
+.es-kpi-l { font-size: 11px; color: var(--es-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .es-kpi b { font-size: 16px; font-weight: 500; color: var(--es-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .es-kpi b.up { color: var(--up); } .es-kpi b.down { color: var(--down); }
 .es-kpi-s { font-size: 11px; color: var(--es-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -47,7 +47,7 @@
 .es-eyebrow { font-family: var(--display); font-size: 11px; letter-spacing: 0.28em; color: var(--es-gold); }
 .es-hero h2 { font-family: var(--es-serif); font-size: 26px; color: var(--es-ink); margin: 4px 0 6px; }
 .es-hero p { color: var(--es-sub); font-size: 13px; margin-bottom: 14px; }
-.es-hero-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; align-content: center; }
+.es-hero-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; align-content: center; }
 .es-hero-stats .es-kpi { border-left: 2px solid var(--es-gold); padding-left: 10px; }
 .es-hero-stats .es-kpi b { font-size: 18px; }
 

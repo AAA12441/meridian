@@ -286,7 +286,7 @@ export function PerfTab() {
           <div><span>損切り・売却で回避した損失</span><b class={tone(pf.avoided)}>{sgn(pf.avoided)}</b></div>
           <div><span>売却で取り逃がした利益</span><b class={tone(pf.missed)}>{sgn(pf.missed)}</b></div>
           <div><span>最大利益／最大損失（1提案）</span><b><span class="up">{sgn(pf.best)}</span>／<span class="down">{sgn(pf.worst)}</span></b></div>
-          <div><span>最大ドローダウン（仮想の累計）</span><b class={pf.maxDd > 0 ? 'down' : ''}>{pf.maxDd > 0 ? `−${shortYen(pf.maxDd)}` : '±¥0'}</b></div>
+          <div><span>最大ドローダウン（仮想の累計）</span><b class={pf.maxDd > 0 ? 'down' : ''}>{pf.maxDd > 0 ? `−${shortYen(pf.maxDd)}` : '±0円'}</b></div>
           <div><span>買い提案 対 市場平均</span><b>{pf.buyRet !== null ? `${sp(pf.buyRet)} 対 ${sp(pf.idxRet ?? 0)}` : '—'}</b></div>
           <div><span>実現損益／未実現損益（実際）</span><b><span class={tone(pf.real.realized)}>{sgn(pf.real.realized)}</span>／<span class={tone(pf.real.unrealized)}>{sgn(pf.real.unrealized)}</span></b></div>
           <div><span>配当・投資収益率（実際）</span><b>{shortYen(pf.real.div)}・{pf.real.roi !== null ? sp(pf.real.roi) : '—'}</b></div>

@@ -14,21 +14,21 @@ import { acqCapacity, createHolding, dealQuote, foundSub, launchDeal, mergeSub, 
 import { KIND_NAME, MARKET_NAME, RAISE_NAME, ROLE_NAME, SPEC_NAME, STYLE_NAME } from '../../../engine/firm/sim';
 import { STAGE_NAME, type Firm, type FirmIndId, type MarketSeg, type Period, type PolicyId } from '../../../engine/firm/types';
 import { COUNTRY_MAP } from '../../../engine/wx/countries';
+import { AdviceBox } from '../../components/Advice';
 import { Bar, F, FirmMark, KV, ListChip, ManInput, Sec, StageChip, act, ask, pc, tn, yo } from './parts';
 
 const TABS = [
   { id: 'ov', label: '概要', icon: LayoutDashboard },
   { id: 'fin', label: '財務', icon: FileSpreadsheet },
-  { id: 'biz', label: '事業', icon: Factory },
+  { id: 'biz', label: '事業・投資', icon: Factory },
   { id: 'hr', label: '人事', icon: Users },
-  { id: 'rd', label: '投資・研究開発', icon: FlaskConical },
   { id: 'fund', label: '資金調達', icon: Landmark },
   { id: 'holders', label: '株主', icon: PieChart },
-  { id: 'ipo', label: '株式上場', icon: TrendingUp },
-  { id: 'ma', label: 'M&A', icon: Handshake },
+  { id: 'ipo', label: '上場・M&A', icon: TrendingUp },
   { id: 'policy', label: '経営方針', icon: Compass },
-  { id: 'news', label: 'ニュース', icon: Newspaper },
 ];
+/** 旧タブ（研究開発・M&A・ニュース）はまとめたタブの中に表示する */
+const TAB_ALIAS: Record<string, string> = { rd: 'biz', ma: 'ipo', news: 'ov' };
 
 export function FirmPage({ id, tab }: { id: string; tab: string }) {
   rev.value;
@@ -42,16 +42,14 @@ export function FirmPage({ id, tab }: { id: string; tab: string }) {
   let page;
   switch (tab) {
     case 'fin': page = <FinTab f={f} />; break;
-    case 'biz': page = <BizTab f={f} />; break;
+    case 'biz': case 'rd': page = <><BizTab f={f} /><RdTab f={f} /></>; break;
     case 'hr': page = <HrTab f={f} />; break;
-    case 'rd': page = <RdTab f={f} />; break;
     case 'fund': page = <FundTab f={f} />; break;
     case 'holders': page = <HoldersTab f={f} />; break;
-    case 'ipo': page = <IpoTab f={f} />; break;
-    case 'ma': page = <MaTab f={f} />; break;
+    case 'ipo': case 'ma': page = <><IpoTab f={f} /><AdviceBox ctx={{ kind: 'ipo', id: f.id }} title="アドバイザーの見立て（上場と非上場）" /><MaTab f={f} /></>; break;
     case 'policy': page = <PolicyTab f={f} />; break;
     case 'news': page = <NewsTab f={f} />; break;
-    default: page = <OvTab f={f} />;
+    default: page = <><AdviceBox ctx={{ kind: 'firm', id: f.id }} title="アドバイザーの提案（経営改善・資金調達）" /><OvTab f={f} /></>;
   }
   const par = sim.parentOf(f);
   return (
@@ -66,7 +64,7 @@ export function FirmPage({ id, tab }: { id: string; tab: string }) {
         <div class="fm-head-v"><span class="l">企業価値{f.listing.status === 'listed' ? '（時価総額）' : '（推定）'}</span><b class="num">{yo(f.value)}</b></div>
       </header>
       <nav class="wx-tabs fm-tabs" ref={ref} aria-label="会社の経営メニュー">
-        {TABS.map((t) => <a href={hrefOf(`/firm/${f.id}${t.id === 'ov' ? '' : `/${t.id}`}`)} class={cls(tab === t.id && 'on')} aria-current={tab === t.id ? 'page' : undefined}><t.icon />{t.label}{t.id === 'ov' && alerts > 0 && <span class="fm-dot">{alerts}</span>}</a>)}
+        {TABS.map((t) => { const on = (TAB_ALIAS[tab] ?? tab) === t.id; return <a href={hrefOf(`/firm/${f.id}${t.id === 'ov' ? '' : `/${t.id}`}`)} class={cls(on && 'on')} aria-current={on ? 'page' : undefined}><t.icon />{t.label}{t.id === 'ov' && alerts > 0 && <span class="fm-dot">{alerts}</span>}</a>; })}
       </nav>
       {ended && <p class="fm-warn"><AlertTriangle />この会社は{f.state === 'bankrupt' ? '倒産' : f.state === 'liquidated' ? '清算' : f.state === 'sold' ? '売却' : f.state === 'merged' ? '合併' : '他社の傘下に'}しました（{f.ended !== undefined ? dayLabel(f.ended) : ''}）。記録だけを表示しています。</p>}
       {page}

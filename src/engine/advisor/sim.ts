@@ -59,7 +59,7 @@ export class AdvisorSim implements Extension {
     const up = tierRank(t) > tierRank(st.tier);
     if (up) {
       const fee = this.monthlyFee(t);
-      if (!this.h.pay(fee, 'advisor', `${TIER_MAP[t].name}の契約料`)) return ng(`現金が足りません（契約料 ¥${fee.toLocaleString('ja-JP')}）`);
+      if (!this.h.pay(fee, 'advisor', `${TIER_MAP[t].name}の契約料`)) return ng(`現金が足りません（契約料 ${fee.toLocaleString('ja-JP')}円）`);
       st.fees += fee;
       st.paidUntil = this.day + DAYS_MONTH;
     } else if (t === 'free') st.paidUntil = 0;
@@ -83,7 +83,7 @@ export class AdvisorSim implements Extension {
     else {
       const was = TIER_MAP[st.tier].name;
       st.tier = 'free'; st.paidUntil = 0;
-      this.push('contract', 2, '契約を無料アドバイザーに戻しました', `現金が足りず、${was}の契約料（¥${fee.toLocaleString('ja-JP')}）を支払えませんでした。基本的な警告は引き続きお届けします。`, '/advisor/contract', 'contract', 1, true);
+      this.push('contract', 2, '契約を無料アドバイザーに戻しました', `現金が足りず、${was}の契約料（${fee.toLocaleString('ja-JP')}円）を支払えませんでした。基本的な警告は引き続きお届けします。`, '/advisor/contract', 'contract', 1, true);
     }
   }
 
@@ -267,7 +267,7 @@ export class AdvisorSim implements Extension {
       if (!r.ok) { skipped.push(`${p.name}（${r.error}）`); continue; }
       p.exec[p.exec.length - 1].auto = true;
       a.n++; n++;
-      done.push(`${p.name}を${PROP_KIND[p.kind].name}（${p.t === 'fund' ? `¥${qty.toLocaleString('ja-JP')}` : `${r.qty.toLocaleString('ja-JP')}株・約定 ¥${Math.round(r.px).toLocaleString('ja-JP')}`}）`);
+      done.push(`${p.name}を${PROP_KIND[p.kind].name}（${p.t === 'fund' ? `${qty.toLocaleString('ja-JP')}円` : `${r.qty.toLocaleString('ja-JP')}株・約定 ${Math.round(r.px).toLocaleString('ja-JP')}円`}）`);
     }
     if (done.length) this.push('auto', 2, `自動運用：${done.length}件の注文を実行しました`, `${done.join('、')}。${skipped.length ? `見送り：${skipped.join('、')}。` : ''}内容は「実行済み取引」で確認できます。`, '/advisor/done', `auto:${day}`, 0);
     else if (skipped.length) this.push('auto', 1, '自動運用：注文を見送りました', `${skipped.join('、')}。`, '/advisor/trade', 'auto:skip', 5);
@@ -316,6 +316,6 @@ export class AdvisorSim implements Extension {
   calendar(from: number, to: number): CalEvent[] {
     const st = this.st;
     if (st.tier === 'free' || st.paidUntil < from || st.paidUntil > to) return [];
-    return [{ day: st.paidUntil, kind: 'event', label: 'アドバイザー契約の更新', sub: `${TIER_MAP[st.tier].name}・¥${this.monthlyFee().toLocaleString('ja-JP')}`, route: '/advisor/contract' }];
+    return [{ day: st.paidUntil, kind: 'event', label: 'アドバイザー契約の更新', sub: `${TIER_MAP[st.tier].name}・${this.monthlyFee().toLocaleString('ja-JP')}円`, route: '/advisor/contract' }];
   }
 }

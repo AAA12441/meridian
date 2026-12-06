@@ -44,85 +44,23 @@ import { ConvEquipment } from './pages/conv/ConvEquipment';
 import { ConvStores } from './pages/conv/ConvStores';
 import { ConvAnalytics } from './pages/conv/ConvAnalytics';
 import { ConvDashboard } from './pages/conv/ConvDashboard';
-import { WORLD_NAV, WorldApp, worldActive } from './pages/world';
-import { FundsApp, fundsActive } from './pages/funds';
+import { WorldApp } from './pages/world';
+import { FundsApp } from './pages/funds';
 import { DividendApp } from './pages/dividend';
 import { ImpactLine } from './components/NewsImpact';
-import { CareerApp, LearnApp, careerActive, learnActive } from './pages/career';
+import { CareerApp, LearnApp } from './pages/career';
 import { FirmApp } from './pages/firm';
-import { Factory } from 'lucide-preact';
-
-const NAV = [
-  { group: '投資', items: [
-    { path: '/', label: 'ダッシュボード', icon: LayoutDashboard },
-    { path: '/advisor', label: 'アドバイザー', icon: MessagesSquare },
-    { path: '/market', label: '株式市場', icon: CandlestickChart },
-    { path: '/funds', label: 'インデックス・ETF', icon: PiggyBank },
-    { path: '/dividend/stocks', label: '高配当株式', icon: Gem },
-    { path: '/portfolio', label: '保有資産', icon: Briefcase },
-    { path: '/dividend', label: '配当金管理', icon: Coins },
-    { path: '/funds/plans', label: '積立設定', icon: Repeat },
-    { path: '/funds/compare', label: 'ファンド比較', icon: GitCompare },
-    { path: '/history', label: '取引履歴', icon: History },
-  ] },
-  { group: '市場・資産', items: [
-    { path: '/sectors', label: 'セクター分析', icon: Layers },
-    { path: '/bonds', label: '国債・金', icon: Landmark },
-    { path: '/estate', label: '不動産投資', icon: Building },
-    { path: '/news', label: '経済ニュース', icon: Newspaper },
-    { path: '/calendar', label: 'イベントカレンダー', icon: CalendarDays },
-  ] },
-  { group: '世界経済', items: WORLD_NAV },
-  { group: 'キャリア', items: [
-    { path: '/career', label: '仕事・キャリア', icon: BriefcaseBusiness },
-    { path: '/learn', label: '学習・スキル', icon: GraduationCap },
-  ] },
-  { group: '事業・会社経営', items: [
-    { path: '/firm', label: '会社経営', icon: Factory },
-    { path: '/conv', label: 'コンビニ店舗ビュー', icon: StoreIcon },
-    { path: '/conv/dashboard', label: '経営ダッシュボード', icon: LayoutDashboard },
-    { path: '/conv/products', label: '商品・仕入れ', icon: ShoppingBasket },
-    { path: '/conv/inventory', label: '在庫管理', icon: Boxes },
-    { path: '/conv/staff', label: '従業員管理', icon: Users },
-    { path: '/conv/equipment', label: '設備・拡張', icon: Wrench },
-    { path: '/conv/stores', label: '店舗一覧・本部', icon: Building2 },
-    { path: '/conv/analytics', label: '経営分析', icon: PieChart },
-  ] },
-  { group: '娯楽', items: [
-    { path: '/casino', label: 'カジノロビー', icon: Dices },
-    { path: '/lottery', label: '宝くじ', icon: Ticket },
-    { path: '/racing', label: '競馬', icon: Flag },
-    { path: '/casino/roulette', label: 'ルーレット', icon: CircleDot },
-    { path: '/casino/slots', label: 'スロット', icon: Cherry },
-    { path: '/casino/blackjack', label: 'ブラックジャック', icon: Spade },
-    { path: '/casino/baccarat', label: 'バカラ', icon: Club },
-    { path: '/casino/dice', label: 'ダイス', icon: Dice5 },
-    { path: '/casino/poker', label: 'ビデオポーカー', icon: Diamond },
-    { path: '/casino/hilo', label: 'ハイ＆ロー', icon: ArrowUpDown },
-  ] },
-  { group: '記録', items: [
-    { path: '/achievements', label: '実績・称号', icon: Trophy },
-    { path: '/settings', label: '設定', icon: Cog },
-  ] },
-];
-
-function isActive(path: string, cur: string) {
-  if (path === '/') return cur === '/';
-  if (path === '/world' || path.startsWith('/world/')) return worldActive(path, cur);
-  if (path === '/market') return cur === '/market' || cur.startsWith('/stock/');
-  if (path === '/funds') return fundsActive(cur) && cur !== '/funds/plans' && cur !== '/funds/compare';
-  if (path === '/dividend') return cur === '/dividend' || cur === '/dividend/calendar';
-  if (path === '/career') return careerActive(cur);
-  if (path === '/learn') return learnActive(cur);
-  if (path === '/casino') return cur === '/casino';
-  if (path === '/conv') return cur === '/conv';
-  return cur === path || cur.startsWith(path + '/');
-}
+import { Factory, ChevronLeft } from 'lucide-preact';
+import { ALL_ITEMS, NAV_GROUPS, SECTIONS, activeItem, itemsOf, parentOf, sectionOf, titleOf, type NavItem, type SectionId } from './nav';
+import { MorePage } from './pages/More';
+import { InboxPage } from './pages/Inbox';
+import { HelpPage } from './pages/Help';
+import { backable, homeAlerts, inboxUnread, themeNow } from './store';
 
 function BrandMark() {
   return (
     <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-      <rect x="1" y="1" width="30" height="30" rx="4" fill="#111822" stroke="#d1a954" stroke-width="1" />
+      <rect x="1" y="1" width="30" height="30" rx="7" fill="#111822" stroke="#d1a954" stroke-width="1" />
       <path d="M7 22 L12 15 L16 18 L22 9 L25 12" fill="none" stroke="#1ec98f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
       <circle cx="22" cy="22" r="4" fill="none" stroke="#d1a954" stroke-width="1.5" />
       <circle cx="22" cy="22" r="1.4" fill="#d1a954" />
@@ -135,24 +73,37 @@ function Sidebar() {
   rev.value;
   const orders = game.s.orders.length;
   const unread = game.advisor.unread();
+  const inbox = inboxUnread.value;
+  const [openSub, setOpenSub] = useState<Record<string, boolean>>({});
+  const act = activeItem(ALL_ITEMS, cur);
   return (
     <nav class="side" aria-label="メインメニュー">
       <a class="brand" href={hrefOf('/')}>
         <BrandMark />
-        <div><div class="brand-name">MERIDIAN</div><div class="brand-sub">株式市場とカジノ</div></div>
+        <div><div class="brand-name">MERIDIAN</div><div class="brand-sub">経済シミュレーション</div></div>
       </a>
-      {NAV.map((g) => (
-        <>
-          <div class="nav-group">{g.group}</div>
-          {g.items.map((it) => (
-            <a href={hrefOf(it.path)} class={cls('nav-item', isActive(it.path, cur) && 'active')} aria-current={isActive(it.path, cur) ? 'page' : undefined} onClick={() => sfx.play('click')}>
-              <it.icon />{it.label}
-              {it.path === '/portfolio' && orders > 0 && <span class="badge" title="未約定の注文">{orders}</span>}
-              {it.path === '/advisor' && unread > 0 && <span class="badge dot" title="アドバイザーからの未読の通知">{unread}</span>}
-            </a>
-          ))}
-        </>
-      ))}
+      {NAV_GROUPS.map((g) => {
+        const main = g.items.filter((it) => !it.sub);
+        const sub = g.items.filter((it) => it.sub);
+        const subOn = sub.some((it) => it.path === act);
+        const open = openSub[g.id] ?? subOn;
+        const link = (it: NavItem) => (
+          <a href={hrefOf(it.path)} class={cls('nav-item', it.sub && 'nav-sub', act === it.path && 'active')} aria-current={act === it.path ? 'page' : undefined} onClick={() => sfx.play('click')}>
+            <it.icon />{it.label}
+            {it.path === '/portfolio' && orders > 0 && <span class="badge" title="未約定の注文">{orders}</span>}
+            {it.path === '/advisor' && unread > 0 && <span class="badge dot" title="アドバイザーからの未読の通知">{unread}</span>}
+            {it.path === '/inbox' && inbox > 0 && <span class="badge dot" title="未読の重要な通知">{inbox}</span>}
+          </a>
+        );
+        return (
+          <>
+            <div class="nav-group">{g.label}</div>
+            {main.map(link)}
+            {sub.length > 0 && <button class="nav-more" aria-expanded={open} onClick={() => setOpenSub({ ...openSub, [g.id]: !open })}>{open ? <ChevronDown /> : <ChevronRight />}{open ? '閉じる' : `ほか${sub.length}件`}</button>}
+            {open && sub.map(link)}
+          </>
+        );
+      })}
       <div class="side-foot">ゲーム内の架空通貨のみを使用します。換金はできません。</div>
     </nav>
   );
@@ -192,7 +143,7 @@ function TopBar() {
       <div class="topbar-inner">
         <div class="tb-total">
           <div class="label">純資産 <span class="rank-chip" title={next ? `次のランク「${next.name}」まで ${yen(next.min - total)}` : '最高ランク'}>{rank.name}</span></div>
-          <div class="value" title={yen(total)}><CountUp value={total} format={(v) => (isMobile.value ? fitYen(v, 1e12) : yen(v))} /></div>
+          <div class="value" title={yen(total)}><CountUp value={total} format={(v) => (isMobile.value ? fitYen(v, 1e9) : yen(v))} /></div>
           <div class="rank-bar" aria-hidden="true"><i style={{ width: `${prog * 100}%` }} /></div>
         </div>
         <div class="tb-stats">
@@ -260,122 +211,68 @@ function SpeedControl() {
   );
 }
 
-type NavItem = { path: string; label: string; icon: any };
-/** 下部タブごとのページ一覧（スマホの下部に横スクロールで表示） */
-const SUB_NAV: Record<string, NavItem[]> = {
-  home: [
-    { path: '/advisor', label: 'アドバイザー', icon: MessagesSquare },
-    { path: '/market', label: '株式市場', icon: CandlestickChart },
-    { path: '/funds', label: 'インデックス・ETF', icon: PiggyBank },
-    { path: '/dividend', label: '配当金管理', icon: Coins },
-    { path: '/world', label: '世界経済', icon: Globe },
-    { path: '/estate', label: '不動産投資', icon: Building },
-    { path: '/career', label: '仕事・キャリア', icon: BriefcaseBusiness },
-    { path: '/learn', label: '学習・スキル', icon: GraduationCap },
-    { path: '/lottery', label: '宝くじ', icon: Ticket },
-    { path: '/racing', label: '競馬', icon: Flag },
-    { path: '/calendar', label: 'カレンダー', icon: CalendarDays },
-    { path: '/achievements', label: '実績・称号', icon: Trophy },
-  ],
-  invest: [
-    { path: '/market', label: '株式市場', icon: CandlestickChart },
-    { path: '/funds', label: 'インデックス・ETF', icon: PiggyBank },
-    { path: '/dividend/stocks', label: '高配当株式', icon: Gem },
-    { path: '/portfolio', label: '保有資産', icon: Briefcase },
-    { path: '/dividend', label: '配当金管理', icon: Coins },
-    { path: '/funds/plans', label: '積立設定', icon: Repeat },
-    { path: '/funds/compare', label: 'ファンド比較', icon: GitCompare },
-    { path: '/history', label: '取引履歴', icon: History },
-    { path: '/sectors', label: 'セクター分析', icon: Layers },
-    { path: '/bonds', label: '国債・金', icon: Landmark },
-    { path: '/estate', label: '不動産投資', icon: Building },
-    ...WORLD_NAV,
-    { path: '/news', label: '経済ニュース', icon: Newspaper },
-    { path: '/calendar', label: 'カレンダー', icon: CalendarDays },
-  ],
-  career: [
-    { path: '/career', label: 'キャリア', icon: BriefcaseBusiness },
-    { path: '/career/jobs', label: '求人検索', icon: Search },
-    { path: '/career/pay', label: '給与明細', icon: Receipt },
-    { path: '/career/gigs', label: '副業案件', icon: Laptop },
-    { path: '/learn', label: '学習・スキル', icon: GraduationCap },
-    { path: '/learn/courses', label: '講座一覧', icon: BookOpen },
-    { path: '/learn/tree', label: 'スキルツリー', icon: Network },
-    { path: '/learn/certs', label: '資格試験', icon: Award },
-  ],
-  conv: NAV.find((g) => g.group.startsWith('事業'))!.items,
-  fun: NAV.find((g) => g.group === '娯楽')!.items,
-};
-function sectionOf(cur: string): string {
-  const under = (ps: string[]) => ps.some((p) => cur === p || cur.startsWith(p + '/'));
-  if (cur === '/') return 'home';
-  if (under(['/career', '/learn'])) return 'career';
-  if (under(['/conv', '/firm'])) return 'conv';
-  if (under(['/casino', '/lottery', '/racing'])) return 'fun';
-  if (under(['/market', '/stock', '/funds', '/fund', '/dividend', '/history', '/sectors', '/portfolio', '/bonds', '/estate', '/world', '/news', '/calendar'])) return 'invest';
-  return 'home';
-}
-/** 一覧の中でいちばん具体的に一致する項目を選ぶ */
-function subActive(items: NavItem[], cur: string): string | null {
-  let best: string | null = null;
-  for (const it of items) {
-    const p = it.path;
-    const hit = cur === p || cur.startsWith(p + '/') || (p === '/market' && cur.startsWith('/stock/')) || (p === '/funds' && cur.startsWith('/fund/'))
-      || (p === '/career/jobs' && cur.startsWith('/career/listing')) || (p === '/learn/courses' && cur.startsWith('/learn/course/'))
-      || (p === '/world' && cur.startsWith('/world/country')) || (p === '/world/industries' && cur.startsWith('/world/industry/'));
-    if (hit && (!best || p.length > best.length)) best = p;
-  }
-  return best;
-}
+/** 分類ごとに最後に開いた画面（下部ナビをタップしたとき、その分類の続きから開く） */
+const lastIn: Partial<Record<SectionId, string>> = {};
+
 function SubNav() {
   const cur = route.value;
   const sec = sectionOf(cur);
-  const items = SUB_NAV[sec];
-  const act = subActive(items, cur);
+  const items = itemsOf(sec);
+  const act = activeItem(items, cur);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const nav = ref.current, a = nav?.querySelector<HTMLElement>('a.on');
     if (nav) nav.scrollLeft = a ? Math.max(0, a.offsetLeft - nav.clientWidth / 2 + a.clientWidth / 2) : 0;
   }, [cur, sec]);
+  if (sec === 'more' && cur === '/more') return null;
   return (
-    <nav class="sub-nav" ref={ref} aria-label={sec === 'home' ? 'おすすめのページ' : 'このカテゴリのページ'}>
+    <nav class="sub-nav" ref={ref} aria-label={`${SECTIONS.find((x) => x.id === sec)!.label}のページ`}>
       {items.map((it) => <a href={hrefOf(it.path)} class={cls(act === it.path && 'on')} aria-current={act === it.path ? 'page' : undefined}><it.icon />{it.label}</a>)}
     </nav>
   );
 }
 
+const SEC_ICON: Record<SectionId, any> = { home: LayoutDashboard, invest: CandlestickChart, biz: Factory, world: Globe, more: Menu };
+
 function BottomNav() {
-  const [open, setOpen] = useState(false);
   const cur = route.value;
-  const items = [
-    { path: '/', label: 'ホーム', icon: LayoutDashboard, on: cur === '/' },
-    { path: '/market', label: '投資', icon: CandlestickChart, on: ['/market', '/stock', '/funds', '/fund', '/dividend', '/history', '/sectors', '/portfolio', '/bonds', '/estate', '/world', '/news', '/calendar'].some((p) => cur === p || cur.startsWith(p + '/')) },
-    { path: '/career', label: 'キャリア', icon: BriefcaseBusiness, on: cur.startsWith('/career') || cur.startsWith('/learn') },
-    { path: '/firm', label: '事業', icon: StoreIcon, on: cur.startsWith('/conv') || cur.startsWith('/firm') },
-    { path: '/casino', label: '娯楽', icon: Dices, on: ['/casino', '/lottery', '/racing'].some((p) => cur === p || cur.startsWith(p + '/')) },
-  ];
+  rev.value;
+  const sec = sectionOf(cur);
+  useEffect(() => { lastIn[sec] = cur; }, [cur, sec]);
+  const alerts = homeAlerts.value;
   return (
     <>
       <SubNav />
-      <nav class="bottom-nav" aria-label="モバイルメニュー">
-        {items.map((it) => (
-          <a href={hrefOf(it.path)} class={cls(it.on && 'on')} onClick={() => setOpen(false)}><it.icon />{it.label}</a>
-        ))}
-        <button class={cls(open && 'on')} onClick={() => setOpen(!open)} aria-expanded={open}><Menu />メニュー</button>
+      <nav class="bottom-nav" aria-label="メインメニュー">
+        {SECTIONS.map((it) => {
+          const Icon = SEC_ICON[it.id];
+          const on = sec === it.id;
+          // 同じ分類をもう一度タップすると、その分類の最初の画面へ。別の分類なら前回の続きから
+          const to = on ? it.path : (lastIn[it.id] ?? it.path);
+          return (
+            <a href={hrefOf(to)} class={cls(on && 'on')} aria-current={on ? 'page' : undefined} onClick={(e) => { e.preventDefault(); navigate(to); }}>
+              <span class="bn-ico"><Icon />{it.id === 'home' && alerts > 0 && <span class="bn-badge" aria-label={`対応が必要な事項 ${alerts}件`}>{alerts > 9 ? '9+' : alerts}</span>}</span>{it.label}
+            </a>
+          );
+        })}
       </nav>
-      <div class={cls('mobile-sheet', open && 'open')} onClick={() => setOpen(false)}>
-        <div class="sheet" onClick={(e) => e.stopPropagation()}>
-          {NAV.map((grp) => (
-            <>
-              <div class="sheet-group">{grp.group}</div>
-              {grp.items.map((it) => <a href={hrefOf(it.path)} class={cls(isActive(it.path, cur) && 'on')} onClick={() => setOpen(false)}><it.icon />{it.label}</a>)}
-            </>
-          ))}
-        </div>
-      </div>
     </>
   );
 }
+
+/** 詳細画面の上に出す「戻る」と現在地（一覧から入る画面だけ） */
+function BackBar() {
+  const cur = route.value;
+  const par = parentOf(cur);
+  if (!par || cur.startsWith('/stock/')) return null;
+  return (
+    <div class="backbar">
+      <button class="backbar-btn" onClick={() => (backable.value ? history.back() : navigate(par.path))} aria-label={`${par.label}に戻る`}><ChevronLeft />{par.label}</button>
+      <span class="backbar-here" aria-hidden="true">／ {titleOrDetail(cur)}</span>
+    </div>
+  );
+}
+function titleOrDetail(cur: string) { const t = titleOf(cur); return t === parentOf(cur)?.label ? '詳細' : t; }
 
 function Toasts() {
   return (
@@ -387,14 +284,14 @@ function Toasts() {
         const foot = t.impact
           ? <div class="toast-foot"><ImpactLine im={t.impact} compact />{go}</div>
           : (t.sub || go) && <div class="toast-foot">{t.sub && <span class="s">{t.sub}</span>}{go}</div>;
-        const body = <><div class="toast-t">{t.mine && <span class="toast-mine">保有銘柄</span>}{t.text}</div>{foot}</>;
+        const body = <><div class="toast-t">{t.level === 'urgent' && <span class="toast-lv">緊急</span>}{t.mine && <span class="toast-mine">保有銘柄</span>}{t.text}</div>{foot}</>;
         // 銘柄に関係する通知はタップでその銘柄の詳細へ
         return t.go ? (
-          <a class={cls('toast toast-link', t.tone, t.mine && 'mine')} key={t.id} href={hrefOf(t.go)} aria-label={`${t.text}（${t.goLabel}）`}
+          <a class={cls('toast toast-link', t.tone, t.mine && 'mine', t.level && `lv-${t.level}`)} key={t.id} href={hrefOf(t.go)} aria-label={`${t.text}（${t.goLabel}）`}
             onClick={(e) => { e.preventDefault(); dismissToast(t.id); navigate(t.go!); }}>
             {body}
           </a>
-        ) : <div class={cls('toast', t.tone, t.mine && 'mine')} key={t.id}>{body}</div>;
+        ) : <div class={cls('toast', t.tone, t.mine && 'mine', t.level && `lv-${t.level}`)} key={t.id}>{body}</div>;
       })}
     </div>
   );
@@ -487,6 +384,9 @@ function Page() {
     case '/achievements': return <Achievements />;
     case '/history': return <HistoryPage />;
     case '/settings': return <SettingsPage />;
+    case '/more': return <MorePage />;
+    case '/inbox': return <InboxPage />;
+    case '/help': return <HelpPage />;
     case '/conv': return <ConvView />;
     case '/conv/products': return <ConvProducts />;
     case '/conv/inventory': return <ConvInventory />;
@@ -500,13 +400,16 @@ function Page() {
   return <Dashboard />;
 }
 
+/** カジノ・宝くじ・競馬は、ライトテーマでも暗い会場の雰囲気を保つ */
+const darkScene = (cur: string) => ['/casino', '/lottery', '/racing'].some((p) => cur === p || cur.startsWith(p + '/'));
+
 export function App() {
   return (
     <div class="app">
       <Sidebar />
       <div class="main">
         <TopBar />
-        <main class="content" id="main"><Page /></main>
+        <main class={cls('content', darkScene(route.value) && 'scene-dark')} id="main" key={themeNow.value}><BackBar /><Page /></main>
       </div>
       <BottomNav />
       <Toasts />

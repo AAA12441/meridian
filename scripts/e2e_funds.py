@@ -22,7 +22,7 @@ def run(p, mobile):
     # 購入
     pg.locator('tr', has_text='メリディアン全世界株式インデックス').get_by_role('button', name='買う').click()
     pg.wait_for_timeout(300)
-    pg.get_by_role('button', name='¥100,000購入する').click()
+    pg.get_by_role('button', name='100,000円購入する').click()
     pg.wait_for_timeout(300)
     u = pg.evaluate("window.__game.funds.st.hold.gac?.u ?? 0")
     check(u > 0, tag + f'画面からファンドを購入（{u:.2f}口）')

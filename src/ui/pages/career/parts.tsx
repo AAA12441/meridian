@@ -10,7 +10,7 @@ import { cls } from '../../format';
 import { CoLogo } from '../../components/wx/CompanyLogo';
 
 export const yenM = (v: number) => (Math.abs(v) >= 10_000 ? `${(v / 10_000).toLocaleString('ja-JP', { maximumFractionDigits: v >= 1e6 ? 0 : 1 })}万円` : `${Math.round(v).toLocaleString('ja-JP')}円`);
-export const yenFull = (v: number) => `¥${Math.round(v).toLocaleString('ja-JP')}`;
+export const yenFull = (v: number) => `${Math.round(v).toLocaleString('ja-JP')}円`;
 export const hrs = (h: number) => (h % 1 === 0 ? `${h}時間` : `${h.toFixed(1)}時間`);
 
 /** スキルの図柄（24×24の線画。すべてオリジナル） */

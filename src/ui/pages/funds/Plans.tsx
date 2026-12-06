@@ -89,7 +89,7 @@ export function PlansPage() {
           <div class="panel-body">
             <PrincipalBar principal={principal} value={value} />
             {st.track.length < 3 ? <Empty>投資信託を買うと、評価額と元本の推移がここに表示されます。</Empty> : (
-              <SeriesChart height={230} fmt={(v) => `¥${Math.round(v).toLocaleString('ja-JP')}`} series={[
+              <SeriesChart height={230} fmt={(v) => `${Math.round(v).toLocaleString('ja-JP')}円`} series={[
                 { name: '評価額', color: '#d1a954', data: st.track.map(([d, v]) => ({ d, v })), area: true },
                 { name: '払込元本', color: '#8a9ab2', data: st.track.map(([d, , p]) => ({ d, v: p })) },
               ]} />

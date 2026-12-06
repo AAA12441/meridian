@@ -130,7 +130,7 @@
 .av-log .q { font-weight: 600; }
 .av-log .a { color: var(--sub); margin-top: 2px; line-height: 1.6; }
 .av-log .d { font-size: 12px; color: var(--mute); }
-.av-card { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 12px 14px; }
+.av-card { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; }
 .av-card .t { font-size: 12px; color: var(--sub); }
 .av-card .m { font-size: 13.5px; line-height: 1.6; }
 .av-card .sc { font-family: var(--mono); font-size: 22px; text-align: right; line-height: 1.1; }
@@ -226,3 +226,4 @@
   .av-tbl-props td:nth-child(4) { white-space: normal; }
   .av-tbl-cmp th:nth-child(4) { white-space: normal; }
 }
+.av-card > div { min-width: 0; }
