@@ -262,7 +262,7 @@ function BizTab({ f }: { f: Firm }) {
         return (
           <Sec title={<>{d.name}{s.cty && <span class="tag">海外：{COUNTRY_MAP[s.cty as keyof typeof COUNTRY_MAP]?.name ?? s.cty}</span>}</>}>
             <KV rows={[
-              [`稼働中の${d.unit}`, `${s.units}${s.building.length ? `（建設中 ${s.building.length}）` : ''}`],
+              [`稼働中の${d.unit}`, `${s.units}${s.building.length ? `（建設中 ${s.building.length}・完成まであと${Math.max(0, Math.min(...s.building.map((b) => b.done)) - game.day)}日）` : ''}`],
               ['売上（直近30日の年換算）', yo(s.rev30 * YEAR / 20)],
               ['事業の利益（直近30日の年換算）', yo(s.op30 * YEAR / 20), tn(s.op30)],
               ...(d.base ? [['顧客の積み上がり', pc(s.base / (d.base * 1.4))] as [string, string]] : []),
