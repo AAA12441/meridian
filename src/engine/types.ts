@@ -45,6 +45,8 @@ export interface Company {
   delistDay?: number;
   /** 上場廃止に向けた進行中のコーポレートアクション */
   action?: CorpAction;
+  /** プレイヤーが経営する会社（firm の id）。上場後の財務は会社のシミュレーションから同期する */
+  pf?: string;
   /** 上場日（新規上場銘柄のみ） */
   listedDay?: number;
   offerPrice?: number;
@@ -225,6 +227,8 @@ export interface GameState {
   career?: import('./career/types').CareerState;
   /** パーソナルアドバイザー（v16） */
   advisor?: import('./advisor/types').AdvisorState;
+  /** 起業・企業経営・株式上場（v14・セーブ v20） */
+  firm?: import('./firm/types').FirmState;
   gold?: import('./gold').GoldState;
   /** 特定口座（源泉徴収あり）の年間損益と源泉徴収額 */
   tax?: { year: number; gain: number; withheld: number; on: boolean; paidTotal: number; history: { year: number; gain: number; tax: number }[] };

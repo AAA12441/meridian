@@ -1,0 +1,994 @@
+{
+ "generated": "tests/firm_long.test.ts (FIRM_LONG=1)",
+ "start": 5000000000,
+ "years": [
+  1,
+  5,
+  10,
+  30
+ ],
+ "seeds": [
+  3,
+  5,
+  8
+ ],
+ "summary": [
+  {
+   "key": "boot",
+   "name": "自己資金・非上場（飲食店チェーン）",
+   "medianNet": 22870626207,
+   "minNet": 4909379059,
+   "maxNet": 28522725323,
+   "bankrupt": 0.3333333333333333,
+   "listed": 0,
+   "ms": 93989
+  },
+  {
+   "key": "boot2",
+   "name": "自己資金・非上場（物流）",
+   "medianNet": 7309633069,
+   "minNet": 1315962811,
+   "maxNet": 15994293067,
+   "bankrupt": 0,
+   "listed": 0,
+   "ms": 86360
+  },
+  {
+   "key": "vc",
+   "name": "VC調達→上場を目指す（SaaS）",
+   "medianNet": 1750059577967,
+   "minNet": 1181777123545,
+   "maxNet": 2000655331483,
+   "bankrupt": 0,
+   "listed": 1,
+   "ms": 86186
+  },
+  {
+   "key": "reck",
+   "name": "借入で急拡大（AI開発）",
+   "medianNet": 4271070760,
+   "minNet": 4268936605,
+   "maxNet": 4281207833,
+   "bankrupt": 1,
+   "listed": 0,
+   "ms": 80903
+  },
+  {
+   "key": "idx",
+   "name": "比較：起業せず6億円を全世界株式に投資",
+   "medianNet": 13072964620,
+   "minNet": 11155542909,
+   "maxNet": 17971302455,
+   "bankrupt": 0,
+   "listed": 0,
+   "ms": 84217
+  }
+ ],
+ "runs": {
+  "boot": {
+   "3": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 4989870183,
+      "cash": 4902400000,
+      "firmValue": 87470183,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 58656850,
+      "op": -14918645,
+      "pct": 1,
+      "received": 2400000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 5048208131,
+      "cash": 4912000000,
+      "firmValue": 136208131,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 189654424,
+      "op": -10966059,
+      "pct": 1,
+      "received": 12000000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 5300901094,
+      "cash": 4928975549,
+      "firmValue": 371925545,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 479034605,
+      "op": -2805514,
+      "pct": 1,
+      "received": 30244021,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 22870626207,
+      "cash": 6122155600,
+      "firmValue": 16748470607,
+      "state": "active",
+      "listed": false,
+      "stage": 4,
+      "rev": 14779003681,
+      "op": 880427110,
+      "pct": 1,
+      "received": 1515377785,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 98545
+   },
+   "5": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 4973449298,
+      "cash": 4902400000,
+      "firmValue": 71049298,
+      "state": "active",
+      "listed": false,
+      "stage": 1,
+      "rev": 44910056,
+      "op": -23482136,
+      "pct": 1,
+      "received": 2400000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 4909379059,
+      "cash": 4909379059,
+      "firmValue": 65567932,
+      "state": "bankrupt",
+      "listed": false,
+      "stage": 1,
+      "rev": 74781436,
+      "op": -18509185,
+      "pct": 1,
+      "received": 9379059,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 4909379059,
+      "cash": 4909379059,
+      "firmValue": 65567932,
+      "state": "bankrupt",
+      "listed": false,
+      "stage": 1,
+      "rev": 74781436,
+      "op": -18509185,
+      "pct": 1,
+      "received": 9379059,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 4909379059,
+      "cash": 4909379059,
+      "firmValue": 65567932,
+      "state": "bankrupt",
+      "listed": false,
+      "stage": 1,
+      "rev": 74781436,
+      "op": -18509185,
+      "pct": 1,
+      "received": 9379059,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 94393
+   },
+   "8": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 5015248948,
+      "cash": 4902400000,
+      "firmValue": 112848948,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 66014316,
+      "op": -10469384,
+      "pct": 1,
+      "received": 2400000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 5092379363,
+      "cash": 4912000000,
+      "firmValue": 180379363,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 101713871,
+      "op": -3030269,
+      "pct": 1,
+      "received": 12000000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 6442395197,
+      "cash": 4927348214,
+      "firmValue": 1515046983,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 459000268,
+      "op": 66056965,
+      "pct": 1,
+      "received": 28201812,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 28522725323,
+      "cash": 7908434531,
+      "firmValue": 20614290792,
+      "state": "active",
+      "listed": false,
+      "stage": 4,
+      "rev": 16727888588,
+      "op": 687271952,
+      "pct": 1,
+      "received": 3757053048,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 89028
+   }
+  },
+  "boot2": {
+   "3": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 3175255901,
+      "cash": 1014400000,
+      "firmValue": 2160855901,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 341365939,
+      "op": -347653452,
+      "pct": 1,
+      "received": 14400000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 3553598923,
+      "cash": 1072000000,
+      "firmValue": 2481598923,
+      "state": "active",
+      "listed": false,
+      "stage": 3,
+      "rev": 2170570901,
+      "op": -204960032,
+      "pct": 1,
+      "received": 72000000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 3741301781,
+      "cash": 1144000000,
+      "firmValue": 2597301781,
+      "state": "active",
+      "listed": false,
+      "stage": 3,
+      "rev": 2373945930,
+      "op": -259436318,
+      "pct": 1,
+      "received": 144000000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 7309633069,
+      "cash": 1614301091,
+      "firmValue": 5695331978,
+      "state": "active",
+      "listed": false,
+      "stage": 3,
+      "rev": 6163198336,
+      "op": 578375323,
+      "pct": 1,
+      "received": 660777172,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 86312
+   },
+   "5": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 3129205398,
+      "cash": 1014400000,
+      "firmValue": 2114805398,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 235565011,
+      "op": -419919072,
+      "pct": 1,
+      "received": 14400000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 3411572755,
+      "cash": 1072000000,
+      "firmValue": 2339572755,
+      "state": "active",
+      "listed": false,
+      "stage": 3,
+      "rev": 1686290321,
+      "op": -151193265,
+      "pct": 1,
+      "received": 72000000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 2481247703,
+      "cash": 1144000000,
+      "firmValue": 1337247703,
+      "state": "active",
+      "listed": false,
+      "stage": 3,
+      "rev": 1617908949,
+      "op": -276867656,
+      "pct": 1,
+      "received": 144000000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 1315962811,
+      "cash": 1302400000,
+      "firmValue": 1488903699,
+      "state": "active",
+      "listed": false,
+      "stage": 3,
+      "rev": 5248348438,
+      "op": -189494563,
+      "pct": 0.009109259902010326,
+      "received": 302400000,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 85705
+   },
+   "8": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 3175238889,
+      "cash": 1014400000,
+      "firmValue": 2160838889,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 333717469,
+      "op": -350338692,
+      "pct": 1,
+      "received": 14400000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 5628666054,
+      "cash": 1072000000,
+      "firmValue": 4556666054,
+      "state": "active",
+      "listed": false,
+      "stage": 3,
+      "rev": 2526948280,
+      "op": 134919858,
+      "pct": 1,
+      "received": 72000000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 8084147419,
+      "cash": 1177503389,
+      "firmValue": 6906644030,
+      "state": "active",
+      "listed": false,
+      "stage": 3,
+      "rev": 3488432226,
+      "op": 369870586,
+      "pct": 1,
+      "received": 186044787,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 15994293067,
+      "cash": 2171636920,
+      "firmValue": 13822656147,
+      "state": "active",
+      "listed": false,
+      "stage": 3,
+      "rev": 6586921636,
+      "op": 569356503,
+      "pct": 1,
+      "received": 1360200934,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 87064
+   }
+  },
+  "vc": {
+   "3": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 4578793252,
+      "cash": 4405760000,
+      "firmValue": 271350746,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 64271878,
+      "op": -171890895,
+      "pct": 0.6376737661012626,
+      "received": 5760000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 58187737950,
+      "cash": 7752916251,
+      "firmValue": 126507005813,
+      "state": "active",
+      "listed": true,
+      "stage": 4,
+      "rev": 10583790661,
+      "op": 2703100239,
+      "pct": 0.4049313346764505,
+      "received": 4159111167,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 436041985178,
+      "cash": 10243057140,
+      "firmValue": 1056046584492,
+      "state": "active",
+      "listed": true,
+      "stage": 4,
+      "rev": 65688343913,
+      "op": 21346860796,
+      "pct": 0.4049313346764505,
+      "received": 7276749575,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 1750059577967,
+      "cash": 63800031979,
+      "firmValue": 4184142605341,
+      "state": "active",
+      "listed": true,
+      "stage": 5,
+      "rev": 498881349921,
+      "op": 186216653833,
+      "pct": 0.4049313346764505,
+      "received": 74458241637,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 88639
+   },
+   "5": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 4665898201,
+      "cash": 4405760000,
+      "firmValue": 260138201,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 50169872,
+      "op": -175109551,
+      "pct": 1,
+      "received": 5760000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 33351655818,
+      "cash": 7878448509,
+      "firmValue": 44944514272,
+      "state": "active",
+      "listed": true,
+      "stage": 3,
+      "rev": 4794317125,
+      "op": 803437142,
+      "pct": 0.5665318008760308,
+      "received": 4325957244,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 136925104119,
+      "cash": 9095261716,
+      "firmValue": 226334387868,
+      "state": "active",
+      "listed": true,
+      "stage": 4,
+      "rev": 32303885312,
+      "op": 6418280071,
+      "pct": 0.5665318008760308,
+      "received": 5845644117,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 1181777123545,
+      "cash": 49853412332,
+      "firmValue": 1999163144171,
+      "state": "active",
+      "listed": true,
+      "stage": 5,
+      "rev": 306611811795,
+      "op": 73674043884,
+      "pct": 0.5665318008760308,
+      "received": 56965362667,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 85064
+   },
+   "8": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 4683808700,
+      "cash": 4405760000,
+      "firmValue": 278048700,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 67800035,
+      "op": -164022315,
+      "pct": 1,
+      "received": 5760000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 149994695186,
+      "cash": 9444520229,
+      "firmValue": 193153999796,
+      "state": "active",
+      "listed": true,
+      "stage": 4,
+      "rev": 10837806686,
+      "op": 4105536166,
+      "pct": 0.7199855072463768,
+      "received": 6296922126,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 234268953762,
+      "cash": 12946233377,
+      "firmValue": 309080595067,
+      "state": "active",
+      "listed": true,
+      "stage": 4,
+      "rev": 52744022490,
+      "op": 14975551684,
+      "pct": 0.7199855072463768,
+      "received": 10684024372,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 2000655331483,
+      "cash": 110690796934,
+      "firmValue": 2634648542186,
+      "state": "active",
+      "listed": true,
+      "stage": 5,
+      "rev": 402630250870,
+      "op": 127398880338,
+      "pct": 0.7199855072463768,
+      "received": 133318347855,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 84855
+   }
+  },
+  "reck": {
+   "3": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 4705760000,
+      "cash": 4705760000,
+      "firmValue": 0,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 56583701,
+      "op": -317015867,
+      "pct": 1,
+      "received": 5760000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 4281207833,
+      "cash": 4281207833,
+      "firmValue": 214169789,
+      "state": "bankrupt",
+      "listed": false,
+      "stage": 2,
+      "rev": 183521078,
+      "op": -278280473,
+      "pct": 1,
+      "received": 8160000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 4281207833,
+      "cash": 4281207833,
+      "firmValue": 214169789,
+      "state": "bankrupt",
+      "listed": false,
+      "stage": 2,
+      "rev": 183521078,
+      "op": -278280473,
+      "pct": 1,
+      "received": 8160000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 4281207833,
+      "cash": 4281207833,
+      "firmValue": 214169789,
+      "state": "bankrupt",
+      "listed": false,
+      "stage": 2,
+      "rev": 183521078,
+      "op": -278280473,
+      "pct": 1,
+      "received": 8160000,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 80418
+   },
+   "5": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 4705760000,
+      "cash": 4705760000,
+      "firmValue": 0,
+      "state": "active",
+      "listed": false,
+      "stage": 1,
+      "rev": 42435241,
+      "op": -330635944,
+      "pct": 1,
+      "received": 5760000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 4268936605,
+      "cash": 4268936605,
+      "firmValue": 7663484,
+      "state": "bankrupt",
+      "listed": false,
+      "stage": 2,
+      "rev": 130455938,
+      "op": -311482365,
+      "pct": 1,
+      "received": 7680000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 4268936605,
+      "cash": 4268936605,
+      "firmValue": 7663484,
+      "state": "bankrupt",
+      "listed": false,
+      "stage": 2,
+      "rev": 130455938,
+      "op": -311482365,
+      "pct": 1,
+      "received": 7680000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 4268936605,
+      "cash": 4268936605,
+      "firmValue": 7663484,
+      "state": "bankrupt",
+      "listed": false,
+      "stage": 2,
+      "rev": 130455938,
+      "op": -311482365,
+      "pct": 1,
+      "received": 7680000,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 83129
+   },
+   "8": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 4705760000,
+      "cash": 4705760000,
+      "firmValue": 0,
+      "state": "active",
+      "listed": false,
+      "stage": 2,
+      "rev": 55869613,
+      "op": -320656023,
+      "pct": 1,
+      "received": 5760000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 4271070760,
+      "cash": 4271070760,
+      "firmValue": 215585232,
+      "state": "bankrupt",
+      "listed": false,
+      "stage": 2,
+      "rev": 145116419,
+      "op": -304217575,
+      "pct": 1,
+      "received": 8160000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 4271070760,
+      "cash": 4271070760,
+      "firmValue": 215585232,
+      "state": "bankrupt",
+      "listed": false,
+      "stage": 2,
+      "rev": 145116419,
+      "op": -304217575,
+      "pct": 1,
+      "received": 8160000,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 4271070760,
+      "cash": 4271070760,
+      "firmValue": 215585232,
+      "state": "bankrupt",
+      "listed": false,
+      "stage": 2,
+      "rev": 145116419,
+      "op": -304217575,
+      "pct": 1,
+      "received": 8160000,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 79161
+   }
+  },
+  "idx": {
+   "3": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 4998905202,
+      "cash": 4400000000,
+      "firmValue": 0,
+      "state": "—",
+      "listed": false,
+      "stage": 0,
+      "rev": 0,
+      "op": 0,
+      "pct": 0,
+      "received": 0,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 4793906321,
+      "cash": 4400000000,
+      "firmValue": 0,
+      "state": "—",
+      "listed": false,
+      "stage": 0,
+      "rev": 0,
+      "op": 0,
+      "pct": 0,
+      "received": 0,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 5535788554,
+      "cash": 4400000000,
+      "firmValue": 0,
+      "state": "—",
+      "listed": false,
+      "stage": 0,
+      "rev": 0,
+      "op": 0,
+      "pct": 0,
+      "received": 0,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 11155542909,
+      "cash": 4400000000,
+      "firmValue": 0,
+      "state": "—",
+      "listed": false,
+      "stage": 0,
+      "rev": 0,
+      "op": 0,
+      "pct": 0,
+      "received": 0,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 83690
+   },
+   "5": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 4950436488,
+      "cash": 4400000000,
+      "firmValue": 0,
+      "state": "—",
+      "listed": false,
+      "stage": 0,
+      "rev": 0,
+      "op": 0,
+      "pct": 0,
+      "received": 0,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 5773412613,
+      "cash": 4400000000,
+      "firmValue": 0,
+      "state": "—",
+      "listed": false,
+      "stage": 0,
+      "rev": 0,
+      "op": 0,
+      "pct": 0,
+      "received": 0,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 5748595505,
+      "cash": 4400000000,
+      "firmValue": 0,
+      "state": "—",
+      "listed": false,
+      "stage": 0,
+      "rev": 0,
+      "op": 0,
+      "pct": 0,
+      "received": 0,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 13072964620,
+      "cash": 4400000000,
+      "firmValue": 0,
+      "state": "—",
+      "listed": false,
+      "stage": 0,
+      "rev": 0,
+      "op": 0,
+      "pct": 0,
+      "received": 0,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 84220
+   },
+   "8": {
+    "rows": [
+     {
+      "years": 1,
+      "net": 4976557934,
+      "cash": 4400000000,
+      "firmValue": 0,
+      "state": "—",
+      "listed": false,
+      "stage": 0,
+      "rev": 0,
+      "op": 0,
+      "pct": 0,
+      "received": 0,
+      "ledgerGap": 0
+     },
+     {
+      "years": 5,
+      "net": 5716500319,
+      "cash": 4400000000,
+      "firmValue": 0,
+      "state": "—",
+      "listed": false,
+      "stage": 0,
+      "rev": 0,
+      "op": 0,
+      "pct": 0,
+      "received": 0,
+      "ledgerGap": 0
+     },
+     {
+      "years": 10,
+      "net": 6728632427,
+      "cash": 4400000000,
+      "firmValue": 0,
+      "state": "—",
+      "listed": false,
+      "stage": 0,
+      "rev": 0,
+      "op": 0,
+      "pct": 0,
+      "received": 0,
+      "ledgerGap": 0
+     },
+     {
+      "years": 30,
+      "net": 17971302455,
+      "cash": 4400000000,
+      "firmValue": 0,
+      "state": "—",
+      "listed": false,
+      "stage": 0,
+      "rev": 0,
+      "op": 0,
+      "pct": 0,
+      "received": 0,
+      "ledgerGap": 0
+     }
+    ],
+    "ms": 84740
+   }
+  }
+ }
+}

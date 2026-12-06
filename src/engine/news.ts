@@ -322,6 +322,8 @@ export function stepDistress(s: GameState, r: Rng, day: number, onDelist: (c: Co
     const ph = c.cty && c.cty !== 'mizuho' && wx?.ready ? wx.country(c.cty).phase : null;
     const bad = ph ? (ph === 'crisis' || ph === 'depression' || ph === 'recession' ? 3 : 1) : badHome;
     if (c.status === 'delisted') continue;
+    // プレイヤーの会社の経営破綻は会社のシミュレーションが判定する
+    if (c.pf) continue;
     if (c.status === 'distressed') {
       if (c.delistDay !== undefined && day >= c.delistDay) onDelist(c);
       continue;

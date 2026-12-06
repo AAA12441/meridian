@@ -77,6 +77,7 @@ export function migrate(d: any, from: number): GameState {
   // v19：コンビニの契約形態・経費の内訳・開業ローン（項目がない店舗は自己物件型Aとして扱い、無い経費は0）、
   // 世界経済のテンプレート方式イベント（s.wx.flow。WorldEconomy.ensure が空の状態を追加）、ニュースの重要度・分類（無ければ種類から推定）。
   // 既存の値は書き換えない
+  // v20：起業・企業経営（s.firm）は FirmSim の初期化で空の状態を追加する。コンビニの法人化の欄（conv.corp）は無ければ個人事業として扱う
   d.version = SAVE_VERSION;
   return d as GameState;
 }

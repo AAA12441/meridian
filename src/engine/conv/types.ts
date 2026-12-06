@@ -132,6 +132,8 @@ export interface ConvState {
   evSeed?: number;
   chainFx?: { kind: 'cost' | 'traffic' | 'labor'; mult: number; until: number; label: string }[];
   lossCarry?: number;
+  /** 法人化したときの会社（firm の id）。売上・経費は会社の口座で動く（v14） */
+  corp?: string;
   minWageYear?: number; minWageLevel?: number; globalLv?: number;
   stats: { opened: number; sold: number; closedLoss: number; support?: number; saleGain?: number };
 }

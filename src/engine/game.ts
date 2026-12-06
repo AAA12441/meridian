@@ -20,6 +20,11 @@ import { RacingSim } from './racing';
 import { FundSim, type FundHost } from './funds/sim';
 import { CareerSim, type CareerHost } from './career/sim';
 import { AdvisorSim } from './advisor/sim';
+import { FirmSim, type FirmHost } from './firm/sim';
+import { metrics as metricsOf, type Ctx as FirmCtx } from './firm/model';
+import { FIRM_IND } from './firm/industries';
+import { freshCompanyId } from './corporate';
+import { makeCompany, fairValue } from './market';
 import { cashProfit, setConvCommodityCost, setConvEventTraffic, setConvSkillLogi, setConvWorldFx } from './conv/sim';
 import { setEstateItDemand } from './estate/calc';
 import { wxOf } from './wx/registry';
@@ -34,7 +39,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -123,6 +128,8 @@ export class Game implements ConvHost {
   career!: CareerSim;
   /** パーソナルアドバイザー（助言・通知。売買などは実行しない） */
   advisor!: AdvisorSim;
+  /** 起業・企業経営・株式上場（v14） */
+  firm!: FirmSim;
   /** 追加システムから本体を操作する窓口 */
   host!: ExtHost;
   wx!: WorldEconomy;
@@ -232,6 +239,8 @@ export class Game implements ConvHost {
     this.career = new CareerSim(ch);
     // パーソナルアドバイザー（旧セーブには無料契約の初期状態だけを追加する）
     this.advisor = new AdvisorSim(this, this.host);
+    // 起業・企業経営（v14。旧セーブには空の状態だけを追加する）
+    this.firm = new FirmSim(this.firmHost());
     // 資産の内訳の推移（v11）：旧セーブは今日から記録を始める
     this.s.assetMix ??= [];
     // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
@@ -262,6 +271,145 @@ export class Game implements ConvHost {
     setEstateItDemand((st) => { const wx = wxOf(st); if (!wx?.ready) return 1; const dc = wx.industry('datacenter'); return Math.max(0.8, Math.min(1.5, 1 + (dc.g - 10) * 0.012)); });
     // 中断されたカジノの払い戻しを確定させる（クラッシュ・リロード対策）
     for (const p of [...state.pendingCasino]) this.casinoResolve(p.id, true);
+  }
+
+  /** 起業・企業経営（v14）とのつなぎ */
+  private firmHost(): FirmHost {
+    const g = this;
+    return {
+      get s() { return g.s; },
+      get day() { return g.day; },
+      pay: (amount, cat, label) => g.payCash(amount, cat, label),
+      earn: (amount, cat, label) => g.earnCash(amount, cat, label),
+      tax: (gain) => g.applyTax(gain),
+      notify: (text, tone) => g.emit({ type: 'notice', text, tone }),
+      news: (n) => { pushNews(g.s, n); },
+      changed: () => g.afterChange(),
+      company: (id) => g.byId.get(id),
+      companies: () => g.s.companies,
+      ctx: () => g.firmCtx(),
+      peers: (f) => g.firmPeers(FIRM_IND[f.ind].sector),
+      list: (f, price, ps, pc) => g.listFirm(f, price, ps, pc),
+      delist: (cid, reason, settle, price) => g.delistFirm(cid, reason, settle, price),
+      tob: (cid, price, acquirer, days) => {
+        const c = g.byId.get(cid);
+        if (!c || c.action) return;
+        const a = { kind: 'tob' as const, announceDay: g.day, endDay: g.day + days, price, acquirer };
+        announceDelisting(g.s, c, a);
+        if (g.s.holdings[c.id]?.shares) g.emit({ type: 'notice', text: `保有中の${c.name}に${REASON_SHORT.tob}が発表されました`, tone: 'gold', cid: c.id });
+      },
+      split: (c, n) => g.splitStock(c, n),
+      wxShock: (x) => g.wx?.externalShock(x),
+      conv: {
+        stores: () => g.s.conv.stores.length,
+        book: () => Math.max(0, g.conv.valuation() + g.conv.loanBalance() + g.s.conv.arrears),
+        inventory: () => 0,
+        loans: () => g.conv.loanBalance(),
+        arrears: () => g.s.conv.arrears,
+        staff: () => g.s.conv.stores.reduce((a, st) => a + st.staff.length, 0),
+        incorporate: (id) => {
+          const c = g.s.conv;
+          if (id) { c.corp = id; c.arrears = 0; c.cashFlow = 0; return; }
+          // 会社の売却・清算・倒産：店舗は会社とともに手放す（代金・回収額は会社の側で計算済み）
+          c.corp = undefined; c.stores = []; c.deliveries = []; c.arrears = 0; c.cashFlow = 0; c.franchises = [];
+        },
+      },
+    };
+  }
+  /** 会社の事業環境（景気・金利・物価・世界の産業と国の状況） */
+  firmCtx(): FirmCtx {
+    const s = this.s, e = s.economy, wx = this.wx?.ready ? this.wx : null;
+    const home = wx ? wx.country('mizuho') : null;
+    const homeGdp = home?.gdp0 ?? 620;
+    return {
+      day: this.day, gdp: e.gdp, senti: e.sentiment, rate: e.rate, infl: e.inflation, oil: e.oil, state: e.state,
+      cpi: s.conv.priceLevel || 1, wage: s.conv.wageLevel || 1, unemp: home?.unemp ?? 3, tourism: home?.tourism ?? 1,
+      ind: (id) => {
+        if (!wx) return { dg: 0, util: 0.9, dm: 0, stage: 'normal' };
+        const x = wx.industry(id);
+        if (!x) return { dg: 0, util: 0.9, dm: 0, stage: 'normal' };
+        return { dg: Math.max(-0.4, Math.min(0.4, (x.g - x.trend) / 100)), util: Math.max(0.5, Math.min(1.3, x.dem / Math.max(1e-6, x.cap))), dm: Math.max(-0.05, Math.min(0.05, (x.price - 1) * 0.1)), stage: x.stage };
+      },
+      cty: (id) => {
+        if (!wx) return { fxIdx: 1, growth: 2, phase: 'expansion', gdpRatio: 1 };
+        const c = wx.country(id);
+        return { fxIdx: c.fx / (COUNTRY_MAP[id]?.fx0 || c.fx || 1), growth: c.growth, phase: c.phase, gdpRatio: Math.max(0.05, c.gdp0 / homeGdp) };
+      },
+      yenWeak: wx ? wx.fx('armelia') / 150 : 1,
+      evFx: (id) => {
+        if (!wx) return { rev: 1, cost: 1 };
+        const x = wx.industry(id);
+        return { rev: 1 + Math.max(-0.15, Math.min(0.15, (x?.shock ?? 0) / 100 * 0.5)), cost: 1 };
+      },
+    };
+  }
+  /** 同業の上場企業の株価収益率（純利益ベース）・売上倍率（中央値） */
+  firmPeers(sector: string) {
+    const list = this.s.companies.filter((c) => c.sector === sector && c.status === 'listed' && !c.pf && c.revenue > 0);
+    const med = (xs: number[]) => { if (!xs.length) return NaN; const a = [...xs].sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
+    const pe = med(list.filter((c) => c.margin > 0.01).map((c) => (c.price * c.shares) / (c.revenue * c.margin * 0.7)));
+    const ps = med(list.map((c) => (c.price * c.shares) / c.revenue));
+    return { pe: Number.isFinite(pe) ? pe : 15, ps: Number.isFinite(ps) ? ps : 1, n: list.length };
+  }
+  /** プレイヤーの会社を株式市場に上場する（公募価格で取引開始。プレイヤーの持分は保有株に） */
+  listFirm(f: import('./firm/types').Firm, price: number, playerShares: number, playerCost: number): Company {
+    const s = this.s;
+    const before = marketIndex(s);
+    const d = FIRM_IND[f.ind];
+    const used = new Set(s.companies.map((c) => c.ticker).concat((s.delistedLog ?? []).map((x) => x.ticker)));
+    let code = 0;
+    for (let k = 0; k < 200; k++) { code = 2000 + Math.floor(this.firm.rnd() * 7900); if (!used.has(String(code))) break; }
+    const m = metricsOf(f);
+    const rng = { next: () => this.firm.rnd() };
+    const c = makeCompany(freshCompanyId(s), d.sector, String(code), f.name, f.desc, price, Math.max(0.01, m.rev / 1e8), Math.max(-1, Math.min(0.6, m.opMargin)), Math.max(-0.2, Math.min(0.8, m.growth || d.growth + 0.05)), 0, 3, rng, s.economy);
+    c.shares = f.shares;
+    c.price = c.prevClose = c.dayOpen = c.dayHigh = c.dayLow = price;
+    c.offerPrice = price; c.listedDay = this.day; c.pf = f.id;
+    c.ind = d.wx;
+    c.cash = f.cash; c.debt = f.loans.reduce((a, l) => a + l.bal, 0);
+    c.earningsDay = this.day + 30 + Math.floor(this.firm.rnd() * 20);
+    c.candles = [{ t: dayTime(this.day), o: price, h: price, l: price, c: price, v: 0 }];
+    c.ticks = [];
+    // 初値：IPO市場の状況と需要の強さ（公募価格はディスカウントされているので、平均すると少し上がる）
+    const fair = fairValue(c, s.economy);
+    c.pendingShock = Math.max(-0.3, Math.min(0.8, Math.log(Math.max(0.5, fair / price)) * 0.6 + (this.firm.st.ipoMood - 0.5) * 0.3));
+    s.companies.push(c);
+    this.reindex();
+    let cap = 0;
+    for (const x of s.companies) if (x.status !== 'delisted' && isHome(x)) cap += marketCap(x);
+    s.economy.indexBase = (cap / before) * 1000;
+    if (playerShares > 0) s.holdings[c.id] = { shares: playerShares, reserved: 0, cost: playerCost };
+    pushNews(s, { title: `${f.name}（${c.ticker}）が新規上場、公募価格${price.toLocaleString()}円`, body: `${d.name}。${f.desc}`, importance: 2, tone: 'pos', sectors: [c.sector], companies: [c.id], kind: 'company' });
+    this.afterChange();
+    return c;
+  }
+  /** プレイヤーの会社の上場廃止。settle='none' は保有株を精算しない（非上場の株主として会社の側に残す） */
+  delistFirm(cid: string, reason: DelistReason, settle: 'none' | 'price', price?: number) {
+    const s = this.s;
+    const c = this.byId.get(cid);
+    if (!c) return;
+    if (settle === 'price') {
+      c.action = { kind: reason === 'merger' ? 'tob' : reason, announceDay: this.day, endDay: this.day, price: price ?? c.price };
+      this.delist(c, c.action.kind);
+      return;
+    }
+    const before = marketIndex(s);
+    for (const o of s.orders.filter((x) => x.companyId === cid)) { s.orders = s.orders.filter((x) => x !== o); this.releaseOrder(o); }
+    if (s.divEnt?.length) s.divEnt = s.divEnt.filter((e) => e.cid !== cid);
+    this.funds?.onDelist(c, reason, reason === 'bankrupt' ? 0 : c.price, undefined, undefined);
+    const h = s.holdings[cid];
+    if (h && reason === 'bankrupt' && h.shares > 0) { this.recordClose(-h.cost); this.applyTax(-h.cost); this.pushTrade(c, 'sell', h.shares, 0, 0, 'delist', -h.cost); }
+    delete s.holdings[cid];
+    c.status = 'delisted';
+    s.delistedLog.unshift({ id: c.id, ticker: c.ticker, name: c.name, sector: c.sector, day: this.day, reason, price: reason === 'bankrupt' ? 0 : c.price, note: reason === 'bankrupt' ? '保有株は無価値' : '非上場の株式として保有を継続' });
+    if (s.delistedLog.length > 60) s.delistedLog.length = 60;
+    s.companies = s.companies.filter((x) => x !== c);
+    this.reindex();
+    let cap = 0;
+    for (const x of s.companies) if (x.status !== 'delisted' && isHome(x)) cap += marketCap(x);
+    s.economy.indexBase = (cap / before) * 1000;
+    pushNews(s, { title: `${c.name}（${c.ticker}）が上場廃止`, body: `理由：${REASON_NAME[reason]}。`, importance: 2, tone: reason === 'bankrupt' || reason === 'standards' ? 'neg' : 'neu', sectors: [c.sector], companies: [], kind: 'company' });
+    this.afterChange();
   }
 
   /** 世界経済エンジンとのつなぎ */
@@ -380,10 +528,11 @@ export class Game implements ConvHost {
     const funds = this.funds ? this.funds.assets() : 0;
     const estate = this.estate ? this.estate.assets() : 0;
     const other = s.reservedCash + (this.lottery ? this.lottery.assets() : 0) + (this.racing ? this.racing.assets() : 0) + (this.career ? this.career.assets() : 0);
-    return { t, c: R(s.cash), s: R(this.stockValue()), f: R(funds), b: R(this.bondValue() + this.goldValue()), k: R(this.conv.valuation()), e: R(estate), o: R(other), d: R(this.liabilities()) };
+    const firm = this.firm ? this.firm.assets() : 0;
+    return { t, c: R(s.cash), s: R(this.stockValue()), f: R(funds), b: R(this.bondValue() + this.goldValue()), k: R(this.convPersonal() + firm), e: R(estate), o: R(other), d: R(this.liabilities()) };
   }
   /** 資産の合計（負債を引く前） */
-  grossAssets(): number { return this.s.cash + this.s.reservedCash + this.stockValue() + this.bondValue() + this.goldValue() + this.conv.valuation() + this.exts().reduce((a, x) => a + x.assets(), 0); }
+  grossAssets(): number { return this.s.cash + this.s.reservedCash + this.stockValue() + this.bondValue() + this.goldValue() + this.convPersonal() + this.exts().reduce((a, x) => a + x.assets(), 0); }
   /** 負債の合計（不動産ローンなど） */
   liabilities(): number { return this.exts().reduce((a, x) => a + x.liabilities(), 0); }
   exts(): Extension[] {
@@ -392,6 +541,7 @@ export class Game implements ConvHost {
     if (this.funds) x.push(this.funds);
     if (this.career) x.push(this.career);
     if (this.advisor) x.push(this.advisor);
+    if (this.firm) x.push(this.firm);
     return x;
   }
   extCalendar(from: number, to: number): CalEvent[] { return this.exts().flatMap((x) => x.calendar(from, to)); }
@@ -426,8 +576,16 @@ export class Game implements ConvHost {
   bizValue(): number { return this.conv.valuation(); }
 
   // ===== コンビニ経営（共通ウォレット） =====
+  /** 法人化したコンビニ事業の会社（なければ個人事業） */
+  convFirm() { const id = this.s.conv.corp; return id && this.firm ? this.firm.firm(id) : undefined; }
+  /** コンビニ事業の評価額のうち、個人の資産として数える分（法人化していれば会社の株式として数えるので0） */
+  convPersonal() { return this.s.conv.corp ? 0 : this.conv.valuation(); }
+  /** コンビニ事業が使える現金（法人化していれば会社の現金） */
+  bizCash() { const f = this.convFirm(); return f ? f.cash : this.s.cash; }
   bizPay(amount: number) {
     if (!(amount > 0)) return;
+    const cf = this.convFirm();
+    if (cf) { if (cf.cash >= amount) cf.cash -= amount; else { cf.ap += amount - Math.max(0, cf.cash); cf.cash = 0; } return; }
     const before = this.s.cash;
     if (this.s.cash >= amount) this.s.cash -= amount;
     else { this.s.conv.arrears += amount - this.s.cash; this.s.cash = 0; }
@@ -435,6 +593,8 @@ export class Game implements ConvHost {
   }
   bizSpend(amount: number): boolean {
     if (!(amount >= 0) || !Number.isFinite(amount)) return false;
+    const cf = this.convFirm();
+    if (cf) { if (amount > cf.cash + 1e-9) return false; cf.cash -= amount; return true; }
     if (amount > this.s.cash + 1e-9) return false;
     this.s.cash -= amount;
     this.convFlow(-amount);
@@ -442,6 +602,8 @@ export class Game implements ConvHost {
   }
   bizIncome(amount: number) {
     if (!(amount > 0)) return;
+    const cf = this.convFirm();
+    if (cf) { cf.cash += amount; return; }
     const c = this.s.conv;
     const pay = Math.min(c.arrears, amount);
     c.arrears -= pay;
@@ -504,6 +666,7 @@ export class Game implements ConvHost {
   /** 単元株・売買上限のチェック。問題なければ null */
   checkQty(c: Company, side: Side, qty: number, fromOrder = false): string | null {
     if (!Number.isInteger(qty) || qty <= 0) return '数量を正しく入力してください';
+    if (c.pf && this.firm) { const f = this.firm.firm(c.pf); if (f && this.firm.mnpiBlocked(f)) return '自分の会社の重要事実の公表前（決算発表前・買収の手続き中など）は、自社株を売買できません（インサイダー取引の規制）'; }
     const h = this.s.holdings[c.id];
     const oddLot = side === 'sell' && h && qty === h.shares - h.reserved + (fromOrder ? qty : 0) && qty % TRADE_UNIT !== 0;
     if (qty % TRADE_UNIT !== 0 && !oddLot) return `株式は${TRADE_UNIT}株単位（単元株）で売買します`;
@@ -864,13 +1027,17 @@ export class Game implements ConvHost {
       this.conv.closeDay();
       const ch = s.conv.chainHistory[s.conv.chainHistory.length - 1];
       let convNet = 0;
-      if (ch && s.conv.chainHistory.length !== chainBefore) {
+      if (s.conv.corp && this.convFirm()) {
+        // 法人化したコンビニ：損益は会社の帳簿へ（個人の現金・取引履歴は動かない）
+        if (ch && s.conv.chainHistory.length !== chainBefore) this.firm.onConvDay(ch);
+        s.conv.cashFlow = 0;
+      } else if (ch && s.conv.chainHistory.length !== chainBefore) {
         const net = cashProfit(ch);
         this.ledger('conv', `コンビニ ${s.conv.stores.length}店舗の日次損益`, net);
         convNet = Math.round(net);
       }
       // 損益と現金の差（在庫の積み増し・開業費・店舗売却など）も記録し、取引履歴の合計が現金の動きと一致するようにする
-      this.flushConvFlow(convNet);
+      if (!s.conv.corp) this.flushConvFlow(convNet);
       for (const x of this.exts()) x.stepDay(day);
       // 配当：発表・年1回の配当決定・権利落ち（株価の調整と権利の確定）・支払い
       this.stepDividends(day);
@@ -957,6 +1124,8 @@ export class Game implements ConvHost {
     const month = Math.floor(day / DIV_MONTH) % 12;
     for (const c of s.companies) {
       if (c.status === 'delisted') continue;
+      // プレイヤーの会社の配当は会社のシミュレーションが会社の現金から払う（ここでは払わない）
+      if (c.pf) continue;
       if (!c.dv) c.dv = initDiv(c, this.fxOf(c), day, ALL_PROFILES[c.ticker]?.dv);
       const dv = c.dv;
       const role = dayRole(dv, day);
@@ -1173,7 +1342,7 @@ export class Game implements ConvHost {
     if (upcoming < 3 && this.rng.next() < rate) announceIpo(s, this.rng, day);
     // 4) TOB・MBO・経営統合・上場基準割れ
     const mergerInto = new Set(s.companies.map((c) => (c.action?.kind === 'merger' ? c.action.intoId : '')).filter(Boolean));
-    const pool = s.companies.filter((c) => c.status === 'listed' && !c.action && !mergerInto.has(c.id));
+    const pool = s.companies.filter((c) => c.status === 'listed' && !c.action && !c.pf && !mergerInto.has(c.id));
     const hit = maybeStartDelisting(s, this.rng, day, pool);
     if (hit) {
       announceDelisting(s, hit.c, hit.action);

@@ -55,7 +55,7 @@ export function ConvShell({ title, desc, children, needStore = true, actions }: 
           <p>{desc}</p>
         </div>
         <div class="conv-metrics">
-          <div class="hide-sm"><span class="label">現金残高</span><span class="num">{yen(game.s.cash)}</span></div>
+          <div class="hide-sm"><span class="label">{game.s.conv.corp ? '会社の現金' : '現金残高'}</span><span class="num">{yen(game.bizCash())}</span></div>
           <div><span class="label">本日の粗利益（全店）</span><span class={cls('num', tone(todayOp))}>{signedYen(todayOp)}</span></div>
           <div><span class="label">前日の営業利益</span><span class={cls('num', last ? tone(opProfit(last)) : '')}>{last ? signedYen(opProfit(last)) : '—'}</span></div>
           <div><span class="label">店舗評価額</span><span class="num">{shortYen(game.bizValue())}</span></div>
@@ -137,8 +137,8 @@ export function OpenStoreModal({ onClose }: { onClose: () => void }) {
   const [stock, setStock] = useState(true);
   const [hire, setHire] = useState(true);
   const [mgr, setMgr] = useState(true);
-  const [contract, setContract] = useState<ContractId>(game.s.cash < 20_000_000 ? 'C' : 'A');
-  const [loan, setLoan] = useState(game.s.cash < conv.openCost(conv.c.stores.length ? 'standard' : 'small', 'residential', 'C') * 1.4);
+  const [contract, setContract] = useState<ContractId>(game.bizCash() < 20_000_000 ? 'C' : 'A');
+  const [loan, setLoan] = useState(game.bizCash() < conv.openCost(conv.c.stores.length ? 'standard' : 'small', 'residential', 'C') * 1.4);
   const [err, setErr] = useState('');
   const f = conv.forecast(type, area, contract);
   const lt = conv.loanTerms(f.invest);
@@ -233,7 +233,7 @@ export function OpenStoreModal({ onClose }: { onClose: () => void }) {
           {!t.unmanned && <label class="row small" style={{ gap: 8 }}><input type="checkbox" checked={hire} onChange={(e) => setHire((e.target as HTMLInputElement).checked)} />推奨人数のアルバイトを採用</label>}
         </div>
         <div class="row between wrap sheet-actions">
-          <span class="small">{loan ? '自己資金の目安' : '合計の目安'} <b class="num">{yen(total)}</b>（現金 {yen(game.s.cash)}）・{a.name}の{t.name}</span>
+          <span class="small">{loan ? '自己資金の目安' : '合計の目安'} <b class="num">{yen(total)}</b>（{game.s.conv.corp ? '会社の現金' : '現金'} {yen(game.bizCash())}）・{a.name}の{t.name}</span>
           <div class="row"><span class="form-err">{err}</span><button class="btn" onClick={onClose}>やめる</button><button class="btn gold" onClick={open} disabled={!conv.canOpen(type)}>出店する</button></div>
         </div>
       </div>

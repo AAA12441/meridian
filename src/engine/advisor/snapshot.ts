@@ -15,6 +15,7 @@ import { ROULETTE_RTP } from '../../casino/roulette';
 import { HILO_EDGE, VP_RTP } from '../../casino/poker';
 import { THEMES, computeRtp } from '../../casino/slots';
 import { BACCARAT_RTP, BJ_RTP, DICE_RTP } from './defs';
+import { metrics as firmMetrics } from '../firm/model';
 
 const DAYS_MONTH = 20;
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -30,6 +31,7 @@ export interface JobOpt { l: Listing; j: JobDef; pay: number; chance: number; sc
 export interface JobAim { j: JobDef; score: number; blocks: string[]; gaps: { skill: SkillId; need: number; have: number }[] }
 export interface CourseOpt { c: CourseDef; skill: SkillId; fee: number; hours: number; forJob?: string; payback: number | null }
 
+export interface FirmRow { id: string; name: string; value: number; pct: number; op: number; cash: number; ap: number; guarantee: number; listed: boolean; lossMonths: number; stage: number; alerts: number; ceo: boolean }
 export interface Snap {
   day: number;
   // 資産
@@ -45,6 +47,8 @@ export interface Snap {
   /** 今の収支が続いた場合に現金が尽きるまでの月数（黒字なら null） */
   runway: number | null;
   reserveNeeds: number; loanOverdue: boolean;
+  // 自分の会社（v14）
+  firms: FirmRow[]; firmValue: number;
   // 投資
   pos: PosRow[]; funds: FundRow[]; unrealized: number;
   sectorW: { id: SectorId; name: string; w: number }[]; topW: number; hhi: number; foreignW: number;
@@ -99,7 +103,7 @@ export function takeSnap(g: Game): Snap {
   const total = g.totalAssets(), gross = g.grossAssets(), debt = g.liabilities();
   const stock = g.stockValue(), fund = g.funds.assets(), safe = g.bondValue() + g.goldValue();
   const es = g.estate.summary();
-  const estate = Math.max(0, g.estate.assets()), biz = g.bizValue();
+  const estate = Math.max(0, g.estate.assets()), biz = g.convPersonal() + (g.firm ? g.firm.assets() : 0);
   const invested = stock + fund + safe + Math.max(0, es.equity);
   const ah = s.assetHistory;
   const b20 = back(ah, 20), b240 = back(ah, 240);
@@ -114,7 +118,7 @@ export function takeSnap(g: Game): Snap {
   const ds = divSummary(g);
   const oi = otherIncome(g);
   const rentNet = es.rentMonthly - es.expenseMonthly;
-  const income = { salary, salaryEst: !!cst.job && !haveSlip, benefit, side: Math.max(0, Math.round(avg.side)), dividend: Math.round(ds.annual / 12), rent: Math.round(rentNet), biz: Math.round(oi.store), total: 0 };
+  const income = { salary, salaryEst: !!cst.job && !haveSlip, benefit, side: Math.max(0, Math.round(avg.side)), dividend: Math.round(ds.annual / 12), rent: Math.round(rentNet), biz: Math.round(oi.store + (g.firm ? g.firm.active().filter((f) => f.playerCeo).reduce((a, f) => a + f.execPay * 0.8, 0) : 0)), total: 0 };
   income.total = income.salary + income.benefit + income.side + income.dividend + income.rent + income.biz;
   const livingRef = car.livingCost();
   const livingOn = cst.livingOn !== false && income.salary + income.benefit > 0;
@@ -234,7 +238,12 @@ export function takeSnap(g: Game): Snap {
   const topSkills = (Object.keys(lv) as SkillId[]).map((id) => ({ id, name: SKILL_MAP[id].name, lv: lv[id] })).filter((x) => x.lv > 0).sort((a, b) => b.lv - a.lv).slice(0, 5);
   const fi = car.fiRatio();
 
+  const firms: FirmRow[] = g.firm ? g.firm.active().filter((f) => g.firm.playerShares(f) > 0 || g.firm.votePct(f) > 0.5).map((f) => {
+    const m = firmMetrics(f);
+    return { id: f.id, name: f.name, value: f.value, pct: g.firm.econPct(f), op: m.op, cash: f.cash, ap: f.ap, guarantee: f.loans.filter((l) => l.guarantee).reduce((a, l) => a + l.bal, 0), listed: f.listing.status === 'listed', lossMonths: f.lossMonths ?? 0, stage: g.firm.stage(f), alerts: f.approvals.length + f.decisions.length, ceo: f.playerCeo };
+  }) : [];
   return {
+    firms, firmValue: g.firm ? g.firm.assets() + firms.filter((x) => x.listed).reduce((a, x) => a + x.value * x.pct, 0) : 0,
     day, total, gross, cash: s.cash, reserved: s.reservedCash, stock, fund, safe, estate, biz, debt,
     invested, investShare: gross > 0 ? invested / gross : 0, debtRatio: gross > 0 ? debt / gross : debt > 0 ? 1 : 0,
     chg20: b20 !== null && b20 > 0 ? total / b20 - 1 : null, chg240: b240 !== null && b240 > 0 ? total / b240 - 1 : null, peak: s.stats.peakAssets,

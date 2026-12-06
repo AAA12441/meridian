@@ -56,3 +56,9 @@
 ## v18：自動運用（`s.advisor.auto`）
 
 - 追加項目：`auto = { on, cap, since, n }`、約定の記録に `exec[].auto`。項目がない旧セーブはオフとして扱う（`tests/advisor_trade.test.ts`「自動運用」）
+
+## v20（起業・企業経営）
+- `firm`：会社の状態（`src/engine/firm/types.ts` の `FirmState`。会社・買収の手続き・売り案件・提案・経営人材の候補・個人の受取の累計・過去の会社・独自の乱数 `rs`）。無い旧セーブには `FirmSim` が空の状態を追加する
+- `conv.corp`：コンビニ事業を法人化した会社の id（無ければ個人事業）
+- `companies[].pf`：プレイヤーの会社が上場した銘柄の目印
+- 既存の現金・保有株・企業 id・乱数列は変えない（`tests/firm_core.test.ts`「v19 のセーブ」）

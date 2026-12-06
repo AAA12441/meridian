@@ -22,6 +22,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - `src/engine/funds/`：投資信託・ETF・積立（`FundSim` は Extension。基準価額は組入企業から計算）。設計は `docs/FUNDS_AND_PLANS.md`
 - `src/engine/career/`：仕事・キャリア・学習（`CareerSim` は Extension。独自の乱数 `career.rs`）。設計は `docs/CAREER_SYSTEM.md`
 - `src/engine/advisor/`：パーソナルアドバイザー（`AdvisorSim` は Extension。外部AIなし・乱数なし・公開情報だけを読む。助言・通知・売買提案を行う。注文は既存の売買処理で実行する。プレイヤーが確定したとき、または自動運用（`s.advisor.auto.on`。初期値はオフで、プレイヤーがオンにしたときだけ）の1日1回の点検のとき。カジノ・宝くじ・競馬の自動ベットは作らない。提案の追跡と成績は `advisor/trade.ts`）。設計は `docs/ADVISOR_SYSTEM.md`
+- `src/engine/firm/`：起業・企業経営・株式上場（v14。`FirmSim` は Extension。独自の乱数 `s.firm.rs`）。会社の現金 `Firm.cash` と個人の現金は別。上場した会社は株式市場の銘柄（`Company.pf`）になり、プレイヤーの持分は `s.holdings` が正。設計は `docs/FIRM_SYSTEM.md`
 - `src/casino/`：カジノの抽選と配当（純関数）
 - `src/audio/`：Web Audio による実行時合成の BGM・効果音
 - `src/ui/`：画面。ルートはハッシュ（`'/a/b'` ⇔ `'#a-b'`、セグメント内に `-` を使わない）
@@ -92,3 +93,12 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - 経費を足すときは `DayRecord` に項目を足し、`extraCosts`・`DAY_KEYS`・`report.ts` の `COST_ITEMS` に入れる（旧セーブは0として扱う）
 - イベントの追加：`src/engine/wx/flow/t_*.ts` に1件足す → `npx vitest run tests/flow_events.test.ts tests/wx_long.test.ts`。`fx.conv` は景気・物価・原材料・原油を通らない経路だけ
 - 長期の世界経済が従来の範囲に収まるよう、効果は `SEV_SCALE`（重要度ごとの係数）・`CAP`（1日の上限）・`BALANCE`（好材料と悪材料の釣り合い）で調整する。頻度（`FLOW_RATE`）とは別
+
+## 起業・企業経営を変えるとき（v14）
+
+- 会社から個人へのお金は役員報酬（`exec`）・配当（`dividend`）・株式の売却（`firm`）だけ。必ず `host.pay`／`host.earn` を通す
+- 総資産に足すのは非上場株の評価額×直接の持分だけ（`FirmSim.assets()`）。上場株は保有株、子会社は親会社の評価額に含める（二重に数えない）
+- 増資は `issueMath`、買収代金は買い手の会社の現金・借入・新株から。無からお金・株を作らない
+- プレイヤーの会社の銘柄（`c.pf`）は NPC の上場廃止・経営危機・配当の対象から外す。財務は `syncListed` で毎日同期
+- 業種は `industries.ts` に1行、イベントは `events.ts` に1件足せば増える（id は変えない）
+- 確認：`npx vitest run tests/firm_core.test.ts tests/integrity_random.test.ts`、長期 `FIRM_LONG=1 npx vitest run tests/firm_long.test.ts`（約20分）→ `docs/sim/firm_long.json`、ブラウザ `python3 scripts/e2e_firm.py http://localhost:4173/`

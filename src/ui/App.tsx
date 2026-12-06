@@ -49,6 +49,8 @@ import { FundsApp, fundsActive } from './pages/funds';
 import { DividendApp } from './pages/dividend';
 import { ImpactLine } from './components/NewsImpact';
 import { CareerApp, LearnApp, careerActive, learnActive } from './pages/career';
+import { FirmApp } from './pages/firm';
+import { Factory } from 'lucide-preact';
 
 const NAV = [
   { group: '投資', items: [
@@ -75,8 +77,9 @@ const NAV = [
     { path: '/career', label: '仕事・キャリア', icon: BriefcaseBusiness },
     { path: '/learn', label: '学習・スキル', icon: GraduationCap },
   ] },
-  { group: '事業（コンビニ経営）', items: [
-    { path: '/conv', label: '店舗ビュー', icon: StoreIcon },
+  { group: '事業・会社経営', items: [
+    { path: '/firm', label: '会社経営', icon: Factory },
+    { path: '/conv', label: 'コンビニ店舗ビュー', icon: StoreIcon },
     { path: '/conv/dashboard', label: '経営ダッシュボード', icon: LayoutDashboard },
     { path: '/conv/products', label: '商品・仕入れ', icon: ShoppingBasket },
     { path: '/conv/inventory', label: '在庫管理', icon: Boxes },
@@ -307,7 +310,7 @@ function sectionOf(cur: string): string {
   const under = (ps: string[]) => ps.some((p) => cur === p || cur.startsWith(p + '/'));
   if (cur === '/') return 'home';
   if (under(['/career', '/learn'])) return 'career';
-  if (under(['/conv'])) return 'conv';
+  if (under(['/conv', '/firm'])) return 'conv';
   if (under(['/casino', '/lottery', '/racing'])) return 'fun';
   if (under(['/market', '/stock', '/funds', '/fund', '/dividend', '/history', '/sectors', '/portfolio', '/bonds', '/estate', '/world', '/news', '/calendar'])) return 'invest';
   return 'home';
@@ -348,7 +351,7 @@ function BottomNav() {
     { path: '/', label: 'ホーム', icon: LayoutDashboard, on: cur === '/' },
     { path: '/market', label: '投資', icon: CandlestickChart, on: ['/market', '/stock', '/funds', '/fund', '/dividend', '/history', '/sectors', '/portfolio', '/bonds', '/estate', '/world', '/news', '/calendar'].some((p) => cur === p || cur.startsWith(p + '/')) },
     { path: '/career', label: 'キャリア', icon: BriefcaseBusiness, on: cur.startsWith('/career') || cur.startsWith('/learn') },
-    { path: '/conv', label: '事業', icon: StoreIcon, on: cur.startsWith('/conv') },
+    { path: '/firm', label: '事業', icon: StoreIcon, on: cur.startsWith('/conv') || cur.startsWith('/firm') },
     { path: '/casino', label: '娯楽', icon: Dices, on: ['/casino', '/lottery', '/racing'].some((p) => cur === p || cur.startsWith(p + '/')) },
   ];
   return (
@@ -465,6 +468,7 @@ function Page() {
   if (parts[0] === 'career') return <CareerApp path={r} />;
   if (parts[0] === 'advisor') return <AdvisorApp path={r} />;
   if (parts[0] === 'learn') return <LearnApp path={r} />;
+  if (parts[0] === 'firm') return <FirmApp path={r} />;
   switch (r) {
     case '/': return <Dashboard />;
     case '/market': return <Market />;

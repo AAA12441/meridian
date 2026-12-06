@@ -129,6 +129,13 @@ export function newWx(seed: number, day: number, scenario = 'standard'): WxState
 export class WorldEconomy {
   private _rng: SeededRng | null = null;
   private acc: EvAcc = emptyEvAcc(emptyAcc());
+  /** プレイヤーの会社グループなど、世界経済の外からの影響（翌日の受け皿に足す。セーブには残さない） */
+  private ext: { gap: number; stress: number; ind: Partial<Record<IndustryId, number>> } = { gap: 0, stress: 0, ind: {} };
+  externalShock(x: { gap?: number; stress?: number; ind?: Partial<Record<string, number>> }) {
+    this.ext.gap = clamp(this.ext.gap + (x.gap ?? 0), -0.03, 0.03);
+    this.ext.stress = clamp(this.ext.stress + (x.stress ?? 0), 0, 0.03);
+    for (const [k, v] of Object.entries(x.ind ?? {})) this.ext.ind[k as IndustryId] = clamp((this.ext.ind[k as IndustryId] ?? 0) + (v ?? 0), -8, 8);
+  }
   private newsToday = 0;
   /** 直近ティックの国別の為替変化（対数）と業界の株価要因（ティックあたり） */
   readonly fxRet: Partial<Record<CountryId, number>> = {};
@@ -241,6 +248,14 @@ export class WorldEconomy {
     this.newsToday = 0;
     const base = emptyAcc();
     this.acc = emptyEvAcc(base);
+    if (this.ext.gap || this.ext.stress || Object.keys(this.ext.ind).length) {
+      const a = this.acc;
+      a.gapV[HOME] = (a.gapV[HOME] ?? 0) + this.ext.gap;
+      a.stress[HOME] = (a.stress[HOME] ?? 0) + this.ext.stress;
+      a.ind ??= {};
+      for (const [k, v] of Object.entries(this.ext.ind)) a.ind[k as IndustryId] = (a.ind[k as IndustryId] ?? 0) + (v ?? 0);
+      this.ext = { gap: 0, stress: 0, ind: {} };
+    }
     // イベント（効果は受け皿へ）
     const evHost = this.evHost();
     const { ended, spawned } = applyEvents(w, day, this.acc, r, evHost);

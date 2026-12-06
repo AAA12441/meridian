@@ -44,7 +44,7 @@ export function act(g: Game, r: () => number, log: Op[]) {
     const ok = res && typeof res === 'object' && 'ok' in o ? (o.ok || o.error || o.msg || 'ng') : String(res);
     log.push({ day, op, ok: ok as boolean | string });
   };
-  const k = Math.floor(r() * 18);
+  const k = Math.floor(r() * 20);
   const cos = g.s.companies.filter((c) => c.delistDay === undefined);
   switch (k) {
     case 0: case 1: { const c = pick(cos); if (c) rec(`buy ${c.id}`, g.marketOrder(c.id, 'buy', Math.max(1, Math.floor(r() * 5)) * 100)); break; }
@@ -72,6 +72,21 @@ export function act(g: Game, r: () => number, log: Op[]) {
     case 15: { const races = g.racing.racesOn(g.day).filter((x) => !g.racing.closed(x)); const ra = pick(races); if (ra && ra.e?.length) { const no = 1 + Math.floor(r() * ra.e.length); const t = pick(['win', 'plc', 'qui', 'tri'] as const)!; const sel = t === 'win' || t === 'plc' ? [[no]] : t === 'qui' ? [[no, (no % ra.e.length) + 1]] : [[no, (no % ra.e.length) + 1, ((no + 1) % ra.e.length) + 1]]; rec(`bet ${t} ${ra.id}`, g.racing.buy([{ raceId: ra.id, spec: { t, m: 'norm', sel }, unit: 100 * (1 + Math.floor(r() * 10)) }])); } break; }
     case 16: { rec('gold+', g.buyGold(1 + Math.floor(r() * 30))); if (r() < 0.4) rec('gold-', g.sellGold(1 + Math.floor(r() * 30))); break; }
     case 17: { if (r() < 0.5) rec('bond+', g.buyBond('jgb5', 100_000)); else { const lot = pick((g.s as any).bonds ?? []); if (lot) rec('bond-', g.sellBond((lot as any).id)); } break; }
+    case 18: {
+      // 会社経営（v14）：設立・コンビニの法人化・増資・配当・役員報酬・株式の売却・借入
+      const fs = g.firm.active();
+      if (!fs.length || r() < 0.05) { const ind = pick(['laundry', 'restaurant', 'ec', 'conv'] as const)!; rec(`found ${ind}`, g.firm.found({ name: `乱数社${g.s.nextId}`, ind, hq: '蒼都', capital: Math.max(100e4, Math.floor(g.s.cash * 0.3 / 1e4) * 1e4), founderPct: 0.5 + r() * 0.5, emp: 1 + Math.floor(r() * 5), units: Math.floor(r() * 2), policy: 'stable', loan: r() < 0.3 ? 1000e4 : 0, angel: 0 })); break; }
+      const f = pick(fs)!;
+      const x = Math.floor(r() * 6);
+      if (x === 0) rec(`firm raise ${f.id}`, g.firm.raise(f, 'player', Math.max(10e4, Math.floor(g.s.cash * 0.1))));
+      else if (x === 1) { f.retained = Math.max(f.retained, 0); rec(`firm div ${f.id}`, g.firm.payDividend(f, Math.floor(g.firm.distributable(f) * 0.3))); }
+      else if (x === 2) rec(`firm pay ${f.id}`, g.firm.setExecPay(f, Math.floor(r() * 50) * 1e4));
+      else if (x === 3) { const p = g.firm.playerShares(f); rec(`firm sell ${f.id}`, g.firm.sellPrivate(f, Math.max(1, Math.floor(p * 0.1)), 'employee')); }
+      else if (x === 4) rec(`firm borrow ${f.id}`, g.firm.borrow(f, 300e4, r() < 0.5));
+      else { const s = f.segs[0]; if (s) rec(`firm build ${f.id}`, g.firm.buildUnit(f, s)); }
+      break;
+    }
+    case 19: { for (const f of g.firm.active()) { for (const d of [...f.decisions]) g.firm.resolve(f, d.id, Math.floor(r() * d.options.length)); for (const a of [...f.approvals]) g.firm.approve(f, a.id, r() < 0.5); } if (r() < 0.02) { const f = pick(g.firm.active()); if (f) rec(`firm liquidate ${f.id}`, g.firm.liquidate(f)); } break; }
   }
 }
 

@@ -32,6 +32,8 @@ export interface ConvHost {
   news(title: string, body: string, tone: 'pos' | 'neg' | 'neu', importance?: 1 | 2 | 3): void;
   notify(text: string, tone: 'pos' | 'neg' | 'neu' | 'gold'): void;
   aiSectorRatio(): number;
+  /** 事業が使える現金（法人化していれば会社の現金） */
+  bizCash?(): number;
 }
 
 /** 不動産投資モジュールが登録するフック（自社物件への出店の家賃・地域の発展による客数・物流倉庫による物流費） */
@@ -1031,7 +1033,8 @@ export class ConvSim {
     }
     chain.sat = c.stores.length ? c.stores.reduce((a, s) => a + s.satisfaction, 0) / c.stores.length : 0;
     // 月末：事業の利益にかかる税金（その月の税引前利益−利息が黒字のときだけ。赤字は翌月以降に繰り越して差し引く）
-    if (monthEnd && (c.stores.length || c.franchises.length)) {
+    // 法人化していれば会社が法人税を払う（ここでは払わない）
+    if (monthEnd && !c.corp && (c.stores.length || c.franchises.length)) {
       let pre = netProfit(chain) - (chain.int ?? 0);
       for (const r of c.chainHistory) if (r.d >= day - 20 && r.d < prevDay) pre += netProfit(r) - (r.int ?? 0);
       const carry = c.lossCarry ?? 0;
@@ -1248,7 +1251,7 @@ export class ConvSim {
       const lv = this.lvl(st, 'register');
       if (h.length >= 3 && lost > (lost + cust) * 0.12 && lv < TYPE_MAP[st.type].max) {
         const cost = this.equipCost('register', lv + 1);
-        if (this.h.s.cash > cost * 3 && this.upgrade(st, 'register').ok) this.alert(st.id, `${st.name}：店長がレジを増設しました（${cost.toLocaleString()}円）`, 'neu', true);
+        if ((this.h.bizCash?.() ?? this.h.s.cash) > cost * 3 && this.upgrade(st, 'register').ok) this.alert(st.id, `${st.name}：店長がレジを増設しました（${cost.toLocaleString()}円）`, 'neu', true);
       }
     }
     // 店長は人手不足なら採用する
@@ -1660,7 +1663,7 @@ export class ConvSim {
   private autoCampaign(st: Store) {
     if (!st.autoCampaign || !(st.delegated && this.hasManager(st))) return;
     if (st.campRun && st.campRun.until >= this.day) return;
-    if (this.h.s.cash < 500_000) return;
+    if ((this.h.bizCash?.() ?? this.h.s.cash) < 500_000) return;
     const best = CAMPAIGNS.filter((d) => !this.campaignAvailable(st, d)).sort((a, b) => b.lift * b.days - a.lift * a.days)[0];
     if (best) this.runCampaign(st, best.id, true);
   }

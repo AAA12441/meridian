@@ -270,7 +270,7 @@ export function StockDetail({ id }: { id: string }) {
           <div class="row"><h1>{c.name}</h1><button class={cls('icon-btn', fav && 'fav-on')} onClick={() => toggleFavorite(c.id)} aria-label={fav ? 'お気に入りから外す' : 'お気に入りに追加'} aria-pressed={fav}><Star fill={fav ? 'currentColor' : 'none'} /></button></div>
           <div class="row wrap small sub"><span class="mono">{c.ticker}</span>
             <a class="wx-cty" href={hrefOf(`/world/country/${c.cty ?? 'mizuho'}`)}><Flag spec={COUNTRY_MAP[c.cty ?? 'mizuho'].flag} size={16} />{COUNTRY_MAP[c.cty ?? 'mizuho'].short}</a>
-            {c.ind ? <a href={hrefOf(`/world/industry/${c.ind}`)} class="link">{INDUSTRY_MAP[c.ind].name}<span class="tag" style={{ marginLeft: 4 }}>{STAGE_NAME[game.wx.industry(c.ind).stage]}</span></a> : <span>{sec.name}</span>}{c.action && <span class={cls('tag', c.action.kind === 'bankrupt' || c.action.kind === 'standards' ? 'neg' : 'gold')}>上場廃止予定</span>}</div>
+            {c.ind ? <a href={hrefOf(`/world/industry/${c.ind}`)} class="link">{INDUSTRY_MAP[c.ind].name}<span class="tag" style={{ marginLeft: 4 }}>{STAGE_NAME[game.wx.industry(c.ind).stage]}</span></a> : <span>{sec.name}</span>}{c.action && <span class={cls('tag', c.action.kind === 'bankrupt' || c.action.kind === 'standards' ? 'neg' : 'gold')}>上場廃止予定</span>}{c.pf && <a class="tag gold" href={hrefOf(`/firm/${c.pf}`)}>あなたの会社（経営画面へ）</a>}</div>
         </div>
         <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
           <div class="px"><FlashNum value={c.price} text={px(c.price)} /></div>
