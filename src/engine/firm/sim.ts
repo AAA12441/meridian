@@ -3,6 +3,7 @@
 // - 会社のお金（f.cash）とプレイヤーの現金（s.cash）は別。会社からプレイヤーへは、役員報酬・配当・株式の売却だけで移る
 // - プレイヤーの現金が動くときは必ず host.pay / host.earn（取引履歴に同じ額を記録）
 // - 上場している会社のプレイヤー持分は株式市場の保有株（s.holdings）が正。総資産では非上場分だけを数える（二重に数えない）
+import { ENTRY_MAP, abroadFactors, type CountryCond, type EntryMode } from './abroad';
 import type { CalEvent } from '../calendar';
 import type { Extension } from '../ext';
 import type { LedgerCat } from '../ledger';
@@ -260,21 +261,42 @@ export class FirmSim implements Extension {
     return ok();
   }
   /** 新規事業への参入（国内）・海外進出（国を指定） */
-  newSegment(f: Firm, ind: FirmIndId, cty?: string): Res {
-    if (cty) { if (!this.unlocked(f, 'global')) return ng('海外進出は中堅企業の段階から行えます'); if (!OVERSEAS.includes(cty as never)) return ng('その国には進出できません'); }
-    else if (!this.unlocked(f, 'newbiz')) return ng('新規事業への参入は中小企業の段階から行えます');
+  newSegment(f: Firm, ind: FirmIndId, cty?: string, mode?: EntryMode): Res {
+    let cond: CountryCond | null = null;
+    if (cty) {
+      if (!this.unlocked(f, 'global')) return ng('海外進出は中堅企業の段階から行えます');
+      cond = this.h.ctx().cond?.(cty) ?? null;
+      if (!cond && !OVERSEAS.includes(cty as never)) return ng('その国には進出できません');
+      if (cond?.blocked) return ng(cond.blocked);
+      if (mode && ENTRY_MAP[mode]?.soon) return ng(`${ENTRY_MAP[mode].name}は準備中です`);
+    } else if (!this.unlocked(f, 'newbiz')) return ng('新規事業への参入は中小企業の段階から行えます');
     const d = FIRM_IND[ind];
     if (!d || ind === 'holding' || ind === 'conv') return ng('その業種には参入できません');
     if (d.license && d.license.netWorth > 0 && equityOf(f) < d.license.netWorth) return ng(`${d.license.name}には、会社の純資産${(d.license.netWorth / 1e8).toFixed(0)}億円以上が必要です`);
     if (f.segs.some((s) => s.ind === ind && (s.cty ?? '') === (cty ?? ''))) return ng('同じ事業がすでにあります');
     if (f.segs.length >= 8) return ng('事業は8つまでです');
-    const setup = Math.round((d.license?.cost ?? 0) + d.unitCost * 0.1 + (cty ? 5000e4 : 0));
+    const setup = abroadSetup(d, cty, mode, cond);
     if (f.cash < setup) return ng(`参入の準備費用 ${(setup / 1e4).toLocaleString('ja-JP', { maximumFractionDigits: 0 })}万円 が足りません`);
     f.cash -= setup; f.today.other += setup;
     const s = newSeg(this, ind, cty as never, this.day);
+    if (cty && mode) s.mode = mode;
     f.segs.push(s);
-    this.note(f, `${cty ? '海外進出：' : '新規事業：'}${d.name}${cty ? `（${cty}）` : ''}を始めました。拠点を建設すると売上が立ちます`, 'pos');
+    this.note(f, `${cty ? '海外進出：' : '新規事業：'}${d.name}${cty ? `（${cond?.name ?? cty}${mode ? `・${ENTRY_MAP[mode].name}` : ''}）` : ''}を始めました。拠点を建設すると売上が立ちます`, 'pos');
     return ok();
+  }
+  /** v18：海外事業の混乱（政治・為替・品質管理）。進出方法と国の条件で起きやすさが変わる */
+  private abroadRisk(f: Firm, day: number, ctx: Ctx) {
+    for (const s of f.segs) {
+      if (!s.cty || !s.mode || s.units <= 0) continue;
+      const cc = ctx.cond?.(s.cty);
+      if (!cc) continue;
+      const fac = abroadFactors(s.mode, cc, FIRM_IND[s.ind]);
+      if (this.rnd() >= fac.riskDay) continue;
+      const kind = this.rnd();
+      const [text, mult] = kind < cc.politics / (cc.politics + cc.fxRisk + (100 - cc.infra)) ? ['現地の政治の混乱で営業が一時的に制限されました', 0.7] : kind < 0.8 ? ['現地通貨の急落で円換算の売上が減っています', 0.85] : ['現地の工場・店舗で品質の問題が見つかり、出荷を一時停止しました', 0.75];
+      f.fx.push({ k: 'rev', mult: mult as number, until: day + 45, seg: s.id, why: text as string });
+      this.note(f, `${cc.name}の事業：${text}`, 'neg');
+    }
   }
   /** 事業からの撤退（拠点を閉じ、残りの設備を売却） */
   exitSegment(f: Firm, segId: number): Res {
@@ -540,6 +562,7 @@ export class FirmSim implements Extension {
       if (f.listing.status === 'listed') this.syncListed(f);
       if (f.ipo) advanceIpo(this, f, day);
       if (this.rnd() < this.eventRate(f)) this.fireEvent(f, ctx);
+      this.abroadRisk(f, day, ctx);
       for (const d of [...f.decisions]) if (d.expires <= day) this.resolve(f, d.id, d.def, true);
       f.approvals = f.approvals.filter((a) => { if (a.expires <= day) { this.report(f, `承認待ちの案件「${a.title}」は期限切れで見送りました`); return false; } return true; });
     }
@@ -1278,3 +1301,12 @@ export function blankFirm(id: string, name: string, ind: FirmIndId, desc: string
 // 上で使う関数（循環 import を避けるため最後に）
 import { operateDay } from './model';
 export { HQ_CITIES, POLICIES, FIRM_INDS, controlOf, balance, metrics, addP };
+
+/** 海外進出の準備費用：基準（業種の拠点費用の1割＋5,000万円）×進出方法×規制の厳しさ */
+export function abroadSetup(d: { license?: { cost: number }; unitCost: number }, cty?: string, mode?: EntryMode, cond?: CountryCond | null): number {
+  const base = (d.license?.cost ?? 0) + d.unitCost * 0.1;
+  if (!cty) return Math.round(base);
+  const m = mode ? ENTRY_MAP[mode].setup : 1;
+  const reg = cond ? 1 + cond.regulation / 150 : 1;
+  return Math.round(base + 5000e4 * m * reg + (mode === 'acq' ? d.unitCost * 2 : 0));
+}

@@ -35,7 +35,7 @@ export function EconomyPanel() {
   const label = { cpi: '消費者物価指数', rate: '金融政策会合', gdp: '四半期GDP' };
   const w = { tension: game.wx.w.tension };
   const A = game.wx.country('armelia');
-  const intl = [{ name: 'AFR（アルメリアの金融政策）', day: A.nextMeeting, fc: A.consensus === null ? '' : `予想 ${A.consensus === 0 ? '据え置き' : (A.consensus > 0 ? '+' : '') + A.consensus.toFixed(2) + '%'}・` }];
+  const intl = [{ name: 'FRB（アメリカの金融政策）', day: A.nextMeeting, fc: A.consensus === null ? '' : `予想 ${A.consensus === 0 ? '据え置き' : (A.consensus > 0 ? '+' : '') + A.consensus.toFixed(2) + '%'}・` }];
   return (
     <section class="panel">
       <div class="panel-head"><h2><Gauge />経済状況</h2><span class={cls('tag', def.tone === 'pos' ? 'pos' : def.tone === 'neg' ? 'neg' : '')}>{def.name}</span></div>
@@ -51,8 +51,8 @@ export function EconomyPanel() {
         <div><div class="label">インフレ率</div><div class={cls('value', e.inflation > 3.5 ? 'down' : '')}>{e.inflation.toFixed(2)}%</div></div>
         <div><div class="label">実質GDP成長率</div><div class={cls('value', tone(e.gdp))}>{e.gdp.toFixed(2)}%</div></div>
         <div><div class="label">資源価格指数</div><div class="value">{e.oil.toFixed(1)}</div></div>
-        <div><div class="label">アルム円</div><div class="value">{A.fx.toFixed(2)}<span class={cls('tiny', tone(A.fx - A.fxPrev))}> {pct(A.fx / A.fxPrev - 1)}</span></div></div>
-        <div><div class="label">アルメリア政策金利</div><div class="value">{A.rate.toFixed(2)}%</div></div>
+        <div><div class="label">ドル円</div><div class="value">{A.fx.toFixed(2)}<span class={cls('tiny', tone(A.fx - A.fxPrev))}> {pct(A.fx / A.fxPrev - 1)}</span></div></div>
+        <div><div class="label">アメリカの政策金利</div><div class="value">{A.rate.toFixed(2)}%</div></div>
         <div style={{ gridColumn: 'span 2', borderRight: 0 }}>
           <div class="row between"><span class="label">地政学リスク</span><span class={cls('num small', w.tension > 0.6 ? 'down' : '')}>{w.tension > 0.6 ? '高い' : w.tension > 0.3 ? 'やや高い' : '落ち着いている'}</span></div>
           <div class="bar" style={{ height: 6, marginTop: 6 }}><i style={{ width: `${w.tension * 100}%`, background: w.tension > 0.6 ? 'var(--down)' : 'var(--gold)' }} /></div>
@@ -301,7 +301,7 @@ function Briefing() {
   const label = { cpi: '消費者物価指数の発表', rate: '金融政策会合', gdp: 'GDPの発表' };
   for (const ev of s.economy.scheduled) if (ev.day - day >= 0 && ev.day - day <= 7) items.push({ tone: 'neu', icon: Gauge, text: label[ev.kind], sub: ev.day === day ? '本日' : `あと${ev.day - day}日${ev.kind === 'rate' ? '・国債や銀行株が動きやすい' : ''}`, go: '/news' });
   const afr = game.wx.country('armelia');
-  if (afr.nextMeeting - day >= 0 && afr.nextMeeting - day <= 5) items.push({ tone: 'neu', icon: Globe, text: 'AFR（アルメリアの金融政策）', sub: `あと${afr.nextMeeting - day}日${afr.consensus !== null ? `・予想 ${afr.consensus === 0 ? '据え置き' : (afr.consensus > 0 ? '+' : '') + afr.consensus.toFixed(2) + '%'}` : ''}・為替と株価が大きく動きやすい`, go: '/world/country/armelia' });
+  if (afr.nextMeeting - day >= 0 && afr.nextMeeting - day <= 5) items.push({ tone: 'neu', icon: Globe, text: 'FRB（アメリカの金融政策）', sub: `あと${afr.nextMeeting - day}日${afr.consensus !== null ? `・予想 ${afr.consensus === 0 ? '据え置き' : (afr.consensus > 0 ? '+' : '') + afr.consensus.toFixed(2) + '%'}` : ''}・為替と株価が大きく動きやすい`, go: '/world/country/armelia' });
   if (game.wx.w.tension > 0.6) items.push({ tone: 'neg', icon: Globe, text: '地政学リスクが高まっています', sub: '原油・金・円が動きやすい局面です', go: '/world' });
   for (const i of s.ipos) if (i.status === 'upcoming') items.push({ tone: i.app ? 'neu' : 'gold', icon: Rocket, text: `${i.company.name}のIPO${i.app ? 'に申込済み' : '・申込受付中'}`, sub: `公募 ${i.offer.toLocaleString()}円・上場まであと${i.listDay - day}日`, go: '/market' });
   if (s.conv.arrears > 0) items.push({ tone: 'neg', icon: AlertTriangle, text: 'コンビニの経費が未払いです', sub: `未払金 ${yen(Math.round(s.conv.arrears))}・入金されると自動で支払います`, go: '/conv/stores' });

@@ -7,7 +7,10 @@ import {
 import { game, rev, hrefOf, navigate } from '../../store';
 import { cls, dayLabel } from '../../format';
 import { Empty, Spark, Toggle } from '../../components/common';
-import { FIRM_IND, FIRM_INDS, OVERSEAS, POLICIES, STAGE_REQ, UNLOCKS } from '../../../engine/firm/industries';
+import { FIRM_IND, FIRM_INDS, POLICIES, STAGE_REQ, UNLOCKS } from '../../../engine/firm/industries';
+import { ENTRY_MODES, ENTRY_MAP, type EntryMode } from '../../../engine/firm/abroad';
+import { abroadSetup } from '../../../engine/firm/sim';
+import { REGIONS, REGION_NAME, WORLD_MAP, type Region } from '../../../engine/wx/world/registry';
 import { assetsOf, balance, equityOf, controlOf, debtOf, ebitda, fcf, gross, issueMath, loanTerms, metrics, needStaff, netInc, opCf, opInc, ordInc, ownership, preTax, sga, sumP, ttm, YEAR } from '../../../engine/firm/model';
 import { IPO_STEPS, changeSegment, cancelIpo, compareListing, goPrivate, goPrivateQuote, ipoCriteria, prepTotal, setIpoPlan, setIpoTarget, startIpo } from '../../../engine/firm/ipo';
 import { acqCapacity, createHolding, dealQuote, foundSub, launchDeal, mergeSub, segValue, sellSegment, spinOff } from '../../../engine/firm/ma';
@@ -252,6 +255,8 @@ function BizTab({ f }: { f: Firm }) {
   const sim = F();
   const [ind, setInd] = useState<FirmIndId>(FIRM_INDS.find((d) => d.id !== f.ind && d.id !== 'holding' && d.id !== 'conv')!.id);
   const [cty, setCty] = useState<string>('');
+  const [mode, setMode] = useState<EntryMode>('sub');
+  const [reg, setReg] = useState<Region | ''>('');
   const [spin, setSpin] = useState('');
   const conv = f.ind === 'conv';
   return (
@@ -260,7 +265,7 @@ function BizTab({ f }: { f: Firm }) {
         const d = FIRM_IND[s.ind];
         const cost = d.unitCost * game.s.conv.priceLevel * (s.cty ? 1.2 : 1);
         return (
-          <Sec title={<>{d.name}{s.cty && <span class="tag">海外：{COUNTRY_MAP[s.cty as keyof typeof COUNTRY_MAP]?.name ?? s.cty}</span>}</>}>
+          <Sec title={<>{d.name}{s.cty && <span class="tag">海外：{COUNTRY_MAP[s.cty as keyof typeof COUNTRY_MAP]?.name ?? WORLD_MAP[s.cty]?.name ?? s.cty}{s.mode ? `・${ENTRY_MAP[s.mode].name}` : ''}</span>}</>}>
             <KV rows={[
               [`稼働中の${d.unit}`, `${s.units}${s.building.length ? `（建設中 ${s.building.length}・完成まであと${Math.max(0, Math.min(...s.building.map((b) => b.done)) - game.day)}日）` : ''}`],
               ['売上（直近30日の年換算）', yo(s.rev30 * YEAR / 20)],
@@ -292,9 +297,13 @@ function BizTab({ f }: { f: Firm }) {
           <p class="small sub">新規事業は{STAGE_NAME[3]}、海外進出は{STAGE_NAME[4]}の段階から。事業は8つまで。現在：{STAGE_NAME[sim.stage(f)]}</p>
           <div class="fm-form">
             <div class="field"><label>業種</label><select class="input" value={ind} onChange={(e) => setInd((e.target as HTMLSelectElement).value as FirmIndId)}>{FIRM_INDS.filter((d) => d.id !== 'holding' && d.id !== 'conv').map((d) => <option value={d.id}>{d.name}</option>)}</select></div>
-            <div class="field"><label>地域</label><select class="input" value={cty} onChange={(e) => setCty((e.target as HTMLSelectElement).value)}><option value="">国内</option>{OVERSEAS.map((c) => <option value={c}>{COUNTRY_MAP[c]?.name ?? c}</option>)}</select></div>
+            <div class="field"><label>地域</label><select class="input" value={reg} onChange={(e) => { setReg((e.target as HTMLSelectElement).value as Region | ''); setCty(''); }}><option value="">国内</option>{REGIONS.map((r) => <option value={r}>{REGION_NAME[r]}</option>)}</select></div>
+            {reg && <div class="field"><label>進出先の国・地域</label><select class="input" value={cty} onChange={(e) => setCty((e.target as HTMLSelectElement).value)}><option value="">選んでください</option>{game.wx.viewsCached().filter((v) => v.def.region === reg && v.iso !== 'JP').sort((a, b) => b.gdpUsd - a.gdpUsd).map((v) => <option value={v.detail ?? v.iso}>{v.def.name}</option>)}</select></div>}
+            {reg && <div class="field"><label>進出方法</label><select class="input" value={mode} onChange={(e) => setMode((e.target as HTMLSelectElement).value as EntryMode)}>{ENTRY_MODES.map((m) => <option value={m.id} disabled={m.soon}>{m.name}{m.soon ? '（準備中）' : ''}</option>)}</select></div>}
           </div>
-          <button class="btn gold" disabled={dis(f)} onClick={() => act(() => sim.newSegment(f, ind, cty || undefined), '事業を始めました')}><Plus />参入する</button>
+          {reg && <p class="tiny sub">{ENTRY_MODES.find((m) => m.id === mode)?.desc}</p>}
+          {reg && cty && <AbroadPreview cty={cty} mode={mode} ind={ind} />}
+          <button class="btn gold" disabled={dis(f) || (!!reg && !cty)} onClick={() => act(() => sim.newSegment(f, ind, reg ? cty : undefined, reg ? mode : undefined), '事業を始めました')}><Plus />参入する</button>
         </Sec>
       )}
     </div>
@@ -310,7 +319,7 @@ function Building({ f, s }: { f: Firm; s: Firm['segs'][number] }) {
   const day = game.day;
   return (
     <div class="fm-build">
-      <div class="sub small">建設中の{d.unit}{s.cty ? `（${COUNTRY_MAP[s.cty as keyof typeof COUNTRY_MAP]?.name ?? s.cty}）` : ''}</div>
+      <div class="sub small">建設中の{d.unit}{s.cty ? `（${COUNTRY_MAP[s.cty as keyof typeof COUNTRY_MAP]?.name ?? WORLD_MAP[s.cty]?.name ?? s.cty}）` : ''}</div>
       {[...s.building].sort((a, b) => a.done - b.done).map((b, i) => {
         const left = Math.max(0, b.done - day);
         return (
@@ -721,3 +730,28 @@ function NewsTab({ f }: { f: Firm }) {
   );
 }
 void sumP; void sga; void ebitda; void assetsOf; void acqCapacity;
+
+/** 海外進出：進出先の条件と準備費用の目安 */
+function AbroadPreview({ cty, mode, ind }: { cty: string; mode: EntryMode; ind: FirmIndId }) {
+  const ctx = game.firmCtx();
+  const c = ctx.cond?.(cty);
+  if (!c) return null;
+  const setup = abroadSetup(FIRM_IND[ind], cty, mode, c);
+  const r = (x: number) => `${x.toFixed(2)}倍`;
+  return (
+    <div class="abroad-prev">
+      {c.blocked && <p class="form-err">{c.blocked}</p>}
+      <dl class="dl two">
+        <div><dt>人件費（日本＝1）</dt><dd>{r(c.wage)}</dd></div><div><dt>賃料</dt><dd>{r(c.rent)}</dd></div>
+        <div><dt>法人税</dt><dd>{c.tax}%</dd></div><div><dt>電力</dt><dd>{r(c.power)}</dd></div>
+        <div><dt>物流費</dt><dd>{r(c.logistics)}</dd></div><div><dt>購買力</dt><dd>{r(c.buying)}</dd></div>
+        <div><dt>市場規模</dt><dd>{r(c.market)}</dd></div><div><dt>成長率</dt><dd>{c.growth.toFixed(1)}%</dd></div>
+        <div><dt>競合</dt><dd>{c.competition}</dd></div><div><dt>為替リスク</dt><dd>{c.fxRisk}</dd></div>
+        <div><dt>政治リスク</dt><dd>{c.politics}</dd></div><div><dt>規制</dt><dd>{c.regulation}</dd></div>
+        <div><dt>インフラ</dt><dd>{c.infra}</dd></div><div><dt>現地の需要</dt><dd>{c.demand}</dd></div>
+      </dl>
+      <p class="small">準備費用の目安 <b>{Math.round(setup / 1e4).toLocaleString('ja-JP')}万円</b>（会社の現金から）</p>
+      <p class="tiny sub">条件はゲーム独自の推定です（リスクは0〜100、高いほど不利）。人件費が安くても、物流・品質管理・規制・需要しだいで利益は変わります。</p>
+    </div>
+  );
+}

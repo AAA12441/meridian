@@ -66,7 +66,7 @@ export function CountryPage({ id }: { id: CountryId }) {
   let cal: CalendarItem[] = wx.calendar(day, 60).filter((x) => x.country === id || (!x.country && ['armelia', 'huaron', 'eisen', 'albion', 'lumiere', 'indra'].includes(id)));
   if (isHome) {
     const IND = { cpi: '消費者物価指数', rate: '金融政策会合', gdp: '四半期GDP' } as const;
-    cal = game.s.economy.scheduled.map((e) => ({ d: e.day, kind: e.kind === 'rate' ? 'cb' : e.kind, country: HOME, title: `瑞穂国 ${IND[e.kind]}`, forecast: e.announced ? `予想 ${e.kind === 'rate' ? (e.forecast === 0 ? '据え置き' : `${e.forecast > 0 ? '+' : ''}${e.forecast.toFixed(2)}%`) : `${e.forecast.toFixed(1)}%`}` : undefined, importance: 2 } as CalendarItem)).sort((a, b) => a.d - b.d);
+    cal = game.s.economy.scheduled.map((e) => ({ d: e.day, kind: e.kind === 'rate' ? 'cb' : e.kind, country: HOME, title: `日本 ${IND[e.kind]}`, forecast: e.announced ? `予想 ${e.kind === 'rate' ? (e.forecast === 0 ? '据え置き' : `${e.forecast > 0 ? '+' : ''}${e.forecast.toFixed(2)}%`) : `${e.forecast.toFixed(1)}%`}` : undefined, importance: 2 } as CalendarItem)).sort((a, b) => a.d - b.d);
   }
 
   return (
@@ -112,7 +112,7 @@ export function CountryPage({ id }: { id: CountryId }) {
               <div><dt>政体</dt><dd class="txt">{d.gov}</dd></div>
               <div><dt>人口</dt><dd>{popFmt(c.pop)}<span class={cls('tiny', toneOf(c.popG))}> {sp(c.popG, 1)}/年</span></dd></div>
               <div><dt>面積</dt><dd>{areaFmt(d.area)}</dd></div>
-              <div><dt>通貨</dt><dd class="txt">{d.ccy.name}（{d.ccy.code}・{d.ccy.sym}）</dd></div>
+              <div><dt>通貨</dt><dd class="txt">{d.ccy.name}（{d.ccy.code}）</dd></div>
               <div><dt>中央銀行</dt><dd class="txt">{d.cb.name}</dd></div>
               <div><dt>金融政策の姿勢</dt><dd class="txt">{STANCE[c.cbStance]}・{d.cb.hawk >= 0.6 ? 'タカ派' : d.cb.hawk <= 0.35 ? 'ハト派' : '中立'}</dd></div>
               <div><dt>次回会合</dt><dd>{relDay(c.nextMeeting)}{c.consensus !== null ? `・予想 ${c.consensus === 0 ? '据え置き' : `${c.consensus > 0 ? '+' : ''}${c.consensus.toFixed(2)}%`}` : ''}</dd></div>

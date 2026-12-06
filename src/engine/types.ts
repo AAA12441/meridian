@@ -53,7 +53,7 @@ export interface Company {
   consensusEps?: number; // 次回決算の市場予想EPS
   earningsDay: number;   // 次回決算日
   lastEps: number;
-  /** 所属国家（未設定は瑞穂国＝国内）。海外企業の株価は円換算で保持し、現地通貨建ては為替で求める */
+  /** 所属国家（未設定は日本＝国内）。海外企業の株価は円換算で保持し、現地通貨建ては為替で求める */
   cty?: import('./wx/types').CountryId;
   /** 所属産業（世界経済エンジンの産業サイクル・サプライチェーンに連動） */
   ind?: import('./wx/types').IndustryId;
@@ -123,6 +123,8 @@ export interface NewsItem {
   /** 世界経済ニュースのカテゴリ・関連国家・関連産業（世界経済エンジンが付与） */
   cat?: import('./wx/types').NewsCat;
   countries?: import('./wx/types').CountryId[];
+  /** v18：関係する国・地域（ISO。追加の国を含む） */
+  isos?: string[];
   inds?: import('./wx/types').IndustryId[];
   /** v19：イベント方式のニュース。重要度（1日常〜5歴史的）・分類・イベントid・テンプレートid・発生原因・影響期間・終了条件・連鎖元・コンビニ関連 */
   sev?: import('./wx/flow/types').Sev;
@@ -204,6 +206,10 @@ export interface Settings {
   home?: { order: string[]; hidden: string[] };
   /** 初めての人向けの案内を閉じたか（v15） */
   guideDone?: boolean;
+  /** v18：お気に入りの国・地域（ISO） */
+  favCountries?: string[];
+  /** v18：実在の国名に切り替えたことの注意を見た */
+  realNotice?: boolean;
   /** v16：重要な出来事で時間を止める範囲（level：all＝重要以上・major＝重大のみ。cats：止める分類） */
   pause?: { level: 'all' | 'major'; cats: { firm: boolean; invest: boolean; world: boolean; career: boolean } };
 }

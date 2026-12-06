@@ -206,7 +206,7 @@ export const EVENT_DEFS: EventDef[] = [
     w: (w) => 0.08 + w.tension * 0.5, where: () => 'armelia',
     setup: (w) => {
       C(w, 'armelia').policies.push({ kind: 'exportban', start: w.last, end: w.last + 480, size: 1, target: 'huaron', ind: 'chipdesign' });
-      return { cause: '先端技術の安全保障上の管理', title: 'アルメリアが先端半導体と製造装置の輸出を規制', body: '最先端の半導体と製造装置の販売に許可が必要になりました。装置メーカーの売上減少と、規制対象国の国産化の加速が見込まれます。', short: '半導体装置株の下落', long: '技術圏の分断と供給網の二重化', countries: ['armelia', 'huaron', 'nederia', 'mizuho'], inds: ['semiequip', 'chipdesign', 'foundry'], strength: 0.5, duration: 480, spread: 0.05, recovery: 0.005, endCond: '規制の緩和' };
+      return { cause: '先端技術の安全保障上の管理', title: 'アメリカが先端半導体と製造装置の輸出を規制', body: '最先端の半導体と製造装置の販売に許可が必要になりました。装置メーカーの売上減少と、規制対象国の国産化の加速が見込まれます。', short: '半導体装置株の下落', long: '技術圏の分断と供給網の二重化', countries: ['armelia', 'huaron', 'nederia', 'mizuho'], inds: ['semiequip', 'chipdesign', 'foundry'], strength: 0.5, duration: 480, spread: 0.05, recovery: 0.005, endCond: '規制の緩和' };
     },
     apply: (w, e, l, a) => { a.ind.semiequip = (a.ind.semiequip ?? 0) - 5 * l; accAdd(a.gapV, 'huaron', -0.006 * l); a.tension += 0.001 * l; } },
   { id: 'trade_deal', name: '新規貿易協定', cat: 'trade', imp: 2, dir: 1, cool: 400,

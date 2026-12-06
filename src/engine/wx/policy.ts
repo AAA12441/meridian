@@ -63,7 +63,7 @@ export interface CbResult { country: CountryId; move: number; consensus: number;
 
 /** 中央銀行の会合（月1回）。会合の5日前に市場予想を作る */
 export function stepCentralBank(w: WxState, c: CountryState, day: number, r: Rng): CbResult | null {
-  if (c.id === HOME) return null; // 国内は既存の金融政策モデル（瑞穂中央銀行）が担当
+  if (c.id === HOME) return null; // 国内は既存の金融政策モデル（日本銀行）が担当
   const d = COUNTRY_MAP[c.id];
   // 緊急対応：金融危機
   if (c.stress > 0.62 && c.cbStance !== 'emergency') {

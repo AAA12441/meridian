@@ -285,4 +285,6 @@ export interface WxState {
   pub?: Partial<Record<CountryId, PubCountry>>;
   /** v12：経済アナリストの見通し */
   analysts?: Analyst[];
+  /** v18：追加の国・地域（177か国・地域の簡易シミュレーション・出来事・国際組織・年次の記録） */
+  lite?: import('./world/lite').LiteState;
 }

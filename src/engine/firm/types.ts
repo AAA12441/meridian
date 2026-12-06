@@ -68,8 +68,10 @@ export interface Loan {
 export interface Segment {
   id: number;
   ind: FirmIndId;
-  /** 国（海外事業）。未設定は国内 */
-  cty?: CountryId;
+  /** 国（海外事業）。未設定は国内。v18：詳細22か国の内部 id か、追加の国・地域の ISO コード */
+  cty?: string;
+  /** v18：海外進出の方法（未設定は従来の現地法人と同じ計算） */
+  mode?: import('./abroad').EntryMode;
   /** 稼働中の拠点（店舗・工場・開発チームなど）と、建設中の拠点 */
   units: number;
   building: { done: number; cost: number }[];

@@ -1,0 +1,469 @@
+// 世界の国・地域（v18）：国のタイル一覧・国の詳細（11分類）・ランキング・国際貿易・経済圏・世界地図
+// 表示する値は詳細22か国・追加の国のどちらも viewsCached()（同じティックの間は使い回し）から読む。
+import { useMemo, useState } from 'preact/hooks';
+import { Search, Star, ArrowRight, Info, X } from 'lucide-preact';
+import { game, hrefOf, rev, settings, setSettings, navigate } from '../../store';
+import { cls } from '../../format';
+import { PhaseTag, sp, pp, toneOf, HBar } from '../../components/wx/util';
+import { PHASE_NAME } from '../../../engine/wx/model';
+import type { Phase } from '../../../engine/wx/types';
+import { REGIONS, REGION_NAME, REGIME_NAME, QUALITY_NAME, DATA_YEAR, DATA_SOURCE, IND_TAG, RES_TAG, RATING_LABEL, flagEmoji, WORLD_MAP, type Region } from '../../../engine/wx/world/registry';
+import { POL_NAME, EXTRA_COMM, ANN_KEYS, type CountryView } from '../../../engine/wx/world/lite';
+import { ORGS, ORG_BASE_YEAR } from '../../../engine/wx/world/orgs';
+import { orgMembers, membershipOf } from '../../../engine/wx/world/run';
+import { GOODS, type Good } from '../../../engine/wx/world/trade';
+import { countryCond, ENTRY_MODES } from '../../../engine/firm/abroad';
+import { INDEX_NAME } from '../../../engine/wx/model';
+
+const views = (): CountryView[] => game.wx.viewsCached();
+const byIso = (iso: string) => views().find((v) => v.iso === iso);
+/** 十億ドル → 読みやすい表記 */
+export function usdB(b: number): string {
+  if (b >= 1000) return `${(b / 1000).toFixed(b >= 10000 ? 1 : 2)}兆ドル`;
+  if (b >= 0.1) return `${Math.round(b * 10).toLocaleString('ja-JP')}億ドル`;
+  return `${Math.round(b * 1000).toLocaleString('ja-JP')}百万ドル`;
+}
+const usdN = (n: number) => `${Math.round(n).toLocaleString('ja-JP')}ドル`;
+const popM = (m: number) => (m >= 100 ? `${(m / 100).toFixed(2)}億人` : m >= 1 ? `${m.toFixed(1)}百万人` : `${Math.round(m * 1000).toLocaleString('ja-JP')}千人`);
+const favs = () => settings.value.favCountries ?? [];
+const toggleFav = (iso: string) => { const f = favs(); setSettings({ favCountries: f.includes(iso) ? f.filter((x) => x !== iso) : [...f, iso] }); };
+const Flg = ({ iso, size = 18 }: { iso: string; size?: number }) => <span class="flag-emoji" role="img" aria-label={`${WORLD_MAP[iso]?.name ?? iso}の国旗`} style={{ fontSize: size }}>{flagEmoji(iso)}</span>;
+export const nationHref = (iso: string) => `/world/n/${iso}`;
+
+// ===================== 国・地域の一覧（タイル） =====================
+const listMemo: { region: Region | 'all' | 'fav'; q: string; sort: 'gdp' | 'g' | 'pop' | 'name' } = { region: 'all', q: '', sort: 'gdp' };
+export function CountriesPage() {
+  rev.value;
+  const [region, setRegion] = useState(listMemo.region);
+  const [q, setQ] = useState(listMemo.q);
+  const [sort, setSort] = useState(listMemo.sort);
+  listMemo.region = region; listMemo.q = q; listMemo.sort = sort;
+  const all = views();
+  const f = favs();
+  const key = q.trim();
+  let list = all.filter((v) => (region === 'all' || (region === 'fav' ? f.includes(v.iso) : v.def.region === region)) && (!key || (v.def.name + v.def.capital + v.iso + v.def.ccy.name).includes(key)));
+  const cmp = sort === 'gdp' ? (a: CountryView, b: CountryView) => b.gdpUsd - a.gdpUsd : sort === 'g' ? (a: CountryView, b: CountryView) => b.growth - a.growth : sort === 'pop' ? (a: CountryView, b: CountryView) => b.pop - a.pop : (a: CountryView, b: CountryView) => a.def.name.localeCompare(b.def.name, 'ja');
+  list = [...list].sort(cmp);
+  const grouped = region === 'all' && !key;
+  return (
+    <div class="stack">
+      <div class="page-head"><div><h1>国・地域</h1><p>{all.length}の国・地域。タイルを押すと経済の詳細を表示します</p></div></div>
+      <label class="more-search"><Search /><input class="input" type="search" placeholder="国名・首都・通貨で探す" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} aria-label="国を探す" /></label>
+      <div class="chips-row" role="group" aria-label="地域">
+        {(['all', 'fav', ...REGIONS] as const).map((r) => <button class={cls('chip', region === r && 'on')} aria-pressed={region === r} onClick={() => setRegion(r)}>{r === 'all' ? 'すべて' : r === 'fav' ? <><Star />お気に入り</> : REGION_NAME[r]}</button>)}
+      </div>
+      <div class="seg" role="group" aria-label="並べ替え">
+        {([['gdp', '経済規模'], ['g', '成長率'], ['pop', '人口'], ['name', '名前']] as const).map(([k, l]) => <button class={sort === k ? 'on' : ''} aria-pressed={sort === k} onClick={() => setSort(k)}>{l}</button>)}
+      </div>
+      {region === 'fav' && !list.length && <p class="small sub">お気に入りはまだありません。国の画面の ☆ で登録できます。</p>}
+      {grouped ? REGIONS.map((r) => {
+        const items = list.filter((v) => v.def.region === r);
+        return items.length ? <section class="more-sec"><h2 class="more-h">{REGION_NAME[r]}<span class="tiny sub">　{items.length}</span></h2><NationTiles items={items} favs={f} /></section> : null;
+      }) : <NationTiles items={list} favs={f} />}
+      <p class="tiny sub">初期の数値は{DATA_YEAR}年の公開統計を参考にした概数で、ゲーム開始後は独自に変化します。出来事はすべて架空の未来です。</p>
+    </div>
+  );
+}
+function NationTiles({ items, favs: fv }: { items: CountryView[]; favs: string[] }) {
+  return (
+    <div class="tiles ntiles">
+      {items.map((v) => (
+        <a class="tile ntile" href={hrefOf(nationHref(v.iso))} onClick={(e) => { e.preventDefault(); navigate(nationHref(v.iso)); }}>
+          <span class="nt-top"><Flg iso={v.iso} size={26} />{fv.includes(v.iso) && <Star class="nt-fav" aria-label="お気に入り" />}</span>
+          <span class="tile-lbl">{v.def.name}</span>
+          <span class="tile-val num">{usdB(v.gdpUsd)}</span>
+          <span class="nt-row"><span class={cls('num small', toneOf(v.growth))}>{sp(v.growth)}</span><PhaseTag p={v.phase} small /></span>
+        </a>
+      ))}
+    </div>
+  );
+}
+
+// ===================== 国の詳細 =====================
+const TABS = [['ov', '概要'], ['eco', '経済指標'], ['ind', '産業'], ['trade', '貿易'], ['res', '資源'], ['fx', '通貨・為替'], ['stk', '株式市場'], ['co', '企業'], ['pol', '政策'], ['news', 'ニュース'], ['abroad', '海外進出']] as const;
+type Tab = typeof TABS[number][0];
+const tabMemo: { tab: Tab } = { tab: 'ov' };
+export function NationPage({ iso }: { iso: string }) {
+  rev.value;
+  const [tab, setTab] = useState<Tab>(tabMemo.tab);
+  tabMemo.tab = tab;
+  const v = byIso(iso);
+  if (!v) return <p class="sub">国・地域が見つかりません。<a href={hrefOf('/world/countries')}>一覧へ</a></p>;
+  const d = v.def;
+  const fav = favs().includes(iso);
+  return (
+    <div class="stack">
+      <div class="page-head nation-head">
+        <div>
+          <h1><Flg iso={iso} size={30} /> {d.name}</h1>
+          <p class="row wrap" style={{ gap: 6 }}><span class="tag">{REGION_NAME[d.region]}</span>{d.kind === 'r' && <span class="tag">経済地域</span>}<PhaseTag p={v.phase} /><span class="tag">首都 {d.capital}</span>{v.detail ? <span class="tag">詳細シミュレーション</span> : <span class="tag">標準・簡易シミュレーション</span>}</p>
+        </div>
+        <button class={cls('btn sm', fav && 'gold')} aria-pressed={fav} onClick={() => toggleFav(iso)}><Star />{fav ? 'お気に入り' : 'お気に入りに追加'}</button>
+      </div>
+      <nav class="wx-tabs" aria-label="国の情報">{TABS.map(([k, l]) => <button class={cls(tab === k && 'on')} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>{l}</button>)}</nav>
+      {tab === 'ov' && <NOverview v={v} />}
+      {tab === 'eco' && <NEconomy v={v} />}
+      {tab === 'ind' && <NIndustry v={v} />}
+      {tab === 'trade' && <NTrade v={v} />}
+      {tab === 'res' && <NResources v={v} />}
+      {tab === 'fx' && <NFx v={v} />}
+      {tab === 'stk' && <NStock v={v} />}
+      {tab === 'co' && <NCompanies v={v} />}
+      {tab === 'pol' && <NPolicy v={v} />}
+      {tab === 'news' && <NNews v={v} />}
+      {tab === 'abroad' && <NAbroad v={v} />}
+      <p class="tiny sub"><Info size={12} /> 初期値：{QUALITY_NAME[d.q]}（{DATA_YEAR}年・{DATA_SOURCE}）。「推定」と書いた値はゲーム独自の計算です。ゲーム内の出来事はすべて架空の未来です。</p>
+    </div>
+  );
+}
+
+function KTile({ l, v, sub, tone }: { l: string; v: string; sub?: string; tone?: string }) {
+  return <div class="ktile"><span class="tiny sub">{l}</span><b class={cls('num', tone)}>{v}</b>{sub && <span class="tiny sub">{sub}</span>}</div>;
+}
+function NOverview({ v }: { v: CountryView }) {
+  const d = v.def;
+  const mem = membershipOf(game.wx.w.lite, v.iso);
+  return (
+    <>
+      <div class="ktiles">
+        <KTile l="名目GDP" v={usdB(v.gdpUsd)} sub={`初期 ${usdB(d.gdpUsd)}`} />
+        <KTile l="一人当たりGDP" v={usdN(v.gdpPc)} />
+        <KTile l="経済成長率" v={sp(v.growth)} tone={toneOf(v.growth)} />
+        <KTile l="インフレ率" v={pp(v.infl)} />
+        <KTile l="失業率" v={pp(v.unemp)} />
+        <KTile l="政策金利" v={pp(v.rate, 2)} />
+        <KTile l="人口" v={popM(v.pop)} sub={`増加率 ${sp(v.popG, 2)}`} />
+        <KTile l="景気" v={PHASE_NAME[v.phase as Phase]} />
+      </div>
+      <section class="panel"><div class="panel-head"><h2>主な産業</h2></div><div class="panel-body row wrap" style={{ gap: 6 }}>{d.inds.map((t) => <span class="tag">{IND_TAG[t] ?? t}</span>)}{d.res.map((t) => <span class="tag">{RES_TAG[t] ?? t}</span>)}</div></section>
+      {mem.length > 0 && <section class="panel"><div class="panel-head"><h2>加盟している経済圏・国際組織</h2></div><div class="panel-body row wrap" style={{ gap: 6 }}>{mem.map((id) => <a class="tag" href={hrefOf('/world/orgs')}>{ORGS.find((o) => o.id === id)?.name}</a>)}</div></section>}
+      {v.detail && <a class="btn block" href={hrefOf(`/world/country/${v.detail}`)}>詳しい経済指標・中央銀行・アナリスト予想を見る<ArrowRight /></a>}
+    </>
+  );
+}
+function NEconomy({ v }: { v: CountryView }) {
+  const d = v.def;
+  const rows: [string, string, boolean?][] = [
+    ['人口', popM(v.pop)], ['人口増加率', sp(v.popG, 2)], ['労働人口（推定）', popM(d.labor * v.pop / Math.max(0.001, d.pop)), true],
+    ['名目GDP', usdB(v.gdpUsd)], ['一人当たりGDP', usdN(v.gdpPc)], ['経済成長率', sp(v.growth)], ['インフレ率', pp(v.infl)], ['失業率', pp(v.unemp)], ['政策金利', pp(v.rate, 2)],
+    ['政府債務（GDP比）', pp(v.debt, 0)], ['財政収支（GDP比）', sp(v.deficit)], ['輸出額（年率）', usdB(v.exp)], ['輸入額（年率）', usdB(v.imp)], ['貿易収支', `${v.tb >= 0 ? '+' : '−'}${usdB(Math.abs(v.tb))}`],
+    ['平均賃金（年・推定）', usdN(v.wage), true], ['消費水準（一人当たり・推定）', usdN(d.consume * v.gdpPc / Math.max(1, d.gdpPc)), true],
+    ['技術力（推定）', `${Math.round(v.tech)} / 100`, true], ['インフラ整備（推定）', `${Math.round(v.infra)} / 100`, true], ['政治的安定性（推定）', `${Math.round(v.stab)} / 100`, true],
+    ['信用格付け', RATING_LABEL[Math.max(0, Math.min(9, Math.round(v.rating)))]], ['外国企業の参入難易度（推定）', `${v.entry} / 100`, true], ['法人税率', pp(d.tax, 1)],
+    ['市場規模（GDP・米ドル）', usdB(v.gdpUsd)], ['対内直接投資（年率・推定）', usdB(v.fdi), true],
+  ];
+  return <section class="panel"><dl class="dl one nation-dl">{rows.map(([k, val, est]) => <div><dt>{k}{est && <span class="est">推定</span>}</dt><dd class="num">{val}</dd></div>)}</dl></section>;
+}
+function NIndustry({ v }: { v: CountryView }) {
+  const d = v.def;
+  return (
+    <section class="panel"><div class="panel-head"><h2>産業の特徴</h2></div>
+      <div class="panel-body stack" style={{ gap: 8 }}>
+        <div class="row wrap" style={{ gap: 6 }}>{d.inds.map((t) => <span class="tag">{IND_TAG[t] ?? t}</span>)}</div>
+        <p class="small sub">技術力 {Math.round(v.tech)}・インフラ {Math.round(v.infra)}。技術力は研究・外国企業の投資・インフラで年ごとに上がり、産業の構成も長い時間をかけて変わります。</p>
+        {v.detail && <p class="small"><a href={hrefOf(`/world/country/${v.detail}`)}>産業別の世界シェアを見る</a></p>}
+      </div>
+    </section>
+  );
+}
+function NTrade({ v }: { v: CountryView }) {
+  const t = game.wx.tradeNow().country[v.iso];
+  if (!t) return <p class="sub">貿易のデータがありません。</p>;
+  const top = (m: Partial<Record<Good, number>>) => Object.entries(m).filter(([, x]) => (x ?? 0) > 0).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).slice(0, 8) as [Good, number][];
+  const ex = top(t.xg), im = top(t.mg);
+  const mx = Math.max(1, ...ex.map((e) => e[1]), ...im.map((e) => e[1]));
+  const nm = (g: Good) => GOODS.find((x) => x.id === g)?.name ?? g;
+  return (
+    <div class="grid g-12">
+      <section class="panel span-6"><div class="panel-head"><h2>主な輸出品</h2><span class="tiny sub">合計 {usdB(t.x)}</span></div><ul class="rank-list">{ex.map(([g, x]) => <li><span>{nm(g)}</span><HBar v={x} max={mx} /><b class="num">{usdB(x)}</b></li>)}</ul></section>
+      <section class="panel span-6"><div class="panel-head"><h2>主な輸入品</h2><span class="tiny sub">合計 {usdB(t.m)}</span></div><ul class="rank-list">{im.map(([g, x]) => <li><span>{nm(g)}</span><HBar v={x} max={mx} color="var(--blue)" /><b class="num">{usdB(x)}</b></li>)}</ul></section>
+      <p class="tiny sub span-12">品目ごとに世界の輸入の合計が輸出の合計と等しくなるよう計算しています（月1回）。</p>
+    </div>
+  );
+}
+function NResources({ v }: { v: CountryView }) {
+  const d = v.def;
+  if (!d.res.length) return <p class="sub">目立った天然資源はありません。輸入に頼る資源の価格の影響を受けます。</p>;
+  const w = game.wx.w;
+  const price = (r: string) => { const c = w.comms.find((x) => x.id === r); if (c) return `${(c.price / c.base * 100).toFixed(0)}`; const e = w.lite?.comm.find((x) => x.id === r); return e ? `${(e.p / e.base * 100).toFixed(0)}` : '—'; };
+  return <section class="panel"><div class="panel-head"><h2>天然資源</h2><span class="tiny sub">価格は基準＝100</span></div><ul class="rank-list">{d.res.map((r) => <li><span>{RES_TAG[r] ?? r}</span><span /><b class="num">{price(r)}</b></li>)}</ul><p class="tiny sub panel-body">資源の価格が上がると、この国の輸出・景気・通貨にはプラスに働きます。鉱山の枯渇や新しい発見の出来事でも変化します。</p></section>;
+}
+function NFx({ v }: { v: CountryView }) {
+  const d = v.def;
+  const ch = (v.fxPerUsd / d.perUsd - 1) * 100;
+  return (
+    <section class="panel"><dl class="dl one nation-dl">
+      <div><dt>通貨</dt><dd>{d.ccy.name}（{d.ccy.code}）</dd></div>
+      <div><dt>為替制度</dt><dd>{REGIME_NAME[d.regime]}</dd></div>
+      <div><dt>1米ドル</dt><dd class="num">{v.fxPerUsd >= 100 ? Math.round(v.fxPerUsd).toLocaleString('ja-JP') : v.fxPerUsd.toFixed(3)} {d.ccy.code}</dd></div>
+      <div><dt>1{d.ccy.code}</dt><dd class="num">{v.fxYen >= 1 ? v.fxYen.toFixed(2) : v.fxYen.toPrecision(3)}円</dd></div>
+      <div><dt>ゲーム開始からの変化（対米ドル）</dt><dd class={cls('num', toneOf(-ch))}>{ch >= 0 ? `${ch.toFixed(1)}%の通貨安` : `${(-ch).toFixed(1)}%の通貨高`}</dd></div>
+    </dl><p class="tiny sub panel-body">為替は政策金利・物価・成長・貿易収支・外国からの投資・政治の安定・格付け・資源価格・出来事で動きます。固定相場の国は、切り下げの出来事のときだけ大きく動きます。海外の株・事業の円換算の価値も、この為替で変わります。</p></section>
+  );
+}
+function NStock({ v }: { v: CountryView }) {
+  const d = v.def;
+  if (d.mkt === 0) return <p class="sub">この国には（ゲーム内で扱う）株式市場がありません。</p>;
+  const tier = d.mkt === 3 ? '先進国市場' : d.mkt === 2 ? '新興国市場' : '外国人の参入が難しい・小規模な市場';
+  return (
+    <section class="panel"><dl class="dl one nation-dl">
+      <div><dt>市場の区分</dt><dd>{tier}</dd></div>
+      <div><dt>株価指数</dt><dd class="num">{v.detail ? INDEX_NAME[v.detail] + ' ' : ''}{Math.round(v.stk).toLocaleString('ja-JP')}</dd></div>
+      <div><dt>最近1年の騰落率</dt><dd class={cls('num', toneOf(v.stkYtd))}>{sp(v.stkYtd)}</dd></div>
+      <div><dt>株式市場の規模（推定）</dt><dd class="num">{usdB(v.mktCap)}</dd></div>
+    </dl>{!v.detail && <p class="tiny sub panel-body">この国の個別の銘柄はゲームでは売買できません（指数のみ）。地域・新興国・全世界型のインデックスファンドを通じて、関連する企業に投資できます。</p>}</section>
+  );
+}
+function NCompanies({ v }: { v: CountryView }) {
+  const cos = v.detail ? game.s.companies.filter((c) => (c.cty ?? 'mizuho') === v.detail && c.status !== 'delisted').sort((a, b) => b.price * b.shares - a.price * a.shares).slice(0, 15) : [];
+  const segs = game.firm.active().flatMap((f) => f.segs.filter((s) => s.cty && (s.cty === v.iso || s.cty === v.detail)).map((s) => ({ f, s })));
+  return (
+    <div class="stack">
+      {segs.length > 0 && <section class="panel"><div class="panel-head"><h2>あなたの会社の事業</h2></div><ul class="rank-list">{segs.map(({ f, s }) => <li><a href={hrefOf(`/firm/${f.id}/biz`)}>{f.name}</a><span class="tiny sub">{s.units}拠点</span><b class="num">{Math.round(s.rev30 / 1e4).toLocaleString('ja-JP')}万円/月</b></li>)}</ul></section>}
+      {cos.length ? <section class="panel"><div class="panel-head"><h2>上場企業（時価総額順）</h2></div><ul class="rank-list">{cos.map((c) => <li><a href={hrefOf(`/stock/${c.id}`)}>{c.name}</a><span class="tiny sub">{c.ticker}</span><span /></li>)}</ul></section> : <p class="sub small">ゲームで売買できるこの国の企業はありません。</p>}
+    </div>
+  );
+}
+function NPolicy({ v }: { v: CountryView }) {
+  const L = game.wx.w.lite;
+  const sanc = L?.sanc[v.iso];
+  const detailPol = v.detail ? game.wx.country(v.detail).policies : [];
+  return (
+    <section class="panel"><dl class="dl one nation-dl">
+      <div><dt>政策金利</dt><dd class="num">{pp(v.rate, 2)}</dd></div>
+      <div><dt>為替制度</dt><dd>{REGIME_NAME[v.def.regime]}</dd></div>
+      {sanc && <div><dt>経済制裁</dt><dd class="down">対象（ゲーム内の架空の出来事）</dd></div>}
+    </dl>
+      <div class="panel-body">
+        <h3 class="small">実施中の政策</h3>
+        {v.pol.length || detailPol.length ? <ul class="rank-list">{v.pol.filter((p) => p.until >= game.day).map((p) => <li><span>{POL_NAME[p.k]}</span><span class="tiny sub">あと{Math.max(0, Math.round((p.until - game.day) / 20))}か月</span><span /></li>)}{detailPol.filter((p) => p.end >= game.day).map((p) => <li><span>{p.kind}</span><span class="tiny sub">あと{Math.max(0, Math.round((p.end - game.day) / 20))}か月</span><span /></li>)}</ul> : <p class="small sub">特にありません。</p>}
+        <p class="tiny sub">政府と中央銀行は景気・物価・債務・雇用に応じて自動で政策を選びます。景気刺激策は成長を押し上げる一方、物価と債務を増やすなど、短期と長期で効果が異なります。</p>
+      </div>
+    </section>
+  );
+}
+function NNews({ v }: { v: CountryView }) {
+  const L = game.wx.w.lite;
+  const ev = (L?.ev ?? []).filter((e) => e.iso === v.iso).slice(-15).reverse();
+  const news = game.s.news.filter((n) => n.isos?.includes(v.iso) || (v.detail && n.countries?.includes(v.detail))).slice(0, 15);
+  return (
+    <div class="stack">
+      <p class="tiny sub">ゲーム内の架空の出来事です。現実のニュースではありません。</p>
+      {ev.length > 0 && <section class="panel"><div class="panel-head"><h2>この国の出来事</h2></div><ul class="ev-list">{ev.map((e) => <li class={e.tone}><b>{e.title}</b><p class="small sub">{e.body}</p><span class="tiny sub">{Math.floor(e.d / 240) + 1}年目{e.until >= game.day ? '・影響が続いています' : ''}</span></li>)}</ul></section>}
+      {news.length > 0 && <section class="panel"><div class="panel-head"><h2>ニュース</h2></div><ul class="ev-list">{news.map((n) => <li class={n.tone}><b>{n.title}</b></li>)}</ul></section>}
+      {!ev.length && !news.length && <p class="sub">最近の出来事はありません。</p>}
+    </div>
+  );
+}
+function NAbroad({ v }: { v: CountryView }) {
+  const jp = byIso('JP')!;
+  const c = countryCond(v, jp, !!game.wx.w.lite?.sanc[v.iso]);
+  const r = (x: number) => `${x.toFixed(2)}倍`;
+  const rows: [string, string][] = [
+    ['人件費（日本＝1）', r(c.wage)], ['土地・賃料（日本＝1）', r(c.rent)], ['法人税率', pp(c.tax, 1)], ['電力料金（日本＝1）', r(c.power)], ['物流費（日本＝1）', r(c.logistics)],
+    ['消費者の購買力（日本＝1）', r(c.buying)], ['市場規模（日本＝1）', r(c.market)], ['経済成長率', sp(c.growth)], ['競合の強さ', `${c.competition} / 100`],
+    ['為替リスク', `${c.fxRisk} / 100`], ['政治的リスク', `${c.politics} / 100`], ['外国企業への規制', `${c.regulation} / 100`], ['インフラ整備', `${c.infra} / 100`], ['現地の需要', `${c.demand} / 100`],
+  ];
+  return (
+    <div class="stack">
+      {c.blocked ? <p class="form-err">{c.blocked}</p> : <p class="small sub">会社の「事業・投資」の画面から、この国に進出できます（{ENTRY_MODES.filter((m) => !m.soon).map((m) => m.name).join('・')}）。人件費が安くても、物流・品質管理・規制・需要しだいで利益は変わります。</p>}
+      <section class="panel"><div class="panel-head"><h2>進出の条件（推定）</h2></div><dl class="dl one nation-dl">{rows.map(([k, val]) => <div><dt>{k}</dt><dd class="num">{val}</dd></div>)}</dl></section>
+      {game.firm.active().length > 0 && !c.blocked && <a class="btn gold block" href={hrefOf(`/firm/${game.firm.active()[0].id}/biz`)}>会社の事業の画面へ<ArrowRight /></a>}
+    </div>
+  );
+}
+
+// ===================== ランキング =====================
+const METRICS: { k: typeof ANN_KEYS[number]; l: string; f: (v: CountryView) => number; fmt: (x: number) => string; asc?: boolean }[] = [
+  { k: 'gdp', l: 'GDP', f: (v) => v.gdpUsd, fmt: usdB },
+  { k: 'pc', l: '一人当たりGDP', f: (v) => v.gdpPc, fmt: usdN },
+  { k: 'g', l: '経済成長率', f: (v) => v.growth, fmt: (x) => sp(x) },
+  { k: 'pop', l: '人口', f: (v) => v.pop, fmt: popM },
+  { k: 'exp', l: '輸出額', f: (v) => v.exp, fmt: usdB },
+  { k: 'tech', l: '技術力（推定）', f: (v) => v.tech, fmt: (x) => x.toFixed(0) },
+  { k: 'mkt', l: '株式市場の規模（推定）', f: (v) => v.mktCap, fmt: usdB },
+  { k: 'wage', l: '平均賃金（推定）', f: (v) => v.wage, fmt: usdN },
+  { k: 'infl', l: 'インフレ率', f: (v) => v.infl, fmt: (x) => pp(x) },
+  { k: 'fdi', l: '外国からの投資額（推定）', f: (v) => v.fdi, fmt: usdB },
+  { k: 'debt', l: '政府債務（GDP比）', f: (v) => v.debt, fmt: (x) => pp(x, 0) },
+];
+const rankMemo: { m: string; p: number; ind: string } = { m: 'gdp', p: 0, ind: '' };
+export function RankingPage() {
+  rev.value;
+  const [m, setM] = useState(rankMemo.m);
+  const [p, setP] = useState(rankMemo.p);
+  const [ind, setInd] = useState(rankMemo.ind);
+  rankMemo.m = m; rankMemo.p = p; rankMemo.ind = ind;
+  const all = views();
+  const ann = game.wx.w.lite?.ann ?? [];
+  const nowYear = ann.length ? ann[ann.length - 1].y : 0;
+  const past = p > 0 ? [...ann].reverse().find((a) => a.y <= nowYear - p) : undefined;
+  if (m === 'ind') {
+    const tags = Object.keys(IND_TAG);
+    const sel = ind || 'semi';
+    const list = all.filter((v) => v.def.inds.includes(sel)).sort((a, b) => b.gdpUsd * (1 + b.tech / 100) - a.gdpUsd * (1 + a.tech / 100));
+    return (
+      <div class="stack">
+        <RankHead m={m} setM={setM} p={p} setP={setP} />
+        <div class="chips-row">{tags.map((t) => <button class={cls('chip', sel === t && 'on')} onClick={() => setInd(t)}>{IND_TAG[t]}</button>)}</div>
+        <ol class="rank-ol">{list.slice(0, 40).map((v, i) => <li><span class="rk">{i + 1}</span><a href={hrefOf(nationHref(v.iso))}><Flg iso={v.iso} />{v.def.name}</a><b class="num">{usdB(v.gdpUsd)}</b></li>)}</ol>
+        <p class="tiny sub">その産業を主要産業に持つ国を、経済規模と技術力で並べています（推定）。</p>
+      </div>
+    );
+  }
+  const M = METRICS.find((x) => x.k === m)!;
+  const idx = ANN_KEYS.indexOf(M.k);
+  const sorted = [...all].sort((a, b) => M.f(b) - M.f(a));
+  const pastRank: Record<string, number> = {};
+  if (past) Object.entries(past.v).sort((a, b) => b[1][idx] - a[1][idx]).forEach(([iso], i) => { pastRank[iso] = i + 1; });
+  return (
+    <div class="stack">
+      <RankHead m={m} setM={setM} p={p} setP={setP} />
+      {p > 0 && past && past.y !== nowYear - p && <p class="tiny sub">{past.y}年目の記録と比べています（古い記録は5年ごとに残しています）。</p>}
+      {p > 0 && !past && <p class="small sub">{p}年前の記録はまだありません（記録は1年ごと。ゲーム内で年が進むと比較できます）。</p>}
+      <ol class="rank-ol">
+        {sorted.slice(0, 60).map((v, i) => {
+          const pr = pastRank[v.iso];
+          const pv = past?.v[v.iso]?.[idx];
+          return (
+            <li>
+              <span class="rk">{i + 1}</span>
+              <a href={hrefOf(nationHref(v.iso))}><Flg iso={v.iso} />{v.def.name}</a>
+              <b class="num">{M.fmt(M.f(v))}</b>
+              {past && <span class={cls('tiny num', pr ? toneOf(pr - (i + 1)) : '')}>{pr ? (pr === i + 1 ? '→' : pr > i + 1 ? `▲${pr - i - 1}` : `▼${i + 1 - pr}`) : '—'}{pv !== undefined ? ` ${M.fmt(pv)}` : ''}</span>}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+function RankHead({ m, setM, p, setP }: { m: string; setM: (x: string) => void; p: number; setP: (x: number) => void }) {
+  return (
+    <>
+      <div class="page-head"><div><h1>世界経済ランキング</h1><p>ゲーム内の時間とともに順位が変わります</p></div></div>
+      <div class="chips-row">{METRICS.map((x) => <button class={cls('chip', m === x.k && 'on')} onClick={() => setM(x.k)}>{x.l}</button>)}<button class={cls('chip', m === 'ind' && 'on')} onClick={() => setM('ind')}>主要産業別</button></div>
+      {m !== 'ind' && <div class="seg" role="group" aria-label="比較">{[[0, '現在'], [1, '1年前と比較'], [5, '5年前'], [10, '10年前'], [20, '20年前']].map(([k, l]) => <button class={p === k ? 'on' : ''} onClick={() => setP(k as number)}>{l}</button>)}</div>}
+    </>
+  );
+}
+
+// ===================== 国際貿易 =====================
+export function TradePage() {
+  rev.value;
+  const t = game.wx.tradeNow();
+  const [open, setOpen] = useState<Good | null>(null);
+  const w = game.wx.w;
+  return (
+    <div class="stack">
+      <div class="page-head"><div><h1>国際貿易</h1><p>22品目の輸出国・輸入国・取引額・価格。品目ごとに輸入の合計＝輸出の合計（月1回の計算）</p></div></div>
+      <section class="panel">
+        <ul class="trade-list">
+          {GOODS.map((g) => {
+            const x = t.goods[g.id];
+            return (
+              <li>
+                <button class="trade-row" aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? null : g.id)}>
+                  <span>{g.name}</span><b class="num">{usdB(x.total)}</b><span class={cls('num small', toneOf(x.price - 100))}>{x.price.toFixed(0)}</span>
+                  <span class="trade-flags">{x.exporters.slice(0, 3).map(([iso]) => <Flg iso={iso} size={14} />)}</span>
+                </button>
+                {open === g.id && (
+                  <div class="trade-detail grid g-12">
+                    <div class="span-6"><h3 class="small">輸出国</h3><ol class="rank-ol">{x.exporters.map(([iso, val], i) => <li><span class="rk">{i + 1}</span><a href={hrefOf(nationHref(iso))}><Flg iso={iso} />{WORLD_MAP[iso]?.name}</a><b class="num">{usdB(val)}</b></li>)}</ol></div>
+                    <div class="span-6"><h3 class="small">輸入国</h3><ol class="rank-ol">{x.importers.map(([iso, val], i) => <li><span class="rk">{i + 1}</span><a href={hrefOf(nationHref(iso))}><Flg iso={iso} />{WORLD_MAP[iso]?.name}</a><b class="num">{usdB(val)}</b></li>)}</ol></div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <p class="tiny sub panel-body">価格は基準＝100。追加の品目：{EXTRA_COMM.map((c) => `${c.name} ${Math.round((w.lite?.comm.find((x) => x.id === c.id)?.p ?? c.base)).toLocaleString('ja-JP')}${c.unit}`).join('・')}</p>
+      </section>
+    </div>
+  );
+}
+
+// ===================== 経済圏・国際組織 =====================
+export function OrgsPage() {
+  rev.value;
+  const L = game.wx.w.lite;
+  const [open, setOpen] = useState<string | null>(null);
+  const recent = (L?.ev ?? []).filter((e) => e.org).slice(-12).reverse();
+  return (
+    <div class="stack">
+      <div class="page-head"><div><h1>経済圏・国際組織</h1><p>加盟国は{ORG_BASE_YEAR}年末の公開情報を基準に、ゲーム内の新規加盟などで変化します</p></div></div>
+      <div class="tiles">
+        {ORGS.map((o) => {
+          const mem = orgMembers(L, o.id);
+          return <button class={cls('tile', open === o.id && 'on')} onClick={() => setOpen(open === o.id ? null : o.id)} aria-expanded={open === o.id}><span class="tile-lbl">{o.name}</span><span class="tiny sub">{o.full}</span><span class="tile-val num">{mem.length}か国・地域</span></button>;
+        })}
+      </div>
+      {open && (() => {
+        const o = ORGS.find((x) => x.id === open)!;
+        const mem = orgMembers(L, o.id);
+        return <section class="panel"><div class="panel-head"><h2>{o.name}（{o.full}）</h2><button class="icon-btn" onClick={() => setOpen(null)} aria-label="閉じる"><X /></button></div><div class="panel-body stack" style={{ gap: 8 }}><p class="small">{o.desc}</p><div class="org-members">{mem.map((iso) => <a href={hrefOf(nationHref(iso))}><Flg iso={iso} size={16} />{WORLD_MAP[iso]?.name ?? iso}</a>)}</div></div></section>;
+      })()}
+      <section class="panel"><div class="panel-head"><h2>最近の組織の出来事</h2><span class="tiny sub">ゲーム内の架空の出来事</span></div>
+        {recent.length ? <ul class="ev-list">{recent.map((e) => <li class={e.tone}><b>{e.title}</b><span class="tiny sub">{Math.floor(e.d / 240) + 1}年目</span></li>)}</ul> : <p class="small sub panel-body">まだありません。</p>}
+      </section>
+    </div>
+  );
+}
+
+// ===================== 世界地図（緯度・経度に国を配置する軽量の地図） =====================
+type MapMode = 'gdp' | 'g' | 'infl' | 'u' | 'pop' | 'stk' | 'phase' | 'mine' | 'ev';
+const MODES: [MapMode, string][] = [['gdp', 'GDP'], ['g', '経済成長率'], ['infl', 'インフレ率'], ['u', '失業率'], ['pop', '人口'], ['stk', '株価の騰落率'], ['phase', '景気'], ['mine', '自社の進出'], ['ev', '出来事']];
+const PH_COL: Record<string, string> = { recovery: '#6fb4d6', expansion: '#3aa76d', boom: '#1f8a4c', overheat: '#e0a030', bubble: '#d0603a', slowdown: '#b9a35a', recession: '#d07a3a', depression: '#c0392b', crisis: '#8e1b2b' };
+const scale = (x: number, lo: number, hi: number) => Math.max(0, Math.min(1, (x - lo) / (hi - lo)));
+const ramp = (t: number, neg = false) => neg ? `hsl(${Math.round(130 - t * 130)} 60% ${Math.round(48 - t * 6)}%)` : `hsl(${Math.round(210 - t * 170)} 65% ${Math.round(55 - t * 10)}%)`;
+export function RealMapPage() {
+  rev.value;
+  const [mode, setMode] = useState<MapMode>('gdp');
+  const [sel, setSel] = useState<string | null>(null);
+  const all = views();
+  const mine = useMemo(() => new Set(game.wx.activeIsos()), [rev.value]);
+  const evIsos = new Set((game.wx.w.lite?.ev ?? []).filter((e) => e.until >= game.day).map((e) => e.iso));
+  const colorOf = (v: CountryView) => {
+    switch (mode) {
+      case 'gdp': return ramp(scale(Math.log10(Math.max(0.01, v.gdpUsd)), 0, 4.5));
+      case 'g': return ramp(scale(v.growth, -3, 7), false);
+      case 'infl': return ramp(scale(v.infl, 0, 15), true);
+      case 'u': return ramp(scale(v.unemp, 2, 20), true);
+      case 'pop': return ramp(scale(Math.log10(Math.max(0.01, v.pop)), -1, 3.2));
+      case 'stk': return v.stk > 0 ? ramp(scale(v.stkYtd, -25, 35)) : '#8a93a0';
+      case 'phase': return PH_COL[v.phase] ?? '#999';
+      case 'mine': return mine.has(v.iso) || v.iso === 'JP' ? '#d4a017' : '#9aa4b0';
+      case 'ev': return evIsos.has(v.iso) ? '#d0603a' : '#9aa4b0';
+    }
+  };
+  const valOf = (v: CountryView) => mode === 'gdp' ? usdB(v.gdpUsd) : mode === 'g' ? sp(v.growth) : mode === 'infl' ? pp(v.infl) : mode === 'u' ? pp(v.unemp) : mode === 'pop' ? popM(v.pop) : mode === 'stk' ? (v.stk > 0 ? sp(v.stkYtd) : '市場なし') : mode === 'phase' ? PHASE_NAME[v.phase as Phase] : mode === 'mine' ? (mine.has(v.iso) ? '進出中' : v.iso === 'JP' ? '本拠地' : '—') : evIsos.has(v.iso) ? '出来事あり' : '—';
+  const W = 1000, H = 400; // 南緯58度〜北緯80度（人の住む範囲）を表示
+  const px = (lon: number) => (lon + 180) / 360 * W, py = (lat: number) => (80 - lat) / 138 * H;
+  const s = sel ? all.find((v) => v.iso === sel) : null;
+  return (
+    <div class="stack">
+      <div class="page-head"><div><h1>世界地図</h1><p>国・地域の位置（緯度・経度）に円を置いた軽量の地図です。円を押すとその国の概要を表示します</p></div></div>
+      <div class="chips-row" role="tablist" aria-label="表示モード">{MODES.map(([k, l]) => <button role="tab" aria-selected={mode === k} class={cls('chip', mode === k && 'on')} onClick={() => setMode(k)}>{l}</button>)}</div>
+      <section class="panel realmap-wrap">
+        <svg viewBox={`0 0 ${W} ${H}`} class="realmap" role="img" aria-label="世界地図">
+          <rect x="0" y="0" width={W} height={H} fill="var(--panel-2)" />
+          {[-30, 0, 30, 60].map((lat) => <line x1="0" x2={W} y1={py(lat)} y2={py(lat)} stroke="var(--line)" stroke-dasharray={lat === 0 ? '' : '3 5'} />)}
+          {[-120, -60, 0, 60, 120].map((lon) => <line y1="0" y2={H} x1={px(lon)} x2={px(lon)} stroke="var(--line)" stroke-dasharray="3 5" />)}
+          {[...all].sort((a, b) => b.gdpUsd - a.gdpUsd).map((v) => {
+            const r = Math.max(3.2, Math.min(34, Math.sqrt(Math.max(0.05, v.gdpUsd)) * 0.42));
+            return <circle cx={px(v.def.lon)} cy={py(v.def.lat)} r={r} fill={colorOf(v)} fill-opacity={sel && sel !== v.iso ? 0.45 : 0.85} stroke={sel === v.iso ? 'var(--text)' : 'var(--panel)'} stroke-width={sel === v.iso ? 2.5 : 0.8} onClick={() => setSel(sel === v.iso ? null : v.iso)} style={{ cursor: 'pointer' }}><title>{v.def.name}：{valOf(v)}</title></circle>;
+          })}
+        </svg>
+      </section>
+      {s ? (
+        <section class="panel">
+          <div class="panel-head"><h2><Flg iso={s.iso} size={20} /> {s.def.name}</h2><button class="icon-btn" onClick={() => setSel(null)} aria-label="選択を解除"><X /></button></div>
+          <div class="panel-body stack" style={{ gap: 8 }}>
+            <div class="ktiles"><KTile l="GDP" v={usdB(s.gdpUsd)} /><KTile l="成長率" v={sp(s.growth)} tone={toneOf(s.growth)} /><KTile l="インフレ率" v={pp(s.infl)} /><KTile l="景気" v={PHASE_NAME[s.phase as Phase]} /></div>
+            <a class="btn gold block" href={hrefOf(nationHref(s.iso))}>この国の詳細を見る<ArrowRight /></a>
+          </div>
+        </section>
+      ) : <p class="tiny sub">円の大きさは経済規模（GDP）。色は選んだ表示モードの値です。</p>}
+    </div>
+  );
+}

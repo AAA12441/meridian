@@ -386,6 +386,7 @@ export async function startInSlot(n: number, startCash: number, difficulty: Diff
   if (n !== currentSlot()) { saveLocalSync(game.s); await saveGame(game.s, true); setSlot(n); }
   slotNow.value = n;
   startPicker.value = null;
+  if (!settings.value.realNotice) setSettings({ realNotice: true });
   await newGame(difficulty, scenario, startCash);
 }
 

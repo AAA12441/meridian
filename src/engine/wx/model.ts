@@ -22,10 +22,11 @@ export const PHASE_TONE: Record<Phase, 'pos' | 'neg' | 'neu'> = {
 
 /** 株価指数の名称と初期値 */
 export const INDEX_NAME: Record<CountryId, string> = {
-  mizuho: 'MERIDIAN総合', armelia: 'アルメリア500', huaron: '龍京総合', eisen: 'アイゼン40', albion: 'ロンディニア100', lumiere: 'リュミエール40',
-  indra: 'インドラ50', hanseong: 'ハンソン総合', suikai: '翠海加権', volga: 'ヴォルガ指数', alzahra: 'ザハル全株', ocia: 'オーシア200',
-  maplia: 'メープル総合', verde: 'ヴェルデ指数', meridia: 'メリディアン30', hekinan: '碧南指数', nusalia: 'ヌサ総合', alpina: 'アルプ20',
-  nederia: 'ネーデ25', norvia: 'オスヴィク全株', kalahari: 'カラハリ40', aztelia: 'アズテカ35',
+  // ゲーム独自の指数名（実在の株価指数の名称・商標は使わない）
+  mizuho: 'MERIDIAN総合', armelia: 'アメリカ大型株500', huaron: '中国本土総合', eisen: 'ドイツ株40', albion: 'イギリス株100', lumiere: 'フランス株40',
+  indra: 'インド株50', hanseong: '韓国総合', suikai: '台湾加権', volga: 'ロシア株指数', alzahra: 'サウジ全株', ocia: 'オーストラリア株200',
+  maplia: 'カナダ総合', verde: 'ブラジル株指数', meridia: 'シンガポール株30', hekinan: 'ベトナム株指数', nusalia: 'インドネシア総合', alpina: 'スイス株20',
+  nederia: 'オランダ株25', norvia: 'ノルウェー全株', kalahari: '南アフリカ株40', aztelia: 'メキシコ株35',
 };
 const INDEX_START: Record<CountryId, number> = {
   mizuho: 1000, armelia: 5200, huaron: 3100, eisen: 18000, albion: 8100, lumiere: 7500, indra: 22000, hanseong: 2600, suikai: 21000, volga: 3000,

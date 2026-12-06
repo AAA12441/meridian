@@ -1,6 +1,10 @@
 // 世界経済エンジン（WorldEconomy）：国家・中央銀行・政府・産業・資源・貿易・為替・NPC・イベント・ニュース・経済史を
-// 共通のゲームクロックで動かす。画面描画とは独立。国内（瑞穂国）のマクロは既存の国内経済モデルと同期させ、
+// 共通のゲームクロックで動かす。画面描画とは独立。国内（日本）のマクロは既存の国内経済モデルと同期させ、
 // 同じ出来事を二重に計算しないよう、世界→国内への影響はここで一度だけ受け渡す。
+import { linkCurrencies, linkRates } from './world/unions';
+import { ensureLite, stepLite, viewAll, recordAnnual, type CountryView, type ExtraComm } from './world/lite';
+import { runLiteEvents, type RunHost } from './world/run';
+import { computeTrade, type TradeResult } from './world/trade';
 import { SeededRng, gauss, type Rng } from '../rng';
 import type { Company, GameState, NewsItem, SectorId } from '../types';
 import { COUNTRY_DEFS, COUNTRY_MAP, HOME, RESERVE } from './countries';
@@ -110,6 +114,8 @@ export interface WxHost {
   split(c: Company, n: number): void;
   /** 海外企業の新規上場 */
   listForeign(cty: CountryId, ind: IndustryId): Company | null;
+  /** v18：プレイヤーが事業・投資をしている国（ISO） */
+  activeCountries?(): string[];
 }
 
 export function newWx(seed: number, day: number, scenario = 'standard'): WxState {
@@ -198,10 +204,12 @@ export class WorldEconomy {
       c.fx *= Math.exp(lr);
       this.fxRet[c.id] = lr;
     }
+    // v18：共通通貨・固定相場（ユーロ圏の3か国は同じユーロ、サウジ・リヤルは米ドルに固定）。乱数は使わない
+    for (const [id, lr] of linkCurrencies(w)) this.fxRet[id] = (this.fxRet[id] ?? 0) + lr;
     // 資源
     const ci = { worldGap: inp.worldGap, worldGrowth: inp.worldGrowth, worldInfl: inp.worldInfl, indExcess: indExcess(w), supplyShock: this.acc.comSupply, demandShock: this.acc.comDemand, tradeLoss: this.tradeLoss };
     for (const c of w.comms) stepCommodityTick(c, ci, r, TPD);
-    // 金（既存の金市場が正）：アルム建て・オンスに換算して表示
+    // 金（既存の金市場が正）：米ドル建て・オンスに換算して表示
     const gold = this.comms.gold;
     gold.price = this.h.goldYen() * GOLD_OZ / this.fx(RESERVE);
     // 株価指数（国内は既存の指数）
@@ -265,9 +273,13 @@ export class WorldEconomy {
     // テンプレート方式のイベント（日常ニュース〜歴史的。連鎖は時間差で起きる）
     const flow = ensureFlow(w, this.s.seed ?? 1, day);
     for (const fs of flowDay(w, flow, day, this.acc, this.flowHost())) this.onFlowStart(fs, day);
+    // v18：追加の国・地域の出来事と国際組織（効果は詳細国の受け皿と資源にも届く）
+    const lite = ensureLite(w, this.s.seed ?? 1, day);
+    this.extraDemand = {};
+    runLiteEvents(w, lite, viewAll(w), day, this.acc, this.liteHost(), this.extraDemand);
     w.tension = clamp(w.tension * 0.997 + this.acc.tension + gauss(r) * 0.006, 0, 1);
     if (this.acc.gold) this.h.bumpGold(this.acc.gold);
-    // 国内（瑞穂国）の同期と、世界→国内の影響
+    // 国内（日本）の同期と、世界→国内の影響
     const inp = this.inputs();
     this.cache.inp = inp;
     this.syncHome(day, inp);
@@ -282,6 +294,10 @@ export class WorldEconomy {
       const cb = stepCentralBank(w, c, day, r);
       if (cb) this.onCb(c, cb, day);
     }
+    linkRates(w);
+    // v18：追加の国・地域（177）の経済
+    stepLite(w, lite, inp, day, { active: () => this.activeIsos() }, this.extraDemand);
+    if (day % MONTH === 0) this.trade = null;
     updatePpp(w, this.country(HOME));
     // 世界の株価指数
     this.updateWorldIndex();
@@ -314,6 +330,7 @@ export class WorldEconomy {
       for (const c of w.countries) stepCountryYear(c, r);
       stepIndustriesYear(w, r);
       this.annualReport(day);
+      recordAnnual(w, day, Math.round((day - w.start) / YEAR));
     }
     // 株価の記録・最高値
     if (day % MONTH === 0) this.records(day);
@@ -341,7 +358,7 @@ export class WorldEconomy {
     };
   }
 
-  /** 国内（瑞穂国）を既存の国内モデルと同期し、世界からの影響を一度だけ国内モデルへ渡す */
+  /** 国内（日本）を既存の国内モデルと同期し、世界からの影響を一度だけ国内モデルへ渡す */
   private syncHome(day: number, inp: MacroInputs) {
     const s = this.s, e = s.economy, c = this.country(HOME), a = this.acc;
     // 世界→国内
@@ -352,8 +369,8 @@ export class WorldEconomy {
     e.inflation += inp.energyYoY * 0.00024 + inp.foodYoY * 0.00016 + importPushHome(this.w) * 0.00005 + (a.infl[HOME] ?? 0) * 4;
     e.sentiment = clamp(e.sentiment + (a.senti[HOME] ?? 0) * 0.05 + a.worldSenti * 0.004, -1, 1);
     if (a.stk[HOME]) for (const co of this.h.companies()) if ((!co.cty || co.cty === HOME) && co.status !== 'delisted') co.pendingShock += a.stk[HOME]! * co.beta;
-    // 円の対外的な動き（アルメリア通貨に対する変化）を国内企業へ（輸出企業は円安で有利）
-    // ※既存の為替モデルと同じ係数。円安＝アルメリア通貨の円建て価格の上昇
+    // 円の対外的な動き（米ドルに対する変化）を国内企業へ（輸出企業は円安で有利）
+    // ※既存の為替モデルと同じ係数。円安＝米ドルの円建て価格の上昇
     // 国内→国家データ
     c.growth = e.gdp;
     const gapNew = (e.gdp - c.pot) * 1.3;
@@ -399,7 +416,7 @@ export class WorldEconomy {
     if (ph !== c.phase) { const prev = c.phase; setPhase(c, ph); this.onPhase(c, prev, day); } else c.phaseDays++;
   }
 
-  /** 銀行・利回り曲線・格付け審査（1日分）。瑞穂国も同じ計算で表示用の値を持つ */
+  /** 銀行・利回り曲線・格付け審査（1日分）。日本も同じ計算で表示用の値を持つ */
   private financial(c: CountryState, day: number) {
     const m = c.mx!;
     const b = stepBanks(c, m, day);
@@ -507,7 +524,27 @@ export class WorldEconomy {
   }
 
   // ===================== ニュース =====================
-  private news(n: { cat: NewsCat; title: string; body: string; importance: 1 | 2 | 3; tone: 'pos' | 'neg' | 'neu'; countries?: CountryId[]; inds?: IndustryId[]; companies?: string[]; sectors?: SectorId[]; data?: NewsItem['data']; impact?: NewsItem['impact']; eff?: NewsItem['eff'] }) {
+  // ===================== v18：追加の国・地域 =====================
+  private extraDemand: Partial<Record<ExtraComm, number>> = {};
+  private trade: TradeResult | null = null;
+  /** プレイヤーが事業・投資をしている国（簡易レベルの国も毎日計算する） */
+  activeIsos(): Set<string> { return new Set(this.h.activeCountries?.() ?? []); }
+  /** すべての国・地域を同じ形で */
+  views(): CountryView[] { return viewAll(this.w); }
+  private vCache: { d: number; t: number; v: CountryView[] } | null = null;
+  /** 同じ日・同じティックの間は使い回す（会社の海外事業の計算などで何度も呼ばれるため） */
+  viewsCached(): CountryView[] {
+    const t = this.s.tick;
+    if (!this.vCache || this.vCache.t !== t) this.vCache = { d: this.w.last, t, v: viewAll(this.w) };
+    return this.vCache.v;
+  }
+  /** 国際貿易（月1回の計算をキャッシュ） */
+  tradeNow(): TradeResult { if (!this.trade) this.trade = computeTrade(this.w, viewAll(this.w), this.w.last); return this.trade; }
+  private liteHost(): RunHost {
+    return { news: (n) => this.news({ cat: n.org ? 'trade' : 'world', title: n.title, body: `${n.body}（ゲーム内の架空の出来事です）`, importance: n.imp, tone: n.tone, countries: n.detail ? [n.detail] : undefined, isos: [n.iso] }) };
+  }
+
+  private news(n: { cat: NewsCat; title: string; body: string; importance: 1 | 2 | 3; tone: 'pos' | 'neg' | 'neu'; countries?: CountryId[]; isos?: string[]; inds?: IndustryId[]; companies?: string[]; sectors?: SectorId[]; data?: NewsItem['data']; impact?: NewsItem['impact']; eff?: NewsItem['eff'] }) {
     // 同じ日に大量のニュースが出ないよう、重要度1は1日3件まで
     if (n.importance === 1 && this.newsToday >= 3) return;
     this.newsToday++;
@@ -515,7 +552,7 @@ export class WorldEconomy {
     const item: NewsItem = {
       id: s.nextId++, tick: s.tick, day: Math.floor(s.tick / 8), title: n.title, body: n.body, importance: n.importance, tone: n.tone,
       sectors: n.sectors ?? [...new Set((n.inds ?? []).map((i) => INDUSTRY_MAP[i].sector))], companies: n.companies ?? [], kind: 'world',
-      cat: n.cat, countries: n.countries, inds: n.inds, data: n.data, impact: n.impact, eff: n.eff,
+      cat: n.cat, countries: n.countries, inds: n.inds, data: n.data, impact: n.impact, eff: n.eff, isos: n.isos,
     };
     s.news.unshift(item);
     trimNews(s);
@@ -539,7 +576,7 @@ export class WorldEconomy {
   }
 
   private onPhase(c: CountryState, prev: Phase, day: number) {
-    if (c.id === HOME) { this.hist({ kind: 'cycle', text: `瑞穂国の景気が「${PHASE_NAME[c.phase]}」へ`, country: HOME, tone: PHASE_TONE[c.phase] }, day); return; }
+    if (c.id === HOME) { this.hist({ kind: 'cycle', text: `日本の景気が「${PHASE_NAME[c.phase]}」へ`, country: HOME, tone: PHASE_TONE[c.phase] }, day); return; }
     const major = this.isMajor(c.id);
     const imp: 1 | 2 | 3 = c.phase === 'crisis' ? 3 : major ? 2 : 1;
     const d = COUNTRY_MAP[c.id];

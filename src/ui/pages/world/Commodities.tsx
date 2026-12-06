@@ -1,4 +1,4 @@
-// 商品市場：13品目の国際価格（アルム建て）と円換算
+// 商品市場：13品目の国際価格（米ドル建て）と円換算
 import { useState } from 'preact/hooks';
 import { ArrowRight, Factory, Gem, Globe, Info, LineChart } from 'lucide-preact';
 import { COMMODITY_DEFS, COUNTRY_DEFS, INDUSTRY_DEFS, INDUSTRY_MAP, RESERVE } from '../../../engine/wx';
@@ -35,14 +35,14 @@ export function CommoditiesPage() {
   const sd = c.demand / c.supply;
   return (
     <>
-      <div class="page-head"><div><h1>商品市場</h1><p>13品目の国際価格（基軸通貨アルム建て）と円換算。1アルム＝{fxv(fxR)}円。売買できるのは金のみ（国債・金の画面）で、ほかの資源は関連企業の株を通じて投資できます</p></div></div>
+      <div class="page-head"><div><h1>商品市場</h1><p>13品目の国際価格（米ドル建て）と円換算。1ドル＝{fxv(fxR)}円。売買できるのは金のみ（国債・金の画面）で、ほかの資源は関連企業の株を通じて投資できます</p></div></div>
       <div class="wx-note"><Info /><span>商品への直接投資はまだできません。金は<a class="gold" href={hrefOf('/bonds')}>「国債・金」</a>で売買できます。資源価格は関連産業の利益と各国の物価に影響します。</span></div>
       <div class="grid g-12">
         <section class="panel span-7">
           <div class="panel-head"><h2><Gem />価格一覧</h2><span class="tiny sub">行を選ぶと詳細</span></div>
           <div class="table-wrap">
             <table class="t">
-              <thead><tr><th>品目</th><th class="num">アルム</th><th class="num hide-sm">円</th><th class="num">前日比</th><th class="num hide-sm">1か月</th><th class="num">1年</th><th class="num hide-sm">在庫</th><th class="hide-sm" /></tr></thead>
+              <thead><tr><th>品目</th><th class="num">米ドル</th><th class="num hide-sm">円</th><th class="num">前日比</th><th class="num hide-sm">1か月</th><th class="num">1年</th><th class="num hide-sm">在庫</th><th class="hide-sm" /></tr></thead>
               <tbody>
                 {rows.map((x) => (
                   <tr class={cls('click', sel === x.d.id && 'sel')} onClick={() => setSel(x.d.id)}>
@@ -73,7 +73,7 @@ export function CommoditiesPage() {
               <Stat label="供給ショック" value={c.shock ? `${c.shock > 0 ? '+' : ''}${c.shock.toFixed(1)}%` : 'なし'} tone={c.shock < -1 ? 'down' : ''} />
             </div>
             <div class="panel-body">
-              <div class="tiny sub row" style={{ gap: 4, marginBottom: 4 }}><LineChart size={12} />5日ごとの記録＋現在値（アルム）</div>
+              <div class="tiny sub row" style={{ gap: 4, marginBottom: 4 }}><LineChart size={12} />5日ごとの記録＋現在値（米ドル）</div>
               {c.hist.length ? <SeriesChart key={sel} series={[{ name: d.name, color: COMM_META[sel].c, area: true, data }]} height={210} fmt={cpx} /> : <Empty>5日ごとに記録します。</Empty>}
             </div>
           </section>

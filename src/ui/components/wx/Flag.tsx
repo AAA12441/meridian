@@ -1,6 +1,7 @@
-// 架空国家の国旗（FlagSpec から手続き的に描く・実在の国旗は再現しない）
+// 国旗（v18：実在の国旗を端末の国旗絵文字で表示する）
 import type { JSX } from 'preact';
-import type { FlagSpec } from '../../../engine/wx/countries';
+import { COUNTRY_DEFS, type FlagSpec } from '../../../engine/wx/countries';
+import { DETAIL_ISO, WORLD_MAP, flagEmoji } from '../../../engine/wx/world/registry';
 
 const W = 30, H = 20;
 
@@ -61,7 +62,17 @@ function emblem(kind: FlagSpec['emblem'], col: string, cx: number, cy: number, s
   return null;
 }
 
-export function Flag({ spec, size = 24, title }: { spec: FlagSpec; size?: number; title?: string }) {
+/** v18：実在の国旗（端末の国旗絵文字）。spec から国を探すか、iso を直接渡す */
+export function Flag({ spec, size = 24, title, iso }: { spec?: FlagSpec; size?: number; title?: string; iso?: string }) {
+  const def = spec ? COUNTRY_DEFS.find((d) => d.flag === spec) : undefined;
+  const code = iso ?? (def ? DETAIL_ISO[def.id] : undefined);
+  if (code) return <span class="flag-emoji" role="img" aria-label={title ?? `${WORLD_MAP[code]?.name ?? code}の国旗`} style={{ fontSize: Math.round(size * 0.92), lineHeight: 1 }}>{flagEmoji(code)}</span>;
+  if (!spec) return null;
+  return <FlagSvg spec={spec} size={size} title={title} />;
+}
+
+/** 旧版の手続き的な旗（実在の国旗が対応しない場合の予備） */
+function FlagSvg({ spec, size = 24, title }: { spec: FlagSpec; size?: number; title?: string }) {
   const [a, b, c] = spec.colors;
   const e = spec.emblemColor;
   let body: JSX.Element[] = [];

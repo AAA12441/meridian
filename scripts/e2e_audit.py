@@ -18,7 +18,7 @@ ROUTES = ['/', '/market', '/sectors', '/portfolio', '/bonds', '/news', '/calenda
           '/casino', '/casino/roulette', '/casino/blackjack', '/casino/baccarat', '/casino/dice', '/casino/poker', '/casino/hilo', '/casino/slots',
           '/lottery', '/lottery/draw', '/lottery/loto', '/lottery/numbers', '/lottery/scratch', '/lottery/tickets', '/lottery/results',
           '/racing', '/racing/bet', '/racing/race', '/racing/watch', '/racing/results', '/racing/tickets', '/racing/horses', '/racing/win5',
-          '/world', '/world/map', '/world/country/armelia', '/world/fx', '/world/commodities', '/world/industries', '/world/history', '/world/report',
+          '/world', '/world/map', '/world/countries', '/world/n/VN', '/world/n/US', '/world/n/TV', '/world/rank', '/world/trade', '/world/orgs', '/world/country/armelia', '/world/fx', '/world/commodities', '/world/industries', '/world/history', '/world/report',
           '/more', '/inbox', '/help', '/advisor', '/firm', '/firm/new', '/dividend', '/dividend/stocks']
 SIZES = [(320, 568), (375, 667), (390, 844), (393, 852), (430, 932), (768, 1024), (1024, 768), (1280, 720), (1440, 900), (1920, 1080), (2560, 1440)]
 if os.environ.get('SIZES'):
