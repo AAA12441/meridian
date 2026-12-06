@@ -1477,8 +1477,24 @@ html[data-theme='light'] .ts-panel { background: rgba(17, 24, 34, 0.7); }
 .ev-list li { border-left: 3px solid var(--line-2); padding-left: 10px; display: grid; gap: 2px; }
 .ev-list li.pos { border-color: var(--up); } .ev-list li.neg { border-color: var(--down); }
 .ev-list p { margin: 0; }
-.realmap-wrap { padding: 6px; overflow: hidden; }
-.realmap { width: 100%; height: auto; display: block; border-radius: 8px; touch-action: manipulation; }
+.realmap-wrap { padding: 6px; overflow: hidden; position: relative; }
+.realmap { width: 100%; height: auto; display: block; border-radius: 8px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.realmap:active { cursor: grabbing; }
+.rm-sea { fill: color-mix(in srgb, var(--blue) 9%, var(--panel)); }
+.rm-other { fill: var(--line); stroke: var(--panel); stroke-width: 0.4; vector-effect: non-scaling-stroke; }
+.rm-c { stroke: var(--panel); stroke-width: 0.6; vector-effect: non-scaling-stroke; cursor: pointer; }
+.rm-c.on { stroke: var(--text); stroke-width: 2; }
+.rm-dot { stroke: var(--panel); stroke-width: 0.8; vector-effect: non-scaling-stroke; cursor: pointer; }
+.rm-dot.on { stroke: var(--text); stroke-width: 2; }
+.rm-pin { fill: none; stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.rm-tools { position: absolute; right: 12px; bottom: 12px; display: grid; gap: 6px; }
+.rm-tools .icon-btn { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow-sm, none); }
+.rm-legend { display: flex; align-items: center; gap: 8px; }
+.rm-legend.wrap { flex-wrap: wrap; gap: 4px 12px; }
+.rm-grad { flex: 1; height: 10px; border-radius: 5px; max-width: 320px; }
+.rm-sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+.map-regions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.map-regions .chip { flex: none; }
 .tile.on { border-color: var(--accent, var(--gold)); }
 .abroad-prev { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; margin: 6px 0; } .abroad-prev .dl.two { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 2px 12px; font-size: 12.5px; } .abroad-prev .dl.two > div { display: flex; justify-content: space-between; gap: 6px; }
 .nation-head { flex-wrap: wrap; gap: 8px; } .nation-head > div { min-width: 0; flex: 1 1 220px; }

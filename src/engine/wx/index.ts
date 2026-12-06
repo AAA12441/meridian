@@ -171,6 +171,8 @@ export class WorldEconomy {
     for (const c of this.w.countries) ensureMacro(c);
     // v19：テンプレート方式のイベント（旧セーブには空の状態を足すだけ）
     ensureFlow(this.w, this.s.seed ?? 1, day);
+    // v18：追加の国・地域（新しいゲーム・旧セーブとも、読み込んだ時点で作る。最初の日を待たずに一覧・地図に出るように）
+    ensureLite(this.w, this.s.seed ?? 1, day);
     // 金は既存の金市場（円／g）が正。開始直後は基準値をその価格に合わせる（初日に前日比が大きく出ないように）
     const gold = this.comms.gold;
     if (gold && gold.hist.length === 0) {
