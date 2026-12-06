@@ -1035,6 +1035,25 @@ export class FirmSim implements Extension {
     // 会社の売却（友好的な買収に応じる）：プレイヤーと他の株主に代金が払われ、会社はグループから外れる
     return this.sellCompany(f, o.price, o.from);
   }
+  /** v16：出資・買収の提案の条件を交渉する（1回だけ）。成功すると価格が上がり、失敗すると相手が手を引く */
+  negotiateOffer(id: number): Res<{ won: boolean }> {
+    const o = this.st.offers.find((x) => x.id === id);
+    if (!o || o.kind === 'hostile') return ng('交渉できる提案がありません');
+    if (o.neg) return ng('この提案はすでに交渉済みです');
+    const f = this.firm(o.firm);
+    if (!f) return ng('会社が見つかりません');
+    const m = metrics(f);
+    // 業績がよく、知名度が高いほど交渉は通りやすい（最大75%）
+    const p = clamp(0.4 + (m.growth > 0.1 ? 0.12 : 0) + (m.op > 0 ? 0.1 : -0.1) + (f.brand - 50) / 400, 0.15, 0.75);
+    if (this.rnd() < p) {
+      o.price = Math.round(o.price * 1.12); o.neg = 1; o.expires = this.day + 20;
+      this.note(f, `${o.from}との交渉がまとまり、提示価格が1株${o.price.toLocaleString()}円に上がりました`, 'pos', 'offer');
+      return { ok: true, data: { won: true } };
+    }
+    this.st.offers = this.st.offers.filter((x) => x !== o);
+    this.note(f, `${o.from}は条件の引き上げに応じず、提案を取り下げました`, 'neg', 'offer');
+    return { ok: true, data: { won: false } };
+  }
   /** 会社をまるごと売却する（全株主に1株あたりの価格を払う） */
   sellCompany(f: Firm, price: number, buyer: string): Res {
     if (this.votePct(f) < 2 / 3 && this.vote(f, `${buyer}への会社の売却`, true, 0.3).pass === false) return ng('株主総会で売却が否決されました');

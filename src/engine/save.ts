@@ -78,6 +78,8 @@ export function migrate(d: any, from: number): GameState {
   // 世界経済のテンプレート方式イベント（s.wx.flow。WorldEconomy.ensure が空の状態を追加）、ニュースの重要度・分類（無ければ種類から推定）。
   // 既存の値は書き換えない
   // v20：起業・企業経営（s.firm）は FirmSim の初期化で空の状態を追加する。コンビニの法人化の欄（conv.corp）は無ければ個人事業として扱う
+  // v21：重要な判断（s.dq。未対応の判断カード・同じ出来事の間隔・判断の記録）。無ければ空の状態を追加する
+  d.dq ??= { v: 1, seq: 1, q: [], cool: {}, log: [] };
   d.version = SAVE_VERSION;
   return d as GameState;
 }
@@ -286,6 +288,9 @@ export function loadSettings(): Settings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const s = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } as Settings;
+      // v16：速さは 停止・1・2・5・10倍。旧設定の 0.5→1、4→5、8・16→10 に読み替える
+      const OLD_SPEED: Record<number, number> = { 0.5: 1, 4: 5, 8: 10, 16: 10 };
+      if (OLD_SPEED[s.speed as number] !== undefined) s.speed = OLD_SPEED[s.speed as number] as typeof s.speed;
       if (s.speed !== 0 && !(SPEEDS as readonly number[]).includes(s.speed)) s.speed = 1; // 不正な値（手で書き換えた等）は1倍速に
       return s;
     }

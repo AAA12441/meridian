@@ -32,6 +32,10 @@ export interface CareerHost extends ExtHost {
   sound(kind: CareerSound): void;
   /** 金融資産（株式・投資信託・国債・金）の評価額 */
   investAssets(): number;
+  /** v16：昇進の打診をプレイヤーの判断に回す（true を返したら判断待ち。未設定なら従来どおり即時に昇進） */
+  askPromotion?(rankName: string, pay: number): boolean;
+  /** v16：人員削減の通知（今後の過ごし方をプレイヤーが選ぶ） */
+  onLayoff?(company: string): void;
 }
 
 export interface Result<T = {}> { ok: boolean; error?: string; data?: T }
@@ -1207,11 +1211,39 @@ export class CareerSim implements Extension {
     const R = lad[e.rank + 1];
     const speed = 0.7 + e.traits.promo * 0.1;
     if (this.rnd() > clamp(R.seats * speed * clamp(this.perf(e.emp), 0.4, 1.3) + 0.15, 0.05, 0.95)) { this.logEv(`昇進の条件を満たしたが、今回は役職の空きがなかった`, 'neu'); return; }
+    if (this.h.askPromotion?.(R.name, Math.round(this.monthlyPay({ ...e, rank: e.rank + 1 })))) return;
+    this.applyPromotion(d);
+  }
+  /** 昇進を確定する（打診を受けたとき・判断なしの従来の流れ） */
+  applyPromotion(d = this.day): boolean {
+    const st = this.st, e = st.job;
+    if (!e || e.intern) return false;
+    const lad = ladderOf(JOB_MAP[e.job]);
+    const R = lad[e.rank + 1];
+    if (!R) return false;
     e.rank++; e.rankSince = d;
     st.life.motivation = clamp(st.life.motivation + 12, 0, 100);
     this.logEv(`${R.name}に昇進（月給${yen(this.monthlyPay(e))}）`, 'gold');
     this.h.notify(`昇進！ ${R.name}になりました。月給${yen(this.monthlyPay(e))}`, 'gold');
     this.h.sound('promo');
+    this.h.changed();
+    return true;
+  }
+  /** 昇進の打診を断る：役職はそのまま。負担が増えない代わりに、次の機会まで待つ */
+  declinePromotion(): void {
+    const st = this.st;
+    st.life.stress = clamp(st.life.stress - 5, 0, 100);
+    if (st.job) st.job.eval = clamp(st.job.eval - 4, 0, 100);
+    this.logEv('昇進の打診を辞退した（今の役職を続ける）', 'neu');
+    this.h.changed();
+  }
+  /** 失業後にしばらく休む：ストレスを下げ、意欲を戻す */
+  restBreak(): void {
+    const st = this.st;
+    st.life.stress = clamp(st.life.stress - 25, 0, 100);
+    st.life.motivation = clamp(st.life.motivation + 10, 0, 100);
+    this.logEv('しばらく休んで心身を整えた', 'pos');
+    this.h.changed();
   }
   /** 雇用の継続（倒産・リストラ・契約満了） */
   private employment(d: number) {
@@ -1246,6 +1278,7 @@ export class CareerSim implements Extension {
         this.logEv(`${name}の人員削減の対象になった（会社都合退職）`, 'neg');
         this.h.notify(`${name}で人員削減。会社都合で退職になりました（退職金・失業手当あり）`, 'neg');
         st.life.stress = clamp(st.life.stress + 15, 0, 100);
+        this.h.onLayoff?.(name);
       }
     }
   }

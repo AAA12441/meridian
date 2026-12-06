@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { AlertTriangle, Bell, CheckCheck, ChevronRight, Info, Star, Trash2 } from 'lucide-preact';
 import { game, navigate, rev, settings, setSettings } from '../store';
 import { inbox, markRead, clearInbox, LEVEL_NAME, type Level } from '../notify';
-import { actionItems } from '../actions';
+import { actionItems, openAction } from '../actions';
 import { cls, dayLabel } from '../format';
 import { Empty } from '../components/common';
 
@@ -33,7 +33,7 @@ export function InboxPage() {
       </div>
       {tab === 'act' ? (
         acts.length ? <ul class="act-list">{acts.map((a) => (
-          <li><button class={cls('act-item', a.level)} onClick={() => navigate(a.go)}>
+          <li><button class={cls('act-item', a.level)} onClick={() => openAction(a.go)}>
             <span class="act-lv">{LEVEL_NAME[a.level]}</span><a.icon /><span class="act-t"><b>{a.text}</b>{a.sub && <small>{a.sub}</small>}</span><ChevronRight />
           </button></li>
         ))}</ul> : <Empty>いま対応が必要な事項はありません。</Empty>

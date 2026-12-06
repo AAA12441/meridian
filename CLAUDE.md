@@ -23,11 +23,13 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - `src/engine/career/`：仕事・キャリア・学習（`CareerSim` は Extension。独自の乱数 `career.rs`）。設計は `docs/CAREER_SYSTEM.md`
 - `src/engine/advisor/`：パーソナルアドバイザー（`AdvisorSim` は Extension。外部AIなし・乱数なし・公開情報だけを読む。助言・通知・売買提案を行う。注文は既存の売買処理で実行する。プレイヤーが確定したとき、または自動運用（`s.advisor.auto.on`。初期値はオフで、プレイヤーがオンにしたときだけ）の1日1回の点検のとき。カジノ・宝くじ・競馬の自動ベットは作らない。提案の追跡と成績は `advisor/trade.ts`）。設計は `docs/ADVISOR_SYSTEM.md`
 - `src/engine/firm/`：起業・企業経営・株式上場（v14。`FirmSim` は Extension。独自の乱数 `s.firm.rs`）。会社の現金 `Firm.cash` と個人の現金は別。上場した会社は株式市場の銘柄（`Company.pf`）になり、プレイヤーの持分は `s.holdings` が正。設計は `docs/FIRM_SYSTEM.md`
+- `src/engine/decide.ts`：重要な判断と自動一時停止（v16）。判断カードは既存の一覧（会社の判断・承認・提案・株主の要求・内定・アドバイザー）から毎回作るものと、`s.dq.q` に保存するもの（資金不足・急落・破綻・世界的な危機・昇進・人員削減など。`detectDaily` が乱数なしで点検）。`Game.pausePolicy` が止めるカードがある間は `Game.step()` が何もしない。選択は `Game.decide(key, choice)`（既存の処理を呼ぶだけ・二重に処理しない）。設計は `docs/DECISIONS.md`
 - `src/casino/`：カジノの抽選と配当（純関数）
 - `src/audio/`：Web Audio による実行時合成の BGM・効果音
 - `src/ui/`：画面。ルートはハッシュ（`'/a/b'` ⇔ `'#a-b'`、セグメント内に `-` を使わない）
   - `ui/nav.ts`：画面の分類（ホーム／投資／ビジネス／世界／その他）・下部ナビ・サイドバー・戻る先の唯一の定義。画面を足したらここに1行
   - `ui/actions.ts`：ホームの「対応が必要な事項」（緊急／重要／一般）。`ui/notify.ts`：通知の分類・まとめ・通知一覧
+  - `ui/components/Decision.tsx`：判断の画面（中央のポップアップ・結果・判断待ちの帯）。`ui/components/Tiles.tsx`：タイル型メニュー（ロック・件数・並べ替え）。いまは「その他」（`pages/More.tsx`）だけで使う（ホームはタイルにしない）
   - `ui/components/Advice.tsx`：画面ごとのアドバイザーの提案（公開情報だけ。根拠・メリット・リスク・確からしさを必ず出す）
   - 見た目は `docs/DESIGN_SYSTEM.md`。色は CSS 変数だけを使う（ライトが標準、ダークも同じ変数で動く）。カジノ・宝くじ・競馬は `.scene-dark`。金額は `format.ts` の `yen`／`shortYen`／`signedYen`（「¥」を使わない）
 - `tests/`：Vitest。`wx_harness.ts` は世界経済の長期試験用
@@ -43,7 +45,15 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - **共通ウォレット**：現金を動かす処理は必ず取引履歴（`ledger`）に同じ額を記録する（`payCash`／`earnCash`／`ledger`）。コンビニは `bizPay`・`bizSpend`・`bizIncome` が日次でまとめて記録する。`tests/integrity_random.test.ts` が「現金＋注文の拘束金の変化＝履歴の合計」を毎日検査する
 - **画面を離れたら止める**：画面で予約したタイマー・アニメーション・連続音は、アンマウント時に必ず止める（画面外で賭け・処理が続かないように）。中断したラウンドの精算額は常に最新に保つ（保留記録を更新）
 - **複数タブ**：同じセーブを同時に進めない（`store.ts` の `claimTab`）。保存・時間の進行は `tabInactive` のときは行わない
-- **ゲーム時間**：1ティック＝3時間（1日8ティック）、1か月20日、1年240日
+- **ゲーム時間**：1ティック＝3時間（1日8ティック）、1か月20日、1年240日。速さは停止・1・2・5・10倍（1倍＝1ティック1.5秒）
+
+## 重要な判断・自動一時停止を変えるとき（v16）
+
+- 判断カードを足すときは `decide.ts` の `detectDaily`（保存する出来事）か `collectDecisions`（既存の一覧から作る）に1つ足し、`crisisCard`／`runCrisis` に選択肢と処理を書く。処理は既存のお金の処理（`payCash`・会社の `borrow`・`raise`・`marketOrder` など）を通す
+- 期限切れの自動処理（`dflt`）は「何もしない」側にする（資産を使う判断を勝手に実行しない）
+- 世界全体の出来事でも、プレイヤーへの影響が小さいときはカードにしない
+- 試験・長期シミュレーションは `decisionsOn=false`（従来どおり）。止める動作は `pausePolicy` を設定した試験で確認する
+- 確認：`npx vitest run tests/decide.test.ts`、ブラウザ `python3 scripts/e2e_decide.py http://localhost:4173/`。ほかのブラウザ確認は止めない設定で動かす
 
 ## 総合監査（バグ探し）をするとき
 

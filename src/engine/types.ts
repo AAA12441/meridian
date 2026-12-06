@@ -204,10 +204,12 @@ export interface Settings {
   home?: { order: string[]; hidden: string[] };
   /** 初めての人向けの案内を閉じたか（v15） */
   guideDone?: boolean;
+  /** v16：重要な出来事で時間を止める範囲（level：all＝重要以上・major＝重大のみ。cats：止める分類） */
+  pause?: { level: 'all' | 'major'; cats: { firm: boolean; invest: boolean; world: boolean; career: boolean } };
 }
 
 /** 時間の速さ（0＝一時停止）。1倍速で1ティック1.5秒 */
-export const SPEEDS = [0.5, 1, 2, 4, 8, 16] as const;
+export const SPEEDS = [1, 2, 5, 10] as const;
 export type GameSpeed = 0 | (typeof SPEEDS)[number];
 
 export interface AssetPoint { t: number; v: number }
@@ -216,6 +218,8 @@ export interface AssetMixPoint { t: number; c: number; s: number; f: number; b: 
 
 export interface GameState {
   version: number;
+  /** v16：重要な判断（未対応のカードはセーブに残り、ロード後も表示される） */
+  dq?: import('./decide').DecisionState;
   bonds?: import('./bonds').BondState;
   estate?: import('./estate').EstateState;
   lottery?: import('./lottery').LotteryState;

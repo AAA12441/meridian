@@ -7,6 +7,8 @@ import { metrics } from '../engine/firm/model';
 import { IPO_STEPS } from '../engine/firm/ipo';
 import type { Game } from '../engine/game';
 import type { Level } from './notify';
+import { DECISION_ICON } from './components/Decision';
+import { navigate, openDecision } from './store';
 import { shortYen } from './format';
 
 export interface ActionItem { id: string; level: Level; icon: any; text: string; sub?: string; go: string }
@@ -18,6 +20,9 @@ export function actionItems(g: Game): ActionItem[] {
   const out: ActionItem[] = [];
   const add = (x: ActionItem) => out.push(x);
 
+  // ---- 判断が必要な出来事（v16。時間を止めていないものもここから開ける）
+  for (const d of g.decisions()) add({ id: `dq-${d.key}`, level: d.sev === 'major' ? 'urgent' : 'important', icon: DECISION_ICON[d.icon] ?? AlertTriangle, text: d.title, sub: '判断が必要です・タップして選ぶ', go: `decide:${d.key}` });
+
   // ---- 自分の会社
   if (g.firm) for (const f of g.firm.active()) {
     if (f.ap > 0) add({ id: `f-ap-${f.id}`, level: 'urgent', icon: AlertTriangle, text: `${f.name}の支払いが滞っています`, sub: `延滞 ${shortYen(f.ap)}・続くと倒産します。資金調達で現金を入れてください`, go: `/firm/${f.id}/fund` });
@@ -26,16 +31,8 @@ export function actionItems(g: Game): ActionItem[] {
       const burn = Math.max(0, -(m.op + (m.ebitda - m.op))) / 12;
       if (burn > 0 && f.cash < burn * 3 && f.cash >= 0) add({ id: `f-cash-${f.id}`, level: 'urgent', icon: AlertTriangle, text: `${f.name}の資金が残りわずか`, sub: `現金 ${shortYen(f.cash)}・今の赤字が続くと約${Math.max(0, Math.floor(f.cash / burn))}か月で尽きます`, go: `/firm/${f.id}/fund` });
     }
-    const pend = f.approvals.length + f.decisions.length;
-    if (pend) add({ id: `f-dec-${f.id}`, level: 'important', icon: Factory, text: `${f.name}：判断が必要な案件が${pend}件`, sub: (f.decisions[0]?.title ?? f.approvals[0]?.title) + (pend > 1 ? ' ほか' : ''), go: `/firm/${f.id}` });
-    const dem = f.demands.filter((d) => d.status === 'open');
-    if (dem.length) add({ id: `f-dem-${f.id}`, level: 'important', icon: Briefcase, text: `${f.name}：株主からの要求 ${dem.length}件`, sub: `期限 あと${Math.max(0, dem[0].due - day)}日・応えないと株主総会で反対が増えます`, go: `/firm/${f.id}/holders` });
     if (f.ipo) add({ id: `f-ipo-${f.id}`, level: f.ipo.note ? 'important' : 'normal', icon: Rocket, text: `${f.name}：上場準備 ${f.ipo.step + 1}/${IPO_STEPS.length}「${IPO_STEPS[f.ipo.step]?.name}」`, sub: f.ipo.note ?? `次の工程まで あと${Math.max(0, f.ipo.stepEnd - day)}日`, go: `/firm/${f.id}/ipo` });
     if (f.listing.warn !== undefined) add({ id: `f-warn-${f.id}`, level: 'urgent', icon: AlertTriangle, text: `${f.name}が上場維持基準を満たしていません`, sub: '1年以内に改善しないと上場廃止になります', go: `/firm/${f.id}/ipo` });
-  }
-  if (g.firm) for (const o of g.firm.st.offers) {
-    const f = g.firm.firm(o.firm);
-    if (f && f.state === 'active') add({ id: `f-off-${o.id}`, level: o.kind === 'hostile' ? 'urgent' : 'important', icon: Handshake, text: o.kind === 'hostile' ? `${f.name}に敵対的買収の提案` : `${f.name}への${o.kind === 'invest' ? '出資' : '買収'}の提案`, sub: `${o.from}・1株${o.price.toLocaleString()}円・期限 あと${Math.max(0, o.expires - day)}日`, go: '/firm' });
   }
 
   // ---- 不動産・コンビニ（延滞は緊急）
@@ -88,3 +85,9 @@ export function actionItems(g: Game): ActionItem[] {
 
 /** 下部ナビのバッジに出す数（緊急と重要） */
 export const alertCount = (items: ActionItem[]) => items.filter((x) => x.level !== 'normal').length;
+
+/** 対応が必要な事項を開く（判断カードは判断の画面、それ以外は該当画面へ） */
+export function openAction(go: string) {
+  if (go.startsWith('decide:')) { openDecision.value = go.slice(7); return; }
+  navigate(go);
+}

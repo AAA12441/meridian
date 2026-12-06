@@ -8,11 +8,13 @@ import {
 import { RANKS } from '../engine/data';
 import { SPEEDS, type GameSpeed } from '../engine/types';
 import { CYCLES } from '../engine/data';
+import { decisionsBlocking } from './store';
 import { game, rev, route, navigate, hrefOf, settings, setSettings, toasts, dismissToast, rankUp, bankrupt, newGame, tabInactive } from './store';
 import { CountUp, Modal, isMobile } from './components/common';
 import { cls, elapsedLabel, gameDate, signedYen, tone, yen, shortYen, fitYen } from './format';
 import { sfx } from './sfx';
 import { MuteButton, TitleScreen } from './components/audio';
+import { DecisionHost } from './components/Decision';
 import { Dashboard } from './pages/Dashboard';
 import { AdvisorApp } from './pages/advisor';
 import { Market } from './pages/Market';
@@ -143,7 +145,7 @@ function TopBar() {
       <div class="topbar-inner">
         <div class="tb-total">
           <div class="label">純資産 <span class="rank-chip" title={next ? `次のランク「${next.name}」まで ${yen(next.min - total)}` : '最高ランク'}>{rank.name}</span></div>
-          <div class="value" title={yen(total)}><CountUp value={total} format={(v) => (isMobile.value ? fitYen(v, 1e9) : yen(v))} /></div>
+          <div class="value" title={yen(total)}><CountUp value={total} format={(v) => (isMobile.value ? fitYen(v, 1e6) : yen(v))} /></div>
           <div class="rank-bar" aria-hidden="true"><i style={{ width: `${prog * 100}%` }} /></div>
         </div>
         <div class="tb-stats">
@@ -151,13 +153,14 @@ function TopBar() {
             <div class={cls('tb-stat', opt && 'opt')}><span class="label">{l}</span><span class={cls('value', t)}>{v}</span></div>
           ))}
         </div>
-        <div class="tb-mobile" style={{ gridTemplateColumns: '1fr', alignContent: 'center', textAlign: 'right', paddingRight: 10 }}>
-          <span class="tiny sub mono">{gd.year}年目 {gd.month}月{gd.dom}日</span><span class="num small">現金 {shortYen(s.cash)}</span>
+        <div class="tb-mobile">
+          <span class="mono tb-date">{gd.year}年目 {gd.month}月{gd.dom}日</span><span class={cls('tb-sp', speedState().cls)}>{speedState().text}</span>
         </div>
         <div class="tb-clock">
           <div class="clock-day" title={`ゲーム開始から ${elapsedLabel(day)} 経過（1年＝12か月・1か月＝20営業日）`}>
             <span class="cd-ym"><b>{gd.year}</b>年目 <b>{gd.month}</b>月</span>
             <span class="cd-d">{gd.dom}日（{gd.wd}）・{CYCLES[s.economy.state].name}</span>
+            <span class={cls('cd-sp', speedState().cls)}>{speedState().text}</span>
           </div>
           <MuteButton />
           <SpeedControl />
@@ -167,48 +170,27 @@ function TopBar() {
   );
 }
 
-const speedLabel = (v: number) => (v === 0.5 ? '0.5x' : `${v}x`);
+const speedLabel = (v: number) => `${v}x`;
 
-/** 時間の速さ。PCは全部を並べ、スマホは「停止・再生・倍速の選択」にまとめる（上部バーの幅が足りないため） */
+/** 時間の速さ（停止・1・2・5・10倍）。上部バーに常に表示する。判断待ちのときは「判断待ち」を示し、ボタンで止めた状態とは区別する */
 function SpeedControl() {
+  rev.value;
   const sp = settings.value.speed;
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('pointerdown', away);
-    document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
-  }, [open]);
-  const pick = (v: GameSpeed) => { setSettings({ speed: v }); setOpen(false); };
+  const held = decisionsBlocking.value.length > 0;
+  const pick = (v: GameSpeed) => { setSettings({ speed: v }); };
   const btn = (v: GameSpeed) => (
-    <button class={cls(sp === v && 'on')} onClick={() => pick(v)} aria-pressed={sp === v} aria-label={v === 0 ? '一時停止' : `${v}倍速`}>
+    <button class={cls(sp === v && 'on', held && v !== 0 && sp === v && 'held')} onClick={() => pick(v)} aria-pressed={sp === v} aria-label={v === 0 ? '一時停止' : `${v}倍速`} title={v === 0 ? '一時停止' : v === 1 ? '通常の速さ（1日 約12秒）' : `${v}倍速（1日 約${+(12 / v).toFixed(1)}秒）`}>
       {v === 0 ? <Pause /> : v === 1 ? <Play /> : speedLabel(v)}
     </button>
   );
-  if (!isMobile.value) return <div class="speed" role="group" aria-label="時間の速さ">{btn(0)}{SPEEDS.map(btn)}</div>;
-  const other = sp !== 0 && sp !== 1;
-  return (
-    <div class="speed-wrap" ref={box}>
-      <div class="speed" role="group" aria-label="時間の速さ">
-        {btn(0)}{btn(1)}
-        <button class={cls('speed-more', other && 'on')} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={`倍速を選ぶ（いま${sp === 0 ? '停止中' : `${sp}倍速`}）`}>
-          {other ? speedLabel(sp) : '倍速'}<ChevronDown />
-        </button>
-      </div>
-      {open && (
-        <div class="speed-menu" role="menu" aria-label="時間の速さ">
-          {SPEEDS.map((v) => (
-            <button role="menuitemradio" aria-checked={sp === v} class={cls(sp === v && 'on')} onClick={() => pick(v)}>
-              <span>{v}倍速</span><span class="tiny sub">{v === 1 ? '標準' : `1日 ${+(12 / v).toFixed(2)}秒`}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  return <div class={cls('speed', held && 'is-held')} role="group" aria-label={`時間の速さ（いま${held ? '判断待ちで停止中' : sp === 0 ? '停止中' : `${sp}倍速`}）`}>{btn(0)}{SPEEDS.map(btn)}</div>;
+}
+
+/** 現在の速さの表示（判断待ち・停止中・n倍速） */
+function speedState(): { text: string; cls: string } {
+  if (decisionsBlocking.value.length) return { text: '判断待ち', cls: 'held' };
+  const sp = settings.value.speed;
+  return sp === 0 ? { text: '停止中', cls: 'stop' } : { text: sp === 1 ? '通常' : `${sp}倍速`, cls: 'run' };
 }
 
 /** 分類ごとに最後に開いた画面（下部ナビをタップしたとき、その分類の続きから開く） */
@@ -413,6 +395,7 @@ export function App() {
       </div>
       <BottomNav />
       <Toasts />
+      <DecisionHost />
       <RankUp />
       <Bankrupt />
       <OtherTab />

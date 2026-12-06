@@ -42,11 +42,13 @@ export function FirmPage({ id, tab }: { id: string; tab: string }) {
   let page;
   switch (tab) {
     case 'fin': page = <FinTab f={f} />; break;
-    case 'biz': case 'rd': page = <><BizTab f={f} /><RdTab f={f} /></>; break;
+    case 'biz': page = <><BizTab f={f} /><RdTab f={f} /></>; break;
+    case 'rd': page = <><RdTab f={f} /><BizTab f={f} /></>; break;
     case 'hr': page = <HrTab f={f} />; break;
     case 'fund': page = <FundTab f={f} />; break;
     case 'holders': page = <HoldersTab f={f} />; break;
-    case 'ipo': case 'ma': page = <><IpoTab f={f} /><AdviceBox ctx={{ kind: 'ipo', id: f.id }} title="アドバイザーの見立て（上場と非上場）" /><MaTab f={f} /></>; break;
+    case 'ipo': page = <><IpoTab f={f} /><AdviceBox ctx={{ kind: 'ipo', id: f.id }} title="アドバイザーの見立て（上場と非上場）" /><MaTab f={f} /></>; break;
+    case 'ma': page = <><MaTab f={f} /><IpoTab f={f} /></>; break;
     case 'policy': page = <PolicyTab f={f} />; break;
     case 'news': page = <NewsTab f={f} />; break;
     default: page = <><AdviceBox ctx={{ kind: 'firm', id: f.id }} title="アドバイザーの提案（経営改善・資金調達）" /><OvTab f={f} /></>;
@@ -64,7 +66,7 @@ export function FirmPage({ id, tab }: { id: string; tab: string }) {
         <div class="fm-head-v"><span class="l">企業価値{f.listing.status === 'listed' ? '（時価総額）' : '（推定）'}</span><b class="num">{yo(f.value)}</b></div>
       </header>
       <nav class="wx-tabs fm-tabs" ref={ref} aria-label="会社の経営メニュー">
-        {TABS.map((t) => { const on = (TAB_ALIAS[tab] ?? tab) === t.id; return <a href={hrefOf(`/firm/${f.id}${t.id === 'ov' ? '' : `/${t.id}`}`)} class={cls(on && 'on')} aria-current={on ? 'page' : undefined}><t.icon />{t.label}{t.id === 'ov' && alerts > 0 && <span class="fm-dot">{alerts}</span>}</a>; })}
+        {TABS.map((t) => { const on = (TAB_ALIAS[tab] ?? (TABS.some((x) => x.id === tab) ? tab : 'ov')) === t.id; return <a href={hrefOf(`/firm/${f.id}${t.id === 'ov' ? '' : `/${t.id}`}`)} class={cls(on && 'on')} aria-current={on ? 'page' : undefined}><t.icon />{t.label}{t.id === 'ov' && alerts > 0 && <span class="fm-dot">{alerts}</span>}</a>; })}
       </nav>
       {ended && <p class="fm-warn"><AlertTriangle />この会社は{f.state === 'bankrupt' ? '倒産' : f.state === 'liquidated' ? '清算' : f.state === 'sold' ? '売却' : f.state === 'merged' ? '合併' : '他社の傘下に'}しました（{f.ended !== undefined ? dayLabel(f.ended) : ''}）。記録だけを表示しています。</p>}
       {page}

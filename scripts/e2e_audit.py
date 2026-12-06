@@ -56,6 +56,8 @@ with sync_playwright() as p:
         mob = w < 900
         ctx = b.new_context(viewport={'width': w, 'height': h}, is_mobile=mob and w < 700, has_touch=mob, device_scale_factor=2 if w < 700 else 1)
         ctx.add_init_script("localStorage.setItem('meridian.audio', JSON.stringify({asked:true,titleScreen:false,muteAll:true}))")
+        # v16：この確認では重要な出来事で時間を止めない（判断の画面は scripts/e2e_decide.py で確認する）
+        ctx.add_init_script("(() => { const k='kabu-casino:settings'; let s={}; try { s=JSON.parse(localStorage.getItem(k)||'{}'); } catch(e){} s.pause={level:'major',cats:{firm:false,invest:false,world:false,career:false}}; localStorage.setItem(k, JSON.stringify(s)); })()")
         if os.environ.get('THEME'):  # light / dark を指定して確認
             ctx.add_init_script("(() => { const k='kabu-casino:settings'; let s={}; try { s=JSON.parse(localStorage.getItem(k)||'{}'); } catch(e){} s.theme='%s'; localStorage.setItem(k, JSON.stringify(s)); })()" % os.environ['THEME'])
         pg = ctx.new_page()

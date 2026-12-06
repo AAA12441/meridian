@@ -1,3 +1,4 @@
+import { collectDecisions, resolveDecision, detectDaily, askPromotion, noticeLayoff, type Decision, type Outcome } from './decide';
 import { ACHIEVEMENTS } from './achievements';
 import { DAILY_BUY_SHARE, DAILY_SELL_SHARE, DAYS_PER_QUARTER, DAYS_PER_YEAR, TAX_RATE, DIFFICULTY, MAX_OWNERSHIP, RANKS, TRADE_UNIT, START_CASH, TICKS_PER_DAY, rankIndexFor } from './data';
 import { ConvSim, newConvState, type ConvHost } from './conv/sim';
@@ -39,7 +40,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 21;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -83,7 +84,7 @@ export function newState(difficulty: Difficulty = 'normal', seed = (Math.random(
   const economy = initialEconomy();
   const companies = createCompanies(rng, economy);
   const s: GameState = {
-    version: SAVE_VERSION, seed, rngState: rng.s, difficulty, tick: 0,
+    version: SAVE_VERSION, seed, rngState: rng.s, difficulty, tick: 0, dq: { v: 1, seq: 1, q: [], cool: {}, log: [] },
     cash: START_CASH, reservedCash: 0, holdings: {}, orders: [], companies, economy,
     news: [], trades: [], casino: [], rouletteHistory: [], rouletteRounds: [], conv: newConvState(), ipos: [], delistedLog: [], pendingCasino: [], jackpotPool: 1_000_000, slotFree: null,
     stats: emptyStats(), achievements: {}, assetHistory: [], indexHistory: [],
@@ -132,6 +133,10 @@ export class Game implements ConvHost {
   firm!: FirmSim;
   /** 追加システムから本体を操作する窓口 */
   host!: ExtHost;
+  /** v16：重要な判断の仕組みを使う（画面から有効にする。試験・長期シミュレーションでは従来どおり） */
+  decisionsOn = false;
+  /** v16：このカードで時間を止めるか（null なら止めない）。設定は画面側が持つ */
+  pausePolicy: ((d: Decision) => boolean) | null = null;
   wx!: WorldEconomy;
   private listeners = new Set<(e: GameEvent) => void>();
   private guards = new Map<string, number>();
@@ -235,6 +240,8 @@ export class Game implements ConvHost {
       afterPay: (day) => g.funds.runPayday(day),
       sound: (kind) => g.emit({ type: 'career', kind }),
       investAssets: () => g.stockValue() + (g.funds ? g.funds.assets() : 0) + g.bondValue() + g.goldValue(),
+      askPromotion: (rank, pay) => { if (!g.decisionsOn) return false; askPromotion(g, rank, pay); return true; },
+      onLayoff: (name) => { if (g.decisionsOn) noticeLayoff(g, name); },
     };
     this.career = new CareerSim(ch);
     // パーソナルアドバイザー（旧セーブには無料契約の初期状態だけを追加する）
@@ -998,7 +1005,19 @@ export class Game implements ConvHost {
   }
 
   // ===== 時間進行 =====
+  /** 判断が必要なカードの一覧 */
+  decisions(): Decision[] { return collectDecisions(this); }
+  /** 時間を止めているカード（残っている間は step() が進まない） */
+  blocking(): Decision[] { const p = this.pausePolicy; return p ? this.decisions().filter(p) : []; }
+  /** 判断を実行する（同じカードを2回選んでも二重に処理しない） */
+  decide(key: string, choice: string): Outcome {
+    if (!this.guard(`decide:${key}`, 600)) return { ok: false, text: '処理中です', tone: 'neu' };
+    return resolveDecision(this, key, choice);
+  }
+
   step() {
+    // 判断待ちの重大な出来事があるときは、時間・株価・損益・世界経済・新しい出来事・給与のすべてを止める
+    if (this.pausePolicy && this.blocking().length) return;
     const s = this.s;
     s.tick++;
     const newDay = s.tick % TICKS_PER_DAY === 0;
@@ -1058,6 +1077,7 @@ export class Game implements ConvHost {
       s.indexHistory.push({ t: dayTime(day), v: marketIndex(s) });
       if (s.indexHistory.length > MAX_ASSET_POINTS) s.indexHistory.splice(0, s.indexHistory.length - MAX_ASSET_POINTS);
       this.trackCrisis(total);
+      if (this.decisionsOn) detectDaily(this);
     }
     s.rngState = this.rng.s;
     // 新着の重要ニュースを通知

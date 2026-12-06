@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import { Check, ChevronDown, ChevronUp, Factory, SlidersHorizontal } from 'lucide-preact';
-import { actionItems } from '../actions';
+import { actionItems, openAction } from '../actions';
 import { LEVEL_NAME } from '../notify';
 import { metrics } from '../../engine/firm/model';
 import { opProfit } from '../../engine/conv/sim';
@@ -545,7 +545,7 @@ function ActionCenter() {
       <div class="panel-head"><h2><ListChecks />対応が必要な事項{urgent + imp > 0 && <span class="tag neg">{urgent ? `緊急 ${urgent}` : ''}{urgent && imp ? '・' : ''}{imp ? `重要 ${imp}` : ''}</span>}</h2><a class="link" href={hrefOf('/inbox')}>すべて・通知<ArrowRight /></a></div>
       <div class="panel-body">
         {top.length ? <ul class="act-list">{top.map((a) => (
-          <li><button class={cls('act-item', a.level)} onClick={() => navigate(a.go)}>
+          <li><button class={cls('act-item', a.level)} onClick={() => openAction(a.go)}>
             <span class="act-lv">{LEVEL_NAME[a.level]}</span><a.icon /><span class="act-t"><b>{a.text}</b>{a.sub && <small>{a.sub}</small>}</span><ChevronRight />
           </button></li>
         ))}</ul> : <p class="small sub">いま対応が必要な事項はありません。市場をながめるか、新しい投資先を探してみましょう。</p>}

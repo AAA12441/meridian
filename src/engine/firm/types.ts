@@ -142,6 +142,8 @@ export interface Demand {
   due: number;
   text: string;
   status: 'open' | 'met' | 'ignored' | 'voted';
+  /** v16：プレイヤーが「検討する」と回答した（判断の画面に再び出さない） */
+  ack?: boolean;
 }
 
 /** 意思決定が必要な出来事（企業イベントの選択肢） */
@@ -326,6 +328,8 @@ export interface Offer {
   price: number;
   pct: number;
   expires: number;
+  /** v16：条件の交渉をした（1回だけ） */
+  neg?: number;
 }
 
 export interface FirmState {

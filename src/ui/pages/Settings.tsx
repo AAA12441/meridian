@@ -3,7 +3,8 @@ import { SPEEDS } from '../../engine/types';
 import { Download, HardDrive, RotateCcw, SlidersHorizontal, Upload, Volume2 } from 'lucide-preact';
 import { DIFFICULTY } from '../../engine/data';
 import type { Difficulty } from '../../engine/types';
-import { exportSave, game, importSave, newGame, resetSave, rev, saveNow, setSettings, settings, toast } from '../store';
+import { DCAT_NAME, type DCat } from '../../engine/decide';
+import { DEFAULT_PAUSE, exportSave, game, importSave, newGame, resetSave, rev, saveNow, setSettings, settings, toast } from '../store';
 import { Modal, Toggle } from '../components/common';
 import { SCENARIOS } from '../../engine/wx/scenarios';
 import { AudioPanel } from '../components/audio';
@@ -20,6 +21,7 @@ function Row({ title, desc, children }: { title: string; desc?: string; children
 export function SettingsPage() {
   rev.value;
   const s = settings.value;
+  const pz = s.pause ?? DEFAULT_PAUSE;
   const file = useRef<HTMLInputElement>(null);
   const [confirm, setConfirm] = useState<null | { kind: 'new'; d: Difficulty } | { kind: 'reset' }>(null);
   const [err, setErr] = useState('');
@@ -66,6 +68,12 @@ export function SettingsPage() {
             <Row title="画面に出す通知" desc="出さない通知も「通知」の一覧に残ります">
               <div class="seg speed-seg">{([['urgent', '緊急だけ'], ['important', '重要以上'], ['all', 'すべて']] as const).map(([k, l]) => <button class={(s.popups ?? 'important') === k ? 'on' : ''} aria-pressed={(s.popups ?? 'important') === k} onClick={() => setSettings({ popups: k })}>{l}</button>)}</div>
             </Row>
+            <Row title="重要な出来事で時間を止める" desc="止めた出来事は画面の中央に選択肢を表示し、選ぶまで時間が進みません。資産を使う判断を勝手に実行することはありません">
+              <div class="seg speed-seg">{([['major', '重大な出来事だけ'], ['all', '重要な出来事すべて']] as const).map(([k, l]) => <button class={pz.level === k ? 'on' : ''} aria-pressed={pz.level === k} onClick={() => setSettings({ pause: { ...pz, level: k } })}>{l}</button>)}</div>
+            </Row>
+            <Row title="時間を止める分野" desc="外した分野の出来事は止めずに「対応が必要な事項」に表示し、期限を過ぎると何もしない側の選択になります">
+              <div class="seg speed-seg">{(Object.keys(DCAT_NAME) as DCat[]).map((k) => <button class={pz.cats[k] ? 'on' : ''} aria-pressed={pz.cats[k]} onClick={() => setSettings({ pause: { ...pz, cats: { ...pz.cats, [k]: !pz.cats[k] } } })}>{DCAT_NAME[k]}</button>)}</div>
+            </Row>
             <Row title="はじめての案内" desc="ホームに「次にやること」を表示します"><Toggle checked={!s.guideDone} onChange={(v) => setSettings({ guideDone: !v })} label="はじめての案内を表示" /></Row>
           </div>
         </section>
@@ -82,7 +90,7 @@ export function SettingsPage() {
             <Row title="演出を軽減" desc="アニメーションを短く・控えめにします"><Toggle checked={s.reduceMotion} onChange={(v) => setSettings({ reduceMotion: v })} label="演出を軽減" /></Row>
             <Row title="演出をスキップ" desc="ルーレットやスロットの結果をすぐに表示します"><Toggle checked={s.skipAnimations} onChange={(v) => setSettings({ skipAnimations: v })} label="演出をスキップ" /></Row>
             <Row title="点滅を抑える" desc="価格のフラッシュ表示や当選時の点滅・コイン演出を止めます"><Toggle checked={s.noFlash} onChange={(v) => setSettings({ noFlash: v })} label="点滅を抑える" /></Row>
-            <Row title="時間の速さ" desc="1倍速で1.5秒ごとに市場が動きます（1日＝12秒）。16倍速なら1日0.75秒">
+            <Row title="時間の速さ" desc="1倍速で1.5秒ごとに市場が動きます（1日＝12秒）。10倍速なら1日1.2秒">
               <div class="seg speed-seg">
                 {([0, ...SPEEDS] as const).map((v) => <button class={s.speed === v ? 'on' : ''} onClick={() => setSettings({ speed: v })} aria-pressed={s.speed === v}>{v === 0 ? '停止' : `${v}倍`}</button>)}
               </div>

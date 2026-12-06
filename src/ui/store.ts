@@ -9,6 +9,8 @@ import { sfx } from './sfx';
 import { SCENARIOS } from '../engine/wx/scenarios';
 import { classify, pushNote, shouldPopup, type Level } from './notify';
 import { actionItems, alertCount } from './actions';
+import type { Decision } from '../engine/decide';
+import { play } from '../audio/sounds';
 export { inbox, inboxUnread } from './notify';
 
 export const ready = signal(false);
@@ -108,21 +110,54 @@ let stepDrawTimer: ReturnType<typeof setTimeout> | null = null;
 /** 時間の進行で描き直す最短間隔（ms）。16倍速では1ティック約94msごとに画面全体を描き直すと遅い端末で追いつかないため */
 const STEP_DRAW_GAP = 280;
 function bump() {
-  if (stepping && settings.value.speed >= 8) {
+  if (stepping && settings.value.speed >= 5) {
     if (raf || stepDrawTimer) return;
     const wait = STEP_DRAW_GAP - (performance.now() - lastStepDraw);
     if (wait > 0) { stepDrawTimer = setTimeout(() => { stepDrawTimer = null; bump(); }, wait); return; }
   }
   if (raf) return;
-  raf = requestAnimationFrame(() => { raf = 0; lastStepDraw = performance.now(); if (stepDrawTimer) { clearTimeout(stepDrawTimer); stepDrawTimer = null; } rev.value++; refreshAlerts(); });
+  raf = requestAnimationFrame(() => { raf = 0; lastStepDraw = performance.now(); if (stepDrawTimer) { clearTimeout(stepDrawTimer); stepDrawTimer = null; } rev.value++; refreshAlerts(); refreshDecisions(); });
 }
 
 function attach(g: Game) {
   unsub?.();
   game = g;
+  g.decisionsOn = true;
+  g.pausePolicy = pausePolicy;
   unsub = g.on(onEvent);
   rev.value++;
   refreshAlerts(true);
+  refreshDecisions();
+}
+
+// ===== 重要な判断（v16） =====
+export const DEFAULT_PAUSE: NonNullable<Settings['pause']> = { level: 'major', cats: { firm: true, invest: true, world: true, career: true } };
+/** このカードで時間を止めるか（設定の範囲・分類による） */
+export function pausePolicy(d: Decision): boolean {
+  const p = settings.value.pause ?? DEFAULT_PAUSE;
+  if (!p.cats[d.cat]) return false;
+  return d.sev === 'major' || p.level === 'all';
+}
+/** 判断が必要なカード（すべて）と、時間を止めているカード */
+export const decisionsAll = signal<Decision[]>([]);
+export const decisionsBlocking = signal<Decision[]>([]);
+/** 判断の画面を開いているカード（時間を止めていないカードを一覧から開いたとき） */
+export const openDecision = signal<string | null>(null);
+/** 判断の画面を一時的にたたんで、資産や会社の状況を確認しているか */
+export const decisionMinimized = signal(false);
+let seenBlocking = new Set<string>();
+export function refreshDecisions() {
+  let all: Decision[] = [];
+  try { all = game.decisions(); } catch { /* 計算に失敗してもゲームは続ける */ }
+  const block = all.filter(pausePolicy);
+  decisionsAll.value = all;
+  decisionsBlocking.value = block;
+  const fresh = block.filter((d) => !seenBlocking.has(d.key));
+  if (fresh.length) {
+    decisionMinimized.value = false;
+    play(fresh.some((d) => d.sev === 'major') ? 'nt.crisis' : 'nt.news_flash');
+  }
+  seenBlocking = new Set(block.map((d) => d.key));
 }
 
 /** 操作のたびに少し待ってから同期保存（連続操作は1回にまとめる） */
@@ -191,6 +226,7 @@ export function setSettings(patch: Partial<Settings>) {
   sfx.setVolume(settings.value.muted ? 0 : settings.value.volume);
   applyMotionClass();
   if (patch.theme !== undefined) applyTheme();
+  if (patch.pause !== undefined) refreshDecisions();
 }
 
 /** テーマ（ライト・ダーク・端末に合わせる）を画面に反映する */
