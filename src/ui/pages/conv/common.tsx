@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { AlertTriangle, Bot, Gift, Megaphone, UserCog, CloudRain, CloudSnow, Cloud, Plus, Store as StoreIcon, Sun, Thermometer, Wind, Snowflake } from 'lucide-preact';
-import { AREAS, AREA_MAP, CAMPAIGNS, CAMPAIGN_MAP, HQ_LEVELS, POLICIES, ROLE_MAP, SEASONS, STORE_TYPES, TYPE_MAP, WEEKDAYS, type PolicyId, type AreaId, type StoreTypeId, type Weather } from '../../../engine/conv/data';
+import { AREAS, AREA_MAP, CONTRACTS, CONTRACT_MAP, type ContractId, CAMPAIGNS, CAMPAIGN_MAP, HQ_LEVELS, POLICIES, ROLE_MAP, SEASONS, STORE_TYPES, TYPE_MAP, WEEKDAYS, type PolicyId, type AreaId, type StoreTypeId, type Weather } from '../../../engine/conv/data';
 import { grossProfit, opProfit, season, weekday } from '../../../engine/conv/sim';
 import type { Store } from '../../../engine/conv/types';
 import { convStoreId, currentStore, game, hrefOf, navigate, rev, route, toast } from '../../store';
@@ -12,6 +12,7 @@ import { play as playSfx } from '../../../audio/sounds';
 
 export const CONV_TABS = [
   { path: '/conv', label: '店舗ビュー' },
+  { path: '/conv/dashboard', label: '経営ダッシュボード' },
   { path: '/conv/products', label: '商品・仕入れ' },
   { path: '/conv/inventory', label: '在庫管理' },
   { path: '/conv/staff', label: '従業員管理' },
@@ -136,8 +137,12 @@ export function OpenStoreModal({ onClose }: { onClose: () => void }) {
   const [stock, setStock] = useState(true);
   const [hire, setHire] = useState(true);
   const [mgr, setMgr] = useState(true);
+  const [contract, setContract] = useState<ContractId>(game.s.cash < 20_000_000 ? 'C' : 'A');
+  const [loan, setLoan] = useState(game.s.cash < conv.openCost(conv.c.stores.length ? 'standard' : 'small', 'residential', 'C') * 1.4);
   const [err, setErr] = useState('');
-  const f = conv.forecast(type, area);
+  const f = conv.forecast(type, area, contract);
+  const lt = conv.loanTerms(f.invest);
+  const loanInt = Math.round(lt.principal * lt.rate / 100 / 12);
   const t = TYPE_MAP[type];
   const a = AREA_MAP[area];
   const stockCost = Math.round(f.sales * 0.75);
@@ -145,10 +150,10 @@ export function OpenStoreModal({ onClose }: { onClose: () => void }) {
   // 店長は朝昼シフトに入るので、アルバイト1人分の給与が浮く
   const mgrExtra = mgr ? mWage - (t.unmanned ? 0 : ROLE_MAP.part.wage * conv.c.wageLevel) : 0;
   const profit = f.profit - mgrExtra;
-  const total = f.invest + (stock ? stockCost : 0);
+  const total = f.invest - (loan ? lt.principal : 0) + (stock ? stockCost : 0);
   const open = () => {
     if (!game.guard('open-store', 600)) return;
-    const r = conv.openStore(type, area, { name, initialStock: stock, hireStaff: hire, manager: mgr });
+    const r = conv.openStore(type, area, { name, initialStock: stock, hireStaff: hire, manager: mgr, contract, loan });
     if (!r.ok) { setErr(r.error ?? '出店できませんでした'); sfx.play('error'); return; }
     playSfx('cv.open');
     convStoreId.value = r.store!.id;
@@ -168,7 +173,7 @@ export function OpenStoreModal({ onClose }: { onClose: () => void }) {
               return (
                 <button class={cls('pick', type === x.id && 'on')} disabled={locked} onClick={() => setType(x.id)} aria-pressed={type === x.id}>
                   <b>{x.name}</b>
-                  <span class="num small">{shortYen(conv.openCost(x.id, area))}〜</span>
+                  <span class="num small">{shortYen(conv.openCost(x.id, area, contract))}</span>
                   <span class="tiny sub">{locked ? `本部レベル${x.unlock}で解放` : x.desc}</span>
                 </button>
               );
@@ -187,19 +192,34 @@ export function OpenStoreModal({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         </div>
+        <div>
+          <div class="lab small sub" style={{ marginBottom: 6 }}>本部との契約</div>
+          <div class="contract-pick">
+            {CONTRACTS.map((x) => (
+              <button class={cls('pick', contract === x.id && 'on')} onClick={() => setContract(x.id)} aria-pressed={contract === x.id}>
+                <b>{x.name}</b>
+                <span class="num small">開業費 {shortYen(conv.openCost(type, area, x.id))}</span>
+                <span class="tiny sub">{x.desc}</span>
+              </button>
+            ))}
+          </div>
+        </div>
         <div class="forecast">
           <div class="fc-grid">
             <div><span class="label">初期投資額</span><b class="num">{yen(f.invest)}</b></div>
             <div><span class="label">予想来店客数</span><b class="num">{f.cust.toLocaleString()}人/日</b></div>
             <div><span class="label">予想客単価</span><b class="num">{yen(Math.round(f.ticket))}</b></div>
             <div><span class="label">予想売上</span><b class="num">{yen(Math.round(f.sales))}/日</b></div>
-            <div><span class="label">家賃</span><b class="num">{yen(Math.round(f.rent))}/日</b></div>
+            <div><span class="label">本部チャージ</span><b class="num">{yen(Math.round(f.royalty))}/日</b></div>
+            <div><span class="label">家賃{CONTRACT_MAP[contract].rent ? '' : '（本部負担）'}</span><b class="num">{yen(Math.round(f.rent))}/日</b></div>
             <div><span class="label">人件費の目安</span><b class="num">{yen(Math.round(f.wages))}/日</b></div>
             <div><span class="label">予想営業利益{mgr ? '（店長込み）' : ''}</span><b class={cls('num', tone(profit))}>{signedYen(Math.round(profit))}/日</b></div>
-            <div><span class="label">投資回収期間</span><b class="num">{profit > 0 ? `約${Math.round(f.invest / profit)}日` : '回収困難'}</b></div>
+            <div><span class="label">月間営業利益の目安</span><b class={cls('num', tone(profit))}>{signedYen(Math.round(profit * 20))}</b></div>
+            <div><span class="label">投資回収期間</span><b class="num">{profit > 0 ? `約${(f.invest / profit / 240).toFixed(1)}年` : '回収困難'}</b></div>
           </div>
           <p class="small sub" style={{ marginTop: 8 }}>競合状況：{f.comp >= 0.2 ? '激しい' : f.comp >= 0.12 ? 'ふつう' : '少ない'}（{Math.round(f.comp * 100)}%の客が他店へ）・想定客層：{f.mix.join('、')}・推奨人員 {f.staffPerShift.join('/')}人（朝昼/夕方/深夜）</p>
-          <p class="tiny support-note"><Gift size={12} />開店から30日間は「開業支援」：オープン効果で客が最大30%増え、赤字になった日は出店支援金で補てんされるため、毎日必ず黒字になります。</p>
+          <p class="tiny support-note"><Gift size={12} />開店から30日間は「開業支援」：オープン効果で客が最大30%増え、赤字になった日は出店支援金で補てんされます。</p>
+          <p class="tiny mute">営業利益は、仕入れ原価・本部チャージ・人件費・賃料・光熱費・廃棄・減価償却費などを引いた後の額です。税金（黒字の30%）と借入の返済は含みません。</p>
           <p class="tiny mute">予想は標準的な経営をした場合の目安です。実際の売上は品ぞろえ・価格・人員・天候・景気で変わります。</p>
         </div>
         <div class="row wrap" style={{ gap: 16 }}>
@@ -209,10 +229,11 @@ export function OpenStoreModal({ onClose }: { onClose: () => void }) {
           </div>
           <label class="row small mgr-opt" style={{ gap: 8 }}><input type="checkbox" checked={mgr} onChange={(e) => setMgr((e.target as HTMLInputElement).checked)} /><span><b>店長を置いて自動で運営</b>（日給{yen(mWage)}）<br /><span class="tiny sub">仕入れ・値引き・シフト・採用・トラブル対応を店長が毎日行います</span></span></label>
           <label class="row small" style={{ gap: 8 }}><input type="checkbox" checked={stock} onChange={(e) => setStock((e.target as HTMLInputElement).checked)} />初期在庫を発注（約{shortYen(stockCost)}）</label>
+          <label class="row small mgr-opt" style={{ gap: 8 }}><input type="checkbox" checked={loan} onChange={(e) => setLoan((e.target as HTMLInputElement).checked)} /><span><b>開業ローンを使う</b>（{shortYen(lt.principal)}・年{lt.rate.toFixed(1)}%・{lt.months}か月）<br /><span class="tiny sub">毎月末に元本 {shortYen(lt.pay)}＋利息 約{shortYen(loanInt)} を返済。自己資金は {shortYen(f.invest - lt.principal)} で済みます</span></span></label>
           {!t.unmanned && <label class="row small" style={{ gap: 8 }}><input type="checkbox" checked={hire} onChange={(e) => setHire((e.target as HTMLInputElement).checked)} />推奨人数のアルバイトを採用</label>}
         </div>
         <div class="row between wrap sheet-actions">
-          <span class="small">合計の目安 <b class="num">{yen(total)}</b>（現金 {yen(game.s.cash)}）・{a.name}の{t.name}</span>
+          <span class="small">{loan ? '自己資金の目安' : '合計の目安'} <b class="num">{yen(total)}</b>（現金 {yen(game.s.cash)}）・{a.name}の{t.name}</span>
           <div class="row"><span class="form-err">{err}</span><button class="btn" onClick={onClose}>やめる</button><button class="btn gold" onClick={open} disabled={!conv.canOpen(type)}>出店する</button></div>
         </div>
       </div>
@@ -296,7 +317,7 @@ export function ManagerCard() {
         )}
         {m && <p class="tiny sub" style={{ marginTop: 6 }}>{POLICIES.find((p) => p.id === st.policy)?.desc}</p>}
         {conv.supportDaysLeft(st) > 0 && (
-          <p class="tiny support-note"><Gift size={12} />開業支援中・あと{conv.supportDaysLeft(st)}日：赤字の日は出店支援金で補てんされ、必ず黒字になります（累計 {yen(st.history.reduce((a, r) => a + (r.sup ?? 0), 0))}）</p>
+          <p class="tiny support-note"><Gift size={12} />開業支援中・あと{conv.supportDaysLeft(st)}日：赤字の日は出店支援金で補てんされます（累計 {yen(st.history.reduce((a, r) => a + (r.sup ?? 0), 0))}）</p>
         )}
         <div class="row" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
           <button class="btn sm ghost danger" onClick={() => setSell(true)}>この店舗を売却</button>

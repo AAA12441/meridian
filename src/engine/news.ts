@@ -1,15 +1,25 @@
 import { CYCLES, DAYS_PER_QUARTER, DIFFICULTY, SECTOR_MAP, SECTORS } from './data';
 import { wxOf } from './wx/registry';
+import { archive, flowOf } from './wx/flow/engine';
+import { LIVE_NEWS, toArch } from './newsMeta';
 import { eps } from './market';
 import { gauss, pick, weighted, type Rng } from './rng';
 import type { Company, CycleState, GameState, NewsItem, SectorId } from './types';
 
-export const MAX_NEWS = 160;
+export const MAX_NEWS = LIVE_NEWS;
+
+/** ニュースが増えすぎたら、古いものは見出しだけの「過去ニュース」に移す（メモリとセーブ容量を抑える） */
+export function trimNews(s: GameState) {
+  if (s.news.length <= LIVE_NEWS) return;
+  const f = s.wx ? flowOf(s.wx) : undefined;
+  const over = s.news.splice(LIVE_NEWS - 40);
+  if (f) for (let i = over.length - 1; i >= 0; i--) archive(f, toArch(over[i]));
+}
 
 export function pushNews(s: GameState, n: Omit<NewsItem, 'id' | 'tick' | 'day'>): NewsItem {
   const item: NewsItem = { ...n, id: s.nextId++, tick: s.tick, day: Math.floor(s.tick / 8) };
   s.news.unshift(item);
-  if (s.news.length > MAX_NEWS) s.news.length = MAX_NEWS;
+  trimNews(s);
   return item;
 }
 

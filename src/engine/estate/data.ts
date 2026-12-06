@@ -149,6 +149,7 @@ export const REGION_MAP = Object.fromEntries(REGIONS.map((r) => [r.id, r])) as R
 export const CONV_AREA_REGION: Record<AreaId, RegionId> = {
   residential: 'residential', office: 'office', student: 'student', station: 'center', tourist: 'tourist',
   industrial: 'industrial', suburb: 'suburb', upscale: 'upscale', nightlife: 'subcenter',
+  downtown: 'center', regional: 'suburb', highway: 'industrial',
 };
 
 // ===== リフォーム =====

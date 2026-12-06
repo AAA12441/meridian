@@ -5,7 +5,7 @@ import { gauss, pick, randInt, type Rng } from '../rng';
 import type { GameState } from '../types';
 import {
   CAMPAIGNS, CAMPAIGN_MAP, type CampaignDef,
-  AREA_MAP, AREA_MANAGER_SPAN, AREAS, CAT_MAP, CATEGORIES, EQUIP_MAP, EQUIPMENT, FRANCHISE_COST, HQ_LEVELS, LOGISTICS_COST, PB_COST,
+  AREA_MAP, AREA_MANAGER_SPAN, AREAS, CAT_MAP, CONTRACT_MAP, CONV_MODEL, type ContractId, CATEGORIES, EQUIP_MAP, EQUIPMENT, FRANCHISE_COST, HQ_LEVELS, LOGISTICS_COST, PB_COST,
   PRODUCTS, PRODUCT_INDEX, ROLE_MAP, SEGMENTS, SHIFTS, SLOT_SHIFT, STAFF_NAMES_FAMILY, STAFF_NAMES_GIVEN, STORE_NAME_SUFFIX,
   STORE_TYPES, SUPPLIERS, TYPE_MAP, type AreaId, type CategoryId, type EquipId, type PolicyId, type RoleId, type SegmentId,
   type StoreTypeId, type SupplierId, type Weather, type Zone,
@@ -14,7 +14,7 @@ import type { Candidate, ConvState, DayRecord, Decision, Lot, ProdState, Staff, 
 
 export const TICKS_PER_DAY = 8;
 /** 仕入れ原価の全体係数（粗利率の調整） */
-const COST_MULT = 1.07;
+const COST_MULT = 1.185;
 const EATIN_CATS = ['bento', 'onigiri', 'sandwich', 'noodle', 'coffee', 'hotsnack'];
 /** 開店キャンペーン・開業支援の期間（日） */
 export const OPENING_DAYS = 30;
@@ -61,10 +61,33 @@ export interface ConvVisual { storeId: number; slot: number; customers: number; 
 export function emptyDay(d: number): DayRecord {
   return { d, rev: 0, cogs: 0, waste: 0, wages: 0, rent: 0, util: 0, logi: 0, maint: 0, other: 0, income: 0, cust: 0, lost: 0, units: 0, sat: 0, slots: [0, 0, 0, 0, 0, 0, 0, 0] };
 }
-/** 営業利益（本業の損益） */
-export const opProfit = (r: DayRecord) => r.rev - r.cogs - r.waste - r.wages - r.rent - r.util - r.logi - r.maint;
-/** 純利益（万引き・イベント費用・本部経費などの特別損失と、手数料・ロイヤリティ収入を含む） */
+/** v19 で追加した経費（本部チャージ・広告宣伝費・決済手数料・減価償却費・その他運営経費）。旧記録は0 */
+export const extraCosts = (r: DayRecord) => (r.roy ?? 0) + (r.ads ?? 0) + (r.fee ?? 0) + (r.dep ?? 0) + (r.misc ?? 0);
+/** 営業利益（本業の損益。本部チャージ・減価償却費などすべての営業経費を引いた後） */
+export const opProfit = (r: DayRecord) => r.rev - r.cogs - r.waste - r.wages - r.rent - r.util - r.logi - r.maint - extraCosts(r);
+/** 税引前の利益（万引き・イベント費用・本部経費などの特別損失と、手数料・ロイヤリティ収入を含む） */
 export const netProfit = (r: DayRecord) => opProfit(r) - r.other + r.income;
+/** 税引後利益（借入の利息と事業の税金を引いた後） */
+export const afterTaxProfit = (r: DayRecord) => netProfit(r) - (r.int ?? 0) - (r.tax ?? 0);
+/** 借入返済後のキャッシュフロー＝オーナーが受け取れる金額（減価償却費は現金が出ていかないので足し戻し、元本返済を引く） */
+export const ownerCash = (r: DayRecord) => afterTaxProfit(r) + (r.dep ?? 0) - (r.prin ?? 0);
+/** 日次の現金ベースの損益（取引履歴に記録する額） */
+export const cashProfit = (r: DayRecord) => netProfit(r) + (r.dep ?? 0) - (r.int ?? 0) - (r.prin ?? 0) - (r.tax ?? 0);
+/** 記録を合算するときの項目 */
+export const DAY_KEYS = ['rev', 'cogs', 'waste', 'wages', 'rent', 'util', 'logi', 'maint', 'other', 'income', 'cust', 'lost', 'units', 'roy', 'ads', 'fee', 'dep', 'misc', 'hq', 'night', 'int', 'prin', 'tax', 'sup'] as const;
+export function addDay(acc: DayRecord, r: DayRecord) { for (const k of DAY_KEYS) { const v = r[k]; if (v) (acc as any)[k] = ((acc as any)[k] ?? 0) + v; } r.slots.forEach((v, i) => (acc.slots[i] += v)); return acc; }
+
+/** 世界経済からコンビニへの直接の影響（訪日客・消費の冷え込みなど。景気・物価・原材料・原油は別の経路で反映済み） */
+export interface ConvWorldFx { traffic: number; tourist: number; cost: number; notes: { label: string; pct: number; kind: 'traffic' | 'tourist' | 'cost' }[] }
+let worldFx: (s: GameState) => ConvWorldFx | null = () => null;
+export function setConvWorldFx(fn: (s: GameState) => ConvWorldFx | null) { worldFx = fn; }
+/** 店舗イベント用の独立した乱数（既存の乱数列を変えない） */
+function evRand(c: ConvState): number {
+  let x = (c.evSeed ?? 0x9e3779b9) | 0;
+  x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
+  c.evSeed = x | 0;
+  return ((x >>> 0) % 1_000_000) / 1_000_000;
+}
 export const grossProfit = (r: DayRecord) => r.rev - r.cogs;
 
 export function newConvState(): ConvState {
@@ -125,15 +148,49 @@ export class ConvSim {
     if (e.auto || id === 'selfreg') cost *= this.automationMult();
     return Math.round(cost / 1000) * 1000;
   }
-  openCost(type: StoreTypeId, area: AreaId): number {
-    return Math.round((TYPE_MAP[type].cost * (0.85 + 0.15 * AREA_MAP[area].land) * Math.sqrt(this.c.priceLevel)) / 10000) * 10000;
+  openCost(type: StoreTypeId, area: AreaId, contract: ContractId = 'A'): number {
+    const k = CONTRACT_MAP[contract];
+    const build = TYPE_MAP[type].cost * (0.85 + 0.15 * AREA_MAP[area].land);
+    return Math.round((Math.max(k.costMin, build * k.costK) * Math.sqrt(this.c.priceLevel)) / 10000) * 10000;
+  }
+  contractOf(st: Store) { return CONTRACT_MAP[st.contract ?? 'A']; }
+  /** 店舗タイプと立地の相性（人通りの多さが前提の店舗を、客足の少ない立地に出したときの客数の割合） */
+  denseFit(type: StoreTypeId, area: AreaId): number {
+    const need = TYPE_MAP[type].dense;
+    if (!need) return 1;
+    return Math.max(0.55, Math.min(1, Math.pow(AREA_MAP[area].traffic / need, 0.8)));
+  }
+  /** 月間の売上総利益に対するチャージ（段階制）の累計額 */
+  chargeFor(contract: ContractId, monthGross: number): number {
+    let prev = 0, total = 0;
+    for (const [cap0, rate] of CONTRACT_MAP[contract].tiers) {
+      const cap = cap0 * this.c.priceLevel;
+      if (monthGross <= prev) break;
+      total += (Math.min(monthGross, cap) - prev) * rate;
+      prev = cap;
+    }
+    return total;
+  }
+  /** 開業ローンの条件（金利は政策金利＋上乗せ） */
+  loanTerms(cost: number) {
+    const principal = Math.round((cost * CONV_MODEL.loanShare) / 10000) * 10000;
+    const rate = Math.max(0.5, this.h.s.economy.rate + CONV_MODEL.loanSpread);
+    return { principal, rate, pay: Math.ceil(principal / CONV_MODEL.loanMonths), months: CONV_MODEL.loanMonths };
+  }
+  loanBalance() { return this.c.stores.reduce((a, st) => a + (st.loan?.bal ?? 0), 0); }
+  /** 借入の繰上返済（全額） */
+  repayLoan(st: Store): boolean {
+    if (!st.loan) return false;
+    if (!this.h.bizSpend(st.loan.bal)) return false;
+    delete st.loan;
+    return true;
   }
   unitCost(pi: number, supplier: SupplierId, qty: number): number {
     const p = PRODUCTS[pi];
     const sup = SUPPLIERS.find((x) => x.id === supplier)!;
     const pb = this.c.pb.includes(p.cat) ? 0.88 : 1;
     const bulk = qty >= 150 ? 0.94 : qty >= 50 ? 0.97 : 1;
-    return p.cost * COST_MULT * this.c.priceLevel * sup.costMult * pb * bulk * commodityCost(this.h.s, p.cat);
+    return p.cost * COST_MULT * this.c.priceLevel * sup.costMult * pb * bulk * commodityCost(this.h.s, p.cat) * this.costFx();
   }
   refPrice(pi: number) { return PRODUCTS[pi].price * this.c.priceLevel; }
   logisticsFee(st?: Store): number {
@@ -171,7 +228,7 @@ export class ConvSim {
     return true;
   }
   maxStock(st: Store, pi: number): number {
-    const scale = Math.max(0.8, Math.pow(TYPE_MAP[st.type].traffic / 480, 0.85));
+    const scale = Math.max(0.8, Math.pow(TYPE_MAP[st.type].traffic / 480, 0.85)) * CONV_MODEL.basket;
     return Math.round(PRODUCTS[pi].facing * scale * (2.2 + 0.6 * (st.equip.warehouse ?? 0)));
   }
   stockOf(ps: ProdState) { let q = 0; for (const l of ps.lots) q += l.q; return q; }
@@ -185,7 +242,7 @@ export class ConvSim {
     for (const ps of st.prods) for (const l of ps.lots) v += l.q * l.cost;
     return v;
   }
-  bookFactor(st: Store) { return Math.max(0.3, 1 - ((this.day - st.openedDay) / 720) * 0.7); }
+  bookFactor(st: Store) { return Math.max(1 - CONV_MODEL.depShare, 1 - ((this.day - st.openedDay) / CONV_MODEL.depDays) * CONV_MODEL.depShare); }
   storeBook(st: Store) { return (st.invest + st.equipInvest) * this.bookFactor(st); }
   /** 店舗の評価額＝売却時に受け取れる額（建物・設備の簿価＋在庫原価） */
   storeValue(st: Store) { return Math.round(this.storeBook(st) + this.inventoryValue(st)); }
@@ -193,8 +250,35 @@ export class ConvSim {
   valuation() {
     let v = this.transitValue();
     for (const st of this.c.stores) v += this.storeValue(st);
-    return Math.round(v - this.c.arrears);
+    return Math.round(v - this.c.arrears - this.loanBalance());
   }
+  /** チェーン全体に効く一時的な効果（店舗イベント）と世界経済からの直接の影響 */
+  private chainMult(kind: 'cost' | 'traffic' | 'labor'): number {
+    let m = 1;
+    for (const f of this.c.chainFx ?? []) if (f.kind === kind && f.until >= this.day) m *= f.mult;
+    return m;
+  }
+  costFx(): number { return this.chainMult('cost') * (worldFx(this.h.s)?.cost ?? 1); }
+  /**
+   * 世界経済・景気がいまの店舗経営に与えている影響（表示用。中立のときを0%とした目安）。
+   * kind：traffic＝来店客数、cost＝仕入れ原価、expense＝経費
+   */
+  worldImpact(): { label: string; pct: number; kind: 'traffic' | 'cost' | 'expense'; note: string }[] {
+    const e = this.h.s.economy;
+    const out: { label: string; pct: number; kind: 'traffic' | 'cost' | 'expense'; note: string }[] = [];
+    out.push({ label: '景気（成長率・消費者心理）', pct: ((e.gdp - 2) * 0.025 + e.sentiment * 0.04) * 100, kind: 'traffic', note: `成長率 ${e.gdp.toFixed(1)}%・心理 ${e.sentiment >= 0 ? '+' : ''}${e.sentiment.toFixed(2)}` });
+    const ev = eventTraffic(this.h.s, this.day);
+    if (Math.abs(ev - 1) > 0.002) out.push({ label: '観光客・消費者の信頼感', pct: (ev - 1) * 100, kind: 'traffic', note: '訪問客数と消費者信頼感の変化' });
+    const cats = ['bread', 'onigiri', 'coffee'];
+    const com = cats.reduce((a, c) => a + commodityCost(this.h.s, c), 0) / cats.length;
+    out.push({ label: '原材料（小麦・米・コーヒー豆）', pct: (com - 1) * 100 * 0.5, kind: 'cost', note: 'パン・麺・おにぎり・弁当・コーヒーの仕入れ価格（円建て）' });
+    out.push({ label: '原油（光熱費・物流費）', pct: (0.4 * (e.oil / 100 - 1)) * 100, kind: 'expense', note: `資源価格指数 ${Math.round(e.oil)}（100が基準）` });
+    const wfx = worldFx(this.h.s);
+    for (const n of wfx?.notes ?? []) out.push({ label: n.label, pct: n.pct, kind: n.kind === 'cost' ? 'cost' : 'traffic', note: n.kind === 'tourist' ? '観光地・高速道路周辺・駅前・都心の店舗の客数' : n.kind === 'cost' ? '仕入れ原価' : '全店の客数' });
+    for (const f of this.c.chainFx ?? []) if (f.until >= this.day) out.push({ label: f.label, pct: (f.mult - 1) * 100, kind: f.kind === 'cost' ? 'cost' : f.kind === 'labor' ? 'expense' : 'traffic', note: `あと${f.until - this.day + 1}日` });
+    return out;
+  }
+  worldFx(): ConvWorldFx | null { return worldFx(this.h.s); }
 
   // ===== 出店 =====
   defaultStoreName(area: AreaId) {
@@ -204,29 +288,33 @@ export class ConvSim {
     return `${a}${this.c.nextId}号店`;
   }
 
-  forecast(type: StoreTypeId, area: AreaId) {
+  forecast(type: StoreTypeId, area: AreaId, contract: ContractId = 'A') {
     const t = TYPE_MAP[type];
     const a = AREA_MAP[area];
+    const k = CONTRACT_MAP[contract];
     const comp = a.competition;
     const parking = (t.base.parking ?? 0) * a.parking * 0.07;
     // 曜日平均と、基本設備のレジ処理能力（混む時間帯は客を逃す）を考慮
-    const wk = a.weekday.reduce((x, y) => x + y, 0) / 7;
-    const daily = t.traffic * a.traffic * (1 - comp) * (1 + parking) * 0.97 * wk;
-    const cap = (t.base.register ?? 0) * 95 * 1.15 + (t.base.selfreg ?? 0) * 70;
-    const cust = Math.round(a.slot.reduce((sum, share) => sum + Math.min(daily * share, cap), 0));
+    const daily = t.traffic * a.traffic * this.denseFit(type, area) * (1 - comp) * (1 + parking);
+    const cap = (t.base.register ?? 0) * CONV_MODEL.regCap + (t.base.selfreg ?? 0) * 70;
+    // 曜日ごとに、時間帯の来店数がレジの処理能力を超えた分は逃す
+    const cust = Math.round(a.weekday.reduce((tot, wd) => tot + a.slot.reduce((sum, share) => sum + Math.min(daily * wd * share, cap), 0), 0) / 7);
     const ticket = this.estTicket(type, area);
     const sales = cust * ticket;
-    const gross = sales * 0.37;
-    const rent = t.rentBase * a.rent * this.c.priceLevel;
-    const util = t.utilBase * this.c.priceLevel;
+    const gross = sales * 0.31;
+    const royalty = this.chargeFor(contract, gross * 20) / 20;
+    const rent = k.rent ? t.rentBase * a.rent * this.c.priceLevel : 0;
+    const util = t.utilBase * this.c.priceLevel * (1 - k.utilHq);
     const staffPerShift = this.recommendedStaff(type, area);
-    const wages = t.unmanned ? 0 : staffPerShift.reduce((x, y) => x + y, 0) * ROLE_MAP.part.wage * this.c.wageLevel;
+    const wages = t.unmanned ? 0 : (staffPerShift[0] + staffPerShift[1] + staffPerShift[2] * (1 + CONV_MODEL.nightPremium)) * ROLE_MAP.part.wage * 1.03 * this.c.wageLevel * a.wage;
     const size = Math.max(0.6, Math.min(3, t.traffic / 480));
-    const other = sales * 0.05 + 1_800 * size * 2 * this.c.priceLevel + t.cost * 0.0006;
-    const profit = gross - rent - util - wages - other;
-    const invest = this.openCost(type, area);
-    const mix = Object.entries(a.mix).sort((x, y) => (y[1] as number) - (x[1] as number)).slice(0, 3).map(([k, v]) => `${SEGMENTS[SEG_INDEX[k as SegmentId]].name} ${Math.round((v as number) * 100)}%`);
-    return { cust, ticket, sales, gross, rent, util, wages, profit, invest, payback: profit > 0 ? invest / profit : Infinity, comp, mix, staffPerShift };
+    const invest = this.openCost(type, area, contract);
+    const waste = sales * 0.027 * (1 - k.wasteHq);
+    const dep = invest * CONV_MODEL.depShare / CONV_MODEL.depDays;
+    const other = waste + dep + sales * (CONV_MODEL.adRate + CONV_MODEL.cashlessShare * CONV_MODEL.cashlessFee + CONV_MODEL.miscRate + (t.sysFee ?? 0)) + (CONV_MODEL.miscFixed + 1_800 * 2) * size * this.c.priceLevel + t.cost * 0.00004;
+    const profit = gross - royalty - rent - util - wages - other;
+    const mix = Object.entries(a.mix).sort((x, y) => (y[1] as number) - (x[1] as number)).slice(0, 3).map(([k2, v]) => `${SEGMENTS[SEG_INDEX[k2 as SegmentId]].name} ${Math.round((v as number) * 100)}%`);
+    return { cust, ticket, sales, gross, royalty, rent, util, wages, other, profit, invest, payback: profit > 0 ? invest / profit : Infinity, comp, mix, staffPerShift };
   }
 
   estTicket(type: StoreTypeId, area: AreaId) {
@@ -251,7 +339,7 @@ export class ConvSim {
       const avgPrice = prods.reduce((x, p) => x + p.price, 0) / prods.length;
       spend += cat.units * aff * Math.pow(share, 0.9) * avgPrice * (cat.premium ? t.ticket : Math.pow(t.ticket, 0.8));
     }
-    return spend * 0.8 * this.c.priceLevel;
+    return spend * 0.8 * this.c.priceLevel * CONV_MODEL.basket;
   }
 
   /** 時間帯ごとの推奨人数 [朝昼, 夕方, 深夜] */
@@ -259,23 +347,26 @@ export class ConvSim {
     const t = TYPE_MAP[type];
     if (t.unmanned) return [0, 0, 0];
     const a = AREA_MAP[area];
-    const daily = t.traffic * a.traffic * (1 - a.competition);
+    const daily = t.traffic * a.traffic * this.denseFit(type, area) * (1 - a.competition);
     const regs = Math.max(1, t.base.register ?? 1);
     return SHIFTS.map((sh) => {
       const peak = Math.max(...sh.slots.map((k) => a.slot[k])) * daily;
       const self = (t.base.selfreg ?? 0) * 70;
-      const need = Math.min(regs, Math.max(0, peak - self * 0.45) / 95) + peak / 260;
+      const need = Math.min(regs, Math.max(0, peak - self * 0.45) / CONV_MODEL.regCap) + peak / CONV_MODEL.restock;
       return Math.max(1, Math.round(need));
     });
   }
 
   canOpen(type: StoreTypeId): boolean { return this.hqLevel() >= TYPE_MAP[type].unlock; }
 
-  openStore(type: StoreTypeId, area: AreaId, opts: { name?: string; initialStock?: boolean; hireStaff?: boolean; manager?: boolean; estateId?: number } = {}): { ok: boolean; error?: string; store?: Store } {
+  openStore(type: StoreTypeId, area: AreaId, opts: { name?: string; initialStock?: boolean; hireStaff?: boolean; manager?: boolean; estateId?: number; contract?: ContractId; loan?: boolean } = {}): { ok: boolean; error?: string; store?: Store } {
     if (!this.canOpen(type)) return { ok: false, error: `${TYPE_MAP[type].name}は本部レベル${TYPE_MAP[type].unlock}で解放されます` };
     if (this.c.stores.length >= 150) return { ok: false, error: '直営店は150店舗までです' };
-    const cost = this.openCost(type, area);
-    if (!this.h.bizSpend(cost)) return { ok: false, error: `開設費用 ${cost.toLocaleString()}円 が不足しています` };
+    const contract: ContractId = opts.estateId != null ? 'A' : opts.contract ?? 'A';
+    const cost = this.openCost(type, area, contract);
+    const loan = opts.loan ? this.loanTerms(cost) : null;
+    const own = cost - (loan?.principal ?? 0);
+    if (!this.h.bizSpend(own)) return { ok: false, error: `${loan ? '自己資金' : '開設費用'} ${own.toLocaleString()}円 が不足しています` };
     const t = TYPE_MAP[type];
     const a = AREA_MAP[area];
     const id = this.c.nextId++;
@@ -288,11 +379,13 @@ export class ConvSim {
       })),
       staff: [], candidates: [], layout: 'standard', policy: 'balanced',
       autoOrder: !!t.base.autoOrder, autoDiscount: false, autoShift: false, autoPrice: false, delegated: false,
-      supplier: 'standard', orderBudget: Math.round(t.traffic * 450), discountRate: 0.3,
+      supplier: 'standard', orderBudget: Math.round(t.traffic * 450 * CONV_MODEL.basket), discountRate: 0.3,
       reputation: 50, satisfaction: 60, cleanliness: 90, competition: a.competition, effects: [],
       today: emptyDay(this.day), history: [], cum: { rev: 0, profit: 0, cust: 0 }, lastQueue: 1, lastRestock: 1,
     };
     if (opts.estateId != null) st.estateId = opts.estateId;
+    st.contract = contract;
+    if (loan && loan.principal > 0) st.loan = { bal: loan.principal, rate: loan.rate, pay: loan.pay, orig: loan.principal };
     this.autoAssortment(st);
     this.setDefaultTargets(st);
     this.c.stores.push(st);
@@ -616,7 +709,9 @@ export class ConvSim {
     }
     const extra = st.effects.filter((e) => e.kind === 'staff' && e.until >= this.day).reduce((a, e) => a + e.mult, 0);
     const span = this.overSpan() > 0 ? 0.85 : 1;
-    return (w + extra) * area * span * (hasSub ? 1.04 : 1);
+    let wf = 1;
+    for (const e of st.effects) if (e.kind === 'wf' && e.until >= this.day) wf *= e.mult;
+    return (w * wf * this.chainMult('labor') + extra) * area * span * (hasSub ? 1.04 : 1);
   }
 
   autoShift(st: Store) {
@@ -658,8 +753,8 @@ export class ConvSim {
     return SHIFTS.map((sh) => {
       const peak = Math.max(...sh.slots.map((k) => a.slot[k])) * daily;
       // レジの台数以上に人を置いても会計は速くならない
-      const reg = Math.min(regs, Math.max(0, peak - Math.min(selfCap, peak * 0.45)) / 95);
-      return Math.max(1, reg + Math.max(0, peak / 260 - bots));
+      const reg = Math.min(regs, Math.max(0, peak - Math.min(selfCap, peak * 0.45)) / CONV_MODEL.regCap);
+      return Math.max(1, reg + Math.max(0, peak / CONV_MODEL.restock - bots));
     });
   }
 
@@ -701,6 +796,9 @@ export class ConvSim {
     if (age < OPENING_DAYS) m *= 1 + 0.3 * (1 - age / OPENING_DAYS);
     m *= estateHooks.trafficFor?.(this.h.s, st) ?? 1;
     m *= eventTraffic(this.h.s, day);
+    m *= this.chainMult('traffic');
+    const wfx = worldFx(this.h.s);
+    if (wfx) { m *= wfx.traffic; if (a.tourism || st.area === 'station' || st.area === 'downtown') m *= a.tourism ? wfx.tourist : 1 + (wfx.tourist - 1) * 0.35; }
     return m;
   }
 
@@ -722,7 +820,7 @@ export class ConvSim {
     const t = TYPE_MAP[st.type];
     const a = AREA_MAP[st.area];
     const cover = this.assortment(st);
-    const expect = t.traffic * a.traffic * a.slot[slot] * this.trafficMult(st) * (0.7 + 0.3 * cover);
+    const expect = t.traffic * a.traffic * this.denseFit(st.type, st.area) * a.slot[slot] * this.trafficMult(st) * (0.7 + 0.3 * cover);
     const arrivals = poisson(r, expect);
     // 処理能力
     const shift = SLOT_SHIFT[slot];
@@ -733,13 +831,13 @@ export class ConvSim {
     const selfServed = Math.min(selfCap, arrivals * (manned >= 1 ? 0.45 : 1));
     const rest = arrivals - selfServed;
     const layoutF = st.layout === 'impulse' ? 0.95 : 1;
-    const staffCap = manned * 95 * layoutF;
+    const staffCap = manned * CONV_MODEL.regCap * layoutF;
     const ratio = rest > 0 ? Math.min(1, staffCap / rest) : 1;
     const lost = Math.round(rest * (1 - ratio) * 0.75);
     const served = Math.max(0, arrivals - lost);
-    const used = rest > 0 ? Math.min(W, rest / 95) : 0;
+    const used = rest > 0 ? Math.min(W, rest / CONV_MODEL.regCap) : 0;
     const spare = Math.max(0, W - used) + this.lvl(st, 'restockbot') * 0.8;
-    const restockNeed = arrivals / 260;
+    const restockNeed = arrivals / CONV_MODEL.restock;
     const restock = restockNeed > 0 ? Math.min(1, spare / restockNeed) : 1;
     st.lastQueue = st.lastQueue * 0.7 + ratio * 0.3;
     st.lastRestock = st.lastRestock * 0.7 + restock * 0.3;
@@ -800,7 +898,7 @@ export class ConvSim {
       const priceF = wSum / popSumAvail;
       for (const x of cand) {
         const ps = st.prods[x.i];
-        let lambda = served * catMult * scale * (x.w / wSum) * Math.min(1.25, priceF) * avail * (cat.premium ? t.ticket : Math.pow(t.ticket, 0.8));
+        let lambda = served * catMult * scale * (x.w / wSum) * Math.min(1.25, priceF) * avail * (cat.premium ? t.ticket : Math.pow(t.ticket, 0.8)) * CONV_MODEL.basket;
         const discount = (st.autoDiscount || st.discountRate > 0) && x.near > 0 ? st.discountRate : 0;
         if (discount > 0) lambda += Math.min(x.near, lambda * discount * 2.5);
         let q = Math.min(x.stock, poisson(r, lambda));
@@ -864,6 +962,7 @@ export class ConvSim {
     const day = this.day; // 新しい日
     const prevDay = day - 1;
     const chain = emptyDay(prevDay);
+    const monthEnd = day % 20 === 0;
     // 経済連動
     const e = this.h.s.economy;
     c.priceLevel *= 1 + Math.max(-1, e.inflation) / 100 / 240;
@@ -872,17 +971,32 @@ export class ConvSim {
       const rec = st.today;
       if (st.open) this.dailyCosts(st, rec);
       else { const rent = this.rentOf(st) * 0.5; this.h.bizPay(rent); rec.rent += rent; }
+      let wasteToday = 0;
       // 廃棄（期限切れ）
       st.prods.forEach((ps, i) => {
         let q = 0, cost = 0;
         ps.lots = ps.lots.filter((l) => { if (l.exp < day) { q += l.q; cost += l.q * l.cost; return false; } return true; });
-        if (q) { ps.wasted += q; rec.waste += cost; }
+        if (q) { ps.wasted += q; rec.waste += cost; wasteToday += cost; }
         const oos = ps.carry && this.stockOf(ps) === 0 ? 1 : 0;
         ps.short = (ps.short ?? 0) * 0.6 + oos * 0.4;
         ps.recent.push(ps.soldToday);
         if (ps.recent.length > 7) ps.recent.shift();
         ps.soldToday = 0;
       });
+      // 廃棄の本部負担：期限切れの原価の一部を本部が補填する（損益には純額だけを計上＝二重に数えない）
+      if (wasteToday > 0) {
+        const sub = Math.round(wasteToday * this.contractOf(st).wasteHq);
+        if (sub > 0) { this.h.bizIncome(sub); rec.waste -= sub; rec.hq = (rec.hq ?? 0) + sub; }
+      }
+      // 月末：開業ローンの返済（利息は費用、元本は現金の支出だけ）
+      if (monthEnd && st.loan) {
+        const interest = Math.round(st.loan.bal * st.loan.rate / 100 / 12);
+        const prin = Math.min(st.loan.bal, st.loan.pay);
+        this.h.bizPay(interest + prin);
+        st.loan.bal -= prin;
+        rec.int = (rec.int ?? 0) + interest; rec.prin = (rec.prin ?? 0) + prin;
+        if (st.loan.bal <= 0) { delete st.loan; this.alert(st.id, `${st.name}：開業ローンを完済しました`, 'pos'); }
+      }
       this.openingSupport(st, rec);
       this.updateSatisfaction(st, rec);
       rec.sat = st.satisfaction;
@@ -890,13 +1004,14 @@ export class ConvSim {
       if (st.history.length > 120) st.history.shift();
       const op = netProfit(rec);
       st.cum.profit += op;
-      for (const k of ['rev', 'cogs', 'waste', 'wages', 'rent', 'util', 'logi', 'maint', 'other', 'income', 'cust', 'lost', 'units'] as const) chain[k] += rec[k];
-      rec.slots.forEach((v, i) => (chain.slots[i] += v));
+      addDay(chain, rec);
+      this.lossWatch(st);
       st.today = emptyDay(day);
       this.staffDaily(st);
       st.effects = st.effects.filter((ef) => ef.until >= day);
       for (const [k, until] of Object.entries(st.broken)) if ((until as number) <= day) delete st.broken[k as EquipId];
-      st.competition = Math.max(AREA_MAP[st.area].competition, st.competition - 0.0004);
+      st.competition = Math.max(AREA_MAP[st.area].competition, st.competition - 0.0007);
+      this.indexPrices(st);
     }
     // 本部経費（エリアマネージャー・本部管理費）
     for (const am of c.areaManagers) { this.h.bizPay(am.wage); chain.wages += am.wage; }
@@ -915,6 +1030,18 @@ export class ConvSim {
       chain.income += roy;
     }
     chain.sat = c.stores.length ? c.stores.reduce((a, s) => a + s.satisfaction, 0) / c.stores.length : 0;
+    // 月末：事業の利益にかかる税金（その月の税引前利益−利息が黒字のときだけ。赤字は翌月以降に繰り越して差し引く）
+    if (monthEnd && (c.stores.length || c.franchises.length)) {
+      let pre = netProfit(chain) - (chain.int ?? 0);
+      for (const r of c.chainHistory) if (r.d >= day - 20 && r.d < prevDay) pre += netProfit(r) - (r.int ?? 0);
+      const carry = c.lossCarry ?? 0;
+      const base = pre - carry;
+      if (base > 0) {
+        const tax = Math.round(base * CONV_MODEL.taxRate);
+        c.lossCarry = 0;
+        if (tax > 0) { this.h.bizPay(tax); chain.tax = (chain.tax ?? 0) + tax; }
+      } else c.lossCarry = -base;
+    }
     if (c.stores.length || c.franchises.length) {
       c.chainHistory.push(chain);
       if (c.chainHistory.length > 720) c.chainHistory.shift();
@@ -928,11 +1055,17 @@ export class ConvSim {
     const lvBefore = (c as any)._lv ?? this.hqLevel();
     this.newWeather();
     this.macroEvents();
+    this.chainEvents();
+    if (c.chainFx?.length) c.chainFx = c.chainFx.filter((f) => f.until >= day);
+    // 全店一括の価格設定も、推奨売価の改定に合わせて動かす
+    if (c.globalLv === undefined) c.globalLv = c.priceLevel;
+    else if (Math.abs(c.priceLevel / c.globalLv - 1) >= 0.02) { const k = c.priceLevel / c.globalLv; for (const id of Object.keys(c.globalPrice)) c.globalPrice[id] = Math.max(1, Math.round(c.globalPrice[id] * k)); c.globalLv = c.priceLevel; }
     for (const st of c.stores) {
       if (!st.open) continue;
       this.autoManage(st);
       this.autoCampaign(st);
       this.storeEvents(st);
+      this.storeEvents2(st);
       this.stockAlerts(st);
       if (this.r.next() < 0.34) this.refreshCandidates(st);
     }
@@ -963,8 +1096,12 @@ export class ConvSim {
   rentOf(st: Store) {
     const own = estateHooks.rentFor?.(this.h.s, st);
     if (own != null) return own;
+    if (!this.contractOf(st).rent) return 0;
     return Math.round(TYPE_MAP[st.type].rentBase * AREA_MAP[st.area].rent * this.c.priceLevel); }
-  utilOf(st: Store) {
+  /** 水道光熱費のうちオーナーが負担する額（本部負担分を除いた純額） */
+  utilOf(st: Store) { return Math.round(this.utilGross(st) * (1 - this.contractOf(st).utilHq)); }
+  /** 水道光熱費の総額（本部負担分を含む） */
+  utilGross(st: Store) {
     const t = TYPE_MAP[st.type];
     const elec = 0.6 + 0.4 * (this.h.s.economy.oil / 100);
     const w = this.c.weather;
@@ -979,17 +1116,25 @@ export class ConvSim {
     return Math.round(m * this.c.priceLevel);
   }
   wagesOf(st: Store) {
-    let w = 0;
-    for (const sf of st.staff) {
-      if (sf.role === 'manager' || sf.role === 'sub') { w += sf.wage; continue; }
-      w += sf.wage * sf.shifts.filter(Boolean).length;
-    }
-    return Math.round(w);
+    return this.wageDetail(st).total;
   }
+  /** 人件費の内訳（地域の賃金水準と深夜勤務手当を含む） */
+  wageDetail(st: Store) {
+    const k = AREA_MAP[st.area].wage;
+    let w = 0, night = 0;
+    for (const sf of st.staff) {
+      if (sf.role === 'manager' || sf.role === 'sub') { w += sf.wage * k; continue; }
+      w += sf.wage * k * sf.shifts.filter(Boolean).length;
+      if (sf.shifts[2]) night += sf.wage * k * CONV_MODEL.nightPremium;
+    }
+    return { total: Math.round(w + night), night: Math.round(night) };
+  }
+  depOf(st: Store) { return this.day - st.openedDay < CONV_MODEL.depDays ? Math.round((st.invest + st.equipInvest) * CONV_MODEL.depShare / CONV_MODEL.depDays) : 0; }
   fixedCostPerDay(st: Store) { return this.rentOf(st) + this.utilOf(st) + this.maintOf(st) + this.wagesOf(st); }
 
   private dailyCosts(st: Store, rec: DayRecord) {
-    const rent = this.rentOf(st), util = this.utilOf(st), maint = this.maintOf(st), wages = this.wagesOf(st);
+    const rent = this.rentOf(st), util = this.utilOf(st), maint = this.maintOf(st);
+    const wd = this.wageDetail(st), wages = wd.total;
     // 万引き
     const theftRate = AREA_MAP[st.area].theft * (TYPE_MAP[st.type].unmanned ? 1.8 : 1) * Math.pow(0.65, this.lvl(st, 'camera'));
     let theft = 0;
@@ -1006,6 +1151,8 @@ export class ConvSim {
     this.h.bizPay(rent + util + maint + wages);
     if (locker + fees) this.h.bizIncome(locker + fees);
     rec.rent += rent; rec.util += util; rec.maint += maint; rec.wages += wages; rec.other += Math.round(theft); rec.income += locker + fees;
+    rec.night = (rec.night ?? 0) + wd.night;
+    rec.hq = (rec.hq ?? 0) + (this.utilGross(st) - util);
     // 宅配デリバリー：店頭売上の約6%を追加販売（原価62%・配達費18%）
     if (this.lvl(st, 'delivery') > 0 && rec.rev > 0) {
       const extra = Math.round(rec.rev * 0.06 * (0.8 + st.reputation / 250));
@@ -1013,6 +1160,23 @@ export class ConvSim {
       this.h.bizIncome(extra); this.h.bizPay(c2 + fee);
       rec.rev += extra; rec.cogs += c2; rec.logi += fee;
     }
+    // ---- 売上・売上総利益に連動する経費（v19） ----
+    // 本部チャージ：売上総利益（売上−売れた商品の原価。廃棄は含めない）が基準。Cタイプは月間の累計に応じた段階制
+    const gross = Math.max(0, rec.rev - rec.cogs);
+    const month = Math.floor(rec.d / 20);
+    if (st.mMonth !== month) { st.mMonth = month; st.mGross = 0; }
+    const before = st.mGross ?? 0;
+    const cid = st.contract ?? 'A';
+    const roy = Math.round(this.chargeFor(cid, before + gross) - this.chargeFor(cid, before));
+    st.mGross = before + gross;
+    const size = Math.max(0.6, Math.min(3, TYPE_MAP[st.type].traffic / 480));
+    const ads = Math.round(rec.rev * CONV_MODEL.adRate);
+    const pay = Math.round(rec.rev * CONV_MODEL.cashlessShare * CONV_MODEL.cashlessFee);
+    const misc = Math.round(rec.rev * (CONV_MODEL.miscRate + (TYPE_MAP[st.type].sysFee ?? 0)) + CONV_MODEL.miscFixed * size * this.c.priceLevel);
+    this.h.bizPay(roy + ads + pay + misc);
+    rec.roy = (rec.roy ?? 0) + roy; rec.ads = (rec.ads ?? 0) + ads; rec.fee = (rec.fee ?? 0) + pay; rec.misc = (rec.misc ?? 0) + misc;
+    // 減価償却費は現金を払わない（店舗の簿価が同じ額だけ減る）
+    rec.dep = (rec.dep ?? 0) + this.depOf(st);
   }
 
   private updateSatisfaction(st: Store, rec: DayRecord) {
@@ -1271,7 +1435,7 @@ export class ConvSim {
     }
   }
 
-  private decide(st: Store, kind: string, title: string, body: string, options: { label: string; desc: string }[], def: number, data?: any) {
+  decide(st: Store, kind: string, title: string, body: string, options: { label: string; desc: string }[], def: number, data?: any) {
     const d: Decision = { id: this.c.nextId++, storeId: st.id, day: this.day, expires: this.day + 1, title, body, kind, options, defaultIndex: def, data };
     if (st.delegated && this.hasManager(st)) { this.c.decisions.push(d); this.resolve(d.id, def, true); return; }
     this.c.decisions.push(d);
@@ -1313,6 +1477,20 @@ export class ConvSim {
         } else note = '問題は広がらなかった';
         break;
       }
+      case 'laborshort':
+        if (choice === 0 && this.h.bizSpend(data.cost)) { st.today.wages += data.cost; note = '派遣スタッフを手配'; }
+        else { st.effects.push({ kind: 'wf', mult: 0.8, until: day + 13 }); note = '少人数で営業（14日間）'; }
+        break;
+      case 'coldfail':
+        if (choice === 0 && this.h.bizSpend(data.full)) { st.today.other += data.full; st.broken.fridge = day + 1; note = '緊急修理'; }
+        else {
+          const cst = Math.round(data.full * 0.4); this.h.bizPay(cst); st.today.other += cst; st.broken.fridge = day + 3;
+          let loss = 0;
+          st.prods.forEach((ps, i) => { if (CAT_MAP[PRODUCTS[i].cat].zone !== 'chill') return; for (const l of ps.lots) { const q = Math.floor(l.q * 0.4); loss += q * l.cost; l.q -= q; ps.wasted += q; } ps.lots = ps.lots.filter((l) => l.q > 0); });
+          st.today.waste += loss;
+          note = `冷蔵商品を廃棄（${Math.round(loss).toLocaleString()}円）`;
+        }
+        break;
       case 'local':
         if (choice === 0 && this.h.bizSpend(data.cost)) { st.today.wages += data.cost; st.effects.push({ kind: 'staff', mult: 2, until: day }); note = '臨時スタッフ追加'; } else note = '通常体制';
         break;
@@ -1384,6 +1562,69 @@ export class ConvSim {
     return { ok: true };
   }
 
+  // ===== 推奨売価の改定 =====
+  /**
+   * 物価が上がると仕入れ価格も上がる。販売価格を据え置いたままだと粗利が削られ続けるので、
+   * 物価水準が前回の改定から2%以上動いたら、本部の推奨売価の改定として全商品の販売価格を同じ割合で動かす
+   * （プレイヤーが決めた「推奨売価に対する高め・安め」の比率はそのまま保つ）。店舗ごとにオフにできる
+   */
+  private indexPrices(st: Store) {
+    const lv = this.c.priceLevel;
+    if (st.priceLv === undefined) { st.priceLv = lv; return; }
+    if (st.priceIndex === false) return;
+    const k = lv / st.priceLv;
+    if (Math.abs(k - 1) < 0.02) return;
+    for (const ps of st.prods) ps.price = Math.max(1, Math.round(ps.price * k));
+    st.priceLv = lv;
+    this.alert(st.id, `${st.name}：本部の推奨売価の改定に合わせて、販売価格を約${((k - 1) * 100).toFixed(1)}%${k > 1 ? '引き上げ' : '引き下げ'}ました（物価の変化に連動）`, 'neu', true);
+  }
+
+  // ===== 放置による営業停止 =====
+  /** 直近60日の平均が赤字の状態が続くと警告し、さらに続くと本部の指導で営業を停止する（再開・売却はプレイヤーが決める） */
+  private lossWatch(st: Store) {
+    if (!st.open || this.day - st.openedDay < OPENING_DAYS + 30) { st.lossDays = 0; return; }
+    const h = st.history.slice(-60);
+    const avg = h.reduce((a, r) => a + netProfit(r), 0) / Math.max(1, h.length);
+    if (avg >= 0) { st.lossDays = 0; return; }
+    // 不況・経済危機の間は、本部が営業停止の指導を猶予する（日数を進めない）
+    const es = this.h.s.economy.state;
+    if (es === 'recession' || es === 'crisis' || es === 'bust') return;
+    st.lossDays = (st.lossDays ?? 0) + 1;
+    if (st.lossDays === 60) this.alert(st.id, `${st.name}：赤字が60日続いています（直近60日の平均 ${Math.round(avg).toLocaleString()}円/日）。経営ダッシュボードで原因を確認してください`, 'neg');
+    if (st.lossDays === 120) this.alert(st.id, `${st.name}：赤字が120日続いています。このまま改善しないと本部の指導で営業停止になります`, 'neg');
+    if (st.lossDays >= 180) {
+      st.lossDays = 0;
+      this.setOpen(st, false);
+      this.c.stats.closedLoss++;
+      this.alert(st.id, `${st.name}：赤字が180日続いたため営業を停止しました。立て直して再開するか、売却を検討してください`, 'neg');
+      this.h.notify(`${st.name}が赤字続きで営業停止になりました`, 'neg');
+    }
+  }
+
+  // ===== 店舗イベント（v19 追加分。定義は STORE_EVENTS／CHAIN_EVENTS の表で管理） =====
+  pushChainFx(kind: 'cost' | 'traffic' | 'labor', mult: number, days: number, label: string) {
+    (this.c.chainFx ??= []).push({ kind, mult, until: this.day + days - 1, label });
+  }
+  private storeEvents2(st: Store) {
+    const c = this.c;
+    if (evRand(c) > 0.022) return;
+    const ctx = { sim: this, st, day: this.day, rnd: () => evRand(c) };
+    const cands = STORE_EVENTS.map((d) => ({ d, w: d.w(ctx) })).filter((x) => x.w > 0);
+    const tot = cands.reduce((a, x) => a + x.w, 0);
+    if (tot <= 0) return;
+    let k = evRand(c) * tot;
+    for (const x of cands) { k -= x.w; if (k < 0) { x.d.run(ctx); return; } }
+  }
+  private chainEvents() {
+    const c = this.c;
+    if (!c.stores.some((st) => st.open)) return;
+    const ctx = { sim: this, day: this.day, rnd: () => evRand(c) };
+    for (const d of CHAIN_EVENTS) {
+      const p = d.p(ctx);
+      if (p > 0 && evRand(c) < p) d.run(ctx);
+    }
+  }
+
   // ===== 販促キャンペーン =====
   campaignAvailable(st: Store, def: CampaignDef): string | null {
     const day = this.day;
@@ -1397,7 +1638,7 @@ export class ConvSim {
   campaignCost(st: Store, def: CampaignDef): number {
     const h = st.history.slice(-7);
     const rev = h.length ? h.reduce((a, r) => a + r.rev, 0) / h.length : this.forecast(st.type, st.area).sales;
-    return Math.max(10_000, Math.round((rev * 0.37 * def.lift * def.days * 0.5) / 1000) * 1000);
+    return Math.max(10_000, Math.round((rev * 0.31 * 0.58 * def.lift * def.days * 0.5) / 1000) * 1000);
   }
   runCampaign(st: Store, id: string, byManager = false): { ok: boolean; error?: string } {
     const def = CAMPAIGN_MAP[id];
@@ -1407,7 +1648,7 @@ export class ConvSim {
     const cost = this.campaignCost(st, def);
     if (!this.h.bizSpend(cost)) return { ok: false, error: `費用 ${cost.toLocaleString()}円が不足しています` };
     const day = this.day;
-    st.today.other += cost;
+    st.today.ads = (st.today.ads ?? 0) + cost;
     st.camp = { ...(st.camp ?? {}), [id]: day };
     st.campRun = { id, until: day + def.days - 1, cost, start: day };
     st.effects.push({ kind: 'traffic', mult: 1 + def.lift, until: day + def.days - 1 });
@@ -1485,6 +1726,7 @@ export class ConvSim {
     this.c.stores = this.c.stores.filter((s) => s !== st);
     if (this.viewStore === id) this.viewStore = null;
     this.h.bizIncome(q.total);
+    if (st.loan) { this.h.bizPay(st.loan.bal); delete st.loan; }
     this.c.stats.sold++;
     this.c.stats.saleGain = (this.c.stats.saleGain ?? 0) + (q.total - q.invested);
     this.h.notify(`${st.name}を${q.total.toLocaleString()}円で売却しました`, 'gold');
@@ -1549,3 +1791,128 @@ export class ConvSim {
     return out.slice(0, 8);
   }
 }
+
+
+// ===================== 店舗イベントの定義（データで管理。1件足せば増える） =====================
+export interface StoreEvCtx { sim: ConvSim; st: Store; day: number; rnd: () => number }
+export interface StoreEventDef { id: string; name: string; w: (x: StoreEvCtx) => number; run: (x: StoreEvCtx) => void }
+export interface ChainEvCtx { sim: ConvSim; day: number; rnd: () => number }
+export interface ChainEventDef { id: string; name: string; p: (x: ChainEvCtx) => number; run: (x: ChainEvCtx) => void }
+const inArea = (st: Store, ...a: AreaId[]) => a.includes(st.area);
+const bigOf = (st: Store) => Math.max(1, TYPE_MAP[st.type].traffic / 700);
+
+export const STORE_EVENTS: StoreEventDef[] = [
+  { id: 'comp_close', name: '近隣の競合店が閉店', w: ({ st }) => (st.competition > AREA_MAP[st.area].competition + 0.02 ? 2 : 0.6),
+    run: ({ sim, st, day }) => {
+      st.competition = Math.max(AREA_MAP[st.area].competition * 0.7, st.competition - 0.06);
+      st.effects.push({ kind: 'traffic', mult: 1.08, until: day + 30 });
+      sim.alert(st.id, `${st.name}：近くの競合店が閉店しました。30日ほど客足が増えます`, 'pos');
+    } },
+  { id: 'labor_short', name: 'アルバイト不足', w: ({ st }) => (TYPE_MAP[st.type].unmanned ? 0 : 1.4),
+    run: ({ sim, st }) => {
+      const cost = Math.round(ROLE_MAP.part.wage * sim.c.wageLevel * AREA_MAP[st.area].wage * 0.45 * 14);
+      sim.decide(st, 'laborshort', 'アルバイトが集まらない', `${st.name}の周辺で求人への応募が減り、シフトが埋まりにくくなっています（約14日間）。`,
+        [{ label: `派遣スタッフで補う（${cost.toLocaleString()}円）`, desc: '人件費は増えるが、レジ待ちを防ぐ' }, { label: '今の人数で乗り切る', desc: '14日間、店員の作業量が約2割落ちる' }], 1, { cost });
+    } },
+  { id: 'cold_fail', name: '冷蔵設備の故障', w: ({ sim, st }) => (sim.lvl(st, 'fridge') > 0 ? 1.0 : 0),
+    run: ({ sim, st, day }) => {
+      const full = Math.round(sim.equipCost('fridge', 1) * 0.25);
+      st.broken.fridge = day + 1;
+      sim.decide(st, 'coldfail', '冷蔵ケースが故障', `${st.name}の冷蔵ケースの温度が上がっています。すぐに直さないと、弁当・おにぎり・飲料などの冷蔵商品を廃棄することになります。`,
+        [{ label: `緊急修理を呼ぶ（${full.toLocaleString()}円）`, desc: '商品は無事。明日から通常営業' }, { label: '通常の修理を待つ', desc: '冷蔵商品の約4割を廃棄、3日間使えない' }], 0, { full });
+    } },
+  { id: 'tourists', name: '観光客の増加', w: ({ st }) => (inArea(st, 'tourist', 'highway') ? 2.2 : inArea(st, 'station', 'downtown', 'nightlife') ? 0.8 : 0),
+    run: ({ sim, st, day }) => {
+      st.effects.push({ kind: 'traffic', mult: 1.2, until: day + 9 });
+      sim.alert(st.id, `${st.name}：周辺に観光客が増えています。10日間 来店客が約2割増えます（品切れに注意）`, 'pos');
+    } },
+  { id: 'corp_exit', name: '近隣企業の撤退', w: ({ st }) => (inArea(st, 'office', 'industrial', 'downtown', 'regional') ? 1.2 : 0),
+    run: ({ sim, st, day }) => {
+      st.effects.push({ kind: 'traffic', mult: 0.9, until: day + 60 });
+      sim.alert(st.id, `${st.name}：近くの事業所が撤退しました。60日ほど平日の客足が約1割減ります`, 'neg');
+    } },
+  { id: 'waste_up', name: '廃棄商品の増加', w: () => 1.2,
+    run: ({ sim, st, day }) => {
+      st.effects.push({ kind: 'traffic', mult: 0.86, until: day + 2 });
+      sim.alert(st.id, `${st.name}：近くの道路工事で3日間 客足が落ちています。弁当・おにぎりなど日配品の廃棄が増えそうです（発注量を見直せます）`, 'neg');
+    } },
+  { id: 'heat_drinks', name: '猛暑による飲料需要増加', w: ({ sim }) => (sim.c.weather === 'heat' ? 6 : 0),
+    run: ({ sim, st, day }) => {
+      st.effects.push({ kind: 'cat', cat: 'drink', mult: 1.2, until: day + 2 });
+      st.effects.push({ kind: 'cat', cat: 'ice', mult: 1.2, until: day + 2 });
+      sim.alert(st.id, `${st.name}：猛暑で飲料とアイスがよく売れています（3日間 需要＋20%）。在庫を多めに`, 'pos');
+    } },
+  { id: 'sns_bad', name: 'SNSで接客への不満が拡散', w: ({ st }) => (st.satisfaction < 55 ? 1.5 : 0.2),
+    run: ({ sim, st, day }) => {
+      st.reputation = Math.max(0, st.reputation - 5);
+      st.effects.push({ kind: 'traffic', mult: 0.93, until: day + 5 });
+      sim.alert(st.id, `${st.name}：レジ待ちや品切れへの不満がSNSに投稿されました。評判が下がり、数日客足が減ります`, 'neg');
+    } },
+  { id: 'big_order', name: '近隣イベントの差し入れ需要', w: () => 0.8,
+    run: ({ sim, st, day }) => {
+      st.effects.push({ kind: 'cat', cat: 'drink', mult: 1.3, until: day + 1 });
+      st.effects.push({ kind: 'cat', cat: 'onigiri', mult: 1.3, until: day + 1 });
+      sim.alert(st.id, `${st.name}：近くで催しがあり、2日間 おにぎりと飲料の需要が増えます`, 'pos');
+    } },
+];
+
+export const CHAIN_EVENTS: ChainEventDef[] = [
+  // 最低賃金の改定（年1回）：賃金水準そのもの（wageLevel）は物価に合わせて毎日少しずつ上がっている。
+  // 雇ったときの賃金のままになっている従業員の賃金を、いまの水準まで引き上げる（賃金水準を二重に上げない）
+  { id: 'min_wage', name: '最低賃金引き上げ', p: ({ sim, day }) => (day % 240 === 130 && sim.c.minWageYear !== Math.floor(day / 240) ? 1 : 0),
+    run: ({ sim, day }) => {
+      const c = sim.c;
+      const prev = c.minWageLevel ?? 1;
+      const up = Math.max(0, c.wageLevel / prev - 1);
+      c.minWageYear = Math.floor(day / 240);
+      c.minWageLevel = c.wageLevel;
+      let raised = 0;
+      for (const st of c.stores) for (const sf of st.staff) {
+        const floor = Math.round((ROLE_MAP[sf.role].wage * 0.9 * c.wageLevel) / 100) * 100;
+        if (sf.wage < floor) { sf.wage = floor; raised++; }
+      }
+      if (up < 0.004) return;
+      sim.h.news(`最低賃金が${(up * 100).toFixed(1)}%引き上げ、小売・外食の人件費が増加`, 'アルバイト・パートの時給が上がります。コンビニでは人件費の増加分を、価格・シフト・セルフレジなどで吸収する必要があります。', 'neg', 2);
+      sim.alert(0, `最低賃金が${(up * 100).toFixed(1)}%上がりました${raised ? `。${raised}人の賃金を新しい水準に引き上げました` : ''}（新しく雇う人の賃金も上がります）`, 'neg');
+    } },
+  { id: 'food_cost', name: '食品の仕入れ価格上昇', p: ({ sim }) => ((sim.c.chainFx ?? []).some((f) => f.kind === 'cost') ? 0 : 1 / 170 + Math.max(0, sim.h.s.economy.inflation - 2.5) / 600),
+    run: ({ sim, rnd }) => {
+      const up = 0.03 + rnd() * 0.04;
+      sim.pushChainFx('cost', 1 + up, 30, '食品の仕入れ価格上昇');
+      sim.h.news(`食品メーカーが相次ぎ値上げ、仕入れ価格が約${(up * 100).toFixed(0)}%上昇`, '原材料と包装資材の値上がりを理由に、弁当・パン・菓子などの仕入れ価格が30日ほど上がります。販売価格を据え置くと粗利が減ります。', 'neg', 1);
+      sim.alert(0, `仕入れ価格が約${(up * 100).toFixed(0)}%上がりました（30日間）。販売価格の見直しを検討できます`, 'neg');
+    } },
+  { id: 'cashless_down', name: 'キャッシュレス決済障害', p: () => 1 / 200,
+    run: ({ sim }) => {
+      sim.pushChainFx('traffic', 0.86, 1, 'キャッシュレス決済障害');
+      sim.h.news('キャッシュレス決済で大規模な障害、店頭は現金のみの対応に', '決済事業者のシステム障害で、コンビニ各社でスマホ決済とカード決済が使えなくなっています。現金を持たない客が買い物をあきらめています。', 'neg', 1);
+      sim.alert(0, 'キャッシュレス決済の障害で、今日は全店で客足が約14%減ります', 'neg');
+    } },
+  { id: 'hq_campaign', name: '本部の販促キャンペーン', p: ({ sim }) => ((sim.c.chainFx ?? []).some((f) => f.label === '本部の販促キャンペーン') ? 0 : 1 / 60),
+    run: ({ sim }) => {
+      sim.pushChainFx('traffic', 1.08, 7, '本部の販促キャンペーン');
+      sim.h.news('コンビニ本部が全国キャンペーンを開始、テレビCMとアプリで集客', '人気商品の増量や割引クーポンを配る全国キャンペーンが7日間行われます。費用は本部の負担です。', 'pos', 1);
+      sim.alert(0, '本部の全国キャンペーンが始まりました。7日間 全店の客足が約8%増えます（費用は本部負担）', 'pos');
+    } },
+  { id: 'hit_product', name: '人気商品の発売', p: () => 1 / 90,
+    run: ({ sim, day, rnd }) => {
+      const cats: CategoryId[] = ['sweets', 'bento', 'hotsnack', 'onigiri', 'bread', 'ice', 'coffee'];
+      const cat = cats[Math.floor(rnd() * cats.length)];
+      for (const st of sim.c.stores) if (st.open) st.effects.push({ kind: 'cat', cat, mult: 1.3, until: day + 6 });
+      sim.h.news(`コンビニの新作${CAT_MAP[cat].name}が話題、各地で品薄に`, `発売直後から人気が集まり、7日間ほど${CAT_MAP[cat].name}の需要が約3割増えます。`, 'pos', 1);
+      sim.alert(0, `新作の${CAT_MAP[cat].name}が人気です。7日間 全店で${CAT_MAP[cat].name}の需要が約3割増えます`, 'pos');
+    } },
+  { id: 'snow_delay', name: '大雪による物流の遅延', p: ({ sim }) => (sim.c.weather === 'snow' ? 0.6 : 0),
+    run: ({ sim }) => {
+      for (const d of sim.c.deliveries) d.arrive += 6;
+      sim.alert(0, '大雪で配送が大幅に遅れています（約18時間）。日配品が品薄になる恐れがあります', 'neg');
+    } },
+  { id: 'comp_open_wave', name: '競合チェーンの出店攻勢', p: ({ sim }) => (sim.h.s.economy.gdp > 2.5 ? 1 / 400 : 1 / 800) * Math.min(3, Math.sqrt(sim.c.stores.length)),
+    run: ({ sim, rnd }) => {
+      const open = sim.c.stores.filter((st) => st.open);
+      const st = open[Math.floor(rnd() * open.length)];
+      if (!st) return;
+      st.competition = Math.min(0.4, st.competition + 0.04);
+      sim.alert(st.id, `${st.name}：競合チェーンが近くに新店を出しました。客足が少しずつ流れます（評判と品ぞろえで対抗できます）`, 'neg');
+    } },
+];

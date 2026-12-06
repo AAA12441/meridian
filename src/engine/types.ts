@@ -122,6 +122,16 @@ export interface NewsItem {
   cat?: import('./wx/types').NewsCat;
   countries?: import('./wx/types').CountryId[];
   inds?: import('./wx/types').IndustryId[];
+  /** v19：イベント方式のニュース。重要度（1日常〜5歴史的）・分類・イベントid・テンプレートid・発生原因・影響期間・終了条件・連鎖元・コンビニ関連 */
+  sev?: import('./wx/flow/types').Sev;
+  fcat?: import('./wx/flow/types').FlowCat;
+  ev?: number;
+  tpl?: string;
+  cause?: string;
+  dur?: number;
+  end?: string;
+  parent?: string;
+  cv?: boolean;
   /** 指標の市場予想・結果・差 */
   data?: { label: string; fc: number; act: number; unit: string };
   /** 想定される影響（短期・中長期）。確実な値動きを保証するものではない */

@@ -1,0 +1,129 @@
+{
+ "templates": {
+  "total": 282,
+  "legacy": 48,
+  "byCat": {
+   "finance": 44,
+   "intl": 27,
+   "tech": 33,
+   "energy": 50,
+   "disaster": 24,
+   "society": 34,
+   "consumer": 22,
+   "corporate": 48
+  },
+  "bySev": {
+   "1": 53,
+   "2": 89,
+   "3": 109,
+   "4": 26,
+   "5": 5
+  },
+  "withFx": 258
+ },
+ "y1": {
+  "freq": {
+   "daily": 5.191666666666666,
+   "small": 1.925,
+   "mediumPerWeek": 3.091666666666667,
+   "largePerMonth": 1.3333333333333333,
+   "historic": 0,
+   "chained": 44
+  },
+  "byCat": {
+   "energy": 188,
+   "finance": 322,
+   "disaster": 140,
+   "tech": 169,
+   "consumer": 151,
+   "society": 216,
+   "intl": 163,
+   "corporate": 468
+  },
+  "kinds": 226,
+  "msPerDay": 3.56,
+  "world": {
+   "g": 2.012123577111072,
+   "inf": 2.2790729083596224,
+   "stkCagr": 25.87363828023468,
+   "crises": 0,
+   "recessions": 1,
+   "synch": 0.178030303030303
+  },
+  "active": 106,
+  "pending": 1,
+  "arch": 2091
+ },
+ "y5": {
+  "freq": {
+   "daily": 5.4,
+   "small": 1.9175,
+   "mediumPerWeek": 3.395,
+   "largePerMonth": 1.2333333333333334,
+   "historic": 1,
+   "chained": 193
+  },
+  "byCat": {
+   "finance": 1610,
+   "energy": 930,
+   "consumer": 776,
+   "corporate": 2410,
+   "tech": 897,
+   "society": 1103,
+   "disaster": 726,
+   "intl": 899
+  },
+  "kinds": 276,
+  "msPerDay": 1.77,
+  "world": {
+   "g": 2.3542188338732393,
+   "inf": 3.0102718349374227,
+   "stkCagr": 9.8217988869155,
+   "crises": 4,
+   "recessions": 11,
+   "synch": 0.23181818181818184
+  },
+  "active": 103,
+  "pending": 4,
+  "arch": 2500
+ },
+ "y10": {
+  "freq": {
+   "daily": 5.385833333333333,
+   "small": 1.9425,
+   "mediumPerWeek": 3.3425,
+   "largePerMonth": 1.1833333333333333,
+   "historic": 2,
+   "chained": 356
+  },
+  "byCat": {
+   "energy": 1919,
+   "tech": 1767,
+   "society": 2178,
+   "corporate": 4867,
+   "intl": 1770,
+   "disaster": 1395,
+   "finance": 3280,
+   "consumer": 1540
+  },
+  "kinds": 279,
+  "msPerDay": 1.52,
+  "world": {
+   "g": 2.021454006517258,
+   "inf": 2.8915075882157413,
+   "stkCagr": 6.579946010999427,
+   "crises": 8,
+   "recessions": 26,
+   "synch": 0.3041666666666666
+  },
+  "active": 131,
+  "pending": 6,
+  "arch": 2500
+ },
+ "save": {
+  "flowKB": 190,
+  "newsKB": 98,
+  "saveMB": 1.81,
+  "compressedKB": 748
+ }
+}

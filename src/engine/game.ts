@@ -20,7 +20,7 @@ import { RacingSim } from './racing';
 import { FundSim, type FundHost } from './funds/sim';
 import { CareerSim, type CareerHost } from './career/sim';
 import { AdvisorSim } from './advisor/sim';
-import { setConvCommodityCost, setConvEventTraffic, setConvSkillLogi } from './conv/sim';
+import { cashProfit, setConvCommodityCost, setConvEventTraffic, setConvSkillLogi, setConvWorldFx } from './conv/sim';
 import { setEstateItDemand } from './estate/calc';
 import { wxOf } from './wx/registry';
 import { pushNews, randomNews, stepDistress, stepEarnings, stepEconomy, stepScheduled } from './news';
@@ -34,7 +34,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -255,6 +255,8 @@ export class Game implements ConvHost {
       const fxr = wx.fx('armelia') / 150;
       return Math.max(0.85, Math.min(1.4, 1 + 0.3 * Math.log((c.price / c.cost) * fxr))) * sk;
     });
+    // 世界経済イベントからコンビニへの直接の影響（訪日客・消費税・決済障害など）
+    setConvWorldFx((st) => { const wx = wxOf(st); return wx?.ready ? wx.convFx() : null; });
     // 物流管理のスキルによる配送の最適化（上限−8%）
     setConvSkillLogi((st) => (st === g.s && g.career ? g.career.logiMult() : 1));
     setEstateItDemand((st) => { const wx = wxOf(st); if (!wx?.ready) return 1; const dc = wx.industry('datacenter'); return Math.max(0.8, Math.min(1.5, 1 + (dc.g - 10) * 0.012)); });
@@ -863,7 +865,7 @@ export class Game implements ConvHost {
       const ch = s.conv.chainHistory[s.conv.chainHistory.length - 1];
       let convNet = 0;
       if (ch && s.conv.chainHistory.length !== chainBefore) {
-        const net = ch.rev - ch.cogs - ch.waste - ch.wages - ch.rent - ch.util - ch.logi - ch.maint - ch.other + ch.income;
+        const net = cashProfit(ch);
         this.ledger('conv', `コンビニ ${s.conv.stores.length}店舗の日次損益`, net);
         convNet = Math.round(net);
       }

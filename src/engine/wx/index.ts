@@ -14,6 +14,10 @@ import { ensureMacro, reviewRating, stepBanks, stepBudget, yieldCurve } from './
 import { RATINGS } from './countries';
 import { indExcess, newCommodity, newIndustry, stepCommodityDay, stepCommodityTick, stepIndustries, stepIndustriesYear, stepTrade } from './sectors';
 import { applyEvents, emptyEvAcc, maybeStartEvent, type EvAcc, type EvHost } from './events';
+import { ensureFlow, flowConvFx, flowDay, flowOf, type FlowConvFx, type FlowHost, type FlowStart } from './flow/engine';
+import { TPL_MAP } from './flow/templates';
+import { trimNews } from '../news';
+import { convRelated } from '../newsMeta';
 import type { AnalystFc, AnnualReport, CalendarItem, CommodityId, CountryId, CountryState, HistoryEntry, IndustryId, NewsCat, Phase, PubCountry, PubKey, PubStat, WxEvent, WxState } from './types';
 import { recessionRisk } from './macro';
 
@@ -152,6 +156,8 @@ export class WorldEconomy {
     this.w.yearStart ??= this.snapshotYear(day);
     // v12：支出面のGDP・銀行・利回り曲線などの拡張項目（旧セーブには初期値を補うだけ）
     for (const c of this.w.countries) ensureMacro(c);
+    // v19：テンプレート方式のイベント（旧セーブには空の状態を足すだけ）
+    ensureFlow(this.w, this.s.seed ?? 1, day);
     // 金は既存の金市場（円／g）が正。開始直後は基準値をその価格に合わせる（初日に前日比が大きく出ないように）
     const gold = this.comms.gold;
     if (gold && gold.hist.length === 0) {
@@ -241,6 +247,9 @@ export class WorldEconomy {
     const started = maybeStartEvent(w, day, r, evHost);
     for (const e of [...spawned, ...(started ? [started] : [])]) this.onEventStart(e, day);
     for (const e of ended) this.onEventEnd(e, day);
+    // テンプレート方式のイベント（日常ニュース〜歴史的。連鎖は時間差で起きる）
+    const flow = ensureFlow(w, this.s.seed ?? 1, day);
+    for (const fs of flowDay(w, flow, day, this.acc, this.flowHost())) this.onFlowStart(fs, day);
     w.tension = clamp(w.tension * 0.997 + this.acc.tension + gauss(r) * 0.006, 0, 1);
     if (this.acc.gold) this.h.bumpGold(this.acc.gold);
     // 国内（瑞穂国）の同期と、世界→国内の影響
@@ -425,6 +434,55 @@ export class WorldEconomy {
     };
   }
 
+  private flowHost(): FlowHost {
+    return {
+      companies: () => this.h.companies().filter((c) => c.status === 'listed').map((c) => ({ id: c.id, name: c.name, cty: (c.cty ?? HOME) as CountryId, ind: c.ind, cap: c.price * c.shares })),
+      shockCompany: (id, x) => { const c = this.h.companies().find((y) => y.id === id); if (c) c.pendingShock += x; },
+      tweakCompany: (id, d) => {
+        const c = this.h.companies().find((y) => y.id === id);
+        if (!c) return;
+        if (d.rev) c.revenue *= 1 + clamp(d.rev, -0.1, 0.1);
+        if (d.margin) c.margin = clamp(c.margin + d.margin, -0.3, 0.6);
+        if (d.growth) c.growth = clamp(c.growth + d.growth, -0.2, 0.6);
+      },
+    };
+  }
+  /** コンビニへの直接の影響（訪日客・消費税・決済障害など。景気・物価・原材料は別の経路） */
+  convFx(): FlowConvFx { return flowConvFx(flowOf(this.w), this.w.last); }
+
+  /** テンプレート方式のイベントをニュースにする */
+  private onFlowStart(fs: FlowStart, day: number) {
+    const { ev, tpl } = fs;
+    const s = this.s;
+    const imp = (tpl.sev >= 4 ? 3 : tpl.sev === 3 ? 2 : 1) as 1 | 2 | 3;
+    const tone = tpl.dir > 0 ? 'pos' : tpl.dir < 0 ? 'neg' : 'neu';
+    const newsCat: NewsCat = ({ finance: 'world', intl: 'trade', tech: 'tech', energy: 'commodity', disaster: 'world', society: 'govt', corporate: 'earnings', consumer: 'retail' } as const)[tpl.cat];
+    const item: NewsItem = {
+      id: s.nextId++, tick: s.tick, day, title: fs.title, body: fs.body, importance: imp, tone,
+      sectors: [...new Set(fs.inds.map((i) => INDUSTRY_MAP[i].sector))], companies: fs.companies, kind: 'world',
+      cat: newsCat, countries: fs.countries, inds: fs.inds, impact: { short: tpl.short, long: tpl.long ?? '' },
+      sev: tpl.sev, fcat: tpl.cat, ev: ev.id, tpl: tpl.id, cause: fs.cause, dur: tpl.dur, end: tpl.end ?? '影響期間の経過',
+    };
+    if (fs.parent) item.parent = fs.parent;
+    if (ev.coEff) item.eff = { co: ev.coEff };
+    const home = !fs.countries.length || fs.countries.includes(HOME);
+    const convInd = fs.inds.some((i) => i === 'conv' || i === 'retail' || i === 'foodmfg' || i === 'logistics' || i === 'beverage');
+    const convCom = [...Object.keys(tpl.fx?.comS ?? {}), ...Object.keys(tpl.fx?.comD ?? {})].some((k) => k === 'wheat' || k === 'rice' || k === 'coffee' || k === 'crude');
+    item.cv = !!tpl.fx?.conv || (home && tpl.scope !== 'company' && (convInd || tpl.cat === 'consumer')) || (tpl.sev >= 2 && convCom) || (home && convRelated({ ...item, cv: undefined }));
+    s.news.unshift(item);
+    trimNews(s);
+    if (tpl.sev >= 3) this.hist({ kind: tpl.cat === 'tech' ? 'tech' : tpl.sev >= 4 && tpl.dir < 0 && tpl.cat === 'finance' ? 'crisis' : 'event', text: fs.title, country: fs.countries[0], ind: fs.inds[0], tone: tone === 'neu' ? 'neu' : tone }, day);
+    if (tpl.sev >= 4) this.h.notify(`【${MEDIA_SHORT}】${fs.title}`, tpl.dir > 0 ? 'gold' : tpl.dir < 0 ? 'neg' : 'neu');
+  }
+
+  /** テスト用：テンプレート方式のイベントを強制的に起こす */
+  forceFlow(id: string, country?: CountryId) {
+    const f = ensureFlow(this.w, this.s.seed ?? 1, this.w.last);
+    if (!TPL_MAP[id]) return false;
+    f.pending.push({ t: id, day: this.w.last + 1, ...(country ? { c: country } : {}), root: 0, depth: 0, from: 0, seen: [] });
+    return true;
+  }
+
   /** テスト用：イベントを強制的に起こす（通常プレイの確率とは別） */
   force(id: string, country?: CountryId) {
     const e = maybeStartEvent(this.w, this.w.last, this.rng, this.evHost(), { id, country });
@@ -445,7 +503,7 @@ export class WorldEconomy {
       cat: n.cat, countries: n.countries, inds: n.inds, data: n.data, impact: n.impact, eff: n.eff,
     };
     s.news.unshift(item);
-    if (s.news.length > 400) s.news.length = 400;
+    trimNews(s);
   }
 
   private hist(h: Omit<HistoryEntry, 'd'>, day: number) {

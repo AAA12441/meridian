@@ -17,6 +17,8 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - `src/engine/`：UI に依存しないシミュレーション。残高を変える処理はすべて `Game`（`game.ts`）経由
 - `src/engine/wx/`：世界経済。`WorldEconomy` が `Game.step()` から呼ばれる（`wx.day()` は国内経済の後、`wx.tick()` は株価の前）。設計は `docs/WORLD_ECONOMY.md`
 - `src/engine/wx/macro.ts`：v12 の拡張（支出面のGDP・金利の時間差・銀行・物価の内訳・利回り曲線・人口・財政）。各国の `c.mx`。公表値は `w.pub`、アナリストは `w.analysts`。画面に出すのは公表値（内部の真の値は出さない）
+- `src/engine/wx/flow/`：v13 のイベント（テンプレート方式・282種。重要度5段階・連鎖・クールダウン・効果の上限）。定義は `t_*.ts` に1件ずつ。状態は `s.wx.flow`、乱数は独立。設計は `docs/EVENT_FLOW.md`
+- `src/engine/conv/`：コンビニ経営。収益モデルの係数は `data.ts` の `CONV_MODEL`・`CONTRACTS`（ゲーム独自の設定値）。経費は `DayRecord` の各項目（営業利益は `opProfit`）。店舗イベントは `sim.ts` 末尾の `STORE_EVENTS`・`CHAIN_EVENTS`（独立した乱数 `c.evSeed`）。ダッシュボードの集計は `report.ts`
 - `src/engine/funds/`：投資信託・ETF・積立（`FundSim` は Extension。基準価額は組入企業から計算）。設計は `docs/FUNDS_AND_PLANS.md`
 - `src/engine/career/`：仕事・キャリア・学習（`CareerSim` は Extension。独自の乱数 `career.rs`）。設計は `docs/CAREER_SYSTEM.md`
 - `src/engine/advisor/`：パーソナルアドバイザー（`AdvisorSim` は Extension。外部AIなし・乱数なし・公開情報だけを読む。助言・通知・売買提案を行う。注文は既存の売買処理で実行する。プレイヤーが確定したとき、または自動運用（`s.advisor.auto.on`。初期値はオフで、プレイヤーがオンにしたときだけ）の1日1回の点検のとき。カジノ・宝くじ・競馬の自動ベットは作らない。提案の追跡と成績は `advisor/trade.ts`）。設計は `docs/ADVISOR_SYSTEM.md`
@@ -82,3 +84,11 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - スキルの事業効果は上限付き。投資・ギャンブルの結果をスキルで変えない
 - 長期の検証：`CAREER_LONG=1 npx vitest run tests/career_long.test.ts`（約10分）→ `docs/sim/career_long.json`、結果は `docs/CAREER_SIM_REPORT.md`
 - ブラウザ確認：`python3 scripts/e2e_career.py http://localhost:4185/`
+
+## コンビニ経営・世界経済イベントを変えるとき（v13）
+
+- コンビニの調整：`npx vitest run tests/conv_balance.test.ts --silent=false`（店舗タイプ×立地の日販と月間営業利益の一覧）→ `tests/conv_long.test.ts`（1年・5年・10年。約2分）
+- 目安：日販は小型40万・標準60〜70万・大型100万・都市型150万円前後、月間営業利益（20日）は標準で20〜60万円。本部負担（光熱費・廃棄）は純額だけ計上する（二重に数えない）
+- 経費を足すときは `DayRecord` に項目を足し、`extraCosts`・`DAY_KEYS`・`report.ts` の `COST_ITEMS` に入れる（旧セーブは0として扱う）
+- イベントの追加：`src/engine/wx/flow/t_*.ts` に1件足す → `npx vitest run tests/flow_events.test.ts tests/wx_long.test.ts`。`fx.conv` は景気・物価・原材料・原油を通らない経路だけ
+- 長期の世界経済が従来の範囲に収まるよう、効果は `SEV_SCALE`（重要度ごとの係数）・`CAP`（1日の上限）・`BALANCE`（好材料と悪材料の釣り合い）で調整する。頻度（`FLOW_RATE`）とは別

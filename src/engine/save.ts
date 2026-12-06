@@ -74,6 +74,9 @@ export function migrate(d: any, from: number): GameState {
   // v16：パーソナルアドバイザー（s.advisor）は Game の初期化（AdvisorSim）で無料契約の初期状態を追加する
   // v17：売買提案（s.advisor.tp）は AdvisorSim の初期化で空の記録を追加する
   // v18：自動運用（s.advisor.auto）。項目がない旧セーブはオフとして扱う
+  // v19：コンビニの契約形態・経費の内訳・開業ローン（項目がない店舗は自己物件型Aとして扱い、無い経費は0）、
+  // 世界経済のテンプレート方式イベント（s.wx.flow。WorldEconomy.ensure が空の状態を追加）、ニュースの重要度・分類（無ければ種類から推定）。
+  // 既存の値は書き換えない
   d.version = SAVE_VERSION;
   return d as GameState;
 }

@@ -43,6 +43,7 @@ import { ConvStaff } from './pages/conv/ConvStaff';
 import { ConvEquipment } from './pages/conv/ConvEquipment';
 import { ConvStores } from './pages/conv/ConvStores';
 import { ConvAnalytics } from './pages/conv/ConvAnalytics';
+import { ConvDashboard } from './pages/conv/ConvDashboard';
 import { WORLD_NAV, WorldApp, worldActive } from './pages/world';
 import { FundsApp, fundsActive } from './pages/funds';
 import { DividendApp } from './pages/dividend';
@@ -76,6 +77,7 @@ const NAV = [
   ] },
   { group: '事業（コンビニ経営）', items: [
     { path: '/conv', label: '店舗ビュー', icon: StoreIcon },
+    { path: '/conv/dashboard', label: '経営ダッシュボード', icon: LayoutDashboard },
     { path: '/conv/products', label: '商品・仕入れ', icon: ShoppingBasket },
     { path: '/conv/inventory', label: '在庫管理', icon: Boxes },
     { path: '/conv/staff', label: '従業員管理', icon: Users },
@@ -488,6 +490,7 @@ function Page() {
     case '/conv/equipment': return <ConvEquipment />;
     case '/conv/stores': return <ConvStores />;
     case '/conv/analytics': return <ConvAnalytics />;
+    case '/conv/dashboard': return <ConvDashboard />;
   }
   if (parts[0] === 'casino' && parts[1] === 'slots') return <Slots theme={parts[2]} />;
   return <Dashboard />;

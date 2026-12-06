@@ -4,7 +4,7 @@ import { compress, decompress, deserialize, serialize } from '../src/engine/save
 
 test('圧縮セーブは元に戻り、サイズが大幅に小さい', () => {
   const g = new Game(newState('normal', 3));
-  g.s.cash = 5e6;
+  g.s.cash = 5e7;
   g.conv.openStore('standard', 'residential', { initialStock: true, hireStaff: true, manager: true });
   for (let i = 0; i < 200; i++) g.step();
   const text = serialize(g.s);

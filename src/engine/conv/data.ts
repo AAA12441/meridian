@@ -5,7 +5,7 @@ export type SegmentId = 'office' | 'student' | 'family' | 'senior' | 'tourist' |
 export type CategoryId =
   | 'onigiri' | 'bento' | 'bread' | 'sandwich' | 'noodle' | 'snack' | 'ice' | 'coffee' | 'drink' | 'hotsnack'
   | 'sweets' | 'frozen' | 'daily' | 'hygiene' | 'magazine' | 'umbrella' | 'seasonal' | 'premium';
-export type AreaId = 'residential' | 'office' | 'student' | 'station' | 'tourist' | 'industrial' | 'suburb' | 'upscale' | 'nightlife';
+export type AreaId = 'residential' | 'office' | 'student' | 'station' | 'tourist' | 'industrial' | 'suburb' | 'upscale' | 'nightlife' | 'downtown' | 'regional' | 'highway';
 export type StoreTypeId = 'small' | 'standard' | 'large' | 'urban' | 'luxury' | 'unmanned' | 'ai';
 export type EquipId =
   | 'shelf' | 'fridge' | 'freezer' | 'register' | 'selfreg' | 'coffee' | 'hotsnack' | 'ac' | 'warehouse' | 'camera'
@@ -128,17 +128,22 @@ export interface AreaDef {
   parking: number;       // 駐車場の重要度
   theft: number;
   tourism?: boolean;
+  /** 人件費の地域差（時給水準。ゲーム独自の設定値） */
+  wage: number;
 }
 export const AREAS: AreaDef[] = [
-  { id: 'residential', name: '住宅街', traffic: 1.0, rent: 0.8, land: 1.0, competition: 0.12, feature: '安定した日常需要', mix: { family: 0.32, senior: 0.22, office: 0.18, student: 0.1, regular: 0.18 }, slot: [0.04, 0.02, 0.12, 0.12, 0.16, 0.16, 0.23, 0.15], weekday: [1, 1, 1, 1, 1, 1.08, 1.08], seasonVar: 0.05, parking: 0.3, theft: 0.006 },
-  { id: 'office', name: 'オフィス街', traffic: 1.55, rent: 1.5, land: 1.4, competition: 0.2, feature: '朝・昼の需要が多い', mix: { office: 0.68, wealthy: 0.06, regular: 0.14, student: 0.04, senior: 0.04, night: 0.04 }, slot: [0.01, 0.01, 0.22, 0.17, 0.3, 0.12, 0.13, 0.04], weekday: [1.15, 1.15, 1.15, 1.15, 1.15, 0.5, 0.45], seasonVar: 0.03, parking: 0.05, theft: 0.004 },
-  { id: 'student', name: '学生街', traffic: 1.1, rent: 1.0, land: 1.0, competition: 0.16, feature: '低価格商品の需要', mix: { student: 0.62, regular: 0.12, office: 0.1, family: 0.08, night: 0.08 }, slot: [0.05, 0.02, 0.1, 0.12, 0.2, 0.2, 0.18, 0.13], weekday: [1.1, 1.1, 1.1, 1.1, 1.1, 0.75, 0.7], seasonVar: 0.12, parking: 0.1, theft: 0.009 },
-  { id: 'station', name: '駅前', traffic: 1.8, rent: 2.3, land: 1.8, competition: 0.24, feature: '回転率が高い', mix: { office: 0.36, student: 0.18, tourist: 0.1, family: 0.1, senior: 0.08, night: 0.1, regular: 0.08 }, slot: [0.04, 0.02, 0.2, 0.12, 0.16, 0.14, 0.2, 0.12], weekday: [1.05, 1.05, 1.05, 1.05, 1.08, 0.9, 0.85], seasonVar: 0.04, parking: 0.02, theft: 0.008 },
-  { id: 'tourist', name: '観光地', traffic: 1.4, rent: 1.6, land: 1.5, competition: 0.14, feature: '季節変動が大きい', mix: { tourist: 0.62, family: 0.14, wealthy: 0.08, senior: 0.08, regular: 0.08 }, slot: [0.02, 0.01, 0.08, 0.2, 0.22, 0.22, 0.17, 0.08], weekday: [0.85, 0.8, 0.8, 0.85, 1.0, 1.4, 1.35], seasonVar: 0.35, parking: 0.5, theft: 0.008, tourism: true },
-  { id: 'industrial', name: '工業地帯', traffic: 1.1, rent: 0.7, land: 0.8, competition: 0.08, feature: '弁当・飲料の需要', mix: { night: 0.42, office: 0.38, regular: 0.14, senior: 0.06 }, slot: [0.06, 0.06, 0.2, 0.1, 0.24, 0.1, 0.14, 0.1], weekday: [1.12, 1.12, 1.12, 1.12, 1.12, 0.65, 0.55], seasonVar: 0.04, parking: 0.7, theft: 0.004 },
-  { id: 'suburb', name: '郊外', traffic: 0.75, rent: 0.5, land: 0.6, competition: 0.06, feature: '駐車場が重要', mix: { family: 0.42, senior: 0.2, office: 0.16, regular: 0.16, student: 0.06 }, slot: [0.03, 0.02, 0.1, 0.14, 0.18, 0.18, 0.22, 0.13], weekday: [0.95, 0.95, 0.95, 0.95, 1, 1.18, 1.15], seasonVar: 0.08, parking: 1.0, theft: 0.005 },
-  { id: 'upscale', name: '高級住宅街', traffic: 1.05, rent: 1.5, land: 1.6, competition: 0.1, feature: '高級商品の需要', mix: { wealthy: 0.46, family: 0.22, senior: 0.16, regular: 0.12, office: 0.04 }, slot: [0.02, 0.01, 0.1, 0.16, 0.18, 0.18, 0.23, 0.12], weekday: [1, 1, 1, 1, 1, 1.1, 1.1], seasonVar: 0.05, parking: 0.5, theft: 0.003 },
-  { id: 'nightlife', name: '繁華街', traffic: 1.4, rent: 1.7, land: 1.5, competition: 0.2, feature: '夜間需要が多い', mix: { night: 0.26, office: 0.26, student: 0.16, tourist: 0.14, regular: 0.1, wealthy: 0.08 }, slot: [0.14, 0.1, 0.04, 0.06, 0.12, 0.12, 0.18, 0.24], weekday: [0.9, 0.9, 0.95, 1.0, 1.25, 1.3, 0.9], seasonVar: 0.06, parking: 0.05, theft: 0.012 },
+  { id: 'residential', name: '住宅街', traffic: 1.0, rent: 0.8, land: 1.0, competition: 0.12, feature: '安定した日常需要', mix: { family: 0.32, senior: 0.22, office: 0.18, student: 0.1, regular: 0.18 }, slot: [0.04, 0.02, 0.12, 0.12, 0.16, 0.16, 0.23, 0.15], weekday: [1, 1, 1, 1, 1, 1.08, 1.08], seasonVar: 0.05, parking: 0.3, theft: 0.006, wage: 1.0 },
+  { id: 'office', name: 'オフィス街', traffic: 1.55, rent: 1.5, land: 1.4, competition: 0.2, feature: '朝・昼の需要が多い', mix: { office: 0.68, wealthy: 0.06, regular: 0.14, student: 0.04, senior: 0.04, night: 0.04 }, slot: [0.01, 0.01, 0.22, 0.17, 0.3, 0.12, 0.13, 0.04], weekday: [1.15, 1.15, 1.15, 1.15, 1.15, 0.5, 0.45], seasonVar: 0.03, parking: 0.05, theft: 0.004, wage: 1.1 },
+  { id: 'student', name: '大学周辺', traffic: 1.1, rent: 1.0, land: 1.0, competition: 0.16, feature: '低価格商品の需要', mix: { student: 0.62, regular: 0.12, office: 0.1, family: 0.08, night: 0.08 }, slot: [0.05, 0.02, 0.1, 0.12, 0.2, 0.2, 0.18, 0.13], weekday: [1.1, 1.1, 1.1, 1.1, 1.1, 0.75, 0.7], seasonVar: 0.12, parking: 0.1, theft: 0.009, wage: 0.98 },
+  { id: 'station', name: '駅前', traffic: 1.8, rent: 2.3, land: 1.8, competition: 0.24, feature: '回転率が高い', mix: { office: 0.36, student: 0.18, tourist: 0.1, family: 0.1, senior: 0.08, night: 0.1, regular: 0.08 }, slot: [0.04, 0.02, 0.2, 0.12, 0.16, 0.14, 0.2, 0.12], weekday: [1.05, 1.05, 1.05, 1.05, 1.08, 0.9, 0.85], seasonVar: 0.04, parking: 0.02, theft: 0.008, wage: 1.12 },
+  { id: 'tourist', name: '観光地', traffic: 1.4, rent: 1.6, land: 1.5, competition: 0.14, feature: '季節変動が大きい', mix: { tourist: 0.62, family: 0.14, wealthy: 0.08, senior: 0.08, regular: 0.08 }, slot: [0.02, 0.01, 0.08, 0.2, 0.22, 0.22, 0.17, 0.08], weekday: [0.85, 0.8, 0.8, 0.85, 1.0, 1.4, 1.35], seasonVar: 0.35, parking: 0.5, theft: 0.008, tourism: true, wage: 1.0 },
+  { id: 'industrial', name: '工業地帯', traffic: 1.1, rent: 0.7, land: 0.8, competition: 0.08, feature: '弁当・飲料の需要', mix: { night: 0.42, office: 0.38, regular: 0.14, senior: 0.06 }, slot: [0.06, 0.06, 0.2, 0.1, 0.24, 0.1, 0.14, 0.1], weekday: [1.12, 1.12, 1.12, 1.12, 1.12, 0.65, 0.55], seasonVar: 0.04, parking: 0.7, theft: 0.004, wage: 0.97 },
+  { id: 'suburb', name: '郊外', traffic: 0.75, rent: 0.5, land: 0.6, competition: 0.06, feature: '駐車場が重要', mix: { family: 0.42, senior: 0.2, office: 0.16, regular: 0.16, student: 0.06 }, slot: [0.03, 0.02, 0.1, 0.14, 0.18, 0.18, 0.22, 0.13], weekday: [0.95, 0.95, 0.95, 0.95, 1, 1.18, 1.15], seasonVar: 0.08, parking: 1.0, theft: 0.005, wage: 0.93 },
+  { id: 'upscale', name: '高級住宅街', traffic: 1.05, rent: 1.5, land: 1.6, competition: 0.1, feature: '高級商品の需要', mix: { wealthy: 0.46, family: 0.22, senior: 0.16, regular: 0.12, office: 0.04 }, slot: [0.02, 0.01, 0.1, 0.16, 0.18, 0.18, 0.23, 0.12], weekday: [1, 1, 1, 1, 1, 1.1, 1.1], seasonVar: 0.05, parking: 0.5, theft: 0.003, wage: 1.08 },
+  { id: 'nightlife', name: '繁華街', traffic: 1.4, rent: 1.7, land: 1.5, competition: 0.2, feature: '夜間需要が多い', mix: { night: 0.26, office: 0.26, student: 0.16, tourist: 0.14, regular: 0.1, wealthy: 0.08 }, slot: [0.14, 0.1, 0.04, 0.06, 0.12, 0.12, 0.18, 0.24], weekday: [0.9, 0.9, 0.95, 1.0, 1.25, 1.3, 0.9], seasonVar: 0.06, parking: 0.05, theft: 0.012, wage: 1.12 },
+  { id: 'downtown', name: '都心部', traffic: 1.95, rent: 3.1, land: 2.2, competition: 0.27, feature: '客数は最多。賃料と人件費も最高水準', mix: { office: 0.4, wealthy: 0.1, tourist: 0.12, student: 0.1, night: 0.12, regular: 0.1, family: 0.06 }, slot: [0.05, 0.03, 0.17, 0.13, 0.2, 0.13, 0.17, 0.12], weekday: [1.08, 1.08, 1.08, 1.08, 1.12, 0.92, 0.82], seasonVar: 0.03, parking: 0.0, theft: 0.009, wage: 1.25 },
+  { id: 'regional', name: '地方都市', traffic: 0.88, rent: 0.6, land: 0.7, competition: 0.1, feature: '賃料と人件費が安い。景気の影響を受けやすい', mix: { family: 0.3, senior: 0.24, office: 0.2, regular: 0.16, student: 0.1 }, slot: [0.03, 0.02, 0.13, 0.13, 0.18, 0.16, 0.22, 0.13], weekday: [1, 1, 1, 1, 1.02, 1.08, 1.05], seasonVar: 0.06, parking: 0.8, theft: 0.004, wage: 0.88 },
+  { id: 'highway', name: '高速道路周辺', traffic: 1.12, rent: 0.75, land: 0.8, competition: 0.05, feature: '深夜・早朝と連休に強い。駐車場が必須', mix: { night: 0.34, family: 0.22, tourist: 0.18, office: 0.16, regular: 0.1 }, slot: [0.1, 0.09, 0.14, 0.12, 0.16, 0.13, 0.14, 0.12], weekday: [0.92, 0.9, 0.9, 0.92, 1.05, 1.3, 1.25], seasonVar: 0.18, parking: 1.2, theft: 0.004, wage: 0.95, tourism: true },
 ];
 export const AREA_MAP = Object.fromEntries(AREAS.map((a) => [a.id, a])) as Record<AreaId, AreaDef>;
 
@@ -150,18 +155,22 @@ export interface StoreTypeDef {
   max: number;       // 設備の上限レベル
   premium: boolean;  // 高級食品の取り扱い
   unmanned?: boolean;
+  /** 人通りの多い立地が前提の店舗：立地の客足がこの値より少ないと来店客数が伸びない */
+  dense?: number;
+  /** 無人店舗のシステム利用料（売上比） */
+  sysFee?: number;
   unlock: number;    // 必要な本部レベル
   desc: string;
   w: number; h: number; // ドット絵の店舗サイズ（タイル）
 }
 export const STORE_TYPES: StoreTypeDef[] = [
-  { id: 'small', name: '小型コンビニ', cost: 300_000, traffic: 700, rentBase: 3_200, utilBase: 2_000, ticket: 1, floor: 18, needStaff: 1, base: { shelf: 1, fridge: 1, register: 1 }, max: 2, premium: false, unlock: 1, desc: '初期向け・低コスト。品数は少なめ', w: 14, h: 9 },
-  { id: 'standard', name: '標準コンビニ', cost: 1_500_000, traffic: 650, rentBase: 20_000, utilBase: 8_000, ticket: 1, floor: 35, needStaff: 1.5, base: { shelf: 2, fridge: 2, freezer: 1, register: 2, coffee: 1, hotsnack: 1 }, max: 3, premium: false, unlock: 1, desc: 'バランス型。コーヒーとホットスナック付き', w: 18, h: 11 },
-  { id: 'large', name: '大型コンビニ', cost: 5_000_000, traffic: 900, rentBase: 26_000, utilBase: 12_000, ticket: 1.05, floor: 60, needStaff: 2.5, base: { shelf: 3, fridge: 3, freezer: 2, register: 3, coffee: 1, hotsnack: 1, warehouse: 1, parking: 1 }, max: 4, premium: true, unlock: 2, desc: '商品数・集客力が多い。駐車場付き', w: 22, h: 13 },
-  { id: 'urban', name: '都市型コンビニ', cost: 10_000_000, traffic: 1900, rentBase: 50_000, utilBase: 16_000, ticket: 1.05, floor: 45, needStaff: 3.5, base: { shelf: 3, fridge: 3, freezer: 1, register: 4, selfreg: 1, coffee: 2, hotsnack: 2 }, max: 4, premium: true, unlock: 2, desc: '高集客・高固定費。レジ処理能力が鍵', w: 20, h: 12 },
-  { id: 'luxury', name: '高級コンビニ', cost: 30_000_000, traffic: 1200, rentBase: 75_000, utilBase: 20_000, ticket: 2.0, floor: 50, needStaff: 3, base: { shelf: 3, fridge: 4, freezer: 2, register: 3, coffee: 2, hotsnack: 1, ac: 2, signage: 1 }, max: 4, premium: true, unlock: 3, desc: '高価格帯の商品。客単価が高い', w: 20, h: 12 },
-  { id: 'unmanned', name: '無人コンビニ', cost: 50_000_000, traffic: 2600, rentBase: 70_000, utilBase: 30_000, ticket: 1.1, floor: 50, needStaff: 0, base: { shelf: 3, fridge: 3, freezer: 2, selfreg: 8, camera: 2, restockbot: 2, cleanbot: 1, autoOrder: 1 }, max: 4, premium: true, unmanned: true, unlock: 4, desc: '人件費を削減。セルフレジと補充ロボで運営', w: 20, h: 12 },
-  { id: 'ai', name: '次世代AIコンビニ', cost: 100_000_000, traffic: 4500, rentBase: 110_000, utilBase: 45_000, ticket: 1.25, floor: 80, needStaff: 0, base: { shelf: 5, fridge: 4, freezer: 3, selfreg: 12, coffee: 3, hotsnack: 2, camera: 3, restockbot: 3, cleanbot: 2, aiForecast: 1, autoOrder: 1, signage: 2, solar: 1 }, max: 5, premium: true, unmanned: true, unlock: 5, desc: '需要予測と自動補充による高度な自動経営', w: 24, h: 14 },
+  { id: 'small', name: '小型コンビニ', cost: 8_000_000, traffic: 760, rentBase: 9_000, utilBase: 5_000, ticket: 1, floor: 18, needStaff: 1, base: { shelf: 2, fridge: 2, register: 2, coffee: 1 }, max: 2, premium: false, unlock: 1, desc: '初期向け・低コスト。品数は少なめ', w: 14, h: 9 },
+  { id: 'standard', name: '標準コンビニ', cost: 20_000_000, traffic: 1050, rentBase: 20_000, utilBase: 9_000, ticket: 1, floor: 35, needStaff: 1.5, base: { shelf: 2, fridge: 2, freezer: 1, register: 2, coffee: 1, hotsnack: 1 }, max: 3, premium: false, unlock: 1, desc: 'バランス型。コーヒーとホットスナック付き', w: 18, h: 11 },
+  { id: 'large', name: '大型コンビニ', cost: 35_000_000, traffic: 1300, rentBase: 30_000, utilBase: 13_000, ticket: 1.05, floor: 60, needStaff: 2.5, base: { shelf: 3, fridge: 3, freezer: 2, register: 3, coffee: 1, hotsnack: 1, warehouse: 1, parking: 1 }, max: 4, premium: true, unlock: 2, desc: '商品数・集客力が多い。駐車場付き', w: 22, h: 13 },
+  { id: 'urban', name: '都市型コンビニ', cost: 50_000_000, traffic: 1800, dense: 1.4, rentBase: 38_000, utilBase: 16_000, ticket: 1.05, floor: 45, needStaff: 3.5, base: { shelf: 3, fridge: 3, freezer: 1, register: 4, selfreg: 1, coffee: 2, hotsnack: 2 }, max: 4, premium: true, unlock: 2, desc: '高集客・高固定費。レジ処理能力が鍵', w: 20, h: 12 },
+  { id: 'luxury', name: '高級コンビニ', cost: 70_000_000, traffic: 900, rentBase: 75_000, utilBase: 20_000, ticket: 2.0, floor: 50, needStaff: 3, base: { shelf: 3, fridge: 4, freezer: 2, register: 3, coffee: 2, hotsnack: 1, ac: 2, signage: 1 }, max: 4, premium: true, unlock: 3, desc: '高価格帯の商品。客単価が高い', w: 20, h: 12 },
+  { id: 'unmanned', name: '無人コンビニ', cost: 90_000_000, traffic: 1500, dense: 1.3, sysFee: 0.04, rentBase: 70_000, utilBase: 30_000, ticket: 1.1, floor: 50, needStaff: 0, base: { shelf: 3, fridge: 3, freezer: 2, selfreg: 8, camera: 2, restockbot: 2, cleanbot: 1, autoOrder: 1 }, max: 4, premium: true, unmanned: true, unlock: 4, desc: '人件費を削減。セルフレジと補充ロボで運営', w: 20, h: 12 },
+  { id: 'ai', name: '次世代AIコンビニ', cost: 160_000_000, traffic: 2000, dense: 1.4, sysFee: 0.04, rentBase: 110_000, utilBase: 45_000, ticket: 1.25, floor: 80, needStaff: 0, base: { shelf: 5, fridge: 4, freezer: 3, selfreg: 12, coffee: 3, hotsnack: 2, camera: 3, restockbot: 3, cleanbot: 2, aiForecast: 1, autoOrder: 1, signage: 2, solar: 1 }, max: 5, premium: true, unmanned: true, unlock: 5, desc: '需要予測と自動補充による高度な自動経営', w: 24, h: 14 },
 ];
 export const TYPE_MAP = Object.fromEntries(STORE_TYPES.map((t) => [t.id, t])) as Record<StoreTypeId, StoreTypeDef>;
 
@@ -208,12 +217,12 @@ export const EQUIP_MAP = Object.fromEntries(EQUIPMENT.map((e) => [e.id, e])) as 
 
 export interface RoleDef { id: RoleId; name: string; wage: number; speed: number; service: number; desc: string; promoteTo?: RoleId; promoteLevel?: number }
 export const ROLES: RoleDef[] = [
-  { id: 'part', name: 'アルバイト', wage: 6_400, speed: 1.0, service: 1.0, desc: 'レジ・商品補充', promoteTo: 'full', promoteLevel: 3 },
-  { id: 'full', name: '正社員', wage: 9_000, speed: 1.15, service: 1.15, desc: '安定した店舗運営', promoteTo: 'veteran', promoteLevel: 5 },
-  { id: 'veteran', name: 'ベテランスタッフ', wage: 11_200, speed: 1.45, service: 1.3, desc: '高速な業務処理', promoteTo: 'sub', promoteLevel: 6 },
-  { id: 'sub', name: '副店長', wage: 13_500, speed: 1.3, service: 1.35, desc: '従業員管理（疲労と離職を抑える）', promoteTo: 'manager', promoteLevel: 8 },
-  { id: 'manager', name: '店長', wage: 18_000, speed: 1.2, service: 1.4, desc: '発注・値引き・シフト・採用・イベント対応を自動で行う' },
-  { id: 'area', name: 'エリアマネージャー', wage: 36_000, speed: 0, service: 0, desc: '最大8店舗の効率を上げる（本部所属）' },
+  { id: 'part', name: 'アルバイト', wage: 7_400, speed: 1.0, service: 1.0, desc: 'レジ・商品補充', promoteTo: 'full', promoteLevel: 3 },
+  { id: 'full', name: '正社員', wage: 11_500, speed: 1.15, service: 1.15, desc: '安定した店舗運営', promoteTo: 'veteran', promoteLevel: 5 },
+  { id: 'veteran', name: 'ベテランスタッフ', wage: 13_800, speed: 1.45, service: 1.3, desc: '高速な業務処理', promoteTo: 'sub', promoteLevel: 6 },
+  { id: 'sub', name: '副店長', wage: 16_000, speed: 1.3, service: 1.35, desc: '従業員管理（疲労と離職を抑える）', promoteTo: 'manager', promoteLevel: 8 },
+  { id: 'manager', name: '店長', wage: 21_000, speed: 1.2, service: 1.4, desc: '発注・値引き・シフト・採用・イベント対応を自動で行う' },
+  { id: 'area', name: 'エリアマネージャー', wage: 40_000, speed: 0, service: 0, desc: '最大8店舗の効率を上げる（本部所属）' },
 ];
 export const ROLE_MAP = Object.fromEntries(ROLES.map((r) => [r.id, r])) as Record<RoleId, RoleDef>;
 
@@ -249,10 +258,10 @@ export type PolicyId = (typeof POLICIES)[number]['id'];
 /** 本部レベル（累計営業利益と店舗数で上がる） */
 export const HQ_LEVELS = [
   { level: 1, profit: 0, stores: 0, name: '個人オーナー', unlocks: ['小型・標準コンビニ', '店長の任命と自動経営', '手動の仕入れ・価格・人員配置'] },
-  { level: 2, profit: 150_000, stores: 1, name: '小規模チェーン', unlocks: ['大型・都市型コンビニ', '自動発注システム', '自動値引き・自動シフト', 'セルフレジ・電子看板・宅配ロッカー・太陽光'] },
-  { level: 3, profit: 6_000_000, stores: 3, name: '地域チェーン', unlocks: ['高級コンビニ', 'エリアマネージャー', '自社ブランド商品', '物流センター', 'フランチャイズ', '清掃・補充ロボット'] },
-  { level: 4, profit: 40_000_000, stores: 5, name: '全国チェーン', unlocks: ['無人コンビニ', 'AI需要予測', '自動価格最適化', '全店舗一括管理・自動物流', 'AI経営アシスタント'] },
-  { level: 5, profit: 250_000_000, stores: 8, name: 'リテール財閥', unlocks: ['次世代AIコンビニ'] },
+  { level: 2, profit: 300_000, stores: 1, name: '小規模チェーン', unlocks: ['大型・都市型コンビニ', '自動発注システム', '自動値引き・自動シフト', 'セルフレジ・電子看板・宅配ロッカー・太陽光'] },
+  { level: 3, profit: 4_000_000, stores: 3, name: '地域チェーン', unlocks: ['高級コンビニ', 'エリアマネージャー', '自社ブランド商品', '物流センター', 'フランチャイズ', '清掃・補充ロボット'] },
+  { level: 4, profit: 20_000_000, stores: 5, name: '全国チェーン', unlocks: ['無人コンビニ', 'AI需要予測', '自動価格最適化', '全店舗一括管理・自動物流', 'AI経営アシスタント'] },
+  { level: 5, profit: 80_000_000, stores: 8, name: 'リテール財閥', unlocks: ['次世代AIコンビニ'] },
 ];
 
 export const PB_COST = 2_000_000;
@@ -263,3 +272,53 @@ export const AREA_MANAGER_SPAN = 8;
 export const STAFF_NAMES_FAMILY = ['佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '山本', '中村', '小林', '加藤', '吉田', '山田', '佐々木', '松本', '井上', '木村', '林', '斎藤', '清水', '森', '池田', '橋本', '阿部', '石川', '前田', '藤田', '岡田', '後藤', '長谷川', '村上'];
 export const STAFF_NAMES_GIVEN = ['翔', '陽菜', '蓮', '結衣', '大翔', '美咲', '悠真', '葵', '湊', '凛', '颯太', '芽依', '樹', '彩花', '海斗', '真央', '健太', '由佳', '拓海', '萌', '和也', 'さくら', '亮', '千尋'];
 export const STORE_NAME_SUFFIX = ['一丁目店', '中央店', '駅前通り店', '北口店', '南店', '本町店', '桜通り店', '港店', '新町店', 'ひかり台店', '緑ヶ丘店', '旭店'];
+
+/**
+ * 本部（フランチャイズ本部）との契約形態。数値はゲーム独自の設定値（大手チェーンの公開資料にある
+ * 「売上総利益に対するチャージ」「水道光熱費・廃棄の本部負担」の仕組みを参考にした）。
+ * - A：オーナーが店舗物件を用意。チャージ率は低いが、賃料と開業費を自分で負担する
+ *   （現実のAタイプは自己所有で賃料がかからない代わりにチャージが4割強。このゲームではオーナー自身は店頭に立たず、
+ *    賃料も別に払うため、チャージ率を低めに設定している）
+ * - C：本部が土地・建物を用意。開業費は加盟金だけで賃料も不要だが、チャージは売上総利益が多いほど高率になる
+ */
+export type ContractId = 'A' | 'C';
+export interface ContractDef {
+  id: ContractId; name: string; short: string; desc: string;
+  /** 売上総利益（月間・物価調整後）に対するチャージ率の段階 [上限額, 率] */
+  tiers: [number, number][];
+  /** 賃料をオーナーが負担するか */
+  rent: boolean;
+  /** 水道光熱費・廃棄のうち本部が負担する割合 */
+  utilHq: number; wasteHq: number;
+  /** 開業費（店舗タイプの建設費に対する割合と下限） */
+  costK: number; costMin: number;
+}
+export const CONTRACTS: ContractDef[] = [
+  { id: 'A', name: '自己物件型（Aタイプ）', short: 'A', desc: '店舗物件は自分で用意（賃借または自社物件）。チャージは売上総利益の30%。賃料と開業費は自己負担', tiers: [[Infinity, 0.30]], rent: true, utilHq: 0.8, wasteHq: 0.15, costK: 1, costMin: 0 },
+  { id: 'C', name: '本部物件型（Cタイプ）', short: 'C', desc: '土地・建物は本部が用意。開業費は加盟金のみ・賃料なし。チャージは売上総利益の36〜56%（多いほど高率）', tiers: [[1_700_000, 0.36], [3_000_000, 0.44], [3_700_000, 0.50], [Infinity, 0.56]], rent: false, utilHq: 0.8, wasteHq: 0.15, costK: 0.12, costMin: 2_500_000 },
+];
+export const CONTRACT_MAP = Object.fromEntries(CONTRACTS.map((c) => [c.id, c])) as Record<ContractId, ContractDef>;
+
+/** 収益モデルの係数（ゲーム独自の設定値。現実の統計値そのものではない） */
+export const CONV_MODEL = {
+  /** 1人あたり購入点数の全体係数（客単価 約650〜750円になるように） */
+  basket: 1.38,
+  /** 有人レジ1台が3時間で会計できる人数 */
+  regCap: 110,
+  /** 品出し・清掃で店員1人が3時間に対応できる来店客数 */
+  restock: 330,
+  /** 深夜シフト（21〜6時）の割増。法定の深夜割増25%を、シフトのうち深夜帯の割合で按分 */
+  nightPremium: 0.2,
+  /** キャッシュレス決済の比率と手数料率（加盟店負担分） */
+  cashlessShare: 0.42, cashlessFee: 0.012,
+  /** 店舗の販促費（チラシ・店頭販促物）：売上比 */
+  adRate: 0.004,
+  /** その他運営経費（消耗品・通信・清掃・保険・棚卸減耗）：売上比と固定額 */
+  miscRate: 0.006, miscFixed: 2_000,
+  /** 減価償却：投資額の70%を2,400日（10年）で償却（店舗の簿価の計算と同じ） */
+  depShare: 0.7, depDays: 2400,
+  /** 事業の利益にかかる税率（法人実効税率を参考にしたゲーム独自の値）。月次で黒字のときだけ */
+  taxRate: 0.3,
+  /** 開業ローン：開業費に対する上限・返済月数・金利の上乗せ（政策金利＋） */
+  loanShare: 0.8, loanMonths: 60, loanSpread: 2.0,
+} as const;

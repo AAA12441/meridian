@@ -5,7 +5,7 @@ import { serialize, deserialize, checksum } from '../src/engine/save';
 import { netProfit } from '../src/engine/conv/sim';
 import { PRODUCTS } from '../src/engine/conv/data';
 
-const mk = (seed = 5, cash = 1_000_000) => { const g = new Game(newState('normal', seed), new SeededRng(1)); g.guardMs = 0; g.s.cash = cash; return g; };
+const mk = (seed = 5, cash = 30_000_000) => { const g = new Game(newState('normal', seed), new SeededRng(1)); g.guardMs = 0; g.s.cash = cash; return g; };
 
 describe('コンビニ経営：共通ウォレット', () => {
   test('出店費用が現金から引かれ、店舗評価額として総資産に計上される（二重計上なし）', () => {
@@ -13,13 +13,13 @@ describe('コンビニ経営：共通ウォレット', () => {
     const t0 = g.totalAssets();
     const r = g.conv.openStore('small', 'residential');
     expect(r.ok).toBe(true);
-    expect(g.s.cash).toBe(1_000_000 - r.store!.invest);
+    expect(g.s.cash).toBe(30_000_000 - r.store!.invest);
     // 開店直後は簿価=投資額なので総資産は変わらない
     expect(g.totalAssets()).toBeCloseTo(t0, 0);
   });
 
   test('仕入れは発注時に1回だけ現金から引かれ、到着後は在庫（原価）として資産に残る', () => {
-    const g = mk(5, 5_000_000);
+    const g = mk(5, 50_000_000);
     const st = g.conv.openStore('standard', 'residential').store!;
     const i = PRODUCTS.findIndex((p) => p.id === 'sna-chips');
     const c0 = g.s.cash, a0 = g.totalAssets();
@@ -37,7 +37,7 @@ describe('コンビニ経営：共通ウォレット', () => {
   });
 
   test('販売で売上が現金に入り、原価は現金から二重に引かれない', () => {
-    const g = mk(9, 5_000_000);
+    const g = mk(9, 50_000_000);
     const st = g.conv.openStore('standard', 'residential', { initialStock: true, hireStaff: true }).store!;
     for (let i = 0; i < 6; i++) g.step(); // 在庫到着＋数時間の営業（日をまたがない）
     const day = st.today;
@@ -57,7 +57,9 @@ describe('コンビニ経営：共通ウォレット', () => {
     const c0 = g.s.cash;
     g.step(); // 日付が変わる
     const rec = st.history[st.history.length - 1];
-    const paid = rec.rent + rec.util + rec.maint + rec.wages;
+    // v19：本部チャージ・広告宣伝費・決済手数料・その他運営経費も締めで支払う（減価償却費は現金を払わない）
+    const paid = rec.rent + rec.util + rec.maint + rec.wages + (rec.roy ?? 0) + (rec.ads ?? 0) + (rec.fee ?? 0) + (rec.misc ?? 0);
+    expect(rec.dep ?? 0).toBeGreaterThan(0);
     expect(c0 - g.s.cash).toBeCloseTo(paid + g.conv.hqOverhead(), 0);
     expect(netProfit(rec)).toBeLessThan(0);
   });
@@ -77,7 +79,7 @@ describe('コンビニ経営：共通ウォレット', () => {
   });
 
   test('店舗を売却すると、内訳どおりの売却額が現金になる', () => {
-    const g = mk(6, 5_000_000);
+    const g = mk(6, 50_000_000);
     const st = g.conv.openStore('standard', 'suburb', { initialStock: true }).store!;
     for (let i = 0; i < 40; i++) g.step();
     const a0 = g.totalAssets();
@@ -108,8 +110,8 @@ describe('コンビニ経営：共通ウォレット', () => {
     const g = mk();
     g.s.cash = 1000;
     expect(g.conv.openStore('small', 'residential').ok).toBe(false);
-    g.s.cash = 400_000;
-    const st = g.conv.openStore('small', 'residential').store!;
+    g.s.cash = 3_000_000;
+    const st = g.conv.openStore('small', 'residential', { contract: 'C' }).store!;
     g.s.cash = 10;
     expect(g.conv.order(st, [[0, 10]], 'standard').ok).toBe(false);
     expect(g.conv.upgrade(st, 'camera').ok).toBe(false);

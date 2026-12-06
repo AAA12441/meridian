@@ -1,19 +1,20 @@
 import { useState } from 'preact/hooks';
 import { BarChart3, Clock, LineChart, Package, Store as StoreIcon } from 'lucide-preact';
 import { AREA_MAP, CAT_MAP, PRODUCTS, SLOT_LABELS, TYPE_MAP } from '../../../engine/conv/data';
-import { emptyDay, grossProfit, netProfit, opProfit } from '../../../engine/conv/sim';
+import { DAY_KEYS, afterTaxProfit, emptyDay, grossProfit, netProfit, opProfit } from '../../../engine/conv/sim';
 import type { DayRecord } from '../../../engine/conv/types';
 import { currentStore, game, rev } from '../../store';
 import { Empty } from '../../components/common';
 import { ProductIcon } from '../../components/conv/ProductIcon';
 import { cls, pctPlain, short, shortYen, signedYen, tone, yen } from '../../format';
 import { ConvShell } from './common';
+import { breakEven as be } from '../../../engine/conv/report';
 
 type Period = 'day' | 'week' | 'month' | 'year';
 const PERIOD: Record<Period, { name: string; days: number; n: number }> = {
   day: { name: '日次', days: 1, n: 30 }, week: { name: '週次', days: 7, n: 16 }, month: { name: '月次', days: 20, n: 12 }, year: { name: '年次', days: 240, n: 5 },
 };
-const KEYS = ['rev', 'cogs', 'waste', 'wages', 'rent', 'util', 'logi', 'maint', 'other', 'income', 'cust', 'lost', 'units'] as const;
+const KEYS = DAY_KEYS;
 
 function bucketize(hist: DayRecord[], days: number, n: number): DayRecord[] {
   if (!hist.length) return [];
@@ -24,7 +25,7 @@ function bucketize(hist: DayRecord[], days: number, n: number): DayRecord[] {
     const b = Math.floor(r.d / days);
     let acc = map.get(b);
     if (!acc) { acc = emptyDay(b * days); map.set(b, acc); }
-    for (const k of KEYS) acc[k] += r[k];
+    for (const k of KEYS) { const v = r[k]; if (v) (acc as any)[k] = ((acc as any)[k] ?? 0) + v; }
     r.slots.forEach((v, i) => (acc!.slots[i] += v));
     acc.sat += r.sat; (acc as any)._n = ((acc as any)._n ?? 0) + 1;
   }
@@ -39,7 +40,7 @@ function bucketize(hist: DayRecord[], days: number, n: number): DayRecord[] {
 
 function sumRecords(rs: DayRecord[]): DayRecord {
   const acc = emptyDay(0);
-  for (const r of rs) { for (const k of KEYS) acc[k] += r[k]; r.slots.forEach((v, i) => (acc.slots[i] += v)); }
+  for (const r of rs) { for (const k of KEYS) { const v = r[k]; if (v) (acc as any)[k] = ((acc as any)[k] ?? 0) + v; } r.slots.forEach((v, i) => (acc.slots[i] += v)); }
   acc.sat = rs.length ? rs.reduce((a, r) => a + r.sat, 0) / rs.length : 0;
   return acc;
 }
@@ -53,12 +54,12 @@ function BarChart({ data, label }: { data: DayRecord[]; label: (r: DayRecord) =>
   const bw = (W - 50) / Math.max(1, data.length);
   const pts = data.map((r, i) => `${50 + i * bw + bw / 2},${y(netProfit(r))}`).join(' ');
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} class="pl-chart" role="img" aria-label="売上高と純利益の推移">
+    <svg viewBox={`0 0 ${W} ${H}`} class="pl-chart" role="img" aria-label="売上高と税引前利益の推移">
       {[0, 0.25, 0.5, 0.75, 1].map((f) => { const v = minP + range * f; return <g><line x1="46" x2={W} y1={y(v)} y2={y(v)} stroke="#1f2a3a" /><text x="42" y={y(v) + 3} text-anchor="end" class="ax">{short(v)}</text></g>; })}
       <line x1="46" x2={W} y1={y(0)} y2={y(0)} stroke="#5d6b80" />
       {data.map((r, i) => <rect x={50 + i * bw + bw * 0.15} y={y(r.rev)} width={bw * 0.7} height={Math.max(0, y(0) - y(r.rev))} fill="rgba(242,166,90,0.55)"><title>{label(r)} 売上 {yen(Math.round(r.rev))}</title></rect>)}
       <polyline points={pts} fill="none" stroke="var(--up)" stroke-width="2" />
-      {data.map((r, i) => <circle cx={50 + i * bw + bw / 2} cy={y(netProfit(r))} r="3" fill={netProfit(r) >= 0 ? 'var(--up)' : 'var(--down)'}><title>{label(r)} 純利益 {signedYen(Math.round(netProfit(r)))}</title></circle>)}
+      {data.map((r, i) => <circle cx={50 + i * bw + bw / 2} cy={y(netProfit(r))} r="3" fill={netProfit(r) >= 0 ? 'var(--up)' : 'var(--down)'}><title>{label(r)} 税引前利益 {signedYen(Math.round(netProfit(r)))}</title></circle>)}
       {data.map((r, i) => (data.length <= 16 || i % Math.ceil(data.length / 12) === 0) && <text x={50 + i * bw + bw / 2} y={H - 10} text-anchor="middle" class="ax">{label(r)}</text>)}
     </svg>
   );
@@ -79,8 +80,7 @@ export function ConvAnalytics() {
   const total = sumRecords(hist.slice(-30));
   const gm = total.rev ? grossProfit(total) / total.rev : 0;
   const daysN = Math.max(1, Math.min(30, hist.length));
-  const fixed = (total.wages + total.rent + total.util + total.maint + total.logi) / daysN;
-  const breakEven = gm > 0 ? fixed / (gm - (total.rev ? total.waste / total.rev : 0)) : Infinity;
+  const breakEven = be(total, daysN).sales;
   const stores = scope === 'chain' || !st ? c.stores : [st];
   const invValue = stores.reduce((a, s) => a + conv.inventoryValue(s), 0);
   const turnover = invValue > 0 ? (total.cogs / daysN) * 30 / invValue : 0;
@@ -91,9 +91,12 @@ export function ConvAnalytics() {
     .filter((r) => r.sold > 0).sort((a, b) => b.profit - a.profit);
   const slotMax = Math.max(1, ...total.slots);
   const pl: [string, number, string?][] = latest ? [
-    ['売上高', latest.rev], ['売上原価', -latest.cogs], ['粗利益', grossProfit(latest), 'b'], ['人件費', -latest.wages], ['家賃', -latest.rent], ['光熱費', -latest.util],
-    ['物流費（配送料）', -latest.logi], ['設備維持費', -latest.maint], ['廃棄損失', -latest.waste], ['営業利益', opProfit(latest), 'b'],
-    ['特別損失（万引き・イベント・本部経費など）', -latest.other], ['営業外収入（ロッカー手数料・ロイヤリティ）', latest.income], ['純利益', netProfit(latest), 'b'],
+    ['売上高', latest.rev], ['売上原価', -latest.cogs], ['粗利益', grossProfit(latest), 'b'],
+    ['本部チャージ（ロイヤリティ）', -(latest.roy ?? 0)], ['人件費', -latest.wages], ['家賃', -latest.rent], ['光熱費（本部負担を除く）', -latest.util],
+    ['物流費（配送料）', -latest.logi], ['設備維持費', -latest.maint], ['廃棄損失（本部負担を除く）', -latest.waste], ['広告宣伝費', -(latest.ads ?? 0)], ['決済手数料', -(latest.fee ?? 0)],
+    ['減価償却費', -(latest.dep ?? 0)], ['その他運営経費', -(latest.misc ?? 0)], ['営業利益', opProfit(latest), 'b'],
+    ['特別損失（万引き・修理・本部経費など）', -latest.other], ['営業外収入（手数料・支援金・加盟店収入）', latest.income], ['税引前利益', netProfit(latest), 'b'],
+    ['借入の利息', -(latest.int ?? 0)], ['税金', -(latest.tax ?? 0)], ['税引後利益', afterTaxProfit(latest), 'b'],
   ] : [];
   return (
     <ConvShell title="経営分析" desc="売上高と実際の利益を分けて確認できます。経費は日次の締め（0時）に計上されます" needStore={false}
@@ -104,7 +107,7 @@ export function ConvAnalytics() {
             <div class="kpi"><div class="label">売上高（直近{daysN}日）</div><div class="value">{shortYen(total.rev)}</div></div>
             <div class="kpi"><div class="label">粗利益率</div><div class="value">{pctPlain(gm)}</div></div>
             <div class="kpi"><div class="label">営業利益</div><div class={cls('value', tone(opProfit(total)))}>{signedYen(Math.round(opProfit(total)))}</div></div>
-            <div class="kpi"><div class="label">純利益</div><div class={cls('value', tone(netProfit(total)))}>{signedYen(Math.round(netProfit(total)))}</div></div>
+            <div class="kpi"><div class="label">税引前利益</div><div class={cls('value', tone(netProfit(total)))}>{signedYen(Math.round(netProfit(total)))}</div></div>
             <div class="kpi"><div class="label">来店客数/日</div><div class="value">{Math.round(total.cust / daysN).toLocaleString()}</div><div class="delta sub">逃した客 {Math.round(total.lost / daysN)}</div></div>
             <div class="kpi"><div class="label">客単価</div><div class="value">{total.cust ? yen(Math.round(total.rev / total.cust)) : '—'}</div></div>
             <div class="kpi"><div class="label">顧客満足度</div><div class="value">{Math.round(total.sat)}</div></div>
@@ -114,11 +117,11 @@ export function ConvAnalytics() {
           </div>
           <div class="grid g-12">
             <section class="panel span-8">
-              <div class="panel-head"><h2><LineChart />売上高と純利益</h2>
+              <div class="panel-head"><h2><LineChart />売上高と税引前利益</h2>
                 <div class="seg">{(Object.keys(PERIOD) as Period[]).map((k) => <button class={cls(period === k && 'on')} onClick={() => setPeriod(k)} aria-pressed={period === k}>{PERIOD[k].name}</button>)}</div>
               </div>
               <div class="panel-body"><BarChart data={buckets} label={label} />
-                <p class="tiny sub"><span style={{ color: 'var(--warm)' }}>■</span> 売上高　<span class="up">●</span> 純利益（経費・廃棄・特別損失を差し引いた額）</p></div>
+                <p class="tiny sub"><span style={{ color: 'var(--warm)' }}>■</span> 売上高　<span class="up">●</span> 税引前利益（すべての経費・特別損失を差し引いた額）</p></div>
             </section>
             <section class="panel span-4">
               <div class="panel-head"><h2><BarChart3 />損益計算書（{latest ? label(latest) : ''}）</h2></div>
@@ -150,7 +153,7 @@ export function ConvAnalytics() {
             <section class="panel span-12">
               <div class="panel-head"><h2><StoreIcon />店舗別収益（直近7日）</h2></div>
               <div class="table-wrap"><table class="t">
-                <thead><tr><th>店舗</th><th>タイプ・立地</th><th class="num">売上</th><th class="num">粗利</th><th class="num">人件費</th><th class="num">家賃</th><th class="num">廃棄</th><th class="num">営業利益</th><th class="num">純利益</th><th class="num">投資回収</th></tr></thead>
+                <thead><tr><th>店舗</th><th>タイプ・立地</th><th class="num">売上</th><th class="num">粗利</th><th class="num">人件費</th><th class="num">家賃</th><th class="num">廃棄</th><th class="num">営業利益</th><th class="num">税引前利益</th><th class="num">投資回収</th></tr></thead>
                 <tbody>{c.stores.map((s) => {
                   const t7 = sumRecords(s.history.slice(-7));
                   const n = Math.max(1, Math.min(7, s.history.length));
