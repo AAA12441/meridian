@@ -269,6 +269,7 @@ function BizTab({ f }: { f: Firm }) {
               [`${d.unit}1つの建設費`, yo(cost)],
               ['事業の売却額の目安', yo(segValue(sim, f, s.id))],
             ]} />
+            <Building f={f} s={s} />
             {d.id === 'conv' ? <p class="small"><a href={hrefOf('/conv/stores')}>コンビニ店舗一覧・本部</a>で会社の資金を使って出店・閉店します。</p> : d.id === 'holding' ? <p class="small sub">持株会社は子会社からの経営指導料と配当で運営します。</p> : (
               <div class="row fm-btns">
                 <button class="btn sm gold" disabled={dis(f) || f.cash < cost} onClick={() => act(() => sim.buildUnit(f, s))}><Plus />{d.unit}を建設</button>
@@ -300,6 +301,31 @@ function BizTab({ f }: { f: Firm }) {
   );
 }
 
+/** 建設中の拠点：完成までの残り日数と進み具合 */
+function Building({ f, s }: { f: Firm; s: Firm['segs'][number] }) {
+  rev.value;
+  if (!s.building.length) return null;
+  const d = FIRM_IND[s.ind];
+  const total = Math.max(1, F().buildDays(d));
+  const day = game.day;
+  return (
+    <div class="fm-build">
+      <div class="sub small">建設中の{d.unit}{s.cty ? `（${COUNTRY_MAP[s.cty as keyof typeof COUNTRY_MAP]?.name ?? s.cty}）` : ''}</div>
+      {[...s.building].sort((a, b) => a.done - b.done).map((b, i) => {
+        const left = Math.max(0, b.done - day);
+        return (
+          <div class="fm-build-row">
+            <span class="small">{d.unit} {i + 1}</span>
+            <Bar v={1 - left / total} tone="gold" label={`${d.unit}${i + 1}の建設の進み具合`} />
+            <span class="num small">{left > 0 ? `残り${left}日` : 'まもなく完成'}</span>
+            <span class="sub small">{dayLabel(b.done)}完成予定・{yo(b.cost)}</span>
+          </div>
+        );
+      })}
+      <p class="small sub">完成すると稼働を始め、売上が満額になるまでさらに約{d.ramp}日かかります。</p>
+    </div>
+  );
+}
 // ====================== 人事 ======================
 function HrTab({ f }: { f: Firm }) {
   rev.value;
@@ -377,6 +403,7 @@ function RdTab({ f }: { f: Firm }) {
       </Sec>
       <Sec title="設備投資の状況">
         <KV rows={[['設備の帳簿価額', yo(f.ppe)], ['設備投資（直近12か月）', yo(m.capex)], ['減価償却費（直近12か月）', yo(ttm(f).p.dep * YEAR / Math.max(1, ttm(f).days))], ['建設中の拠点', `${f.segs.reduce((a, s) => a + s.building.length, 0)}`]]} />
+        {f.segs.map((s) => <Building f={f} s={s} />)}
         <a class="btn sm" href={hrefOf(`/firm/${f.id}/biz`)}>事業の画面で拠点を建設する<ArrowRight /></a>
       </Sec>
     </div>

@@ -110,12 +110,14 @@ function FirmCard({ id, depth = 0 }: { id: string; depth?: number }) {
   const subs = depth < 3 ? sim.subsOf(f) : [];
   const vp = sim.votePct(f);
   const alerts = f.approvals.length + f.decisions.length + f.demands.filter((d) => d.status === 'open').length;
+  const bl = f.segs.flatMap((s) => s.building.map((b) => b.done));
+  const next = bl.length ? Math.max(0, Math.min(...bl) - game.day) : -1;
   return (
     <>
       <a class={cls('fm-card', depth > 0 && 'sub')} href={hrefOf(`/firm/${f.id}`)} style={{ marginLeft: `${depth * 14}px` }}>
         <FirmMark f={f} />
         <div class="fm-card-m">
-          <div class="fm-card-t"><b>{f.name}</b><StageChip f={f} /><ListChip f={f} />{alerts > 0 && <span class="tag neg"><AlertTriangle />要対応 {alerts}</span>}</div>
+          <div class="fm-card-t"><b>{f.name}</b><StageChip f={f} /><ListChip f={f} />{alerts > 0 && <span class="tag neg"><AlertTriangle />要対応 {alerts}</span>}{next >= 0 && <span class="tag gold">建設中 {bl.length}（次の完成まで{next}日）</span>}</div>
           <div class="sub small">{FIRM_IND[f.ind].name}・{f.hq}・従業員 {f.emp.toLocaleString()}人{depth > 0 ? `・グループの持分 ${pc(subs.length >= 0 ? (sim.parentOf(f)?.h.shares ?? 0) / f.shares : 0, 0)}` : `・あなたの議決権 ${pc(vp, 1)}`}</div>
           <div class="fm-card-n">
             <span><i>企業価値</i><b class="num">{yo(f.value)}</b></span>

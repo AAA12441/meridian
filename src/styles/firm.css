@@ -147,3 +147,9 @@
 .fm-cmp { table-layout: fixed; }
 .fm-cmp th, .fm-cmp td, .fm-cmp td.num { white-space: normal; overflow-wrap: anywhere; word-break: normal; }
 @media (max-width: 600px) { .fm-cmp th:first-child { width: 28%; } .fm-cmp { font-size: 12px; } }
+
+/* 建設中の拠点 */
+.fm-build { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; display: grid; gap: 6px; }
+.fm-build-row { display: grid; grid-template-columns: auto minmax(60px, 1fr) auto; gap: 4px 10px; align-items: center; }
+.fm-build-row > .sub { grid-column: 1 / -1; }
+.fm-build p { margin-top: 2px; }
