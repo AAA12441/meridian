@@ -14,7 +14,11 @@ function measure() {
   const zoomed = Math.abs(vv.scale - 1) > 0.01;
   const kb = layoutH - vv.height > 160;
   let top = 0, bottom = 0;
-  if (!zoomed && !kb && !typing) {
+  // ページの上端・下端で引っぱったとき（iPhone のバウンス）は見えている範囲が一時的にずれるだけなので、バーを動かさない。
+  // ここで補正すると、上部のバーが下にずれて空白ができ、下部のバーが画面の途中に浮いて見える
+  const y = window.scrollY, max = root.scrollHeight - window.innerHeight;
+  const bouncing = y <= 1 || y >= max - 1;
+  if (!zoomed && !kb && !typing && !bouncing) {
     top = vv.offsetTop;
     bottom = vv.offsetTop + vv.height - layoutH; // 正＝見えている下端がレイアウトの下端より下にある
     if (Math.abs(top) < 0.5 || Math.abs(top) > 200) top = 0;

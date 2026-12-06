@@ -944,6 +944,8 @@ button.mkt-card:hover { border-color: var(--gold); }
 
 /* ===== UI/UX改善（v11.4）：タップ領域・下部メニューとの重なり・押した感触・動きを減らす設定 ===== */
 html { -webkit-tap-highlight-color: transparent; }
+/* 上端・下端で引っぱったときの伸び（バウンス）を止め、上下のバーが画面の端から離れないようにする */
+html, body { overscroll-behavior-y: none; }
 .btn, .chip, .seg button, .tabs button, .speed button, .tb-sound, .icon-btn { transition: background 0.12s, border-color 0.12s, color 0.12s, transform 0.08s; }
 .btn:active:not(:disabled), .chip:active, .seg button:active, .speed button:active, .tb-sound:active, .icon-btn:active { transform: scale(0.97); }
 .btn:disabled { cursor: not-allowed; }
