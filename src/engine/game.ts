@@ -1,3 +1,5 @@
+import { isoOf } from './wx/world/registry';
+import { countryCond } from './firm/abroad';
 import { collectDecisions, resolveDecision, detectDaily, askPromotion, noticeLayoff, type Decision, type Outcome } from './decide';
 import { ACHIEVEMENTS } from './achievements';
 import { DAILY_BUY_SHARE, DAILY_SELL_SHARE, DAYS_PER_QUARTER, DAYS_PER_YEAR, TAX_RATE, DIFFICULTY, MAX_OWNERSHIP, RANKS, TRADE_UNIT, START_CASH, TICKS_PER_DAY, rankIndexFor } from './data';
@@ -40,7 +42,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 22;
+export const SAVE_VERSION = 23;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -339,8 +341,22 @@ export class Game implements ConvHost {
       },
       cty: (id) => {
         if (!wx) return { fxIdx: 1, growth: 2, phase: 'expansion', gdpRatio: 1 };
-        const c = wx.country(id);
-        return { fxIdx: c.fx / (COUNTRY_MAP[id]?.fx0 || c.fx || 1), growth: c.growth, phase: c.phase, gdpRatio: Math.max(0.05, c.gdp0 / homeGdp) };
+        if (COUNTRY_MAP[id as CountryId]) {
+          const c = wx.country(id as CountryId);
+          return { fxIdx: c.fx / (COUNTRY_MAP[id as CountryId]?.fx0 || c.fx || 1), growth: c.growth, phase: c.phase, gdpRatio: Math.max(0.05, c.gdp0 / homeGdp) };
+        }
+        // v18：追加の国・地域（ISO）
+        const v = wx.viewsCached().find((x) => x.iso === id);
+        const jp = wx.viewsCached().find((x) => x.iso === 'JP');
+        if (!v || !jp) return { fxIdx: 1, growth: 2, phase: 'expansion', gdpRatio: 0.05 };
+        return { fxIdx: v.fxYen / Math.max(1e-12, 150 / v.def.perUsd), growth: v.growth, phase: v.phase, gdpRatio: Math.max(0.005, v.gdpUsd / Math.max(1, jp.gdpUsd)) };
+      },
+      cond: (id) => {
+        if (!wx) return null;
+        const iso = isoOf(id);
+        const vs = wx.viewsCached();
+        const v = vs.find((x) => x.iso === iso), jp = vs.find((x) => x.iso === 'JP');
+        return v && jp ? countryCond(v, jp, !!wx.w.lite?.sanc[iso]) : null;
       },
       yenWeak: wx ? wx.fx('armelia') / 150 : 1,
       evFx: (id) => {
@@ -428,6 +444,11 @@ export class Game implements ConvHost {
       homeIndex: () => marketIndex(g.s),
       homeHpi: () => { const reg = g.s.estate?.regions; return reg?.length ? reg.reduce((a, r) => a + r.land, 0) / reg.length : null; },
       goldYen: () => goldState(g.s, g.rng, g.day).price,
+      activeCountries: () => {
+        const out = new Set<string>();
+        for (const f of g.firm?.active() ?? []) for (const seg of f.segs) if (seg.cty) out.add(isoOf(seg.cty));
+        return [...out];
+      },
       bumpGold: (x) => { const gd = goldState(g.s, g.rng, g.day); gd.price *= Math.exp(Math.max(-0.1, Math.min(0.1, x))); },
       bumpYield: (dy) => { const b = bondState(g.s); for (const k of [1, 2, 3, 5, 10, 20, 30]) b.shock[k] = (b.shock[k] ?? 0) + dy * (0.5 + Math.min(k, 10) / 20); },
       homeCrisis: () => changeCycle(g.s, 'crisis', g.rng),
@@ -1307,7 +1328,7 @@ export class Game implements ConvHost {
   // ===== 金 =====
   get gold() { return goldState(this.s, this.rng, this.day); }
   goldValue() { const g = this.s.gold; return g ? g.grams * g.price : 0; }
-  /** 金の長期の適正価格（円/g）：国内の物価水準 × アルム円の変化 × 実質で年1%の上昇 */
+  /** 金の長期の適正価格（円/g）：国内の物価水準 × ドル円の変化 × 実質で年1%の上昇 */
   goldFair(): number | undefined {
     const wx = this.wx;
     if (!wx?.ready) return undefined;
@@ -1410,7 +1431,7 @@ export class Game implements ConvHost {
     const day = this.day;
     const pop = firstDayPop(ipo, s, this.rng);
     c.listedDay = day;
-    this.wx?.record('ipo', `${c.name}（${c.ticker}）が瑞穂国市場に新規上場`, 'pos', { company: c.id, country: 'mizuho' });
+    this.wx?.record('ipo', `${c.name}（${c.ticker}）が日本市場に新規上場`, 'pos', { company: c.id, country: 'mizuho' });
     c.offerPrice = ipo.offer;
     c.price = c.prevClose = c.dayOpen = c.dayHigh = c.dayLow = ipo.offer;
     c.pendingShock = Math.log(1 + pop);

@@ -1,5 +1,6 @@
 // 会社の事業・財務のモデル（純関数に近い形。乱数は呼び出し側から渡す）。
 // 数値はゲーム独自の設定値。現実の制度や統計を参考にしているが、そのままではない。
+import { abroadFactors } from './abroad';
 import type { CountryId, IndustryId as WxInd } from '../wx/types';
 import { FIRM_IND, STAGE_REQ, type FirmIndDef } from './industries';
 import type { Firm, Holder, Period, Segment, Stage } from './types';
@@ -26,7 +27,9 @@ export interface Ctx {
   /** 世界の産業の状況：需要の伸びの平常との差（年率）・稼働率・利益率の平常との差・業界の局面 */
   ind(id: WxInd): { dg: number; util: number; dm: number; stage: string };
   /** 国：為替（円/現地通貨）の初期比・成長率・景気局面 */
-  cty(id: CountryId): { fxIdx: number; growth: number; phase: string; gdpRatio: number };
+  cty(id: string): { fxIdx: number; growth: number; phase: string; gdpRatio: number };
+  /** v18：進出先の国の条件（日本との比較）。ない国は null */
+  cond?(id: string): import('./abroad').CountryCond | null;
   /** 円安の度合い（基軸通貨の円建て価格の初期比。1より大きいと円安） */
   yenWeak: number;
   /** 世界経済イベントの業種別の一時的な効果（売上・原価の倍率） */
@@ -139,6 +142,9 @@ export function operateDay(f: Firm, ctx: Ctx, rnd: () => number, gauss: () => nu
       dem *= 1 + (c.growth - 2) * 0.03 * Math.max(0.3, d.beta) - (c.phase === 'crisis' || c.phase === 'depression' ? 0.1 : 0);
       mkt = d.market * c.gdpRatio;
     } else fxm = 1 + d.exp * (ctx.yenWeak - 1) * 0.7;
+    // v18：進出方法と国の条件（人件費・規制・需要・物流・品質管理など）
+    let ab: ReturnType<typeof abroadFactors> | null = null;
+    if (s.cty && s.mode) { const cc = ctx.cond?.(s.cty); if (cc) ab = abroadFactors(s.mode, cc, d); }
     // 市場の飽和：シェアの上限に近づくと売上が伸びにくい
     const segShare = (s.rev30 * (YEAR / MONTH) / 1.5) / Math.max(1, mkt * ctx.cpi);
     const sat = 1 / (1 + Math.pow(segShare / Math.max(0.01, d.shareCap), 4));
@@ -149,15 +155,16 @@ export function operateDay(f: Firm, ctx: Ctx, rnd: () => number, gauss: () => nu
     mult = clamp(mult, 0.5, 1.5); // 一時的な効果が重なっても売上は半分〜1.5倍まで
     mult *= f.fit ?? 1;
     const noise = Math.exp(gauss() * d.vol * 0.12);
-    const r = (d.unitRev / YEAR) * s.units * (s.k ?? 1) * mature * baseF * dem * qm * bm * capRate * sat * fxm * mult * ev.rev * noise * policyVol * ctx.cpi;
+    const r = (d.unitRev / YEAR) * s.units * (s.k ?? 1) * mature * baseF * dem * qm * bm * capRate * sat * fxm * mult * ev.rev * noise * policyVol * ctx.cpi * (ab ? ab.rev : 1);
     // 原価：燃料費・業界の価格（世界の利益率の平常との差）・物価
     let gm = d.gm * policyPrice + ind.dm * 0.6 - d.oil * (ctx.oil / 100 - 1);
     for (const e of f.fx) if (e.k === 'cost' && e.until >= ctx.day && (e.seg === undefined || e.seg === s.id)) gm -= (e.mult - 1) * (1 - d.gm);
     gm -= (ev.cost - 1) * (1 - d.gm);
     // 規模の利益：シェアが高いほど原価率が少し下がる（上限つき）
     gm += clamp(segShare * 0.15, 0, 0.03);
+    if (ab) gm += ab.gmAdj;
     gm = clamp(gm, 0.02, 0.97);
-    const sf = (d.fixed / YEAR) * (s.units * (s.k ?? 1) + s.building.length * 0.3) * ctx.cpi * (s.cty ? fxm : 1);
+    const sf = (d.fixed / YEAR) * (s.units * (s.k ?? 1) + s.building.length * 0.3) * ctx.cpi * (s.cty ? fxm : 1) * (ab ? ab.fixed : 1);
     rev += r; cogs += r * (1 - gm); fixed += sf;
     s.rev30 = s.rev30 * (1 - 1 / MONTH) + r;
     s.op30 = s.op30 * (1 - 1 / MONTH) + r * gm - sf - (d.staff * s.units * d.wage * wageK(ctx)) / YEAR;

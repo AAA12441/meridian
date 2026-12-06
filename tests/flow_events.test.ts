@@ -97,7 +97,8 @@ describe('自動シミュレーション（1年・5年・10年）', () => {
       expect(g.s.news.length).toBeLessThanOrEqual(LIVE_NEWS);
       expect(f.arch.length).toBeLessThanOrEqual(2500);
       // 処理時間：1日あたり（世界経済の全処理）
-      expect(stats.ms / days).toBeLessThan(6);
+      // v18：国・地域が177増えて単独実行で約2.3〜4.4ms（旧1.5〜2.7ms）。全テストを並列で回すと重くなるため上限は8ms
+      expect(stats.ms / days).toBeLessThan(8);
       report[`y${years}`] = { freq, byCat, kinds: Object.keys(f.count).length, msPerDay: Math.round(stats.ms / days * 100) / 100, world: stats.world, active: f.events.length, pending: f.pending.length, arch: f.arch.length };
     }, 300000);
   }

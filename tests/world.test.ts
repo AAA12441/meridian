@@ -12,15 +12,15 @@ test('国際ニュース：世界経済エンジンから定期的に発生し�
   const all = g.s.news.filter((n) => n.kind === 'world');
   console.log('world news', all.length, all.slice(0, 5).map((n) => n.title));
   expect(all.length).toBeGreaterThan(20);
-  expect(all.some((n) => n.cat === 'policy' && n.title.includes('AFR'))).toBe(true);  // アルメリアの中央銀行
+  expect(all.some((n) => n.cat === 'policy' && n.title.includes('FRB'))).toBe(true);  // アメリカの中央銀行（v18：実在の国名）
   expect(all.some((n) => n.data && n.data.label.includes('消費者物価'))).toBe(true); // 予想と結果のある指標
   const w = worldState(g.s);
   expect(w.fx).not.toBe(fx0);
   expect(Math.abs(w.fx / g.wx.country('armelia').fx - 1)).toBeLessThan(0.01); // 表示用の為替はエンジンの値と一致（日次同期のため日中の変動分だけずれる）
   expect(w.fx).toBeGreaterThan(90);
   expect(w.fx).toBeLessThan(220);
-  // 実在の国名・機関名は使わない
-  for (const n of all) expect(/米国|中国|日銀|FOMC|ドル円|WHO/.test(n.title + n.body)).toBe(false);
+  // v18：国名は実在。ただし実在の国際機関の略称（WHO・FOMC）は出さない
+  for (const n of all) expect(/FOMC|WHO/.test(n.title + n.body)).toBe(false);
   for (const c of g.s.companies) expect(Number.isFinite(c.price)).toBe(true);
 });
 
@@ -41,9 +41,9 @@ test('円安は輸出株にプラス、輸入・内需株にマイナスの影�
   expect(FX_SENS.energy).toBeLessThan(0);
 });
 
-test('架空国家の通貨記号に実在の通貨記号を使わない（自国の円とアルムの独自記号を除く）', async () => {
+test('通貨の表示は通貨コード（v18：実在の国名に切り替え）。同じ通貨を使う国（ユーロ）だけが記号を共有する', async () => {
   const { COUNTRY_DEFS } = await import('../src/engine/wx/countries');
-  const real = ['$', '€', '£', '₹', '₩', '₽', '﷼', '₫', '₺', '₡', '₣', 'ƒ', 'kr', 'Rp', 'R$', 'S$', 'A$', 'C$', 'Fr', 'zł', '元', '₪', '฿', '₱'];
-  for (const c of COUNTRY_DEFS) if (c.id !== 'mizuho') expect(real.includes(c.ccy.sym)).toBe(false);
-  expect(new Set(COUNTRY_DEFS.map((c) => c.ccy.sym)).size).toBe(COUNTRY_DEFS.length);
+  for (const c of COUNTRY_DEFS) if (c.id !== 'mizuho') expect(c.ccy.sym.trim()).toBe(c.ccy.code);
+  const codes = new Set(COUNTRY_DEFS.map((c) => c.ccy.code));
+  expect(new Set(COUNTRY_DEFS.map((c) => c.ccy.sym)).size).toBe(codes.size);
 });

@@ -17,6 +17,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - `src/engine/`：UI に依存しないシミュレーション。残高を変える処理はすべて `Game`（`game.ts`）経由
 - `src/engine/wx/`：世界経済。`WorldEconomy` が `Game.step()` から呼ばれる（`wx.day()` は国内経済の後、`wx.tick()` は株価の前）。設計は `docs/WORLD_ECONOMY.md`
 - `src/engine/wx/macro.ts`：v12 の拡張（支出面のGDP・金利の時間差・銀行・物価の内訳・利回り曲線・人口・財政）。各国の `c.mx`。公表値は `w.pub`、アナリストは `w.analysts`。画面に出すのは公表値（内部の真の値は出さない）
+- `src/engine/wx/world/`：v18 の国・地域（199。`data.ts` に1行1か国・基準年2023・出典と品質）。詳細22か国以外は `lite.ts`（独自の乱数 `w.lite.rs`・段階計算）。ユーロ・固定相場 `unions.ts`、国別の出来事 `events.ts`／`run.ts`、22品目の貿易 `trade.ts`、12の国際組織 `orgs.ts`。画面に出す値は `game.wx.viewsCached()`。設計は `docs/WORLD_COUNTRIES.md`
 - `src/engine/wx/flow/`：v13 のイベント（テンプレート方式・282種。重要度5段階・連鎖・クールダウン・効果の上限）。定義は `t_*.ts` に1件ずつ。状態は `s.wx.flow`、乱数は独立。設計は `docs/EVENT_FLOW.md`
 - `src/engine/conv/`：コンビニ経営。収益モデルの係数は `data.ts` の `CONV_MODEL`・`CONTRACTS`（ゲーム独自の設定値）。経費は `DayRecord` の各項目（営業利益は `opProfit`）。店舗イベントは `sim.ts` 末尾の `STORE_EVENTS`・`CHAIN_EVENTS`（独立した乱数 `c.evSeed`）。ダッシュボードの集計は `report.ts`
 - `src/engine/funds/`：投資信託・ETF・積立（`FundSim` は Extension。基準価額は組入企業から計算）。設計は `docs/FUNDS_AND_PLANS.md`
@@ -36,7 +37,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 
 ## 守ること
 
-- **架空の世界**：実在の国名・企業名・ロゴ・国旗・通貨記号・中央銀行名を画面に出さない。着想元の対応表は `docs/COUNTRY_DATABASE.md`・`docs/COMPANY_INSPIRATIONS.md`（開発専用）にだけ書く
+- **国は実在・企業は架空**（v18でユーザーの指示により変更）：国名・首都・国旗（絵文字）・通貨名は実在のものを使う。企業名・ロゴ・国内の地名は架空のまま。ゲーム内の出来事・ニュース・経済の動きはすべて架空の未来として表示する（開始画面の注意 `SaveSlots.tsx` の `RealNote`）。企業の着想元の対応表は `docs/COMPANY_INSPIRATIONS.md`（開発専用）にだけ書く
 - **現実のお金を扱わない**：入金・出金・換金・決済の機能は作らない
 - **ギャンブルの公平性**：カジノ・宝くじ・競馬の確率と配当を、世界経済・資産・過去の結果・賭け方で変えない。抽選は `casinoRng`。自動ベットは作らない。差し引きで負けたときに勝ちの音を鳴らさない。ニアミスを強調しない
 - **セーブ**：3枠（v17。`save.ts` の `setSlot`・`slotInfos`。枠1は従来のキー `main`／`backup`、枠2・3は `main2`／`main3`。クラウド保存は枠1だけ）。開始資金は `s.startCash`（100万・5,000万・3億円。`START_OPTIONS`）。既存のセーブを勝手に初期化しない。企業 id を変えない。移行は「足りない項目を追加する」だけにする（`save.ts` の `migrate`、`Game` のコンストラクタ）。形式を変えたら `SAVE_VERSION` を上げ、`tests/wx_migrate.test.ts` のような移行テストを足す
@@ -85,6 +86,12 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - 権利落ち日の株価調整を外さない（無料の利益が出る。`tests/audit_regress.test.ts`「配当落ち」）
 - 画面の予想と実績を混ぜない（`divview.ts`）。安全性スコアは「推定値」と表示する
 - 確認：`npx vitest run tests/dividends.test.ts`、戦略比較 `STRAT_LONG=1 npx vitest run tests/strategy_long.test.ts`（約8分）→ `docs/sim/strategy_long.json`、ブラウザ `python3 scripts/e2e_dividend.py http://localhost:4186/`
+
+## 国・地域を変えるとき（v18）
+
+- 国の追加・修正は `src/engine/wx/world/data.ts` に1行。ISO は変えない（セーブに保存される）。統計の値には品質（A/B/E）を付け、推定値は画面で「推定」と表示する
+- 国別の出来事は `world/events.ts` に1件。名前だけ言い換えた水増しはしない（`tests/world_real.test.ts` が題名の重複を検査）
+- 確認：`npx vitest run tests/world_real.test.ts`、長期 `WORLD_LONG=1 npx vitest run tests/world_real.test.ts -t 長期`（約3分）→ `docs/sim/world_long.json`、ブラウザ `python3 scripts/e2e_world_real.py http://localhost:4173/`
 
 ## 企業・国を追加するとき
 

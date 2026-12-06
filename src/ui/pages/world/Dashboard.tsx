@@ -151,7 +151,7 @@ export function WorldDashboard() {
         <section class="panel span-4">
           <div class="panel-head"><h2><Gem />主要商品</h2><a class="link" href={hrefOf('/world/commodities')}>商品市場<ArrowRight /></a></div>
           <table class="t wx-t">
-            <thead><tr><th>品目</th><th class="num">アルム</th><th class="num hide-sm">円</th><th class="num">前日比</th><th class="hide-sm" /></tr></thead>
+            <thead><tr><th>品目</th><th class="num">米ドル</th><th class="num hide-sm">円</th><th class="num">前日比</th><th class="hide-sm" /></tr></thead>
             <tbody>
               {KEY_COMMS.map((id) => { const c = wx.commodity(id); const d = COMMODITY_DEFS.find((x) => x.id === id)!; const ch = c.price / c.prev - 1; return (
                 <tr class="click" onClick={() => navigate('/world/commodities')}>

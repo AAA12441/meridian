@@ -106,7 +106,7 @@ export function AnalysisPage() {
                   <tbody>{held.map((a) => <tr><th scope="row">{FUND_MAP[a as FundId].short}</th>{held.map((b) => { const o = a === b ? 1 : overlap(fs, a, b); return <td class="num" style={{ background: a === b ? undefined : `rgba(209,169,84,${(o * 0.5).toFixed(2)})` }}>{a === b ? '—' : rpPlain(o, 0)}</td>; })}</tr>)}</tbody>
                 </table>
               </div>
-              <p class="tiny sub panel-body" style={{ margin: 0 }}>重複率が高いファンドを複数持つと、同じ企業に重ねて投資していることになります（例：全世界株式とアルメリア大型株は上位銘柄が共通）。</p>
+              <p class="tiny sub panel-body" style={{ margin: 0 }}>重複率が高いファンドを複数持つと、同じ企業に重ねて投資していることになります（例：全世界株式とアメリカ大型株は上位銘柄が共通）。</p>
             </section>
           )}
         </div>

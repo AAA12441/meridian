@@ -68,7 +68,7 @@ export const SKILL_DEFS: SkillDef[] = [
   { id: 'design', name: 'デザイン', cat: 'pro', pre: [], glyph: 'pen', desc: 'グラフィック・UI・Web のデザイン' },
   { id: 'video', name: '動画制作', cat: 'pro', pre: ['design'], glyph: 'film', desc: '撮影・編集・モーショングラフィックス' },
   { id: 'english', name: '英語', cat: 'pro', pre: [], glyph: 'en', desc: 'ビジネス英語。海外勤務・外資系に必要' },
-  { id: 'chinese', name: '中国語', cat: 'pro', pre: [], glyph: 'zh', desc: 'ビジネス中国語。華龍・翠海の企業で有利' },
+  { id: 'chinese', name: '中国語', cat: 'pro', pre: [], glyph: 'zh', desc: 'ビジネス中国語。中国・台湾の企業で有利' },
 ];
 
 export const SKILL_MAP = Object.fromEntries(SKILL_DEFS.map((d) => [d.id, d])) as Record<SkillId, SkillDef>;

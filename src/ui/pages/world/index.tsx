@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 // 世界経済セクションのルーティング
-import { ArrowLeftRight, Factory, FileBarChart, Gem, Globe, Map as MapIcon, ScrollText } from 'lucide-preact';
+import { ArrowLeftRight, Factory, FileBarChart, Gem, Globe, Map as MapIcon, ScrollText, Flag, Trophy, Ship, Landmark } from 'lucide-preact';
 import { COUNTRY_MAP, INDUSTRY_MAP } from '../../../engine/wx';
 import type { CountryId, IndustryId } from '../../../engine/wx/types';
 import { hrefOf } from '../../store';
@@ -8,6 +8,7 @@ import { cls } from '../../format';
 import { Empty } from '../../components/common';
 import { WorldDashboard } from './Dashboard';
 import { MapPage } from './MapPage';
+import { CountriesPage, NationPage, RankingPage, TradePage, OrgsPage, RealMapPage } from './Nations';
 import { CountryPage } from './Country';
 import { IndustriesPage, IndustryPage } from './Industries';
 import { FxPage } from './Fx';
@@ -17,7 +18,11 @@ import { ReportPage } from './Report';
 
 export const WORLD_NAV = [
   { path: '/world', label: '世界経済', icon: Globe },
+  { path: '/world/countries', label: '国・地域', icon: Flag },
   { path: '/world/map', label: '世界地図', icon: MapIcon },
+  { path: '/world/rank', label: 'ランキング', icon: Trophy },
+  { path: '/world/trade', label: '国際貿易', icon: Ship },
+  { path: '/world/orgs', label: '経済圏', icon: Landmark },
   { path: '/world/industries', label: '産業分析', icon: Factory },
   { path: '/world/fx', label: '為替市場', icon: ArrowLeftRight },
   { path: '/world/commodities', label: '商品市場', icon: Gem },
@@ -27,6 +32,7 @@ export const WORLD_NAV = [
 
 export function worldActive(path: string, cur: string) {
   if (path === '/world') return cur === '/world' || cur.startsWith('/world/country');
+  if (path === '/world/countries') return cur === path || cur.startsWith('/world/n/');
   if (path === '/world/industries') return cur === path || cur.startsWith('/world/industry/');
   return cur === path;
 }
@@ -54,7 +60,13 @@ export function WorldApp({ path }: { path: string }) {
   const sub = parts[1];
   let page;
   if (!sub) page = <><WorldDashboard /><AdviceBox ctx={{ kind: 'world' }} max={3} title="アドバイザーの見立て（経済イベントの影響）" /></>;
-  else if (sub === 'map') page = <MapPage />;
+  else if (sub === 'map') page = <RealMapPage />;
+  else if (sub === 'countries') page = <CountriesPage />;
+  else if (sub === 'n' && parts[2]) page = <NationPage iso={parts[2].toUpperCase()} />;
+  else if (sub === 'rank') page = <RankingPage />;
+  else if (sub === 'trade') page = <TradePage />;
+  else if (sub === 'orgs') page = <OrgsPage />;
+  else if (sub === 'oldmap') page = <MapPage />;
   else if (sub === 'country' && parts[2] && parts[2] in COUNTRY_MAP) page = <CountryPage id={parts[2] as CountryId} />;
   else if (sub === 'industries') page = <IndustriesPage />;
   else if (sub === 'industry' && parts[2] && parts[2] in INDUSTRY_MAP) page = <IndustryPage id={parts[2] as IndustryId} />;

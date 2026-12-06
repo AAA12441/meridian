@@ -1,7 +1,7 @@
 // セーブの3枠と、開始資金（100万・5,000万・3億円）を選んで始める画面（v17）
 import { useEffect, useState } from 'preact/hooks';
-import { HardDrive, Play, Plus, Trash2, Check, Wallet, X } from 'lucide-preact';
-import { game, rev, slotNow, startPicker, startInSlot, switchSlot, saveNow, toast, tabInactive } from '../store';
+import { HardDrive, Play, Plus, Trash2, Check, Wallet, X, Globe } from 'lucide-preact';
+import { game, rev, slotNow, startPicker, startInSlot, switchSlot, saveNow, toast, tabInactive, settings, setSettings } from '../store';
 import { slotInfos, deleteSlot, SLOT_COUNT, type SlotMeta } from '../../engine/save';
 import { START_OPTIONS, DIFFICULTY, RANKS } from '../../engine/data';
 import { cls, gameDate, shortYen } from '../format';
@@ -110,6 +110,7 @@ export function StartPicker() {
             </div>
             <p class="tiny sub" style={{ marginTop: 6 }}>手数料 {(DIFFICULTY[diff].feeRate * 100).toFixed(2)}%・値動き ×{DIFFICULTY[diff].volMult}・危機 ×{DIFFICULTY[diff].crisisMult}</p>
           </div>
+          <RealNote />
           {used && <p class="form-err">セーブ{p.slot}には遊んでいるデータがあります。始めると、この枠のデータは上書きされ元に戻せません。</p>}
           {p.first && <p class="tiny sub">あとから「設定 → セーブデータ（3枠）」で、別の枠に違う開始資金のゲームを作れます。</p>}
         </div>
@@ -117,6 +118,35 @@ export function StartPicker() {
           {p.first ? <span /> : <button class="btn" onClick={close}>やめる</button>}
           <button class="btn gold" disabled={busy} onClick={start}>{startName(cash)}で始める</button>
         </footer>
+      </div>
+    </div>
+  );
+}
+
+/** 実在の国名・国旗を使っていることの注意（ゲーム開始時・初回の起動時に表示） */
+export function RealNote() {
+  return (
+    <div class="real-note" role="note">
+      <b>ご注意</b>
+      <p>このゲームは実在の国名・地域名・国旗・通貨名を使っていますが、ゲーム内の経済の動き・出来事・ニュース・企業は<b>すべて架空のシミュレーション</b>です。現実の国・政府・国際機関・企業の動向や将来を示すものではなく、それらとは関係ありません。初期の数値は公開統計を参考にした概数で、ゲーム開始後は独自に変化します。投資の判断には使わないでください。</p>
+    </div>
+  );
+}
+
+/** すでに遊んでいる人へ、実在の国名に切り替えたことを一度だけ知らせる */
+export function RealWorldNotice() {
+  const seen = settings.value.realNotice;
+  // 自動テストのブラウザでは、指定したとき（?startpick）だけ表示する
+  if (seen || startPicker.value || (navigator.webdriver && !/[?&]startpick\b/.test(location.search))) return null;
+  return (
+    <div class="dq-overlay" role="presentation">
+      <div class="dq-modal start-pick" role="dialog" aria-modal="true" aria-labelledby="rw-title">
+        <header class="dq-head"><div class="dq-icon"><Globe /></div><div class="dq-ttl"><h2 id="rw-title">世界が実在の国名になりました</h2></div></header>
+        <div class="dq-body">
+          <p class="small">世界経済に約200の国・地域が登場し、国名・国旗・通貨名が実在のものになりました。これまでのセーブはそのまま遊べます。</p>
+          <RealNote />
+        </div>
+        <footer class="dq-foot"><span /><button class="btn gold" onClick={() => setSettings({ realNotice: true })}>理解しました</button></footer>
       </div>
     </div>
   );

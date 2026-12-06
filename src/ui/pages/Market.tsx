@@ -120,7 +120,7 @@ export function Market() {
       <div class="mkt-strip">
         <div class="mkt-card"><span class="tiny sub">MERIDIAN総合指数</span><b>{idx.toFixed(2)}</b><span class={cls('small num', tone(idx - idxPrev))}>{idx - idxPrev >= 0 ? '+' : ''}{(idx - idxPrev).toFixed(2)}（{pct(idx / idxPrev - 1)}）</span></div>
         <div class="mkt-card"><span class="tiny sub">売買代金（本日）</span><b>{short(turnover)}円</b><span class="small sub">値上がり{counts.up}・値下がり{counts.down}</span></div>
-        <a class="mkt-card" href={hrefOf('/world/fx')}><span class="tiny sub">アルム円</span><b>{A.fx.toFixed(2)}円</b><span class="small num sub">{A.fx >= A.fxPrev ? '円安' : '円高'} {pct(A.fx / A.fxPrev - 1)}・為替市場</span></a>
+        <a class="mkt-card" href={hrefOf('/world/fx')}><span class="tiny sub">ドル円</span><b>{A.fx.toFixed(2)}円</b><span class="small num sub">{A.fx >= A.fxPrev ? '円安' : '円高'} {pct(A.fx / A.fxPrev - 1)}・為替市場</span></a>
         <button class="mkt-card" onClick={() => setTab('bonds')}><span class="tiny sub">10年国債利回り</span><b>{game.bondYield(10).toFixed(3)}%</b><span class="small sub">政策金利 {s.economy.rate.toFixed(2)}%・国債を買う</span></button>
         <button class="mkt-card" onClick={() => setTab('bonds')}><span class="tiny sub">金 店頭価格（1g）</span><b>{yen(goldAsk(gold))}</b><span class={cls('small num', tone(gold.price - gold.prevClose))}>{pct(gold.price / gold.prevClose - 1)}・金を買う</span></button>
       </div>
@@ -215,7 +215,7 @@ function MegaTechStrip() {
   const total = cos.reduce((a, x) => a + marketCap(x.c), 0);
   return (
     <div class="panel-body" style={{ borderBottom: '1px solid var(--line)' }}>
-      <p class="small sub" style={{ marginBottom: 10 }}>アルメリアを本拠とする世界の巨大テック企業。合計時価総額 <b class="num">{short(total)}円</b>。円換算の株価は為替でも動きます。</p>
+      <p class="small sub" style={{ marginBottom: 10 }}>アメリカを本拠とする世界の巨大テック企業。合計時価総額 <b class="num">{short(total)}円</b>。円換算の株価は為替でも動きます。</p>
       <div class="mega-grid">
         {cos.map(({ m, c }) => {
           const ch = dayChange(c);

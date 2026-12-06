@@ -30,7 +30,7 @@ export function fxv(v: number) {
   if (v >= 1) return v.toFixed(3);
   return v.toFixed(4);
 }
-/** 資源価格（アルム） */
+/** 資源価格（米ドル） */
 export const cpx = (v: number) => v >= 1000 ? Math.round(v).toLocaleString('ja-JP') : v >= 100 ? v.toFixed(1) : v.toFixed(2);
 /** 人口（百万人） */
 export function popFmt(m: number) {

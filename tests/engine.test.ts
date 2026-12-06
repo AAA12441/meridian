@@ -179,8 +179,8 @@ describe('株価変動エンジン', () => {
       const m = r.reduce((a, b) => a + b, 0) / r.length;
       return Math.sqrt(r.reduce((a, b) => a + (b - m) ** 2, 0) / r.length);
     };
-    const low = g.s.companies.filter((c) => c.risk <= 1 && c.status === 'listed').map((c) => vol(c.id));
-    const high = g.s.companies.filter((c) => c.risk >= 5 && c.status === 'listed').map((c) => vol(c.id));
+    const low = g.s.companies.filter((c) => c.risk <= 1 && c.status === 'listed' && c.candles.length > 30).map((c) => vol(c.id)); // 新規上場したばかりの銘柄は除く
+    const high = g.s.companies.filter((c) => c.risk >= 5 && c.status === 'listed' && c.candles.length > 30).map((c) => vol(c.id));
     const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
     console.log('daily vol low', avg(low).toFixed(4), 'high', avg(high).toFixed(4));
     expect(avg(high)).toBeGreaterThan(avg(low) * 2);

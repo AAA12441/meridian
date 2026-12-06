@@ -19,7 +19,7 @@ describe('株価への影響（見込み）', () => {
   });
   test('海外の中央銀行：その国の株と、基軸通貨国なら国内株への波及', () => {
     const im = newsImpact(base({ cat: 'policy', kind: 'world', eff: { mkt: -0.02, scope: 'armelia', home: -0.02 } }))!;
-    expect(im.text.startsWith('アルメリア株：')).toBe(true);
+    expect(im.text.startsWith('アメリカ株：')).toBe(true);
     expect(im.note).toContain('国内株も下がりやすい');
   });
   test('予想外に小さい利上げ（織り込みより緩和的）は株高で、理由を添える', () => {

@@ -5,7 +5,7 @@ import {
   Spade, Club, Dice5, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart, Factory,
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
   Coins, Gem, Repeat, GitCompare, MessagesSquare, Globe, Map as MapIcon, ArrowLeftRight, ScrollText, FileBarChart, Rocket, HelpCircle, Bell,
-  Search, Receipt, Laptop, BookOpen, Award, Network,
+  Search, Receipt, Laptop, BookOpen, Award, Network, Ship,
 } from 'lucide-preact';
 
 export type SectionId = 'home' | 'invest' | 'biz' | 'world' | 'more';
@@ -49,7 +49,11 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/world/industries', label: '業界動向', icon: Factory, desc: '産業ごとの景況感' },
     { path: '/world/fx', label: '為替', icon: ArrowLeftRight },
     { path: '/world/commodities', label: '商品市場', icon: Gem },
+    { path: '/world/countries', label: '国・地域', icon: Flag, desc: '約200の国・地域をタイルで選ぶ' },
     { path: '/world/map', label: '世界地図', icon: MapIcon },
+    { path: '/world/rank', label: '世界経済ランキング', icon: Trophy, desc: 'GDP・成長率・人口などの順位と推移' },
+    { path: '/world/trade', label: '国際貿易', icon: Ship, desc: '22品目の輸出国・輸入国・価格', sub: true },
+    { path: '/world/orgs', label: '経済圏・国際組織', icon: Landmark, desc: 'G7・EU・ASEAN・OPECなど', sub: true },
     { path: '/calendar', label: '経済カレンダー', icon: CalendarDays, desc: '決算・指標・会合の予定' },
     { path: '/world/history', label: '経済イベント履歴', icon: ScrollText, sub: true },
     { path: '/world/report', label: '年次レポート', icon: FileBarChart, sub: true },
@@ -129,6 +133,7 @@ export function parentOf(cur: string): { path: string; label: string } | null {
   if (p[0] === 'fund' && p[1]) return { path: '/funds', label: 'インデックス・ETF' };
   if (p[0] === 'firm' && p[1] && p[1] !== 'new') return { path: '/firm', label: '企業一覧' };
   if (p[0] === 'firm' && p[1] === 'new') return { path: '/firm', label: '企業一覧' };
+  if (p[0] === 'world' && p[1] === 'n' && p[2]) return { path: '/world/countries', label: '国・地域' };
   if (p[0] === 'world' && (p[1] === 'country' || p[1] === 'industry') && p[2]) return p[1] === 'country' ? { path: '/world', label: '世界経済' } : { path: '/world/industries', label: '業界動向' };
   if (p[0] === 'career' && p[1] === 'listing') return { path: '/career/jobs', label: '求人検索' };
   if (p[0] === 'learn' && p[1] === 'course') return { path: '/learn/courses', label: '講座一覧' };
