@@ -51,6 +51,24 @@ describe('国・地域のデータ', () => {
   });
 });
 
+describe('世界地図', () => {
+  test('199か国すべてを国の形か円で描ける・形の座標は地図の範囲内', async () => {
+    const { GEO, GEO_SMALL, GEO_W, GEO_H } = await import('../src/engine/wx/world/geo');
+    const shaped = WORLD.filter((d) => GEO[d.iso]).length;
+    expect(shaped).toBeGreaterThanOrEqual(195); // 形のデータがないのはツバルとバチカンだけ（円で描く）
+    for (const [iso, d] of Object.entries(GEO)) {
+      expect(WORLD_MAP[iso], iso).toBeTruthy();
+      if (!d) { expect(GEO_SMALL).toContain(iso); continue; } // 簡略化で消えた小さな国は円で描く
+      const m = d.match(/M(-?[\d.]+) (-?[\d.]+)/g)!;
+      for (const x of m) { const [px, py] = x.slice(1).split(' ').map(Number); expect(px).toBeGreaterThanOrEqual(-500); expect(px).toBeLessThanOrEqual(GEO_W + 500); expect(py).toBeGreaterThanOrEqual(-20); expect(py).toBeLessThanOrEqual(GEO_H + 20); }
+    }
+  });
+  test('新しいゲームは最初の日を待たずに199か国を表示できる', () => {
+    const g = new Game(newState('normal', 21), new SeededRng(2));
+    expect(viewAll(g.s.wx!).length).toBe(199);
+  });
+});
+
 describe('シミュレーション', () => {
   test('1年：全199か国が動き、値が有限、品目ごとに輸入＝輸出', () => {
     const g = new Game(newState('normal', 11), new SeededRng(3));

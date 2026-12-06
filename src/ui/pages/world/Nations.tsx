@@ -1,7 +1,7 @@
 // 世界の国・地域（v18）：国のタイル一覧・国の詳細（11分類）・ランキング・国際貿易・経済圏・世界地図
 // 表示する値は詳細22か国・追加の国のどちらも viewsCached()（同じティックの間は使い回し）から読む。
-import { useMemo, useState } from 'preact/hooks';
-import { Search, Star, ArrowRight, Info, X } from 'lucide-preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { Search, Star, ArrowRight, Info, X, Plus, Minus } from 'lucide-preact';
 import { game, hrefOf, rev, settings, setSettings, navigate } from '../../store';
 import { cls } from '../../format';
 import { PhaseTag, sp, pp, toneOf, HBar } from '../../components/wx/util';
@@ -14,6 +14,7 @@ import { orgMembers, membershipOf } from '../../../engine/wx/world/run';
 import { GOODS, type Good } from '../../../engine/wx/world/trade';
 import { countryCond, ENTRY_MODES } from '../../../engine/firm/abroad';
 import { INDEX_NAME } from '../../../engine/wx/model';
+import { GEO, GEO_OTHER, GEO_SMALL, GEO_W, GEO_H, GEO_LAT0 } from '../../../engine/wx/world/geo';
 
 const views = (): CountryView[] => game.wx.viewsCached();
 const byIso = (iso: string) => views().find((v) => v.iso === iso);
@@ -319,7 +320,7 @@ export function RankingPage() {
   return (
     <div class="stack">
       <RankHead m={m} setM={setM} p={p} setP={setP} />
-      {p > 0 && past && past.y !== nowYear - p && <p class="tiny sub">{past.y}年目の記録と比べています（古い記録は5年ごとに残しています）。</p>}
+      {p > 0 && past && past.y !== nowYear - p && <p class="tiny sub">{past.y}年目の記録と比べています（2年より前の記録は5年ごとに残しています）。</p>}
       {p > 0 && !past && <p class="small sub">{p}年前の記録はまだありません（記録は1年ごと。ゲーム内で年が進むと比較できます）。</p>}
       <ol class="rank-ol">
         {sorted.slice(0, 60).map((v, i) => {
@@ -410,51 +411,146 @@ export function OrgsPage() {
   );
 }
 
-// ===================== 世界地図（緯度・経度に国を配置する軽量の地図） =====================
+// ===================== 世界地図（国境つき。Natural Earth の形を簡略化した SVG） =====================
 type MapMode = 'gdp' | 'g' | 'infl' | 'u' | 'pop' | 'stk' | 'phase' | 'mine' | 'ev';
 const MODES: [MapMode, string][] = [['gdp', 'GDP'], ['g', '経済成長率'], ['infl', 'インフレ率'], ['u', '失業率'], ['pop', '人口'], ['stk', '株価の騰落率'], ['phase', '景気'], ['mine', '自社の進出'], ['ev', '出来事']];
 const PH_COL: Record<string, string> = { recovery: '#6fb4d6', expansion: '#3aa76d', boom: '#1f8a4c', overheat: '#e0a030', bubble: '#d0603a', slowdown: '#b9a35a', recession: '#d07a3a', depression: '#c0392b', crisis: '#8e1b2b' };
-const scale = (x: number, lo: number, hi: number) => Math.max(0, Math.min(1, (x - lo) / (hi - lo)));
-const ramp = (t: number, neg = false) => neg ? `hsl(${Math.round(130 - t * 130)} 60% ${Math.round(48 - t * 6)}%)` : `hsl(${Math.round(210 - t * 170)} 65% ${Math.round(55 - t * 10)}%)`;
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+const scale = (x: number, lo: number, hi: number) => clamp01((x - lo) / (hi - lo));
+/** 量（GDP・人口）：薄い青→濃い青 */
+const seqC = (t: number) => `hsl(212 ${Math.round(45 + t * 25)}% ${Math.round(86 - t * 56)}%)`;
+/** 高いほど悪い（物価・失業）：薄い黄→赤 */
+const badC = (t: number) => `hsl(${Math.round(48 - t * 46)} ${Math.round(70 + t * 10)}% ${Math.round(82 - t * 40)}%)`;
+/** 正負（成長・株価）：赤←灰→緑 */
+const divC = (x: number, lo: number, hi: number) => { if (x >= 0) { const t = clamp01(x / hi); return `hsl(145 ${Math.round(15 + t * 45)}% ${Math.round(80 - t * 45)}%)`; } const t = clamp01(x / lo); return `hsl(5 ${Math.round(15 + t * 60)}% ${Math.round(80 - t * 38)}%)`; };
+const LEGEND: Partial<Record<MapMode, { a: string; b: string; grad: string }>> = {
+  gdp: { a: '100億ドル', b: '10兆ドル以上', grad: `linear-gradient(90deg, ${seqC(0)}, ${seqC(0.5)}, ${seqC(1)})` },
+  pop: { a: '10万人', b: '10億人以上', grad: `linear-gradient(90deg, ${seqC(0)}, ${seqC(0.5)}, ${seqC(1)})` },
+  g: { a: '−3%以下', b: '+7%以上', grad: `linear-gradient(90deg, ${divC(-3, -3, 7)}, ${divC(0, -3, 7)}, ${divC(7, -3, 7)})` },
+  stk: { a: '−25%以下', b: '+35%以上', grad: `linear-gradient(90deg, ${divC(-25, -25, 35)}, ${divC(0, -25, 35)}, ${divC(35, -25, 35)})` },
+  infl: { a: '0%', b: '15%以上', grad: `linear-gradient(90deg, ${badC(0)}, ${badC(0.5)}, ${badC(1)})` },
+  u: { a: '2%', b: '20%以上', grad: `linear-gradient(90deg, ${badC(0)}, ${badC(0.5)}, ${badC(1)})` },
+};
+const MK = GEO_W / 360;
+const gx = (lon: number) => (lon + 180) * MK, gy = (lat: number) => (GEO_LAT0 - lat) * MK;
+type VB = { x: number; y: number; w: number };
+const FULL: VB = { x: 0, y: 0, w: GEO_W };
+const mapMemo: { mode: MapMode; vb: VB } = { mode: 'gdp', vb: FULL };
+/** 地域を表示する範囲（その地域の国の位置から計算） */
+function regionVB(r: Region): VB {
+  const ds = Object.values(WORLD_MAP).filter((d) => d.region === r);
+  const xs = ds.map((d) => gx(d.lon)), ys = ds.map((d) => gy(d.lat));
+  const x0 = Math.min(...xs) - 30, x1 = Math.max(...xs) + 30, y0 = Math.min(...ys) - 30, y1 = Math.max(...ys) + 30;
+  const w = Math.max(120, x1 - x0, (y1 - y0) * GEO_W / GEO_H);
+  return fitVB({ x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - (w * GEO_H / GEO_W) / 2, w });
+}
+function fitVB(v: VB): VB {
+  const w = Math.max(40, Math.min(GEO_W, v.w)), h = w * GEO_H / GEO_W;
+  return { w, x: Math.max(0, Math.min(GEO_W - w, v.x)), y: Math.max(0, Math.min(GEO_H - h, v.y)) };
+}
 export function RealMapPage() {
   rev.value;
-  const [mode, setMode] = useState<MapMode>('gdp');
+  const [mode, setModeS] = useState<MapMode>(mapMemo.mode);
+  const [vb, setVbS] = useState<VB>(mapMemo.vb);
   const [sel, setSel] = useState<string | null>(null);
+  const setMode = (m: MapMode) => { mapMemo.mode = m; setModeS(m); };
+  const setVb = (v: VB) => { const f = fitVB(v); mapMemo.vb = f; setVbS(f); };
+  const svgRef = useRef<SVGSVGElement>(null);
+  const ptrs = useRef(new Map<number, { x: number; y: number }>());
+  const drag = useRef<{ moved: number; vb: VB; d0: number; cx: number; cy: number; iso?: string | null } | null>(null);
   const all = views();
+  const byI = useMemo(() => Object.fromEntries(all.map((v) => [v.iso, v])), [rev.value]);
   const mine = useMemo(() => new Set(game.wx.activeIsos()), [rev.value]);
   const evIsos = new Set((game.wx.w.lite?.ev ?? []).filter((e) => e.until >= game.day).map((e) => e.iso));
-  const colorOf = (v: CountryView) => {
+  const colorOf = (v: CountryView): string => {
     switch (mode) {
-      case 'gdp': return ramp(scale(Math.log10(Math.max(0.01, v.gdpUsd)), 0, 4.5));
-      case 'g': return ramp(scale(v.growth, -3, 7), false);
-      case 'infl': return ramp(scale(v.infl, 0, 15), true);
-      case 'u': return ramp(scale(v.unemp, 2, 20), true);
-      case 'pop': return ramp(scale(Math.log10(Math.max(0.01, v.pop)), -1, 3.2));
-      case 'stk': return v.stk > 0 ? ramp(scale(v.stkYtd, -25, 35)) : '#8a93a0';
-      case 'phase': return PH_COL[v.phase] ?? '#999';
-      case 'mine': return mine.has(v.iso) || v.iso === 'JP' ? '#d4a017' : '#9aa4b0';
-      case 'ev': return evIsos.has(v.iso) ? '#d0603a' : '#9aa4b0';
+      case 'gdp': return seqC(scale(Math.log10(Math.max(0.01, v.gdpUsd)), 1, 4));
+      case 'pop': return seqC(scale(Math.log10(Math.max(0.01, v.pop)), -1, 3));
+      case 'g': return divC(v.growth, -3, 7);
+      case 'stk': return v.stk > 0 ? divC(v.stkYtd, -25, 35) : 'var(--line-2)';
+      case 'infl': return badC(scale(v.infl, 0, 15));
+      case 'u': return badC(scale(v.unemp, 2, 20));
+      case 'phase': return PH_COL[v.phase] ?? 'var(--line-2)';
+      case 'mine': return v.iso === 'JP' ? '#d4a017' : mine.has(v.iso) ? '#e07b39' : 'var(--line-2)';
+      case 'ev': return evIsos.has(v.iso) ? '#d0603a' : 'var(--line-2)';
     }
   };
   const valOf = (v: CountryView) => mode === 'gdp' ? usdB(v.gdpUsd) : mode === 'g' ? sp(v.growth) : mode === 'infl' ? pp(v.infl) : mode === 'u' ? pp(v.unemp) : mode === 'pop' ? popM(v.pop) : mode === 'stk' ? (v.stk > 0 ? sp(v.stkYtd) : '市場なし') : mode === 'phase' ? PHASE_NAME[v.phase as Phase] : mode === 'mine' ? (mine.has(v.iso) ? '進出中' : v.iso === 'JP' ? '本拠地' : '—') : evIsos.has(v.iso) ? '出来事あり' : '—';
-  const W = 1000, H = 400; // 南緯58度〜北緯80度（人の住む範囲）を表示
-  const px = (lon: number) => (lon + 180) / 360 * W, py = (lat: number) => (80 - lat) / 138 * H;
-  const s = sel ? all.find((v) => v.iso === sel) : null;
+  // 画面上の点 → 地図の座標
+  const toMap = (cx: number, cy: number, v = vb) => { const r = svgRef.current!.getBoundingClientRect(); return { x: v.x + (cx - r.left) / r.width * v.w, y: v.y + (cy - r.top) / r.height * (v.w * GEO_H / GEO_W) }; };
+  const zoomAt = (k: number, cx?: number, cy?: number) => {
+    const r = svgRef.current?.getBoundingClientRect();
+    const p = r && cx !== undefined && cy !== undefined ? toMap(cx, cy) : { x: vb.x + vb.w / 2, y: vb.y + vb.w * GEO_H / GEO_W / 2 };
+    const w = Math.max(40, Math.min(GEO_W, vb.w / k));
+    const fx = (p.x - vb.x) / vb.w, fy = (p.y - vb.y) / (vb.w * GEO_H / GEO_W);
+    setVb({ w, x: p.x - fx * w, y: p.y - fy * w * GEO_H / GEO_W });
+  };
+  const onDown = (e: PointerEvent) => {
+    const iso = (e.target as Element)?.getAttribute?.('data-iso') ?? null; // 押した国（指を離すときは地図全体に捕捉されるため、ここで覚える）
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const ps = [...ptrs.current.values()];
+    const d0 = ps.length >= 2 ? Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y) : 0;
+    const cx = ps.reduce((a, p) => a + p.x, 0) / ps.length, cy = ps.reduce((a, p) => a + p.y, 0) / ps.length;
+    drag.current = { moved: drag.current?.moved ?? 0, vb, d0, cx, cy, iso: ps.length === 1 ? iso : null };
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!ptrs.current.has(e.pointerId) || !drag.current) return;
+    ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const ps = [...ptrs.current.values()];
+    const g = drag.current, r = svgRef.current!.getBoundingClientRect();
+    const cx = ps.reduce((a, p) => a + p.x, 0) / ps.length, cy = ps.reduce((a, p) => a + p.y, 0) / ps.length;
+    let w = g.vb.w;
+    if (ps.length >= 2 && g.d0 > 0) w = g.vb.w * g.d0 / Math.max(1, Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y));
+    w = Math.max(40, Math.min(GEO_W, w));
+    // 指の中心の下にある地図の点が動かないように
+    const p0 = { x: g.vb.x + (g.cx - r.left) / r.width * g.vb.w, y: g.vb.y + (g.cy - r.top) / r.height * g.vb.w * GEO_H / GEO_W };
+    const nx = p0.x - (cx - r.left) / r.width * w, ny = p0.y - (cy - r.top) / r.height * w * GEO_H / GEO_W;
+    g.moved += Math.abs(e.movementX ?? 0) + Math.abs(e.movementY ?? 0);
+    setVb({ x: nx, y: ny, w });
+  };
+  const onUp = (e: PointerEvent) => {
+    const g = drag.current;
+    ptrs.current.delete(e.pointerId);
+    if (ptrs.current.size === 0) {
+      if (g && g.moved < 8) { const iso = g.iso; if (iso) setSel(iso === sel ? null : iso); }
+      drag.current = null;
+    } else if (g) {
+      const ps = [...ptrs.current.values()];
+      drag.current = { moved: g.moved + 10, vb, d0: 0, cx: ps[0].x, cy: ps[0].y };
+    }
+  };
+  const onWheel = (e: WheelEvent) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.clientX, e.clientY); };
+  useEffect(() => { const el = svgRef.current; if (!el) return; el.addEventListener('wheel', onWheel, { passive: false }); return () => el.removeEventListener('wheel', onWheel); });
+  const zoom = GEO_W / vb.w;
+  const smallSet = new Set([...GEO_SMALL, ...all.filter((v) => !GEO[v.iso]).map((v) => v.iso)]);
+  const s = sel ? byI[sel] : null;
+  const lg = LEGEND[mode];
   return (
     <div class="stack">
-      <div class="page-head"><div><h1>世界地図</h1><p>国・地域の位置（緯度・経度）に円を置いた軽量の地図です。円を押すとその国の概要を表示します</p></div></div>
+      <div class="page-head"><div><h1>世界地図</h1><p>国をタップすると概要を表示します。2本の指で拡大・縮小、ドラッグで移動できます</p></div></div>
       <div class="chips-row" role="tablist" aria-label="表示モード">{MODES.map(([k, l]) => <button role="tab" aria-selected={mode === k} class={cls('chip', mode === k && 'on')} onClick={() => setMode(k)}>{l}</button>)}</div>
+      <div class="chips-row map-regions" role="group" aria-label="地域へ移動">
+        <button class={cls('chip', vb.w >= GEO_W - 1 && 'on')} onClick={() => setVb(FULL)}>世界全体</button>
+        {REGIONS.map((r) => <button class="chip" onClick={() => setVb(regionVB(r))}>{REGION_NAME[r]}</button>)}
+      </div>
       <section class="panel realmap-wrap">
-        <svg viewBox={`0 0 ${W} ${H}`} class="realmap" role="img" aria-label="世界地図">
-          <rect x="0" y="0" width={W} height={H} fill="var(--panel-2)" />
-          {[-30, 0, 30, 60].map((lat) => <line x1="0" x2={W} y1={py(lat)} y2={py(lat)} stroke="var(--line)" stroke-dasharray={lat === 0 ? '' : '3 5'} />)}
-          {[-120, -60, 0, 60, 120].map((lon) => <line y1="0" y2={H} x1={px(lon)} x2={px(lon)} stroke="var(--line)" stroke-dasharray="3 5" />)}
-          {[...all].sort((a, b) => b.gdpUsd - a.gdpUsd).map((v) => {
-            const r = Math.max(3.2, Math.min(34, Math.sqrt(Math.max(0.05, v.gdpUsd)) * 0.42));
-            return <circle cx={px(v.def.lon)} cy={py(v.def.lat)} r={r} fill={colorOf(v)} fill-opacity={sel && sel !== v.iso ? 0.45 : 0.85} stroke={sel === v.iso ? 'var(--text)' : 'var(--panel)'} stroke-width={sel === v.iso ? 2.5 : 0.8} onClick={() => setSel(sel === v.iso ? null : v.iso)} style={{ cursor: 'pointer' }}><title>{v.def.name}：{valOf(v)}</title></circle>;
-          })}
+        <svg ref={svgRef} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.w * GEO_H / GEO_W}`} class="realmap" role="img" aria-label="世界地図"
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+          <rect x="-10" y="-10" width={GEO_W + 20} height={GEO_H + 20} class="rm-sea" />
+          <path d={GEO_OTHER} class="rm-other" />
+          {all.map((v) => GEO[v.iso] ? <path d={GEO[v.iso]} data-iso={v.iso} fill={colorOf(v)} class={cls('rm-c', sel === v.iso && 'on')}><title>{v.def.name}：{valOf(v)}</title></path> : null)}
+          {all.filter((v) => smallSet.has(v.iso)).map((v) => <circle cx={gx(v.def.lon)} cy={gy(v.def.lat)} r={Math.max(0.8, 3.2 / Math.sqrt(zoom))} data-iso={v.iso} fill={colorOf(v)} class={cls('rm-dot', sel === v.iso && 'on')}><title>{v.def.name}：{valOf(v)}</title></circle>)}
+          {s && <circle cx={gx(s.def.lon)} cy={gy(s.def.lat)} r={6 / Math.sqrt(zoom)} class="rm-pin" />}
         </svg>
+        <div class="rm-tools">
+          <button class="icon-btn" aria-label="拡大" onClick={() => zoomAt(1.6)}><Plus /></button>
+          <button class="icon-btn" aria-label="縮小" onClick={() => zoomAt(1 / 1.6)}><Minus /></button>
+        </div>
       </section>
+      {lg ? <div class="rm-legend"><span class="tiny sub">{lg.a}</span><span class="rm-grad" style={{ background: lg.grad }} /><span class="tiny sub">{lg.b}</span></div>
+        : mode === 'phase' ? <div class="rm-legend wrap">{Object.entries(PH_COL).filter(([k]) => PHASE_NAME[k as Phase]).map(([k, c]) => <span class="tiny"><i class="rm-sw" style={{ background: c }} />{PHASE_NAME[k as Phase]}</span>)}</div>
+        : <div class="rm-legend"><span class="tiny"><i class="rm-sw" style={{ background: mode === 'mine' ? '#e07b39' : '#d0603a' }} />{mode === 'mine' ? '進出中（金色は本拠地）' : '出来事の影響が続いている国'}</span></div>}
       {s ? (
         <section class="panel">
           <div class="panel-head"><h2><Flg iso={s.iso} size={20} /> {s.def.name}</h2><button class="icon-btn" onClick={() => setSel(null)} aria-label="選択を解除"><X /></button></div>
@@ -463,7 +559,8 @@ export function RealMapPage() {
             <a class="btn gold block" href={hrefOf(nationHref(s.iso))}>この国の詳細を見る<ArrowRight /></a>
           </div>
         </section>
-      ) : <p class="tiny sub">円の大きさは経済規模（GDP）。色は選んだ表示モードの値です。</p>}
+      ) : null}
+      <p class="tiny sub">地図：Natural Earth（パブリックドメイン）を簡略化。国境は表示用の目安で、領土に関する立場を示すものではありません。灰色はゲームで扱わない地域です。</p>
     </div>
   );
 }

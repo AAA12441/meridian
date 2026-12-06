@@ -364,7 +364,7 @@ export function stepLite(w: WxState, L: LiteState, inp: MacroInputs, day: number
   }
   // 古い出来事・制裁の整理
   if (day % MONTH === 0) {
-    L.ev = L.ev.filter((e) => e.until >= day - YEAR).slice(-80);
+    L.ev = L.ev.filter((e) => e.until >= day - YEAR).slice(-50);
     for (const [k, v] of Object.entries(L.cool)) if (v < day) delete L.cool[k];
     for (const [k, v] of Object.entries(L.sanc)) if (v < day) delete L.sanc[k];
     for (const [k, v] of Object.entries(L.fta)) if (v < day) delete L.fta[k];
@@ -372,12 +372,12 @@ export function stepLite(w: WxState, L: LiteState, inp: MacroInputs, day: number
   L.wStk = w.world.stk;
   L.rs = r.s;
   // 端数を丸めてセーブを軽くする（四半期ごと）
-  if (day % QUARTER === 0) for (const c of L.c) roundC(c);
+  if (day % MONTH === 0) for (const c of L.c) roundC(c);
 }
 function roundC(c: LiteC) {
-  c.y = r4(c.y); c.pl = r4(c.pl); c.pop = r4(c.pop); c.gap = r2(c.gap); c.gS = r2(c.gS); c.g = r2(c.g); c.infl = r2(c.infl); c.ie = r2(c.ie); c.u = r2(c.u);
+  c.y = Number(c.y.toPrecision(5)); c.pl = Number(c.pl.toPrecision(5)); c.pop = r4(c.pop); c.gap = r2(c.gap); c.gS = r2(c.gS); c.g = r2(c.g); c.infl = r2(c.infl); c.ie = r2(c.ie); c.u = r2(c.u);
   c.debt = r2(c.debt); c.def = r2(c.def); c.fx = Number(c.fx.toPrecision(6)); c.stk = Number(c.stk.toPrecision(6)); c.exp = r2(c.exp); c.imp = r2(c.imp); c.fdi = r2(c.fdi); c.tour = r4(c.tour);
-  c.stkY = Number(c.stkY.toPrecision(6)); if (c.sh !== undefined) c.sh = r2(c.sh); if (c.dS !== undefined) c.dS = r2(c.dS);
+  c.stkY = Number(c.stkY.toPrecision(5)); if (c.sh !== undefined) c.sh = r2(c.sh); if (c.dS !== undefined) c.dS = r2(c.dS);
 }
 
 // ===================== すべての国の共通の見方（詳細・追加の両方） =====================
@@ -450,7 +450,7 @@ export function recordAnnual(w: WxState, day: number, year: number) {
   const v: Record<string, number[]> = {};
   for (const c of viewAll(w)) v[c.iso] = [c.gdpUsd, c.gdpPc, c.growth, c.pop, c.exp, c.tech, c.mktCap, c.wage, c.infl, c.fdi, c.debt].map((x) => Number(x.toPrecision(3)));
   L.ann.push({ y: year, d: day, v });
-  // セーブ容量のため：直近6年は毎年、それより前は5年ごと（10年・20年前との比較はいちばん近い記録を使う）
-  const recent = L.ann.slice(-6), old = L.ann.slice(0, -6).filter((a) => a.y % 5 === 0);
+  // セーブ容量のため：直近2年は毎年、それより前は5年ごと（10年・20年前との比較はいちばん近い記録を使う）
+  const recent = L.ann.slice(-2), old = L.ann.slice(0, -2).filter((a) => a.y % 5 === 0);
   L.ann = [...old.slice(-10), ...recent];
 }
