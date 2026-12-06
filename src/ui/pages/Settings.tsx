@@ -4,7 +4,9 @@ import { Download, HardDrive, RotateCcw, SlidersHorizontal, Upload, Volume2 } fr
 import { DIFFICULTY } from '../../engine/data';
 import type { Difficulty } from '../../engine/types';
 import { DCAT_NAME, type DCat } from '../../engine/decide';
-import { DEFAULT_PAUSE, exportSave, game, importSave, newGame, resetSave, rev, saveNow, setSettings, settings, toast } from '../store';
+import { SlotPanel } from '../components/SaveSlots';
+import { START_OPTIONS } from '../../engine/data';
+import { slotNow, DEFAULT_PAUSE, exportSave, game, importSave, newGame, resetSave, rev, saveNow, setSettings, settings, toast } from '../store';
 import { Modal, Toggle } from '../components/common';
 import { SCENARIOS } from '../../engine/wx/scenarios';
 import { AudioPanel } from '../components/audio';
@@ -26,6 +28,7 @@ export function SettingsPage() {
   const [confirm, setConfirm] = useState<null | { kind: 'new'; d: Difficulty } | { kind: 'reset' }>(null);
   const [err, setErr] = useState('');
   const [scenario, setScenario] = useState('standard');
+  const [startCash, setStartCash] = useState<number>(game.s.startCash ?? START_OPTIONS[0].cash);
   const [textMode, setTextMode] = useState<null | 'export' | 'import'>(null);
   const [text, setText] = useState('');
 
@@ -100,7 +103,12 @@ export function SettingsPage() {
         <section class="panel span-6">
           <div class="panel-head"><h2><RotateCcw />ニューゲーム</h2></div>
           <div class="panel-body">
-            <p class="small sub" style={{ marginBottom: 10 }}>現在の進行を破棄して100万円から始めます。難易度で手数料・値動きの激しさ・危機の起こりやすさが変わります。現在：{DIFFICULTY[game.s.difficulty].name}</p>
+            <p class="small sub" style={{ marginBottom: 10 }}>いま遊んでいるセーブ{slotNow.value}の進行を破棄して始めます（ほかの枠で始めるときは下の「セーブデータ（3枠）」から）。難易度で手数料・値動きの激しさ・危機の起こりやすさが変わります。現在：{DIFFICULTY[game.s.difficulty].name}</p>
+            <div class="field" style={{ marginBottom: 10 }}>
+              <label>開始資金</label>
+              <div class="seg speed-seg" role="group" aria-label="開始資金">{START_OPTIONS.map((o) => <button class={startCash === o.cash ? 'on' : ''} aria-pressed={startCash === o.cash} onClick={() => setStartCash(o.cash)}>{o.name}</button>)}</div>
+              <p class="tiny sub">{START_OPTIONS.find((o) => o.cash === startCash)?.desc}</p>
+            </div>
             <div class="field" style={{ marginBottom: 10 }}>
               <label for="scenario">世界経済のシナリオ</label>
               <select id="scenario" class="input" value={scenario} onChange={(e) => setScenario((e.target as HTMLSelectElement).value)}>
@@ -118,8 +126,9 @@ export function SettingsPage() {
             </div>
           </div>
         </section>
+        <SlotPanel />
         <section class="panel span-6">
-          <div class="panel-head"><h2><HardDrive />セーブデータ</h2></div>
+          <div class="panel-head"><h2><HardDrive />セーブデータの書き出し・読み込み（セーブ{slotNow.value}）</h2></div>
           <div class="panel-body">
             <p class="small sub">進行は8秒ごとと画面を閉じる時にブラウザ内（IndexedDB）へ自動保存されます。ブラウザを閉じている間は市場の時間も止まります。保存のたびに1つ前のデータをバックアップし、破損時は自動で復元します。</p>
             <div class="row wrap" style={{ marginTop: 12 }}>
@@ -152,6 +161,7 @@ export function SettingsPage() {
         <Modal title={confirm.kind === 'new' ? 'ニューゲームを始めますか？' : 'セーブデータを初期化しますか？'} onClose={() => setConfirm(null)}>
           {confirm.kind === 'new' && (
             <div class="wx-confirm">
+              <div><span class="sub small">開始資金</span><b>{START_OPTIONS.find((o) => o.cash === startCash)?.name}</b></div>
               <div><span class="sub small">難易度</span><b>{DIFFICULTY[confirm.d].name}</b></div>
               <div><span class="sub small">シナリオ</span><b>{SCENARIOS.find((x) => x.id === scenario)?.name}</b></div>
               <p class="tiny sub">{SCENARIOS.find((x) => x.id === scenario)?.desc}</p>
@@ -160,7 +170,7 @@ export function SettingsPage() {
           <p>現在の資産・保有株・履歴・実績はすべて消え、元に戻せません。必要なら先にセーブデータを書き出してください。</p>
           <div class="row" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
             <button class="btn" onClick={() => setConfirm(null)}>やめる</button>
-            <button class="btn gold" onClick={async () => { const c = confirm; setConfirm(null); if (c.kind === 'new') await newGame(c.d, scenario); else await resetSave(); }}>{confirm.kind === 'new' ? '始める' : '初期化する'}</button>
+            <button class="btn gold" onClick={async () => { const c = confirm; setConfirm(null); if (c.kind === 'new') await newGame(c.d, scenario, startCash); else await resetSave(); }}>{confirm.kind === 'new' ? '始める' : '初期化する'}</button>
           </div>
         </Modal>
       )}

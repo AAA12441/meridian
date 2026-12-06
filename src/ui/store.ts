@@ -2,11 +2,12 @@ import { signal } from '@preact/signals';
 import { newsImpact, type NewsImpact } from '../engine/newsImpact';
 import { Game, newState, type GameEvent } from '../engine/game';
 import { RANKS } from '../engine/data';
-import { loadGame, loadSettings, saveGame, saveLocalSync, saveSettings, clearSave, serialize, deserialize, setCloudStore, hasCloud } from '../engine/save';
+import { loadGame, loadSettings, saveGame, saveLocalSync, saveSettings, clearSave, serialize, deserialize, setCloudStore, hasCloud, currentSlot, setSlot } from '../engine/save';
 import { connectCloud } from './cloud';
 import type { Difficulty, Settings } from '../engine/types';
 import { sfx } from './sfx';
 import { SCENARIOS } from '../engine/wx/scenarios';
+import { START_CASH, START_OPTIONS } from '../engine/data';
 import { classify, pushNote, shouldPopup, type Level } from './notify';
 import { actionItems, alertCount } from './actions';
 import type { Decision } from '../engine/decide';
@@ -215,7 +216,7 @@ export function startLoop() {
   const sp = settings.value.speed;
   if (sp === 0) { timer = null; return; }
   // 進行中に予約された後処理（マイクロタスク）も進行として扱うため、フラグはマイクロタスクで戻す
-  timer = setInterval(() => { stepping = true; try { game.step(); } finally { queueMicrotask(() => { stepping = false; }); } }, BASE_INTERVAL / sp);
+  timer = setInterval(() => { if (startPicker.value) return; stepping = true; try { game.step(); } finally { queueMicrotask(() => { stepping = false; }); } }, BASE_INTERVAL / sp);
 }
 
 export function setSettings(patch: Partial<Settings>) {
@@ -310,7 +311,10 @@ export async function boot() {
   } else {
     attach(new Game(newState('normal')));
     if (res.error) toast('セーブデータを読み込めなかったため、新しいゲームを開始しました', 'neg', res.error);
+    // はじめて遊ぶとき：開始資金を選んでもらう（自動テストのブラウザでは、指定したときだけ表示する）
+    else if (!navigator.webdriver || /[?&]startpick\b/.test(location.search)) startPicker.value = { slot: currentSlot(), first: true };
   }
+  slotNow.value = currentSlot();
   ready.value = true;
   startLoop();
   saveTimer = setInterval(saveNow, 5000);
@@ -341,19 +345,48 @@ export function navigate(path: string) {
   route.value = path;
 }
 
-export async function newGame(difficulty: Difficulty, scenario?: string) {
-  attach(new Game(newState(difficulty, undefined, scenario)));
+export async function newGame(difficulty: Difficulty, scenario?: string, startCash = game?.s.startCash ?? START_CASH) {
+  attach(new Game(newState(difficulty, undefined, scenario, startCash)));
   rankUp.value = null;
   bankrupt.value = false;
   await saveNow();
   const sc = scenario && scenario !== 'standard' ? SCENARIOS.find((x) => x.id === scenario)?.name : '';
-  toast(`新しいゲームを開始しました（難易度：${difficulty === 'easy' ? 'やさしい' : difficulty === 'hard' ? 'むずかしい' : 'ふつう'}${sc ? `・${sc}` : ''}）`, 'gold');
+  toast(`セーブ${currentSlot()}で新しいゲームを開始しました（開始資金 ${START_OPTIONS.find((o) => o.cash === startCash)?.name ?? `${(startCash / 1e4).toLocaleString()}万円`}・難易度：${difficulty === 'easy' ? 'やさしい' : difficulty === 'hard' ? 'むずかしい' : 'ふつう'}${sc ? `・${sc}` : ''}）`, 'gold');
   navigate('/');
 }
 
 export async function resetSave() {
   await clearSave();
-  await newGame(game.s.difficulty);
+  await newGame(game.s.difficulty, undefined, game.s.startCash ?? START_CASH);
+}
+
+// ===== セーブの3枠（v17） =====
+/** いま遊んでいる枠 */
+export const slotNow = signal(currentSlot());
+/** 開始資金を選ぶ画面（はじめての起動・空の枠・新しく始めるとき） */
+export const startPicker = signal<null | { slot: number; first?: boolean }>(null);
+/** 別の枠のデータで遊ぶ（いまの進行を保存してから読み込む） */
+export async function switchSlot(n: number): Promise<boolean> {
+  if (n === currentSlot() || tabInactive.value) return false;
+  saveLocalSync(game.s);
+  await saveGame(game.s, true);
+  setSlot(n);
+  const res = await loadGame();
+  if (!res.state) { startPicker.value = { slot: n }; slotNow.value = n; return false; }
+  attach(new Game(res.state));
+  rankUp.value = null; bankrupt.value = false;
+  slotNow.value = n;
+  toast(`セーブ${n}のデータで再開しました`, 'gold', res.recovered ? 'バックアップから復元しました' : undefined);
+  navigate('/');
+  return true;
+}
+/** 指定した枠で新しいゲームを始める（その枠の進行は上書きされる） */
+export async function startInSlot(n: number, startCash: number, difficulty: Difficulty = 'normal', scenario?: string) {
+  if (tabInactive.value) return;
+  if (n !== currentSlot()) { saveLocalSync(game.s); await saveGame(game.s, true); setSlot(n); }
+  slotNow.value = n;
+  startPicker.value = null;
+  await newGame(difficulty, scenario, startCash);
 }
 
 export function exportSave(): string { return serialize(game.s); }

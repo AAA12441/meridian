@@ -39,7 +39,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - **架空の世界**：実在の国名・企業名・ロゴ・国旗・通貨記号・中央銀行名を画面に出さない。着想元の対応表は `docs/COUNTRY_DATABASE.md`・`docs/COMPANY_INSPIRATIONS.md`（開発専用）にだけ書く
 - **現実のお金を扱わない**：入金・出金・換金・決済の機能は作らない
 - **ギャンブルの公平性**：カジノ・宝くじ・競馬の確率と配当を、世界経済・資産・過去の結果・賭け方で変えない。抽選は `casinoRng`。自動ベットは作らない。差し引きで負けたときに勝ちの音を鳴らさない。ニアミスを強調しない
-- **セーブ**：既存のセーブを勝手に初期化しない。企業 id を変えない。移行は「足りない項目を追加する」だけにする（`save.ts` の `migrate`、`Game` のコンストラクタ）。形式を変えたら `SAVE_VERSION` を上げ、`tests/wx_migrate.test.ts` のような移行テストを足す
+- **セーブ**：3枠（v17。`save.ts` の `setSlot`・`slotInfos`。枠1は従来のキー `main`／`backup`、枠2・3は `main2`／`main3`。クラウド保存は枠1だけ）。開始資金は `s.startCash`（100万・5,000万・3億円。`START_OPTIONS`）。既存のセーブを勝手に初期化しない。企業 id を変えない。移行は「足りない項目を追加する」だけにする（`save.ts` の `migrate`、`Game` のコンストラクタ）。形式を変えたら `SAVE_VERSION` を上げ、`tests/wx_migrate.test.ts` のような移行テストを足す
 - **乱数**：世界経済は独自の乱数（`s.wx.rs`）。既存の乱数列を変える変更は、既存テストの期待値を壊すので避ける
 - **未実装を完成済みとして見せない**：準備中の機能はラベルで明示する
 - **共通ウォレット**：現金を動かす処理は必ず取引履歴（`ledger`）に同じ額を記録する（`payCash`／`earnCash`／`ledger`）。コンビニは `bizPay`・`bizSpend`・`bizIncome` が日次でまとめて記録する。`tests/integrity_random.test.ts` が「現金＋注文の拘束金の変化＝履歴の合計」を毎日検査する

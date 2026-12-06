@@ -225,6 +225,12 @@ export const DIFFICULTY = {
 } as const;
 
 export const START_CASH = 1_000_000;
+/** 選べる開始資金（新しいゲームを始めるとき） */
+export const START_OPTIONS = [
+  { cash: 1_000_000, name: '100万円', desc: 'ふつうの始まり。少しずつ増やしていく' },
+  { cash: 50_000_000, name: '5,000万円', desc: '起業や不動産にすぐ挑戦できる' },
+  { cash: 300_000_000, name: '3億円', desc: '最初から大きな投資・会社経営ができる' },
+] as const;
 /** 売買単位（1株から売買できる） */
 export const TRADE_UNIT = 1;
 /** 1銘柄・1日あたりに売買できる上限（平均出来高に対する割合） */

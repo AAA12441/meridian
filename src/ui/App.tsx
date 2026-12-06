@@ -15,6 +15,7 @@ import { cls, elapsedLabel, gameDate, signedYen, tone, yen, shortYen, fitYen } f
 import { sfx } from './sfx';
 import { MuteButton, TitleScreen } from './components/audio';
 import { DecisionHost } from './components/Decision';
+import { StartPicker } from './components/SaveSlots';
 import { Dashboard } from './pages/Dashboard';
 import { AdvisorApp } from './pages/advisor';
 import { Market } from './pages/Market';
@@ -396,6 +397,7 @@ export function App() {
       <BottomNav />
       <Toasts />
       <DecisionHost />
+      <StartPicker />
       <RankUp />
       <Bankrupt />
       <OtherTab />

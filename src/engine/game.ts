@@ -40,7 +40,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 21;
+export const SAVE_VERSION = 22;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -79,16 +79,16 @@ function emptyStats(): Stats {
   };
 }
 
-export function newState(difficulty: Difficulty = 'normal', seed = (Math.random() * 2 ** 32) >>> 0, scenario = 'standard'): GameState {
+export function newState(difficulty: Difficulty = 'normal', seed = (Math.random() * 2 ** 32) >>> 0, scenario = 'standard', startCash = START_CASH): GameState {
   const rng = new SeededRng(seed);
   const economy = initialEconomy();
   const companies = createCompanies(rng, economy);
   const s: GameState = {
-    version: SAVE_VERSION, seed, rngState: rng.s, difficulty, tick: 0, dq: { v: 1, seq: 1, q: [], cool: {}, log: [] },
-    cash: START_CASH, reservedCash: 0, holdings: {}, orders: [], companies, economy,
+    version: SAVE_VERSION, seed, rngState: rng.s, difficulty, startCash, tick: 0, dq: { v: 1, seq: 1, q: [], cool: {}, log: [] },
+    cash: startCash, reservedCash: 0, holdings: {}, orders: [], companies, economy,
     news: [], trades: [], casino: [], rouletteHistory: [], rouletteRounds: [], conv: newConvState(), ipos: [], delistedLog: [], pendingCasino: [], jackpotPool: 1_000_000, slotFree: null,
-    stats: emptyStats(), achievements: {}, assetHistory: [], indexHistory: [],
-    nextId: 1, rankIndex: rankIndexFor(START_CASH), startedAt: Date.now(),
+    stats: { ...emptyStats(), peakAssets: startCash }, achievements: {}, assetHistory: [], indexHistory: [],
+    nextId: 1, rankIndex: rankIndexFor(startCash), startedAt: Date.now(),
   };
   economy.scheduled = [
     { kind: 'cpi', day: 14, forecast: 0, announced: false },
@@ -104,7 +104,7 @@ export function newState(difficulty: Difficulty = 'normal', seed = (Math.random(
   tagCompanies(s);
   addForeignCompanies(s, wr, (c) => (c === 'mizuho' ? 1 : s.wx!.countries.find((x) => x.id === c)!.fx), 60);
   if (scenario !== 'standard') applyScenario(s, s.wx, scenario, wr);
-  s.assetHistory.push({ t: dayTime(0), v: START_CASH });
+  s.assetHistory.push({ t: dayTime(0), v: startCash });
   s.indexHistory.push({ t: dayTime(0), v: 1000 });
   pushNews(s, { title: '市場が開場しました', body: '所持金100万円からスタートです。株式市場とカジノの資金は共通です。', importance: 1, tone: 'neu', sectors: [], companies: [], kind: 'macro' });
   return s;
@@ -1539,7 +1539,7 @@ export class Game implements ConvHost {
     if (total < 500_000) s.achievements['__low'] ??= s.tick;
     const ri = rankIndexFor(total);
     // 昇格演出は過去最高ランクを更新した時だけ（境界付近の上下で何度も出さない）
-    const best = s.achievements['__rankmax'] ?? rankIndexFor(START_CASH);
+    const best = s.achievements['__rankmax'] ?? rankIndexFor(s.startCash ?? START_CASH);
     if (ri > best) { s.achievements['__rankmax'] = ri; this.emit({ type: 'rank', index: ri }); }
     s.rankIndex = ri;
     for (const a of ACHIEVEMENTS) {

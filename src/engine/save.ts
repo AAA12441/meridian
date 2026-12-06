@@ -6,10 +6,56 @@ import { SPEEDS } from './types';
 
 const DB = 'kabu-casino';
 const STORE = 'saves';
-const KEY_MAIN = 'main';
-const KEY_BACKUP = 'backup';
 const LS_PREFIX = 'kabu-casino:';
 const SETTINGS_KEY = LS_PREFIX + 'settings';
+
+// ===== セーブスロット（v17：3枠） =====
+// 枠1は従来のキー（main / backup）をそのまま使う。既存のセーブは枠1として読める。
+export const SLOT_COUNT = 3;
+const SLOT_KEY = LS_PREFIX + 'slot';
+let slot = 1;
+try { const v = Number(localStorage.getItem(SLOT_KEY)); if (v >= 1 && v <= SLOT_COUNT) slot = v; } catch { /* noop */ }
+const mainKey = (n = slot) => (n === 1 ? 'main' : `main${n}`);
+const backupKey = (n = slot) => (n === 1 ? 'backup' : `backup${n}`);
+const metaKey = (n: number) => `meta${n}`;
+/** いま遊んでいる枠（1〜3） */
+export const currentSlot = () => slot;
+/** 遊ぶ枠を切り替える（保存先と読み込み元が変わる。データそのものは動かさない） */
+export function setSlot(n: number) {
+  if (!(n >= 1 && n <= SLOT_COUNT)) return;
+  slot = n;
+  lastPacked = null; lastCloudPacked = null;
+  try { localStorage.setItem(SLOT_KEY, String(n)); } catch { /* noop */ }
+}
+/** 枠の一覧に出す要約（保存のたびに更新する。本体を展開しなくても一覧を出せるように） */
+export interface SlotMeta { savedAt: number; day: number; total: number; start: number; diff: GameState['difficulty']; rank: number }
+function metaOf(st: GameState): SlotMeta {
+  const h = st.assetHistory;
+  return { savedAt: Date.now(), day: Math.floor(st.tick / 8), total: h.length ? h[h.length - 1].v : st.cash, start: st.startCash ?? 1_000_000, diff: st.difficulty, rank: st.rankIndex };
+}
+/** 各枠の要約（空の枠は null）。要約がない旧セーブは本体を読んで作る */
+export async function slotInfos(): Promise<(SlotMeta | null)[]> {
+  const out: (SlotMeta | null)[] = [];
+  for (let n = 1; n <= SLOT_COUNT; n++) {
+    let m: SlotMeta | null = null;
+    try { m = JSON.parse(lsGet(metaKey(n)) ?? 'null'); } catch { m = null; }
+    if (!m) {
+      const raw = lsGet(mainKey(n)) ?? (await idbGetRaw(mainKey(n)));
+      if (raw) {
+        try { const st = deserialize(decompress(raw)); m = { ...metaOf(st), savedAt: savedAtOf(decompress(raw)) || 0 }; lsSet(metaKey(n), JSON.stringify(m)); } catch { m = null; }
+      }
+    }
+    out.push(m);
+  }
+  return out;
+}
+/** 枠のデータを消す（いま遊んでいる枠は消さない） */
+export async function deleteSlot(n: number) {
+  if (n === slot) return;
+  lsDel(metaKey(n));
+  await idbDel(mainKey(n));
+  await idbDel(backupKey(n));
+}
 
 export interface SaveEnvelope { app: 'kabu-casino'; version: number; savedAt: number; checksum: string; data: GameState }
 
@@ -78,6 +124,8 @@ export function migrate(d: any, from: number): GameState {
   // 世界経済のテンプレート方式イベント（s.wx.flow。WorldEconomy.ensure が空の状態を追加）、ニュースの重要度・分類（無ければ種類から推定）。
   // 既存の値は書き換えない
   // v20：起業・企業経営（s.firm）は FirmSim の初期化で空の状態を追加する。コンビニの法人化の欄（conv.corp）は無ければ個人事業として扱う
+  // v22：開始資金（旧セーブは100万円で始めたものとして扱う）
+  d.startCash ??= 1_000_000;
   // v21：重要な判断（s.dq。未対応の判断カード・同じ出来事の間隔・判断の記録）。無ければ空の状態を追加する
   d.dq ??= { v: 1, seq: 1, q: [], cool: {}, log: [] };
   d.version = SAVE_VERSION;
@@ -199,11 +247,12 @@ let lastPacked: string | null = null;
 export function saveLocalSync(state: GameState): boolean {
   try {
     const packed = compress(serialize(state));
-    const prev = lsGet(KEY_MAIN);
-    if (prev && prev !== packed) lsSet(KEY_BACKUP, prev);
-    let ok = lsSet(KEY_MAIN, packed);
-    if (!ok) { lsDel(KEY_BACKUP); ok = lsSet(KEY_MAIN, packed); } // 容量不足ならバックアップを捨てて再試行
+    const prev = lsGet(mainKey());
+    if (prev && prev !== packed) lsSet(backupKey(), prev);
+    let ok = lsSet(mainKey(), packed);
+    if (!ok) { lsDel(backupKey()); ok = lsSet(mainKey(), packed); } // 容量不足ならバックアップを捨てて再試行
     if (ok) { lastLocal = Date.now(); lastPacked = packed; }
+    lsSet(metaKey(slot), JSON.stringify(metaOf(state)));
     return ok;
   } catch { return false; }
 }
@@ -218,8 +267,9 @@ export async function saveGame(state: GameState, cloudForce = false): Promise<bo
   try {
     const ok = saveLocalSync(state);
     const packed = lastPacked ?? compress(serialize(state));
-    await idbSet(KEY_MAIN, packed);
-    if (cloud && packed !== lastCloudPacked && (cloudForce || Date.now() - lastCloud > 20_000)) {
+    await idbSet(mainKey(), packed);
+    // クラウド保存は枠1だけ（従来の保存先）
+    if (cloud && slot === 1 && packed !== lastCloudPacked && (cloudForce || Date.now() - lastCloud > 20_000)) {
       lastCloud = Date.now();
       const done = await cloud.save(packed, savedAtOf(decompressHead(packed)) || Date.now()).catch(() => false);
       if (done) lastCloudPacked = packed;
@@ -235,14 +285,14 @@ export interface LoadResult { state: GameState | null; recovered: boolean; error
 export async function loadGame(): Promise<LoadResult> {
   const cands: { src: string; text: string }[] = [];
   const push = (src: string, v: string | null) => { if (!v) return; try { cands.push({ src, text: decompress(v) }); } catch { /* 壊れたデータは候補から外す */ } };
-  push('local', lsGet(KEY_MAIN));
-  push('idb', await idbGetRaw(KEY_MAIN));
-  if (cloud) {
+  push('local', lsGet(mainKey()));
+  push('idb', await idbGetRaw(mainKey()));
+  if (cloud && slot === 1) {
     const c = await Promise.race([cloud.load().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 10_000))]);
     push('cloud', c);
   }
-  push('local-backup', lsGet(KEY_BACKUP));
-  push('idb-backup', await idbGetRaw(KEY_BACKUP));
+  push('local-backup', lsGet(backupKey()));
+  push('idb-backup', await idbGetRaw(backupKey()));
   if (!cands.length) return { state: null, recovered: false };
   cands.sort((a, b) => savedAtOf(b.text) - savedAtOf(a.text));
   let firstErr = '';
@@ -270,9 +320,10 @@ async function idbGetRaw(key: string): Promise<string | null> {
 
 export async function clearSave() {
   lastPacked = null; lastCloudPacked = null;
-  await idbDel(KEY_MAIN);
-  await idbDel(KEY_BACKUP);
-  await cloud?.clear().catch(() => undefined);
+  lsDel(metaKey(slot));
+  await idbDel(mainKey());
+  await idbDel(backupKey());
+  if (slot === 1) await cloud?.clear().catch(() => undefined);
 }
 
 export const lastLocalSave = () => lastLocal;

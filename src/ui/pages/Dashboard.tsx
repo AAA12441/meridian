@@ -218,12 +218,12 @@ function Hero({ compact }: { compact?: boolean } = {}) {
   const pickView = (v: typeof view) => { setView(v); try { localStorage.setItem('meridian.dashView', v); } catch { /* 保存できなくても表示は切り替える */ } };
   const total = g.totalAssets();
   const hist = s.assetHistory;
-  const prevDay = hist.length > 1 ? hist[hist.length - 2].v : START_CASH;
+  const prevDay = hist.length > 1 ? hist[hist.length - 2].v : (game.s.startCash ?? START_CASH);
   const n = RANGES.find((r) => r.k === range)!.n;
   const live = [...hist, { t: hist[hist.length - 1].t + 1, v: total }];
   const shown = n ? live.slice(-n - 1) : live;
-  const base = shown[0]?.v || START_CASH;
-  const dDay = total - prevDay, dRange = total - base, dStart = total / START_CASH - 1;
+  const base = shown[0]?.v || (game.s.startCash ?? START_CASH);
+  const dDay = total - prevDay, dRange = total - base, dStart = total / (game.s.startCash ?? START_CASH) - 1;
   const parts = [
     { label: '現金', value: s.cash, color: '#7d8aa0' },
     { label: '株式', value: g.stockValue(), color: 'var(--gold)' },
@@ -483,7 +483,7 @@ function Summary() {
   const g = game, s = g.s;
   const total = g.totalAssets();
   const hist = s.assetHistory;
-  const prevDay = hist.length > 1 ? hist[hist.length - 2].v : START_CASH;
+  const prevDay = hist.length > 1 ? hist[hist.length - 2].v : (game.s.startCash ?? START_CASH);
   const dDay = total - prevDay;
   const flow = todayFlow();
   const gd = gameDate(g.day);

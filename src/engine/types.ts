@@ -218,6 +218,8 @@ export interface AssetMixPoint { t: number; c: number; s: number; f: number; b: 
 
 export interface GameState {
   version: number;
+  /** v17：開始資金（100万・5,000万・3億円から選ぶ。旧セーブは100万円） */
+  startCash?: number;
   /** v16：重要な判断（未対応のカードはセーブに残り、ロード後も表示される） */
   dq?: import('./decide').DecisionState;
   bonds?: import('./bonds').BondState;

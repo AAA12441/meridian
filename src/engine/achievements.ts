@@ -9,6 +9,9 @@ export interface Achievement {
 
 const sells = (s: GameState) => s.trades.filter((t) => t.side === 'sell');
 
+/** 開始資金がすでに到達額以上なら、到達の実績にしない（多い資金で始めて自動で解除されないように） */
+const fromBelow = (s: GameState, v: number) => (s.startCash ?? 1_000_000) < v;
+
 export const ACHIEVEMENTS: Achievement[] = [
   { id: 'first-buy', name: 'はじめての一株', desc: '初めて株式を購入する', check: (s) => s.trades.some((t) => t.side === 'buy') },
   { id: 'first-profit', name: '利益確定', desc: '利益が出た状態で売却する', check: (s) => s.stats.tradesWon > 0 },
@@ -29,10 +32,10 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'jackpot', name: 'ジャックポット', desc: 'スロットでジャックポットを当てる', check: (s) => s.stats.jackpots > 0 },
   { id: 'streak-5', name: '波に乗る', desc: 'カジノで5連勝する', check: (s) => s.stats.maxWinStreak >= 5 },
   { id: 'blackjack', name: 'ナチュラル21', desc: 'ブラックジャックで最初の2枚で21を出す', check: (s) => s.casino.some((c) => c.game === 'blackjack' && c.detail.includes('ブラックジャック')) },
-  { id: 'rank-5m', name: '中級投資家', desc: '総資産500万円に到達する', check: (_s, t) => t >= 5_000_000 },
-  { id: 'rank-10m', name: '一千万の壁', desc: '総資産1,000万円に到達する', check: (_s, t) => t >= 10_000_000 },
-  { id: 'rank-100m', name: '億り人', desc: '総資産1億円に到達する', check: (_s, t) => t >= 100_000_000 },
-  { id: 'rank-1b', name: '大富豪', desc: '総資産10億円に到達する', check: (_s, t) => t >= 1_000_000_000 },
+  { id: 'rank-5m', name: '中級投資家', desc: '総資産500万円に到達する', check: (s, t) => t >= 5_000_000 && fromBelow(s, 5_000_000) },
+  { id: 'rank-10m', name: '一千万の壁', desc: '総資産1,000万円に到達する', check: (s, t) => t >= 10_000_000 && fromBelow(s, 10_000_000) },
+  { id: 'rank-100m', name: '億り人', desc: '総資産1億円に到達する', check: (s, t) => t >= 100_000_000 && fromBelow(s, 100_000_000) },
+  { id: 'rank-1b', name: '大富豪', desc: '総資産10億円に到達する', check: (s, t) => t >= 1_000_000_000 && fromBelow(s, 1_000_000_000) },
   { id: 'landlord', name: '大家さん', desc: '不動産を1件購入する', check: (s) => (s.estate?.stats.bought ?? 0) >= 1 },
   { id: 'estate-baron', name: '不動産王', desc: '不動産を5件以上同時に保有する', check: (s) => (s.estate?.owned.length ?? 0) >= 5 },
   { id: 'rent-10m', name: '家賃収入1,000万円', desc: '家賃収入の累計が1,000万円に達する', check: (s) => (s.estate?.stats.rent ?? 0) >= 10_000_000 },
