@@ -147,6 +147,7 @@ function TopBar() {
         <div class="tb-total">
           <div class="label">純資産 <span class="rank-chip" title={next ? `次のランク「${next.name}」まで ${yen(next.min - total)}` : '最高ランク'}>{rank.name}</span></div>
           <div class="value" title={yen(total)}><CountUp value={total} format={(v) => (isMobile.value ? fitYen(v, 1e6) : yen(v))} /></div>
+          <div class="tb-cash" title={`現金 ${yen(s.cash)}`}>現金 <b class="num">{fitYen(s.cash, 1e6)}</b></div>
           <div class="rank-bar" aria-hidden="true"><i style={{ width: `${prog * 100}%` }} /></div>
         </div>
         <div class="tb-stats">

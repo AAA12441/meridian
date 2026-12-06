@@ -1434,3 +1434,13 @@ html[data-theme='light'] .ts-panel { background: rgba(17, 24, 34, 0.7); }
   .home .hero-mix, .hero-panel.compact .hero-mix { flex-direction: column !important; align-items: stretch !important; }
   .home .hero-mix > div:first-child, .hero-panel.compact .hero-mix > div:first-child { margin: 0 auto; }
 }
+
+/* 上部バー：純資産の下に現金（スマホ。PC は横の「現金残高」に出ている） */
+.tb-cash { display: none; font-size: 12px; color: var(--sub); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-cash b { color: var(--text); font-weight: 700; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) {
+  .tb-cash { display: block; }
+  .tb-total .label { line-height: 1.15; }
+  .tb-total .value { line-height: 1.1; }
+  .tb-total .rank-bar { margin-top: 3px; }
+}
