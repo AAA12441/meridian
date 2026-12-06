@@ -70,6 +70,7 @@ export function MorePage() {
           </section>
         </>
       )}
+      <p class="more-ver tiny mute">MERIDIAN v{__APP_VERSION__}（{__BUILT_AT__} ビルド）</p>
     </div>
   );
 }

@@ -1419,3 +1419,4 @@ html[data-theme='light'] .ts-panel { background: rgba(17, 24, 34, 0.7); }
 .slot-act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
 .slot-act .btn svg { width: 14px; height: 14px; }
 .start-pick .sp-amt { font-size: 18px; }
+.more-ver { text-align: center; margin: 8px 0 4px; }
