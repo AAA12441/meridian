@@ -1,6 +1,7 @@
 // コンビニ経営のシミュレーション本体。
 // 方針：経済処理（売上・在庫・経費）は全店舗を統計的（ポアソン近似）に処理し、
 // 画面に表示中の店舗だけ、実際の販売結果を来店客のかごに分解して描画用に渡す。
+import { convOn } from '../features';
 import { gauss, pick, randInt, type Rng } from '../rng';
 import type { GameState } from '../types';
 import {
@@ -362,6 +363,7 @@ export class ConvSim {
   canOpen(type: StoreTypeId): boolean { return this.hqLevel() >= TYPE_MAP[type].unlock; }
 
   openStore(type: StoreTypeId, area: AreaId, opts: { name?: string; initialStock?: boolean; hireStaff?: boolean; manager?: boolean; estateId?: number; contract?: ContractId; loan?: boolean } = {}): { ok: boolean; error?: string; store?: Store } {
+    if (!convOn()) return { ok: false, error: 'コンビニ経営は終了しました（v20.2）' };
     if (!this.canOpen(type)) return { ok: false, error: `${TYPE_MAP[type].name}は本部レベル${TYPE_MAP[type].unlock}で解放されます` };
     if (this.c.stores.length >= 150) return { ok: false, error: '直営店は150店舗までです' };
     const contract: ContractId = opts.estateId != null ? 'A' : opts.contract ?? 'A';
@@ -1329,9 +1331,9 @@ export class ConvSim {
     for (const [k, p] of table[sea]) { x -= p; if (x < 0) { w = k; break; } }
     c.weather = w; c.weatherDay = day;
     if (c.stores.length) {
-      if (w === 'heat') this.h.news('記録的な猛暑、飲料・アイスの需要が急増', 'コンビニでは冷たい飲み物とアイスが品薄になる店舗も出ています。', 'neu');
-      if (w === 'typhoon') this.h.news('大型台風が接近、外出控えで来店客が減少', '傘・カップ麺・冷凍食品などの備蓄需要が高まっています。', 'neg', 2);
-      if (w === 'snow') this.h.news('大雪で交通が乱れる', '来店客は減る一方、温かい食品と保存食品が売れています。', 'neg');
+      if (w === 'heat') this.cnews('記録的な猛暑、飲料・アイスの需要が急増', 'コンビニでは冷たい飲み物とアイスが品薄になる店舗も出ています。', 'neu');
+      if (w === 'typhoon') this.cnews('大型台風が接近、外出控えで来店客が減少', '傘・カップ麺・冷凍食品などの備蓄需要が高まっています。', 'neg', 2);
+      if (w === 'snow') this.cnews('大雪で交通が乱れる', '来店客は減る一方、温かい食品と保存食品が売れています。', 'neg');
     }
   }
 
@@ -1340,7 +1342,7 @@ export class ConvSim {
     const day = this.day;
     if (c.tourismBoomUntil < day && this.r.next() < 1 / 150) {
       c.tourismBoomUntil = day + 14;
-      this.h.news('観光ブームが到来、観光地の人出が急増', '観光地の店舗では2週間ほど来店客が大きく増える見込みです。', 'pos', 2);
+      this.cnews('観光ブームが到来、観光地の人出が急増', '観光地の店舗では2週間ほど来店客が大きく増える見込みです。', 'pos', 2);
     }
   }
 
@@ -1475,7 +1477,7 @@ export class ConvSim {
           note = `全店で回収（${Math.round(loss).toLocaleString()}円の廃棄）`;
         } else if (this.r.next() < 0.5) {
           for (const s2 of c.stores) s2.reputation = Math.max(0, s2.reputation - 10);
-          this.h.news(`${c.chainName}の対応に批判、回収の遅れが問題に`, '問題の商品が販売され続けたことで、チェーン全体の評判が下がっています。', 'neg', 2);
+          this.cnews(`${c.chainName}の対応に批判、回収の遅れが問題に`, '問題の商品が販売され続けたことで、チェーン全体の評判が下がっています。', 'neg', 2);
           note = '対応の遅れで評判が下落';
         } else note = '問題は広がらなかった';
         break;
@@ -1720,7 +1722,21 @@ export class ConvSim {
     this.h.notify(`未払金が返済できないため、休業中の${closed.st.name}を売却して未払金に充てました（${got.toLocaleString()}円）`, 'neg');
   }
 
-  sellStore(id: number): number {
+  /** コンビニのニュース（v20.2：コンビニ経営を終了した後は出さない。乱数の使い方は変えない） */
+  private cnews(title: string, body: string, tone: 'pos' | 'neg' | 'neu', imp?: 1 | 2 | 3) { if (convOn()) this.h.news(title, body, tone, imp); }
+  /** v20.2：コンビニ経営の終了。全店舗を売却し（売却額は通常の売却と同じ計算）、加盟店・エリアマネージャー・判断待ちをなくす */
+  liquidateAll(): { n: number; total: number } {
+    let total = 0;
+    const n = this.c.stores.length;
+    for (const st of [...this.c.stores]) total += this.sellStore(st.id, true);
+    this.c.franchises = [];
+    this.c.areaManagers = [];
+    this.c.decisions = [];
+    this.c.deliveries = [];
+    this.viewStore = null;
+    return { n, total };
+  }
+  sellStore(id: number, quiet = false): number {
     const st = this.store(id);
     if (!st) return 0;
     const q = this.saleQuote(st);
@@ -1732,7 +1748,7 @@ export class ConvSim {
     if (st.loan) { this.h.bizPay(st.loan.bal); delete st.loan; }
     this.c.stats.sold++;
     this.c.stats.saleGain = (this.c.stats.saleGain ?? 0) + (q.total - q.invested);
-    this.h.notify(`${st.name}を${q.total.toLocaleString()}円で売却しました`, 'gold');
+    if (!quiet) this.h.notify(`${st.name}を${q.total.toLocaleString()}円で売却しました`, 'gold');
     return q.total;
   }
   setOpen(st: Store, open: boolean) { st.open = open; }

@@ -1,4 +1,5 @@
 // 年次経済レポート
+import { CONV_ENABLED } from '../../../engine/features';
 import { useState } from 'preact/hooks';
 import { Building2, FileBarChart, Globe, Factory, User, Zap } from 'lucide-preact';
 import { INDUSTRY_MAP, MEDIA } from '../../../engine/wx';
@@ -59,7 +60,7 @@ export function ReportPage() {
               <div><dt>年初の純資産</dt><dd>{yen(p.start)}</dd></div>
               <div><dt>年末の純資産</dt><dd>{yen(p.end)}</dd></div>
               <div><dt>株式の損益</dt><dd class={toneOf(p.stockRet)}>{signedYen(p.stockRet)}</dd></div>
-              <div><dt>コンビニ事業</dt><dd class={toneOf(p.bizProfit)}>{signedYen(p.bizProfit)}</dd></div>
+              {CONV_ENABLED && <div><dt>コンビニ事業</dt><dd class={toneOf(p.bizProfit)}>{signedYen(p.bizProfit)}</dd></div>}
               <div><dt>不動産</dt><dd class={toneOf(p.estateProfit)}>{signedYen(p.estateProfit)}</dd></div>
               <div><dt>市場平均との差</dt><dd class={toneOf(beat)}>{beat >= 0 ? '+' : '−'}{Math.abs(beat).toFixed(1)}pt</dd></div>
             </dl>

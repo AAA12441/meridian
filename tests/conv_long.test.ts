@@ -8,6 +8,9 @@ import { AREAS, CONTRACT_MAP, CONV_MODEL, STORE_TYPES, type AreaId, type Contrac
 import { cashProfit, netProfit, opProfit } from '../src/engine/conv/sim';
 import { MONTH_DAYS, breakEven, profitDrivers, profitLadder, rateStore, sumDays } from '../src/engine/conv/report';
 import { deserialize, serialize } from '../src/engine/save';
+import { testFlags } from '../src/engine/features';
+// v20.2：コンビニ経営は画面から外したが、残っている処理（店舗の計算・法人化・旧セーブの読み込み）を確かめるため、この試験だけエンジンを有効にして動かす
+testFlags.conv = true;
 
 const report: Record<string, unknown> = {};
 const PLAN: [StoreTypeId, AreaId, ContractId][] = [

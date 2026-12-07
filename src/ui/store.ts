@@ -1,3 +1,4 @@
+import { CONV_ENABLED } from '../engine/features';
 import { signal } from '@preact/signals';
 import { newsImpact, type NewsImpact } from '../engine/newsImpact';
 import { Game, newState, type GameEvent } from '../engine/game';
@@ -86,7 +87,7 @@ function stockLink(ids: (string | undefined)[] | undefined): { path: string; lab
 function guessLink(text: string): { path: string; label: string } | null {
   const f = game.firm?.st.firms.find((x) => text.includes(x.name));
   if (f) return { path: `/firm/${f.id}`, label: `${f.name}を開く` };
-  if (/コンビニ|店舗|店長/.test(text)) return { path: '/conv', label: 'コンビニを開く' };
+  if (CONV_ENABLED && /コンビニ|店舗|店長/.test(text)) return { path: '/conv', label: 'コンビニを開く' };
   if (/物件|家賃|不動産|ローン/.test(text)) return { path: '/estate', label: '不動産を開く' };
   if (/給与|内定|採用|昇進|講座|資格|スキル/.test(text)) return { path: '/career', label: 'キャリアを開く' };
   if (/積立|ファンド|投資信託/.test(text)) return { path: '/funds', label: 'ファンドを開く' };

@@ -1,4 +1,5 @@
 // ヘルプ・遊び方：画面の構成と各機能の要点。「はじめての案内」をもう一度表示できる
+import { CONV_ENABLED } from '../../engine/features';
 import { BookOpen, ChevronRight, RotateCcw } from 'lucide-preact';
 import { hrefOf, rev, setSettings, settings, toast } from '../store';
 
@@ -22,9 +23,9 @@ const TOPICS: { t: string; body: string[]; go?: [string, string] }[] = [
     '黒字にするには、固定費（役員報酬・幹部の年俸）を抑え、必要な人数に合わせ、利益の出る拠点だけを増やします。拠点は完成してから売上が満額になるまで時間がかかります。',
     '大きくなったら資金調達・株式上場・M&A・持株会社へ。上場が常に得とは限りません。',
   ], go: ['/firm', '企業一覧を開く'] },
-  { t: 'コンビニ経営', body: [
+  ...(CONV_ENABLED ? [  { t: 'コンビニ経営', body: [
     '店舗を出し、商品・在庫・従業員を管理します。店長に任せれば日々の運営は自動です。会社として法人化すると、会社の資金で出店できます。',
-  ], go: ['/conv', 'コンビニを開く'] },
+  ], go: ['/conv', 'コンビニを開く'] as [string, string] }] : []),
   { t: '仕事・スキル', body: [
     '求人に応募して働くと毎月給与が入ります。講座でスキルを上げると、より条件の良い仕事に転職できます。',
   ], go: ['/career', '仕事・キャリアを開く'] },

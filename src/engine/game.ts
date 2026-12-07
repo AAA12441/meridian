@@ -9,6 +9,7 @@ import { collectDecisions, resolveDecision, detectDaily, askPromotion, noticeLay
 import { ACHIEVEMENTS } from './achievements';
 import { DAILY_BUY_SHARE, DAILY_SELL_SHARE, DAYS_PER_QUARTER, DAYS_PER_YEAR, TAX_RATE, DIFFICULTY, MAX_OWNERSHIP, RANKS, TRADE_UNIT, START_CASH, TICKS_PER_DAY, rankIndexFor } from './data';
 import { ConvSim, newConvState, type ConvHost } from './conv/sim';
+import { convOn } from './features';
 import {
   addMissingCompanies, bidAsk, isHome, limitBand, limitFree, createCompanies, dayOf, dayTime, initialEconomy, liquidity, marketCap, marketIndex,
   rollDay, stepFundamentals, stepPrices, warmup,
@@ -285,6 +286,27 @@ export class Game implements ConvHost {
     setEstateItDemand((st) => { const wx = wxOf(st); if (!wx?.ready) return 1; const dc = wx.industry('datacenter'); return Math.max(0.8, Math.min(1.5, 1 + (dc.g - 10) * 0.012)); });
     // 中断されたカジノの払い戻しを確定させる（クラッシュ・リロード対策）
     for (const p of [...state.pendingCasino]) this.casinoResolve(p.id, true);
+    // v20.2：コンビニ経営の終了。店舗が残っているセーブは、通常の売却と同じ計算で全店を売って現金にする
+    if (!convOn()) this.closeConvBusiness();
+  }
+
+  /** v20.2：コンビニ経営を終了する（店舗の売却・加盟店の解消。会社にした店舗は会社の現金に入る）。2回目以降は何もしない */
+  closeConvBusiness(): { n: number; total: number } | null {
+    const c = this.s.conv;
+    if (!c.stores.length && !c.franchises.length && !c.areaManagers.length) return null;
+    const corp = this.convFirm();
+    const r = this.conv.liquidateAll();
+    if (corp) {
+      // 会社の帳簿：店舗の設備・在庫は売却したので外し、店舗のローン（会社が引き継いだ分）は返済済みなので消す
+      corp.ppe = 0; corp.ppeGross = 0; corp.inv = 0;
+      corp.loans = corp.loans.filter((l) => !l.ext);
+      for (const sg of corp.segs) if (sg.ind === 'conv') sg.units = 0;
+      corp.emp = Math.max(1, Math.min(corp.emp, 3)); corp.empTarget = corp.emp;
+      c.corp = undefined;
+    } else this.flushConvFlow(0);
+    const msg = `コンビニ経営の終了にともない、${r.n}店舗を売却しました（売却額 合計${Math.round(r.total).toLocaleString('ja-JP')}円${corp ? '・会社の現金に入金' : ''}）`;
+    pushNews(this.s, { title: 'コンビニ経営を終了しました', body: msg + '。株式市場のコンビニ企業への投資はこれまでどおりできます。', importance: 2, tone: 'neu', sectors: [], companies: [], kind: 'macro' });
+    return r;
   }
 
   /** 起業・企業経営（v14）とのつなぎ */
@@ -1136,6 +1158,12 @@ export class Game implements ConvHost {
       }
       // 損益と現金の差（在庫の積み増し・開業費・店舗売却など）も記録し、取引履歴の合計が現金の動きと一致するようにする
       if (!s.conv.corp) this.flushConvFlow(convNet);
+      // v20.2：コンビニ経営の終了後に未払金が残っていれば、現金から自動で支払う
+      if (!convOn() && s.conv.arrears > 0 && s.cash > 0) {
+        const pay = Math.min(s.conv.arrears, s.cash);
+        s.conv.arrears -= pay; s.cash -= pay;
+        this.ledger('conv', 'コンビニ 終了後の未払金の支払い', -pay);
+      }
       for (const x of this.exts()) x.stepDay(day);
       // 配当：発表・年1回の配当決定・権利落ち（株価の調整と権利の確定）・支払い
       this.stepDividends(day);

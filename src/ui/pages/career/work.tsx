@@ -296,7 +296,7 @@ export function WorkPage() {
           <div class="row wrap">
             <button class="btn danger" onClick={() => setConfirm('quit')}><LogOut />自己都合で退職</button>
             <button class="btn" onClick={() => setConfirm('free')}><Rocket />独立してフリーランスに</button>
-            <a class="btn" href={hrefOf('/conv/stores')}><Briefcase />起業（コンビニ経営へ）</a>
+            <a class="btn" href={hrefOf('/firm/new')}><Briefcase />起業する</a>
             <button class="btn" onClick={() => setConfirm('retire')}><Sunset />退職して資産運用に専念</button>
           </div>
           <p class="tiny sub" style={{ marginTop: 6 }}>勤続3年以上の正社員には退職金があります（自己都合は半額）。在職したまま転職活動をすることもできます。</p>
