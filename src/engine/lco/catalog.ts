@@ -5,6 +5,7 @@
 import { SeededRng } from '../rng';
 import type { SectorId } from '../types';
 import type { IndustryId } from '../wx/types';
+import { WORLD_MAP } from '../wx/world/registry';
 
 /** 細分化した業種（72）。wx：世界経済の産業（需要・業界株価要因）、sec：株価モデルの業界 */
 export interface SubInd {
@@ -190,7 +191,7 @@ export interface LcoDef {
 /** 国の株式市場の規模（米ドル・十億）の目安：時価総額の分布を決める（GDP×上場の度合い。推定） */
 const MKT_DEPTH: Record<string, number> = { US: 1.6, JP: 1.1, CN: 0.7, HK: 6, IN: 1.1, GB: 1.0, DE: 0.5, FR: 0.8, KR: 0.9, TW: 2.2, CA: 1.3, AU: 1.0, SG: 1.2, CH: 2.2, NL: 1.0, SA: 2.5, AE: 1.0, IL: 0.6, SE: 1.3 };
 /** 上場市場の名前（ゲーム内の呼び名） */
-export const MARKET_NAME = (iso: string, size: number) => iso === 'JP' ? (size > 1e12 ? 'プライム' : size > 1e11 ? 'スタンダード' : 'グロース') : iso === 'US' ? (size > 5e11 ? 'NYSE相当の主要市場' : '新興企業向け市場') : `${iso}の主要市場`;
+export const MARKET_NAME = (iso: string, size: number) => iso === 'JP' ? (size > 1e12 ? 'プライム' : size > 1e11 ? 'スタンダード' : 'グロース') : iso === 'US' ? (size > 5e11 ? 'NYSE相当の主要市場' : '新興企業向け市場') : `${WORLD_MAP[iso]?.name ?? iso}の主要市場`;
 
 const GEN_SEED = 20261207;
 const pickW = <T,>(r: SeededRng, items: [T, number][]) => { let x = r.next() * items.reduce((a, b) => a + b[1], 0); for (const [v, w] of items) { x -= w; if (x <= 0) return v; } return items[items.length - 1][0]; };

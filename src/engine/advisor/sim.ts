@@ -8,7 +8,7 @@ import type { AdvGoal, AdvNotice, AdvisorState, Answer, Finding, GoalKind, Notic
 import { GOAL_KINDS, PERSONA_MAP, TIER_MAP, tierRank } from './defs';
 import { bankRisk, findings, health, man, months, pc, prioritize, spc, type BankRisk, type Health } from './analyze';
 import { takeSnap, type Snap } from './snapshot';
-import { classify, type IntentId } from './intent';
+import { classify, findLco, type IntentId } from './intent';
 import { ACTIONS_BY_RANK, answer, makeCtx } from './answer';
 import { goalStatus, type GoalStatus } from './project';
 import type { PropStatus, Proposal, TradeState } from './types';
@@ -104,7 +104,13 @@ export class AdvisorSim implements Extension {
   ask(q: string, persona?: PersonaId): Answer {
     const st = this.st;
     const text = q.trim().slice(0, 200);
-    const p = classify(text, this.h.s.companies, st.ctx);
+    let p = classify(text, this.h.s.companies, st.ctx);
+    // v20：標準銘柄（詳しい銘柄になっていない約570社）の名前・ティッカーなら、その銘柄の分析
+    if (p.intent === 'lstock' && p.cid?.startsWith('L')) p = { ...p, li: Number(p.cid.slice(1)) };
+    else if (!p.cid) {
+      const li = findLco(text, this.h.s.lco);
+      if (li !== undefined && (p.intent === 'unknown' || p.intent === 'greet' || p.intent === 'picks' || p.score <= 3)) p = { intent: 'lstock', score: 5, li, cid: `L${li}` };
+    }
     const who = persona ?? st.persona;
     const a = answer(makeCtx(this.g, who, st.tier, st.seq, p));
     st.seq++;

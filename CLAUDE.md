@@ -20,6 +20,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - `src/engine/wx/world/`：v18 の国・地域（199。`data.ts` に1行1か国・基準年2023・出典と品質）。詳細22か国以外は `lite.ts`（独自の乱数 `w.lite.rs`・段階計算）。ユーロ・固定相場 `unions.ts`、国別の出来事 `events.ts`／`run.ts`、22品目の貿易 `trade.ts`、12の国際組織 `orgs.ts`、世界地図の国の形 `geo.ts`（Natural Earth を `scripts/geo_build.py` で変換）。画面に出す値は `game.wx.viewsCached()`。設計は `docs/WORLD_COUNTRIES.md`
 - `src/engine/wx/flow/`：v13 のイベント（テンプレート方式・282種。重要度5段階・連鎖・クールダウン・効果の上限）。定義は `t_*.ts` に1件ずつ。状態は `s.wx.flow`、乱数は独立。設計は `docs/EVENT_FLOW.md`
 - `src/engine/conv/`：コンビニ経営。収益モデルの係数は `data.ts` の `CONV_MODEL`・`CONTRACTS`（ゲーム独自の設定値）。経費は `DayRecord` の各項目（営業利益は `opProfit`）。店舗イベントは `sim.ts` 末尾の `STORE_EVENTS`・`CHAIN_EVENTS`（独立した乱数 `c.evSeed`）。ダッシュボードの集計は `report.ts`
+- `src/engine/lco/`：v20 の標準銘柄（573社・84業種・18性格）・全銘柄の一覧・国／業種／スタイル別ETF（72本）。画面は `ui/pages/stocks/`
 - `src/engine/funds/`：投資信託・ETF・積立（`FundSim` は Extension。基準価額は組入企業から計算）。設計は `docs/FUNDS_AND_PLANS.md`
 - `src/engine/career/`：仕事・キャリア・学習（`CareerSim` は Extension。独自の乱数 `career.rs`）。設計は `docs/CAREER_SYSTEM.md`
 - `src/engine/advisor/`：パーソナルアドバイザー（`AdvisorSim` は Extension。外部AIなし・乱数なし・公開情報だけを読む。助言・通知・売買提案を行う。注文は既存の売買処理で実行する。プレイヤーが確定したとき、または自動運用（`s.advisor.auto.on`。初期値はオフで、プレイヤーがオンにしたときだけ）の1日1回の点検のとき。カジノ・宝くじ・競馬の自動ベットは作らない。提案の追跡と成績は `advisor/trade.ts`）。設計は `docs/ADVISOR_SYSTEM.md`
@@ -40,7 +41,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - **国は実在・企業は架空**（v18でユーザーの指示により変更）：国名・首都・国旗（絵文字）・通貨名は実在のものを使う。企業名・ロゴ・国内の地名は架空のまま。ゲーム内の出来事・ニュース・経済の動きはすべて架空の未来として表示する（開始画面の注意 `SaveSlots.tsx` の `RealNote`）。企業の着想元の対応表は `docs/COMPANY_INSPIRATIONS.md`（開発専用）にだけ書く
 - **現実のお金を扱わない**：入金・出金・換金・決済の機能は作らない
 - **ギャンブルの公平性**：カジノ・宝くじ・競馬の確率と配当を、世界経済・資産・過去の結果・賭け方で変えない。抽選は `casinoRng`。自動ベットは作らない。差し引きで負けたときに勝ちの音を鳴らさない。ニアミスを強調しない
-- **セーブ**：3枠（v17。`save.ts` の `setSlot`・`slotInfos`。枠1は従来のキー `main`／`backup`、枠2・3は `main2`／`main3`。クラウド保存は枠1だけ）。開始資金は `s.startCash`（100万・5,000万・3億円。`START_OPTIONS`）。既存のセーブを勝手に初期化しない。企業 id を変えない。移行は「足りない項目を追加する」だけにする（`save.ts` の `migrate`、`Game` のコンストラクタ）。形式を変えたら `SAVE_VERSION` を上げ、`tests/wx_migrate.test.ts` のような移行テストを足す
+- **セーブ**：保有していない銘柄の時間足は保存を省く（v25。海外は保存しない、国内は直近80ティック）。3枠（v17。`save.ts` の `setSlot`・`slotInfos`。枠1は従来のキー `main`／`backup`、枠2・3は `main2`／`main3`。クラウド保存は枠1だけ）。開始資金は `s.startCash`（100万・5,000万・3億円。`START_OPTIONS`）。既存のセーブを勝手に初期化しない。企業 id を変えない。移行は「足りない項目を追加する」だけにする（`save.ts` の `migrate`、`Game` のコンストラクタ）。形式を変えたら `SAVE_VERSION` を上げ、`tests/wx_migrate.test.ts` のような移行テストを足す
 - **乱数**：世界経済は独自の乱数（`s.wx.rs`）。既存の乱数列を変える変更は、既存テストの期待値を壊すので避ける
 - **未実装を完成済みとして見せない**：準備中の機能はラベルで明示する
 - **共通ウォレット**：現金を動かす処理は必ず取引履歴（`ledger`）に同じ額を記録する（`payCash`／`earnCash`／`ledger`）。コンビニは `bizPay`・`bizSpend`・`bizIncome` が日次でまとめて記録する。`tests/integrity_random.test.ts` が「現金＋注文の拘束金の変化＝履歴の合計」を毎日検査する
@@ -86,6 +87,15 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - 権利落ち日の株価調整を外さない（無料の利益が出る。`tests/audit_regress.test.ts`「配当落ち」）
 - 画面の予想と実績を混ぜない（`divview.ts`）。安全性スコアは「推定値」と表示する
 - 確認：`npx vitest run tests/dividends.test.ts`、戦略比較 `STRAT_LONG=1 npx vitest run tests/strategy_long.test.ts`（約8分）→ `docs/sim/strategy_long.json`、ブラウザ `python3 scripts/e2e_dividend.py http://localhost:4186/`
+
+## 標準銘柄・ETFを変えるとき（v20）
+
+- 標準銘柄（約570社）は `src/engine/lco/`。会社の設定は `catalog.ts` の `lcoDef(通し番号)` から作り直す（乱数のシードは固定）。`SUBINDS`・`ADD_BY_ISO`・性格の並びを変えると既存セーブの会社が別物になるので、追加は末尾だけ
+- 日々の動きは `sim.ts` の `stepLco`（`Game.stepLco` が日付の変わり目に前日分を1回）。乱数は銘柄×日のハッシュ（`mkRng`）で、メイン・世界経済の乱数を使わない
+- 売買するときは `Game.promoteLco` で詳しい銘柄（id `L番号`・`c.lidx`）にする。元には戻さない。国内なら株価指数の基準を合わせる
+- 一覧・スクリーナー・ランキングは `view.ts` の `allStockRows`（詳しい銘柄と同じ形の行）。財務の健全度は1〜5
+- ETF（72本）は `etf.ts`。基準価額＝1口あたりの現金＋Σ株数×株価。分割（`splitLco`・`splitStock`）では組入株数も直す
+- 確認：`npx vitest run tests/lco.test.ts`、長期 `LCO_LONG=1 npx vitest run tests/lco_long.test.ts` → `docs/sim/lco_long.json`、ブラウザ `python3 scripts/e2e_stocks.py http://localhost:4173/`
 
 ## 株価の動き方を変えるとき（v19）
 

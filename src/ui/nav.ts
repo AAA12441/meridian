@@ -5,7 +5,7 @@ import {
   Spade, Club, Dice5, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart, Factory,
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
   Coins, Gem, Repeat, GitCompare, MessagesSquare, Globe, Map as MapIcon, ArrowLeftRight, ScrollText, FileBarChart, Rocket, HelpCircle, Bell,
-  Search, Receipt, Laptop, BookOpen, Award, Network, Ship,
+  Search, Receipt, Laptop, BookOpen, Award, Network, Ship, LayoutGrid, SlidersHorizontal,
 } from 'lucide-preact';
 
 export type SectionId = 'home' | 'invest' | 'biz' | 'world' | 'more';
@@ -19,9 +19,13 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/inbox', label: '通知', icon: Bell, desc: '重要度ごとの通知の一覧' },
   ] },
   { id: 'invest', section: 'invest', label: '投資', items: [
+    { path: '/stocks', label: '株式投資', icon: LayoutGrid, desc: '約780銘柄の検索・スクリーナー・ランキング' },
     { path: '/market', label: '株式市場', icon: CandlestickChart, desc: '銘柄の検索・売買・お気に入り' },
+    { path: '/stocks/screen', label: 'スクリーナー', icon: SlidersHorizontal, desc: 'PER・利回り・ROEなどで絞り込む', sub: true },
+    { path: '/stocks/rank', label: '株式ランキング', icon: Trophy, desc: '時価総額・値上がり・利回りなど10種', sub: true },
     { path: '/portfolio', label: '保有資産', icon: Briefcase, desc: '保有銘柄・評価損益・注文' },
     { path: '/funds', label: 'インデックス・ETF', icon: PiggyBank, desc: '投資信託とETF' },
+    { path: '/etf', label: '国・業種別ETF', icon: Boxes, desc: '国・業種・投資スタイル別の72本' },
     { path: '/funds/plans', label: '積立投資', icon: Repeat, desc: '毎月の自動積立' },
     { path: '/dividend/stocks', label: '高配当株式', icon: Gem, desc: '利回り・連続増配の銘柄' },
     { path: '/dividend', label: '配当金管理', icon: Coins, desc: '受取予定・実績・目標' },
@@ -89,7 +93,7 @@ export const NAV_GROUPS: NavGroup[] = [
 
 export const SECTIONS: { id: SectionId; label: string; path: string }[] = [
   { id: 'home', label: 'ホーム', path: '/' },
-  { id: 'invest', label: '投資', path: '/market' },
+  { id: 'invest', label: '投資', path: '/stocks' },
   { id: 'biz', label: 'ビジネス', path: '/firm' },
   { id: 'world', label: '世界', path: '/world' },
   { id: 'more', label: 'その他', path: '/more' },
@@ -100,7 +104,7 @@ const under = (cur: string, ps: string[]) => ps.some((p) => cur === p || cur.sta
 /** 画面がどの分類にあるか */
 export function sectionOf(cur: string): SectionId {
   if (cur === '/' || under(cur, ['/advisor', '/inbox'])) return 'home';
-  if (under(cur, ['/market', '/stock', '/portfolio', '/funds', '/fund', '/dividend', '/estate', '/bonds', '/sectors', '/history'])) return 'invest';
+  if (under(cur, ['/market', '/stock', '/stocks', '/lstock', '/portfolio', '/funds', '/fund', '/etf', '/dividend', '/estate', '/bonds', '/sectors', '/history'])) return 'invest';
   if (under(cur, ['/firm', '/conv'])) return 'biz';
   if (under(cur, ['/world', '/news', '/calendar'])) return 'world';
   return 'more';
@@ -111,7 +115,7 @@ export function activeItem(items: NavItem[], cur: string): string | null {
   let best: string | null = null;
   for (const it of items) {
     const p = it.path;
-    const hit = p === '/' ? cur === '/' : cur === p || cur.startsWith(p + '/') || (p === '/market' && cur.startsWith('/stock/')) || (p === '/funds' && cur.startsWith('/fund/'))
+    const hit = p === '/' ? cur === '/' : cur === p || cur.startsWith(p + '/') || (p === '/market' && cur.startsWith('/stock/')) || (p === '/stocks' && cur.startsWith('/lstock/')) || (p === '/funds' && cur.startsWith('/fund/'))
       || (p === '/career/jobs' && cur.startsWith('/career/listing')) || (p === '/learn/courses' && cur.startsWith('/learn/course/'))
       || (p === '/world' && cur.startsWith('/world/country')) || (p === '/world/industries' && cur.startsWith('/world/industry/'));
     if (hit && (!best || p.length > best.length)) best = p;
@@ -130,6 +134,9 @@ export const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items.map((it) => ({ ...it,
 export function parentOf(cur: string): { path: string; label: string } | null {
   const p = cur.split('/').filter(Boolean);
   if (p[0] === 'stock' && p[1]) return { path: '/market', label: '株式市場' };
+  if (p[0] === 'etf' && p[1]) return { path: '/etf', label: '国・業種別ETF' };
+  if (p[0] === 'lstock' && p[1]) return { path: '/stocks/search', label: '銘柄検索' };
+  if (p[0] === 'stocks' && p[1]) return { path: '/stocks', label: '株式投資' };
   if (p[0] === 'fund' && p[1]) return { path: '/funds', label: 'インデックス・ETF' };
   if (p[0] === 'firm' && p[1] && p[1] !== 'new') return { path: '/firm', label: '企業一覧' };
   if (p[0] === 'firm' && p[1] === 'new') return { path: '/firm', label: '企業一覧' };

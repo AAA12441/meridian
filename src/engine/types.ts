@@ -263,6 +263,8 @@ export interface GameState {
   flow?: { day: number; buy: Record<string, number>; sell: Record<string, number> };
   /** v20：標準銘柄（約570社）。会社の設定は lco/catalog.ts の lcoDef から作り直す */
   lco?: import('./lco/sim').LcoBook;
+  /** v20：国・業種・スタイル別のETF（組入銘柄の株価から基準価額を計算） */
+  etf?: import('./lco/etf').EtfBook;
   seed: number;
   rngState: [number, number, number, number];
   difficulty: Difficulty;

@@ -18,6 +18,8 @@ import { KIND_NAME, MARKET_NAME, RAISE_NAME, ROLE_NAME, SPEC_NAME, STYLE_NAME } 
 import { STAGE_NAME, type Firm, type FirmIndId, type MarketSeg, type Period, type PolicyId } from '../../../engine/firm/types';
 import { COUNTRY_MAP } from '../../../engine/wx/countries';
 import { AdviceBox } from '../../components/Advice';
+import { allStockRows } from '../../../engine/lco/view';
+import { flagEmoji } from '../../../engine/wx/world/registry';
 import { Bar, F, FirmMark, KV, ListChip, ManInput, Sec, StageChip, act, ask, pc, tn, yo } from './parts';
 
 const TABS = [
@@ -662,6 +664,7 @@ function MaTab({ f }: { f: Firm }) {
       <Sec title="買収の候補（上場企業）">
         <div class="fm-tlist">{t.listed.slice(0, 15).map((c) => <button class={cls('fm-target', sel?.cid === c.id && 'on')} onClick={() => setSel({ cid: c.id })}><b>{c.name}</b><span class="small sub">{c.ticker}・時価総額 {yo(c.price * c.shares)}・売上 {yo(c.revenue)}・利益率 {pc(c.margin)}</span></button>)}</div>
       </Sec>
+      <RivalsSec f={f} capTotal={t.cap.total} onPick={(cid) => setSel({ cid })} />
       <Sec title="買収の候補（非上場の売り案件）">
         <div class="fm-tlist">{t.priv.map((x) => <button class={cls('fm-target', sel?.target === x.id && 'on')} onClick={() => setSel({ target: x.id })}><b>{x.name}</b><span class="small sub">{FIRM_IND[x.ind].name}・売上 {yo(x.rev)}・利益率 {pc(x.margin)}・希望価格 {yo(x.ask)}・{dayLabel(x.until)}まで</span></button>)}</div>
       </Sec>
@@ -694,6 +697,27 @@ function MaTab({ f }: { f: Firm }) {
       )}
       <p class="small sub fm-note">買収の代金は会社の現金・借入・新株から出し、売り手に支払われます。グループ内の取引・子会社株式・子会社からの配当は連結で消去されます。</p>
     </div>
+  );
+}
+
+/** v20：同じ業界の上場企業（標準銘柄を含む）。競合の把握と、買収の候補への追加 */
+function RivalsSec({ f, capTotal, onPick }: { f: Firm; capTotal: number; onPick: (cid: string) => void }) {
+  const wx = FIRM_IND[f.ind]?.wx;
+  const rows = allStockRows(game.s, (c) => game.fxOf(c)).filter((r) => r.ind === wx && !r.distressed).sort((a, b) => b.cap - a.cap).slice(0, 12);
+  if (!rows.length) return null;
+  const pick = (r: typeof rows[number]) => {
+    const c = r.kind === 'd' ? game.s.companies.find((x) => x.id === r.id) : r.i !== undefined ? game.promoteLco(r.i) : null;
+    if (c) onPick(c.id);
+  };
+  return (
+    <Sec title="同じ業界の上場企業（競合・買収の候補）">
+      <ul class="fm-list small">{rows.map((r) => {
+        const can = r.cap <= capTotal * 2.5 && !game.s.companies.find((x) => x.id === r.id)?.pf;
+        return <li class="fm-mgr"><div><a href={hrefOf(r.kind === 'd' ? `/stock/${r.id}` : `/lstock/${r.i}`)}><b>{flagEmoji(r.iso)} {r.name}</b></a><div class="tiny sub">{r.ticker}・{r.subName}・時価総額 {yo(r.cap)}・売上 {yo(r.rev)}・利益率 {pc(r.m)}</div></div>
+          <button class="btn sm ghost" disabled={!can} onClick={() => pick(r)} title={can ? '' : '買収に使える資金に対して大きすぎます'}>買収を検討</button></li>;
+      })}</ul>
+      <p class="tiny sub">あなたの会社と同じ業界で、売上・顧客を取り合う相手です。「買収を検討」で条件を試算できます（標準銘柄は詳しい銘柄に切り替わります）。</p>
+    </Sec>
   );
 }
 

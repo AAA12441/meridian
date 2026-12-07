@@ -6,6 +6,7 @@ import { ARCH_NAME, INITIAL_COUNT, lcoDef, SUBINDS } from '../src/engine/lco/cat
 import { lcoFin } from '../src/engine/lco/sim';
 import { WORLD } from '../src/engine/wx/world/registry';
 import { TICKS_PER_DAY } from '../src/engine/data';
+import { marketIndex } from '../src/engine/market';
 
 const run = (g: Game, days: number) => { for (let i = 0; i < days * TICKS_PER_DAY; i++) g.step(); };
 
@@ -64,7 +65,9 @@ describe('格上げとセーブ', () => {
     g.s.cash = 1e8;
     run(g, 2);
     const x = g.s.lco!.c.find((y) => lcoDef(y.i).iso === 'JP')!;
+    const idx0 = marketIndex(g.s);
     const c = g.promoteLco(x.i)!;
+    expect(marketIndex(g.s)).toBeCloseTo(idx0, 6); // 格上げで指数は変わらない
     expect(c.id).toBe(`L${x.i}`);
     expect(c.candles.length).toBeGreaterThan(1);
     expect(g.s.lco!.c.some((y) => y.i === x.i)).toBe(false);
@@ -114,5 +117,76 @@ describe('格上げとセーブ', () => {
     expect(JSON.stringify(g2.s.holdings)).toBe(before.hold);
     run(g2, 2);
     expect(g2.s.lco!.c.length).toBeGreaterThanOrEqual(INITIAL_COUNT - 3);
+  });
+});
+
+describe('国・業種・スタイル別ETF', () => {
+  test('70本以上。既存のファンドと合わせて100本以上。組入に標準銘柄を含み、基準価額は組入銘柄から計算される', async () => {
+    const { ETF_DEFS, etfNav } = await import('../src/engine/lco/etf');
+    const { FUND_DEFS } = await import('../src/engine/funds/defs');
+    expect(ETF_DEFS.length).toBeGreaterThanOrEqual(70);
+    expect(ETF_DEFS.length + FUND_DEFS.length).toBeGreaterThanOrEqual(100);
+    expect(new Set(ETF_DEFS.map((d) => d.ticker)).size).toBe(ETF_DEFS.length);
+    const g = new Game(newState('normal', 31));
+    run(g, 3);
+    const B = g.s.etf!;
+    expect(Object.keys(B.f).length).toBe(ETF_DEFS.length);
+    const withL = ETF_DEFS.filter((d) => B.f[d.id].q.some(([id]) => id.startsWith('L'))).length;
+    expect(withL).toBeGreaterThan(ETF_DEFS.length * 0.6);
+    for (const d of ETF_DEFS) { const f = B.f[d.id]; expect(f.q.length).toBeGreaterThan(0); expect(Number.isFinite(etfNav(g.s, f))).toBe(true); }
+    // 組入銘柄の株価を2倍にすると、その比率の分だけ基準価額が上がる
+    const f = B.f[ETF_DEFS[0].id];
+    const nav0 = etfNav(g.s, f);
+    const [cid, q] = f.q[0];
+    const x = g.s.lco!.c.find((y) => `L${y.i}` === cid), c = g.s.companies.find((y) => y.id === cid);
+    const p0 = x ? x.p : c!.price;
+    if (x) x.p *= 2; else c!.price *= 2;
+    g.s.tick++; // 価格の読み直し
+    expect(etfNav(g.s, f)).toBeCloseTo(nav0 + q * p0, 4);
+  });
+
+  test('購入で基準価額は変わらず、売却で資金は増えない。現金の動きは取引履歴と一致する', async () => {
+    const { etfNav } = await import('../src/engine/lco/etf');
+    const g = new Game(newState('normal', 33));
+    g.s.cash = 1e7;
+    run(g, 2);
+    const id = 'sval';
+    const f = g.s.etf!.f[id];
+    const led0 = (g.s.ledger ?? []).reduce((a, l: any) => a + l.amount, 0), cash0 = g.s.cash;
+    const nav0 = etfNav(g.s, f);
+    const r = g.etfBuy(id, 1_000_000);
+    expect(r.ok).toBe(true);
+    expect(etfNav(g.s, f)).toBe(nav0);
+    expect(g.totalAssets()).toBeCloseTo(cash0 + g.stockValue() + 0, -5); // 購入直後の資産はほぼ同じ
+    const s = g.etfSell(id, f.u);
+    expect(s.ok && s.amount).toBeLessThanOrEqual(1_000_000);
+    const led1 = (g.s.ledger ?? []).reduce((a, l: any) => a + l.amount, 0);
+    expect(g.s.cash - cash0).toBe(led1 - led0);
+    expect(f.u).toBe(0);
+    // 買えない額
+    expect(g.etfBuy(id, 10).ok).toBe(false);
+    expect(g.etfBuy(id, 1e12).ok).toBe(false);
+  });
+});
+
+describe('株式分割', () => {
+  test('標準銘柄・詳しい銘柄の分割でETFの基準価額は変わらない', async () => {
+    const { etfNav } = await import('../src/engine/lco/etf');
+    const { splitLco } = await import('../src/engine/lco/sim');
+    const g = new Game(newState('normal', 41));
+    run(g, 2);
+    const B = g.s.etf!;
+    const f = Object.values(B.f).find((v) => v.q.some(([id]) => id.startsWith('L')))!;
+    const lid = f.q.find(([id]) => id.startsWith('L'))![0];
+    const x = g.s.lco!.c.find((y) => `L${y.i}` === lid)!;
+    const nav0 = etfNav(g.s, f), cap0 = x.p * x.sh;
+    splitLco(g.s, x, 5); g.s.tick++;
+    expect(etfNav(g.s, f)).toBeCloseTo(nav0, 0);
+    expect(x.p * x.sh).toBeCloseTo(cap0, -Math.floor(Math.log10(cap0)) + 3);
+    const f2 = Object.values(B.f).find((v) => v.q.some(([id]) => !id.startsWith('L')))!;
+    const cid = f2.q.find(([id]) => !id.startsWith('L'))![0];
+    const nav1 = etfNav(g.s, f2);
+    g.splitStock(g.s.companies.find((c) => c.id === cid)!, 2); g.s.tick++;
+    expect(etfNav(g.s, f2)).toBeCloseTo(nav1, 4);
   });
 });

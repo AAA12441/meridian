@@ -1,5 +1,6 @@
 import { isoOf } from './wx/world/registry';
 import { stepLco, toCompany } from './lco/sim';
+import { etfAssets, etfBuy, etfSell, stepEtf, type EtfHost } from './lco/etf';
 import { CYCLES, SECTORS } from './data';
 import type { SectorId } from './types';
 import { dayDraws, MKT_DAY, SEC_DAY, sectorRel } from './pricemodel';
@@ -410,6 +411,13 @@ export class Game implements ConvHost {
     this.afterChange();
     return c;
   }
+  private etfHost(): EtfHost {
+    return { s: this.s, fxOf: (c) => this.fxOf(c), pay: (a, l) => this.payCash(a, 'fund', l), earn: (a, l) => this.earnCash(a, 'fund', l), tax: (gain) => this.applyTax(gain) };
+  }
+  /** v20：ETFを金額で買う（基準価額で約定） */
+  etfBuy(id: string, yen: number) { const r = etfBuy(this.etfHost(), id, yen); if (r.ok) this.afterChange(); return r; }
+  /** v20：ETFを口数で売る（売却代金は1円未満切り捨て。利益には税） */
+  etfSell(id: string, units: number) { const r = etfSell(this.etfHost(), id, units); if (r.ok) this.afterChange(); return r; }
   /** v20：標準銘柄の1日分。国内の共通要因・業界の衝撃は詳細銘柄と同じ日の値を使う */
   stepLco(day: number) {
     const s = this.s, e = s.economy, cyc = CYCLES[e.state];
@@ -441,6 +449,13 @@ export class Game implements ConvHost {
     closes.push(x.p);
     const days = closes.length;
     c.candles = closes.map((cl, k) => ({ t: dayTime(this.day - days + 1 + k), o: k ? closes[k - 1] : cl, h: Math.max(cl, k ? closes[k - 1] : cl), l: Math.min(cl, k ? closes[k - 1] : cl), c: cl, v: Math.round(liquidity(c) / Math.max(1, cl)) }));
+    // 国内の銘柄は株価指数の計算に入るので、格上げで指数が跳ねないよう基準を合わせる（新規上場と同じ）
+    if (isHome(c) && s.economy.indexBase) {
+      let cap0 = 0;
+      for (const y of s.companies) if (y.status !== 'delisted' && isHome(y)) cap0 += marketCap(y);
+      if (cap0 > 0) s.economy.indexBase *= (cap0 + marketCap(c)) / cap0;
+    }
+    c.dv = initDiv(c, this.fxOf(c), this.day, undefined);
     s.companies.push(c);
     B.c = B.c.filter((y) => y.i !== i);
     B.promoted.push(i);
@@ -524,6 +539,8 @@ export class Game implements ConvHost {
     const f = s.flow;
     if (f) { if (f.buy[c.id]) f.buy[c.id] *= n; if (f.sell[c.id]) f.sell[c.id] *= n; }
     this.funds?.onSplit(c, n);
+    // v20：国・業種別ETFの組入株数
+    for (const f of Object.values(s.etf?.f ?? {})) for (const e of f.q) if (e[0] === c.id) { e[1] *= n; e[2] /= n; }
     this.advisor?.onSplit(c.id, n);
     splitDiv(c, n);
     if (h?.shares) this.emit({ type: 'notice', text: `${c.name}が1株→${n}株の株式分割。保有株は${h.shares.toLocaleString()}株になりました`, tone: 'gold', cid: c.id });
@@ -594,14 +611,14 @@ export class Game implements ConvHost {
   /** いまの資産の内訳（ダッシュボードのグラフ用） */
   assetMixNow(t: number): import('./types').AssetMixPoint {
     const s = this.s, R = Math.round;
-    const funds = this.funds ? this.funds.assets() : 0;
+    const funds = (this.funds ? this.funds.assets() : 0) + etfAssets(this.s);
     const estate = this.estate ? this.estate.assets() : 0;
     const other = s.reservedCash + (this.lottery ? this.lottery.assets() : 0) + (this.racing ? this.racing.assets() : 0) + (this.career ? this.career.assets() : 0);
     const firm = this.firm ? this.firm.assets() : 0;
     return { t, c: R(s.cash), s: R(this.stockValue()), f: R(funds), b: R(this.bondValue() + this.goldValue()), k: R(this.convPersonal() + firm), e: R(estate), o: R(other), d: R(this.liabilities()) };
   }
   /** 資産の合計（負債を引く前） */
-  grossAssets(): number { return this.s.cash + this.s.reservedCash + this.stockValue() + this.bondValue() + this.goldValue() + this.convPersonal() + this.exts().reduce((a, x) => a + x.assets(), 0); }
+  grossAssets(): number { return this.s.cash + this.s.reservedCash + this.stockValue() + etfAssets(this.s) + this.bondValue() + this.goldValue() + this.convPersonal() + this.exts().reduce((a, x) => a + x.assets(), 0); }
   /** 負債の合計（不動産ローンなど） */
   liabilities(): number { return this.exts().reduce((a, x) => a + x.liabilities(), 0); }
   exts(): Extension[] {
@@ -1124,6 +1141,8 @@ export class Game implements ConvHost {
       this.stepDividends(day);
       // v20：標準銘柄（約570社）の前日の取引日分
       if (day > 0) this.stepLco(day - 1);
+      // v20：国・業種・スタイル別のETF（組入銘柄の値動きの後）
+      if (day > 0) stepEtf(s, day - 1, (c) => this.fxOf(c));
     }
     this.wx.tick();
     stepPrices(s, this.rng);

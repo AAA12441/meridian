@@ -20,6 +20,8 @@ import { Dashboard } from './pages/Dashboard';
 import { AdvisorApp } from './pages/advisor';
 import { Market } from './pages/Market';
 import { StockDetail } from './pages/StockDetail';
+import { EtfDetail, EtfList } from './pages/stocks/Etf';
+import { LStockDetail, StockCountries, StockInds, StockIpo, StockRank, StockScreener, StockSearch, StocksHub } from './pages/stocks/Stocks';
 import { Sectors } from './pages/Sectors';
 import { Bonds } from './pages/Bonds';
 import { CalendarPage } from './pages/Calendar';
@@ -340,6 +342,8 @@ function Page() {
   const r = route.value;
   const parts = r.split('/').filter(Boolean);
   if (parts[0] === 'stock' && parts[1]) return <StockDetail id={parts[1]} />;
+  if (parts[0] === 'lstock' && parts[1]) return <LStockDetail i={Number(parts[1])} />;
+  if (parts[0] === 'etf') return parts[1] ? <EtfDetail id={parts[1]} /> : <EtfList />;
   if (parts[0] === 'estate') return <EstateApp path={r} />;
   if (parts[0] === 'world') return <WorldApp path={r} />;
   if (parts[0] === 'funds' || parts[0] === 'fund') return <FundsApp path={r} />;
@@ -353,6 +357,14 @@ function Page() {
   switch (r) {
     case '/': return <Dashboard />;
     case '/market': return <Market />;
+    case '/stocks': return <StocksHub />;
+    case '/stocks/search': return <StockSearch />;
+    case '/stocks/fav': return <StockSearch preset="fav" />;
+    case '/stocks/screen': return <StockScreener />;
+    case '/stocks/rank': return <StockRank />;
+    case '/stocks/inds': return <StockInds />;
+    case '/stocks/countries': return <StockCountries />;
+    case '/stocks/ipo': return <StockIpo />;
     case '/sectors': return <Sectors />;
     case '/portfolio': return <Portfolio />;
     case '/bonds': return <Bonds />;

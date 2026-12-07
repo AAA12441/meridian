@@ -35,7 +35,7 @@ export interface LcoBook {
   /** 前日の国の株価指数・為替（円）。国別の1日の騰落を出すために保存する */
   px?: Record<string, [number, number]>;
   /** 上場廃止の記録（直近40件） */
-  log: { i: number; d: number; why: 'bankrupt' | 'tob' | 'merger' | 'mbo'; p: number; by?: number }[];
+  log: { i: number; d: number; why: 'bankrupt' | 'tob' | 'merger' | 'mbo' | 'low'; p: number; by?: number }[];
   /** 格上げした（詳細銘柄にした）通し番号 */
   promoted: number[];
 }
@@ -48,7 +48,12 @@ export function newLcoBook(day: number): LcoBook {
   return { v: 1, next: INITIAL_COUNT, last: day - 1, c, log: [], promoted: [] };
 }
 function initState(d: LcoDef, day: number, ipo = false): LcoState {
-  return { i: d.idx, p: d.price, sh: d.shares, pc: d.price, rev: d.rev, m: d.m, g: d.g, debt: d.debt, dps: 0, st: d.arch === 'distress' ? 1 : 0, ld: ipo ? day : undefined, h: [d.price], hi: d.price };
+  const x: LcoState = { i: d.idx, p: d.price, sh: d.shares, pc: d.price, rev: d.rev, m: d.m, g: d.g, debt: d.debt, dps: 0, st: d.arch === 'distress' ? 1 : 0, ld: ipo ? day : undefined, h: [d.price], hi: d.price };
+  // 株価は適正価格の前後±約15%から始める（上場直後に大きく値上がりし続ける銘柄ができないように）
+  const u = (((d.idx * 2654435761) >>> 0) % 1000) / 1000 - 0.5;
+  const p = Math.max(20, r3(lcoFair(x, 1.5, d) * Math.exp(u * 0.3)));
+  x.p = x.pc = x.hi = p; x.h = [p];
+  return x;
 }
 export function ensureLco(s: GameState, day: number): LcoBook {
   if (!s.lco) s.lco = newLcoBook(day);
@@ -136,13 +141,17 @@ export function stepLco(s: GameState, h: LcoHost): void {
     ret += h.sec(sub.sec) * (d.iso === 'JP' ? 1 : 0.6) + h.indRet(sub.wx);
     // 企業固有：規模・業界・財務・上場直後
     const mult = (x.st ? 1.8 : 1) * (x.m < 0 ? 1.25 : 1) * (x.ld !== undefined && h.day - x.ld < 60 ? 1.4 : 1) * d.vk;
-    const total = sizeVol(cap) * sectorRel(sub.sec) * mult / Math.sqrt(YEAR);
+    // 年率の変動率は75%まで（小型のバイオ・宇宙などの赤字企業でも、現実の小型株の上位程度）
+    const total = Math.min(0.75, sizeVol(cap) * sectorRel(sub.sec) * mult) / Math.sqrt(YEAR);
     const k = 0.65 + 0.35 * Math.max(0, Math.min(1, (12 - Math.log10(Math.max(1, cap))) / 2));
-    ret += k * idioDayVol(total, beta, SEC_DAY * sectorRel(sub.sec)) * Math.pow(cyc.volMult, 0.6) * Math.sqrt(vq) * fatTail(r);
+    const sd = k * idioDayVol(total, beta, SEC_DAY * sectorRel(sub.sec)) * Math.pow(cyc.volMult, 0.6) * Math.sqrt(vq);
+    // 対数の値動きの平均を -σ²/2 にして、値動きの大きい銘柄ほど期待リターンが高くなる偏りを除く
+    ret += sd * fatTail(r) - 0.5 * sd * sd;
     // 適正価格への回帰（ずれが大きいほど強く）・金利（業種の金利感応度）・資源
     const fair = lcoFair(x, h.rate, d);
     const gap = Math.log(x.p / fair);
-    ret += -gap * (Math.abs(gap) > 0.35 ? 0.05 : 0.012);
+    // 回帰は弱め（強いと値動きが行って戻るだけになり、組み直すだけで儲かる形になる）
+    ret += -gap * (Math.abs(gap) > 0.6 ? 0.003 : 0.0012);
     ret += ((h.e.oil - 100) / 100) * sub.oil * 0.0006;
     ret += (cyc.drift * 0.3 + (cyc.bias[sub.sec] ?? 0)) * (d.iso === 'JP' ? 1 : 0.3);
     ret = Math.max(-0.35, Math.min(0.5, ret));
@@ -153,10 +162,22 @@ export function stepLco(s: GameState, h: LcoHost): void {
     const dem = (h.indG(sub.wx) - h.indTrend(sub.wx)) / 100 * 0.5;
     x.rev *= Math.exp((x.g + dem) / YEAR + gauss(r) * 0.0015);
     if (monthly) monthlyStep(x, d, r, h);
+    // 株式分割：株価が高くなりすぎた銘柄は1株を2〜10株に（時価総額・配当の総額・ETFの持分の価値は変わらない）
+    if (monthly && x.p > 60_000) splitLco(s, x, x.p > 300_000 ? 10 : x.p > 150_000 ? 5 : 2, h);
     if (h.day % MONTH === 0) { x.h.push(s3(x.p)); if (x.h.length > 13) x.h.splice(0, x.h.length - 13); }
     if (monthly) { x.rev = s3(x.rev); x.debt = s3(x.debt); x.m = Math.round(x.m * 1e4) / 1e4; x.g = Math.round(x.g * 1e4) / 1e4; x.hi = s3(x.hi); x.pc = r3(x.pc); if (x.pop !== undefined) x.pop = Math.round(x.pop * 10) / 10; }
   }
   if (monthly) lifecycle(B, h);
+}
+
+/** 標準銘柄の株式分割（1株→n株）。過去の株価・配当・ETFの組入株数もあわせて直す */
+export function splitLco(s: GameState, x: LcoState, n: number, h?: Pick<LcoHost, 'news'>) {
+  x.p = r3(x.p / n); x.pc = r3(x.pc / n); x.hi = r3(x.hi / n); x.dps = Math.round((x.dps / n) * 100) / 100; x.sh *= n;
+  x.h = x.h.map((v) => s3(v / n));
+  const id = `L${x.i}`;
+  for (const f of Object.values(s.etf?.f ?? {})) for (const e of f.q) if (e[0] === id) { e[1] *= n; e[2] /= n; }
+  const d = lcoDef(x.i);
+  h?.news(`${d.name}が1株→${n}株の株式分割`, `${d.name}（${d.ticker}）は投資しやすくするため株式を分割しました。株価は1/${n}になりますが、時価総額は変わりません。`, 'neu', 1);
 }
 
 /** 月1回：利益率・成長率の変化、決算（四半期）、配当（年1回）、経営危機の判定 */
@@ -164,7 +185,8 @@ function monthlyStep(x: LcoState, d: LcoDef, r: SeededRng, h: LcoHost) {
   const sub = SUB_MAP[d.sub];
   // 成長率は数年で業種の成熟した水準に戻る（v19 と同じ考え方）。赤字成長企業は売上が増えるほど黒字に近づく
   const youth = Math.max(0, Math.min(1, Math.log(1e12 / Math.max(1, x.rev)) / Math.log(100)));
-  const gT = 0.03 + (Math.max(sub.g, 0.03) - 0.03) * youth * 0.6;
+  // 高い成長は長く続かない（企業の成長率に持続性はほとんどない：Chan・Karceski・Lakonishok 2003）。目安は年10%まで
+  const gT = Math.min(0.1, 0.03 + (Math.max(sub.g, 0.03) - 0.03) * youth * 0.35);
   x.g += (gT - x.g) * 0.03 + gauss(r) * 0.006;
   const mT = d.arch === 'distress' || d.arch === 'turnaround' ? sub.m * 0.6 : d.arch === 'niche' ? sub.m * 1.6 + 0.05 : Math.max(sub.m, x.m < 0 ? 0.05 : sub.m);
   x.m += (mT - x.m) * (x.m < 0 ? 0.02 : 0.015) + gauss(r) * 0.004;
@@ -220,6 +242,12 @@ function lifecycle(B: LcoBook, h: LcoHost) {
     if (x.st && (f.equity <= 0 || x.p < x.hi * 0.1) && r.next() < (f.equity <= 0 ? 0.06 : 0.02)) {
       B.log.unshift({ i: x.i, d: h.day, why: 'bankrupt', p: 0 }); gone.add(x.i);
       if (f.cap > 3e10) h.news(`${d.name}が経営破綻、上場廃止へ`, `${SUB_MAP[d.sub].name}の${d.name}は資金繰りが行き詰まり、法的整理を申請しました。株式は無価値になる見込みです。`, 'neg', 2);
+      continue;
+    }
+    // 株価が低迷したまま（直近の高値の3%未満、または5円未満）：上場の基準を満たさず上場廃止（最後の株価で精算）
+    if (x.p < Math.max(5, x.hi * 0.03)) {
+      B.log.unshift({ i: x.i, d: h.day, why: 'low', p: x.p }); gone.add(x.i);
+      if (f.cap > 1e10) h.news(`${d.name}が上場廃止へ（株価の低迷）`, `${d.name}の株価は上場を続ける基準を下回りました。`, 'neg', 1);
       continue;
     }
     // 買収（TOB）・非公開化：小さい会社ほど起きやすい（v19 と同じ考え方。2兆円以上はほぼ起きない）

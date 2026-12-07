@@ -99,11 +99,15 @@ function unpackSeries(o: any, depth = 0): void {
 }
 
 export function serialize(state: GameState): string {
-  // v25：保有・注文していない海外銘柄の当日のティック（分足）は保存しない（日足は残す。読み込み後は次のティックから記録し直す）。
+  // v25：保有・注文していない海外銘柄の時間足（ティック）は保存しない。国内の未保有銘柄は直近10日分だけ（日足はすべて残す）。
   // 標準銘柄（約570社）を足した分のセーブ容量をここで空ける
   const keep = new Set<string>([...Object.keys(state.holdings ?? {}), ...((state as any).orders ?? []).map((o: any) => o.companyId)]);
   const data = JSON.stringify(state, function (this: any, k: string, v: unknown) {
-    if (k === 'ticks' && this && typeof this.cty === 'string' && this.cty !== 'mizuho' && !keep.has(this.id)) return [];
+    if (k === 'ticks' && this && typeof this.id === 'string' && !keep.has(this.id) && Array.isArray(v)) {
+      if (typeof this.cty === 'string' && this.cty !== 'mizuho') return [];
+      // 国内の未保有銘柄は直近10日分（80ティック）だけ保存する（読み込み後は30日分まで記録し直す）
+      if (v.length > 80) return packSeries(k, v.slice(-80));
+    }
     return packSeries(k, v);
   });
   const env = { app: 'kabu-casino', version: SAVE_VERSION, savedAt: Date.now(), checksum: checksum(data) };
