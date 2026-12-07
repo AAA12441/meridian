@@ -11,6 +11,7 @@ import { JOB_DEFS } from '../../../engine/career/jobs';
 import { game, navigate, rev, toast } from '../../store';
 import { cls, dayLabel, pctPlain, shortYen, yen } from '../../format';
 import { sfx } from '../../sfx';
+import { chatCfg, openChat } from '../../chat/store';
 import { AnswerView, Face, LockNote, RankTag } from './shared';
 
 type Msg = { me: string } | { a: Answer };
@@ -44,6 +45,7 @@ export function Chat() {
         <div ref={end} />
       </div>
       <div class="av-ask" style={{ marginTop: 'auto' }}>
+        {chatCfg().on && <div class="small sub" style={{ marginBottom: 6 }}>どの画面からでも相談できるチャットもあります（開いている画面や直前の会話をふまえて答えます）。 <button type="button" class="btn sm" onClick={openChat}>チャットを開く</button></div>}
         <div class="av-sug" role="group" aria-label="おすすめの質問">{SUGGEST.map((s) => <button class="chip" onClick={() => ask(s.q)}>{s.q}</button>)}</div>
         <form class="av-form" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
           <input value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} placeholder="例：今何をするべき？" aria-label="アドバイザーへの質問" maxLength={200} enterkeyhint="send" autocomplete="off" />
@@ -57,7 +59,7 @@ export function Chat() {
 export function Notices() {
   rev.value; // 状態が変わったら描き直す
   const adv = game.advisor, st = adv.st;
-  const freeKinds = ['bankrupt', 'cash', 'casino', 'jobloss', 'goal', 'contract'];
+  const freeKinds = ['bankrupt', 'cash', 'casino', 'jobloss', 'goal', 'contract', 'holdfall', 'firm', 'debt', 'divpay', 'unlock'];
   return (
     <div class="grid g-12">
       <section class="panel span-7">

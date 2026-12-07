@@ -197,6 +197,30 @@ export interface Stats {
   bankruptcies: number;
 }
 
+/** 常駐のAIチャットアドバイザーの設定（v25） */
+export interface ChatSettings {
+  /** アドバイザー（チャット）を使う */
+  on: boolean;
+  /** 画面右端の常駐アイコンを出す */
+  dock: boolean;
+  /** 自動アドバイス（重要な変化をチャットに知らせる） */
+  auto: boolean;
+  level: 'beginner' | 'normal' | 'expert';
+  detail: 'short' | 'normal' | 'long';
+  /** 回答に使うエンジン：builtin＝内蔵型（標準・通信なし）、local＝ブラウザ内AI、external＝外部AI */
+  engine: 'builtin' | 'local' | 'external';
+  /** 会話の履歴を端末に保存する */
+  keep: boolean;
+  /** 外部AIへゲーム内のデータを送ることを許可したか（プレイヤーが明示的にオンにしたときだけ true） */
+  extOk?: boolean;
+  extModel?: string;
+  /** 外部AIの接続先（自分で用意した中継サーバーを使うとき。空なら公式のAPI） */
+  extBase?: string;
+  /** ブラウザ内AIのモデルのダウンロードを許可したか */
+  localOk?: boolean;
+}
+export const DEFAULT_CHAT: ChatSettings = { on: true, dock: true, auto: true, level: 'normal', detail: 'normal', engine: 'builtin', keep: true };
+
 export interface Settings {
   volume: number;
   muted: boolean;
@@ -213,6 +237,8 @@ export interface Settings {
   home?: { order: string[]; hidden: string[] };
   /** 初めての人向けの案内を閉じたか（v15） */
   guideDone?: boolean;
+  /** 常駐のAIチャットアドバイザー（v25）。APIキーはここに入れない（端末内の別の場所に保存） */
+  chat?: ChatSettings;
   /** v18：お気に入りの国・地域（ISO） */
   favCountries?: string[];
   /** v18：実在の国名に切り替えたことの注意を見た */

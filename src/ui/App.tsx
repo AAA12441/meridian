@@ -16,6 +16,7 @@ import { cls, elapsedLabel, gameDate, signedYen, tone, yen, shortYen, fitYen } f
 import { sfx } from './sfx';
 import { MuteButton, TitleScreen } from './components/audio';
 import { DecisionHost } from './components/Decision';
+import { ChatDock } from './chat/Dock';
 import { StartPicker, RealWorldNotice } from './components/SaveSlots';
 import { Dashboard } from './pages/Dashboard';
 import { AdvisorApp } from './pages/advisor';
@@ -422,6 +423,7 @@ export function App() {
       </div>
       <BottomNav />
       <Toasts />
+      <ChatDock />
       <DecisionHost />
       <StartPicker />
       {Dev && <Dev />}

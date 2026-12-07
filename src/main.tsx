@@ -6,6 +6,7 @@ import './styles/conv.css';
 import './styles/world.css';
 import './styles/funds.css';
 import './styles/dividends.css';
+import './styles/chat.css';
 import { App } from './ui/App';
 import { boot, ready } from './ui/store';
 import { startAudio } from './audio/bind';

@@ -32,7 +32,7 @@ const STYLE: Record<PersonaId, { stop: number; stopF: number; take: number; maxW
 
 interface Sig { F: number; fNotes: string[]; M: number; mNotes: string[] }
 /** 企業の中身の悪化（F）と、市場・業種など外の要因（M）を分けて数える */
-function signals(g: Game, sn: Snap, c: Company, tp: TradeState): Sig {
+export function signals(g: Game, sn: Snap, c: Company, tp: TradeState): Sig {
   const f: string[] = [], m: string[] = [], d = g.day, fl = tp.flags[c.id];
   if (c.status === 'distressed') f.push('経営危機に指定されている');
   if (c.growth < 0) f.push(`売上が年${pc(c.growth, 0)}で減っている`);
@@ -165,6 +165,30 @@ export function record(g: Game, tp: TradeState, pid: PersonaId, d: Draft, shadow
   tp.cd[key] = day;
   tp.props.unshift(p);
   // 古いものから消す（評価が終わったものだけ。成績の良し悪しでは選ばない）
+  if (tp.props.length > MAX_PROPS) { for (let i = tp.props.length - 1; i >= 0 && tp.props.length > MAX_PROPS; i--) if (evalDone(tp.props[i]) && !isOpen(tp.props[i])) tp.props.splice(i, 1); }
+  return p;
+}
+
+/** v25：チャットの相談から出た提案を記録する。同じ銘柄・同じ向きの受付中の提案があればそれを返す（同じ提案を増やさない）。
+ *  記録の形・追跡・成績の計算は担当者の提案と同じ（利益が出ても損失が出ても同じ基準で残る） */
+export const MAX_CHAT_OPEN = 8;
+export function recordChat(g: Game, tp: TradeState, pid: PersonaId, d: { t: 'stock' | 'fund'; cid: string; side: 'buy' | 'sell'; qty: number; reasons: string[]; risks: string[]; horizon?: number }, nextId: () => number): Proposal | null {
+  const ex = tp.props.find((p) => p.src === 'chat' && p.cid === d.cid && p.side === d.side && isOpen(p) && p.status !== 'partial');
+  if (ex) return ex;
+  if (tp.props.filter((p) => p.src === 'chat' && isOpen(p)).length >= MAX_CHAT_OPEN) return null;
+  const day = g.day, px0 = r3(priceOf(g, d) ?? 0);
+  if (!px0 || !(d.qty > 0)) return null;
+  const c = d.t === 'stock' ? g.company(d.cid) : null, f = d.t === 'fund' ? FUND_MAP[d.cid as FundId] : null;
+  if (!c && !f) return null;
+  const h = c ? g.s.holdings[c.id] : null, held = h?.shares ?? 0;
+  const pl0 = h && held > 0 ? Math.round(held * px0 - h.cost) : 0;
+  const kind: PropKind = d.side === 'buy' ? (held > 0 ? 'add' : 'buy') : pl0 < 0 ? 'stoploss' : d.qty >= held ? 'sellall' : pl0 > 0 ? 'takeprofit' : 'trim';
+  const p: Proposal = {
+    id: nextId(), persona: pid, src: 'chat', kind, side: d.side, t: d.t, cid: d.cid, name: c ? c.name : f!.short || f!.name, tk: c ? c.ticker : f!.ticker,
+    d: day, tick: g.s.tick, px0, idx0: r3(idxNow(g)), qty: d.qty, amt: Math.round(d.t === 'fund' ? d.qty : d.qty * px0), held0: held, avg0: h && held > 0 ? r3(h.cost / held) : 0, pl0,
+    horizon: d.horizon ?? 240, expire: day + 10, prio: 2, conf: 50, reasons: d.reasons.slice(0, 5), risks: d.risks.slice(0, 3), status: 'new', sd: day, exec: [], ev: {}, div: 0,
+  };
+  tp.props.unshift(p);
   if (tp.props.length > MAX_PROPS) { for (let i = tp.props.length - 1; i >= 0 && tp.props.length > MAX_PROPS; i--) if (evalDone(tp.props[i]) && !isOpen(tp.props[i])) tp.props.splice(i, 1); }
   return p;
 }
