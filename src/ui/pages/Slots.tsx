@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { FastForward, Minus, Plus, Square, Repeat } from 'lucide-preact';
 import {
-  JACKPOT_CONTRIBUTION, JACKPOT_FULL_BET, JACKPOT_SEED, LINE_BETS, PAYLINES, THEMES, THEME_MAP, computeRtp, estimateStats, jackpotPayout,
+  LINE_BETS, PAYLINES, THEMES, THEME_MAP, computeRtp, estimateStats,
   spinSlot, strips, windowAt, type SpinResult, type Sym, type ThemeDef,
 } from '../../casino/slots';
 import { randInt } from '../../engine/rng';
+import { JP_RATE_TOTAL, JP_TIERS, WHEEL_JP_FULL_BET, jpChance, jpRtp, playerSpinJp, wheelJp, type JpTier } from '../../engine/jackpot';
+import { CasinoToggles, JackpotBoard, JackpotCelebration } from '../components/Jackpot';
 import { game, navigate, rev, settings, toast } from '../store';
 import { CasinoHeader, GameHistory, SlotSymbol } from '../components/casino';
 import { cls, short, yen } from '../format';
@@ -68,7 +70,7 @@ function BonusWheel({ t, index, bet, onDone }: { t: ThemeDef; index: number; bet
               <path d="M0 -112 L-8 -96 L8 -96 Z" fill={pal.glow} />
             </svg>
           </div>
-          <p class="sub small" style={{ marginTop: 10 }}>賞金は総ベット（{yen(bet)}）× 倍率。JACKPOTは累積ジャックポットを獲得します。</p>
+          <p class="sub small" style={{ marginTop: 10 }}>賞金は総ベット（{yen(bet)}）× 倍率。JACKPOTは MINI ジャックポットの {Math.round(Math.min(1, bet / WHEEL_JP_FULL_BET) * 100)}%（総ベット÷{yen(WHEEL_JP_FULL_BET)}、上限は全額）を獲得します。</p>
         </div>
       </div>
     </div>
@@ -86,6 +88,11 @@ export function Slots({ theme: tid }: { theme?: string }) {
   const [banner, setBanner] = useState<{ amount: number; big: boolean; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [bonus, setBonus] = useState<{ index: number; bet: number; payout: number; jw: number } | null>(null);
+  /** v21：ジャックポット獲得の演出（種類・金額） */
+  const [celebrate, setCelebrate] = useState<{ tier: JpTier; amount: number } | null>(null);
+  const jpRef = useRef<{ tier: JpTier; amount: number } | null>(null);
+  /** v21：当選ラインを1本ずつ強調する（表示中のライン番号） */
+  const [lineIdx, setLineIdx] = useState(-1);
   const [auto, setAuto] = useState(0);
   const [coins, setCoins] = useState(0);
   const reelEls = useRef<(HTMLDivElement | null)[]>([]);
@@ -108,8 +115,19 @@ export function Slots({ theme: tid }: { theme?: string }) {
   const free = game.s.slotFree && game.s.slotFree.theme === t.id && game.s.slotFree.left > 0 ? game.s.slotFree : null;
   const otherFree = game.s.slotFree && game.s.slotFree.theme !== t.id && game.s.slotFree.left > 0 ? game.s.slotFree : null;
   const totalBet = (free ? free.lineBet : lineBet) * PAYLINES.length;
+  // v21：理論RTP。ジャックポットは3種類の長期平均（初期金額÷K＋積立割合）と、ボーナスホイールの MINI（MINI の時間平均 ＝ 初期金額＋積立割合×K で見積もる）
+  const jpMini = JP_TIERS[0];
+  const wheelJpRtp = (rtp.bonusRate * (t.wheel.filter((m) => m === 0).length / t.wheel.length) * (jpMini.seed + jpMini.rate * jpMini.k) * Math.min(1, totalBet / WHEEL_JP_FULL_BET)) / totalBet;
+  const rtpTotal = rtp.total - rtp.jackpot + jpRtp() + wheelJpRtp;
   sfx.theme = t.sound;
 
+  // v21：当選ラインが2本以上なら、結果を見せたあと1本ずつ順に強調する（画面を離れる・次のスピンで止める）
+  useEffect(() => {
+    if (!res || busy || anim || res.lineWins.length < 2 || settings.value.reduceMotion) { setLineIdx(-1); return; }
+    let i = -1;
+    const id = window.setInterval(() => { i++; setLineIdx(i); }, 1100);
+    return () => window.clearInterval(id);
+  }, [res, busy, anim]);
   // テーマ変更時はリールを初期化
   useEffect(() => { setGrid(st.map((s, i) => windowAt(s, (i * 7) % s.length))); setRes(null); setBanner(null); setAuto(0); }, [t.id]);
   // 画面を離れたら保留中の払い戻しを確定
@@ -126,8 +144,10 @@ export function Slots({ theme: tid }: { theme?: string }) {
     const big = payout >= r.totalBet * 20;
     // 実際に支払った額（フリースピンは0）。払い戻しが賭け金以下なら「勝ち」の演出はしない
     const cost = freeRef.current ? 0 : r.totalBet;
+    const x = r.totalBet > 0 ? payout / r.totalBet : 0;
+    if (jpRef.current) { setCelebrate(jpRef.current); jpRef.current = null; }
     if (payout > cost) {
-      setBanner({ amount: payout, big, label: jackpotWin > 0 ? 'JACKPOT' : big ? 'BIG WIN' : r.mult > 1 ? `FREE SPIN ×${r.mult}` : 'WIN' });
+      setBanner({ amount: payout, big, label: jackpotWin > 0 ? 'JACKPOT' : x >= 50 ? 'MEGA WIN' : big ? 'BIG WIN' : x >= 5 ? 'NICE WIN' : r.mult > 1 ? `FREE SPIN ×${r.mult}` : 'WIN' });
       sfx.play(big ? 'bigwin' : 'win');
       if (big && !settings.value.reduceMotion && !settings.value.noFlash) setCoins((c) => c + 1);
     } else if (payout > 0) {
@@ -163,24 +183,23 @@ export function Slots({ theme: tid }: { theme?: string }) {
     if (!fs) {
       if (!game.guard('slot', 200)) return;
       if (!game.casinoDebit(bet)) { sfx.play('error'); toast('現金が足りません。ベット額を下げてください', 'neg'); setAuto(0); return; }
-      s.jackpotPool += bet * JACKPOT_CONTRIBUTION;
     } else fs.left--;
+    // v21：有料スピンは賭け金の1%を3つのジャックポットへ積み立て、賭け金に比例した確率で抽選（資産・直近の損益では変わらない）
+    const jpDraw = fs ? null : playerSpinJp(s, bet, game.casinoRng);
     const r = spinSlot(t, lb, game.casinoRng, !!fs);
-    let jackpotWin = 0;
-    if (r.jackpot) {
-      jackpotWin = jackpotPayout(s.jackpotPool, bet);
-      s.jackpotPool = Math.max(JACKPOT_SEED, s.jackpotPool - jackpotWin);
-    }
+    const jpWheel = r.jackpot ? wheelJp(s, bet) : null;
+    const jackpotWin = (jpDraw?.amount ?? 0) + (jpWheel?.amount ?? 0);
+    jpRef.current = jpDraw ?? (jpWheel && jpWheel.amount > 0 ? jpWheel : null);
     const payout = r.payout + jackpotWin;
     if (fs) fs.won += payout;
     if (r.freeSpinsAwarded) {
       if (fs) fs.left += r.freeSpinsAwarded;
       else s.slotFree = { theme: t.id, left: r.freeSpinsAwarded, lineBet: lb, won: 0 };
     }
-    const detail = `${fs ? 'フリースピン・' : ''}${r.lineWins.length}ライン当選${r.scatters >= 3 ? `・スキャッター${r.scatters}個` : ''}${r.bonus ? '・ボーナス' : ''}${jackpotWin ? '・ジャックポット' : ''}`;
+    const detail = `${fs ? 'フリースピン・' : ''}${r.lineWins.length}ライン当選${r.scatters >= 3 ? `・スキャッター${r.scatters}個` : ''}${r.bonus ? '・ボーナス' : ''}${jpDraw ? `・${JP_TIERS.find((x) => x.id === jpDraw.tier)!.name}ジャックポット` : ''}${jpWheel ? '・ホイールのMINIジャックポット' : ''}`;
     pending.current = game.casinoPending(`slot:${t.name}`, fs ? 0 : bet, payout, detail, jackpotWin > 0);
     freeRef.current = !!fs;
-    setBusy(true); setRes(null); setBanner(null);
+    setBusy(true); setRes(null); setBanner(null); setLineIdx(-1);
     sfx.play('spin');
 
     const sv = settings.value;
@@ -237,7 +256,6 @@ export function Slots({ theme: tid }: { theme?: string }) {
   }, [res]);
 
   const pal = t.palette;
-  const jp = game.s.jackpotPool;
   const rules = (
     <div class="stack small">
       <p>5リール×3段・{PAYLINES.length}ライン固定。左端のリールから同じシンボルが3つ以上並ぶと配当になります（ライン賭け金×倍率）。各ラインは最も高い役だけを支払います。</p>
@@ -252,14 +270,18 @@ export function Slots({ theme: tid }: { theme?: string }) {
       <p><b>ワイルド</b>：スキャッターとボーナス以外のすべてのシンボルの代わりになります。<br />
         <b>スキャッター（{t.symbolNames.S}）</b>：どこに出ても3/4/5個で総ベット×{t.scatterPay.join('/')}倍、さらにフリースピン{t.freeSpins.join('/')}回（配当×{t.freeMult}、再獲得あり）。<br />
         <b>ボーナス（{t.symbolNames.B}）</b>：リール1・3・5に揃うとボーナスホイール（総ベット×{t.wheel.filter((m) => m > 0).join('・')}倍、またはJACKPOT）。<br />
-        <b>ジャックポット</b>：全テーマ共通の累積型。ベットの{(JACKPOT_CONTRIBUTION * 100).toFixed(0)}%が積み立てられ、総ベット{yen(JACKPOT_FULL_BET)}以上で満額、それ未満はベット額に比例した割合を獲得します。</p>
+        <b>プログレッシブジャックポット</b>：全テーマ共通の3種類（MINI・MAJOR・GRAND）。あなたとゲーム世界のほかの利用者の賭け金の一部（合計{(JP_RATE_TOTAL * 100).toFixed(1)}%）が積み立てられ、時間がたつと増えます。有料スピンのたびに、賭け金に比例した確率で抽選します（賭け金1円あたりの確率はあなたもほかの利用者も同じ。資産・直近の損益・景気では変わりません）。1回で当たるのは最も大きい1つだけで、当たった種類だけ初期金額に戻ります。</p>
+      <table class="t"><thead><tr><th>種類</th><th class="num">初期金額</th><th class="num">積立</th><th class="num">いまの総ベット{yen(totalBet)}での確率</th></tr></thead><tbody>
+        {JP_TIERS.map((j) => <tr><td>{j.name}</td><td class="num">{yen(j.seed)}</td><td class="num">{(j.rate * 100).toFixed(1)}%</td><td class="num">1/{Math.round(1 / jpChance(j.id, totalBet)).toLocaleString('ja-JP')}</td></tr>)}
+      </tbody></table>
       <table class="t"><tbody>
         <tr><td>ライン配当</td><td class="num">{(rtp.line * 100).toFixed(2)}%</td></tr>
         <tr><td>スキャッター配当</td><td class="num">{(rtp.scatter * 100).toFixed(2)}%</td></tr>
         <tr><td>フリースピン</td><td class="num">{(rtp.free * 100).toFixed(2)}%</td></tr>
         <tr><td>ボーナスホイール</td><td class="num">{(rtp.bonus * 100).toFixed(2)}%</td></tr>
-        <tr><td>ジャックポット（長期平均）</td><td class="num">{(rtp.jackpot * 100).toFixed(2)}%</td></tr>
-        <tr><td><b>理論RTP（合計）</b></td><td class="num"><b>{(rtp.total * 100).toFixed(2)}%</b></td></tr>
+        <tr><td>ジャックポット（長期平均・3種類）</td><td class="num">{(jpRtp() * 100).toFixed(2)}%</td></tr>
+        <tr><td>ホイールのMINI（目安・総ベット{yen(totalBet)}）</td><td class="num">{(wheelJpRtp * 100).toFixed(2)}%</td></tr>
+        <tr><td><b>理論RTP（合計・目安）</b></td><td class="num"><b>{(rtpTotal * 100).toFixed(2)}%</b></td></tr>
       </tbody></table>
       <p class="sub">RTPはリール配列から厳密に計算した値で、40万回のシミュレーションで一致を検証しています。フリースピン発生率 1/{Math.round(1 / rtp.freeTriggerRate)}回、ボーナス発生率 1/{Math.round(1 / rtp.bonusRate)}回、当選頻度 約{(ts.hitRate * 100).toFixed(1)}%。</p>
     </div>
@@ -267,7 +289,8 @@ export function Slots({ theme: tid }: { theme?: string }) {
 
   return (
     <div class="stack">
-      <CasinoHeader title="VIDEO SLOTS" sub={`${t.name}・${t.tagline}・RTP ${(rtp.total * 100).toFixed(2)}%・ボラティリティ ${t.volatility}`} rules={rules} />
+      <CasinoToggles />
+      <CasinoHeader title="VIDEO SLOTS" sub={`${t.name}・${t.tagline}・RTP ${(rtpTotal * 100).toFixed(2)}%・ボラティリティ ${t.volatility}`} rules={rules} />
       <div class="theme-tabs" role="tablist" aria-label="スロットのテーマ">
         {THEMES.map((x) => <button role="tab" aria-selected={x.id === t.id} class={cls('theme-tab', x.id === t.id && 'on')} disabled={busy} onClick={() => navigate(`/casino/slots/${x.id}`)}>{x.name}</button>)}
       </div>
@@ -278,20 +301,20 @@ export function Slots({ theme: tid }: { theme?: string }) {
             <div class="small" style={{ color: pal.low }}>{t.tagline}</div>
           </div>
           {free && <div class="tag gold" style={{ fontSize: 13, padding: '4px 10px' }}>フリースピン 残り{free.left}回・獲得 {yen(free.won)}</div>}
-          <div class="jackpot">
-            <div class="tiny" style={{ color: pal.low }}>累積ジャックポット</div>
-            <div class="v" style={{ color: pal.glow }}>{yen(jp)}</div>
-          </div>
         </div>
+        <JackpotBoard />
         <div class="reels">
           {grid.map((w, i) => <Reel t={t} index={i} window={w} spinning={anim ? anim[i] : null} onRef={(el) => (reelEls.current[i] = el)} winRows={winCells[i]} />)}
           {res && !anim && res.lineWins.length > 0 && (
             <svg class="paylines-svg" viewBox="0 0 500 300" preserveAspectRatio="none" aria-hidden="true">
-              {res.lineWins.slice(0, 8).map((w, k) => (
-                <polyline points={PAYLINES[w.line].slice(0, w.count).map((row, reel) => `${reel * 100 + 50},${row * 100 + 50}`).join(' ')} fill="none" stroke={[pal.glow, pal.accent, '#ffffff', pal.high[0], pal.high[1]][k % 5]} stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.75" vector-effect="non-scaling-stroke" />
+              {res.lineWins.slice(0, 8).map((w, k) => (lineIdx >= 0 && k !== lineIdx % Math.min(8, res.lineWins.length) ? null :
+                <polyline points={PAYLINES[w.line].slice(0, w.count).map((row, reel) => `${reel * 100 + 50},${row * 100 + 50}`).join(' ')} fill="none" stroke={[pal.glow, pal.accent, '#ffffff', pal.high[0], pal.high[1]][k % 5]} stroke-width={lineIdx >= 0 ? 6 : 4} stroke-linecap="round" stroke-linejoin="round" opacity={lineIdx >= 0 ? 0.95 : 0.75} vector-effect="non-scaling-stroke" />
               ))}
             </svg>
           )}
+          {res && !anim && lineIdx >= 0 && res.lineWins.length > 0 && (() => { const w = res.lineWins[lineIdx % Math.min(8, res.lineWins.length)]; return (
+            <div class="slot-line-tag" aria-live="polite">ライン{w.line + 1}：{t.symbolNames[w.sym]}×{w.count}　{yen(w.amount)}</div>
+          ); })()}
           {banner && (
             <div class="win-banner" style={{ ['--glow' as any]: pal.glow }}>
               <div class="t">{banner.label}</div>
@@ -337,7 +360,7 @@ export function Slots({ theme: tid }: { theme?: string }) {
           <div class="panel-head"><h2>このマシンについて</h2></div>
           <div class="panel-body">
             <dl class="dl" style={{ gridTemplateColumns: '1fr', margin: 0 }}>
-              <div><dt>理論RTP</dt><dd>{(rtp.total * 100).toFixed(2)}%</dd></div>
+              <div><dt>理論RTP（目安）</dt><dd>{(rtpTotal * 100).toFixed(2)}%</dd></div>
               <div><dt>ボラティリティ</dt><dd>{t.volatility}（標準偏差 {ts.sd.toFixed(2)}倍）</dd></div>
               <div><dt>当選頻度</dt><dd>約{(ts.hitRate * 100).toFixed(1)}%</dd></div>
               <div><dt>フリースピン発生率</dt><dd>1/{Math.round(1 / rtp.freeTriggerRate)}回</dd></div>
@@ -347,6 +370,7 @@ export function Slots({ theme: tid }: { theme?: string }) {
           </div>
         </section>
       </div>
+      {celebrate && <JackpotCelebration tier={celebrate.tier} amount={celebrate.amount} onClose={() => setCelebrate(null)} />}
       {bonus && res && (
         <BonusWheel t={t} index={bonus.index} bet={bonus.bet} onDone={() => {
           const b = bonus;

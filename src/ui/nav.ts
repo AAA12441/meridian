@@ -5,7 +5,7 @@ import {
   Spade, Club, Dice5, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart, Factory,
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
   Coins, Gem, Repeat, GitCompare, MessagesSquare, Globe, Map as MapIcon, ArrowLeftRight, ScrollText, FileBarChart, Rocket, HelpCircle, Bell,
-  Search, Receipt, Laptop, BookOpen, Award, Network, Ship, LayoutGrid, SlidersHorizontal, Shapes,
+  Search, Receipt, Laptop, BookOpen, Award, Network, Ship, LayoutGrid, SlidersHorizontal, Shapes, BarChart3,
 } from 'lucide-preact';
 
 export type SectionId = 'home' | 'invest' | 'biz' | 'world' | 'more';
@@ -76,6 +76,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/casino/dice', label: 'ダイス', icon: Dice5, sub: true },
     { path: '/casino/poker', label: 'ビデオポーカー', icon: Diamond, sub: true },
     { path: '/casino/hilo', label: 'ハイ＆ロー', icon: ArrowUpDown, sub: true },
+    { path: '/casino/stats', label: 'カジノの統計・履歴', icon: BarChart3, sub: true },
   ] },
   { id: 'misc', section: 'more', label: '記録・設定', items: [
     { path: '/achievements', label: '実績・称号', icon: Trophy },

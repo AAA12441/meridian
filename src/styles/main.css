@@ -1509,3 +1509,29 @@ html[data-theme='light'] .ts-panel { background: rgba(17, 24, 34, 0.7); }
 .logo-cell { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
 .logo-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
 .logo-list li { display: flex; gap: 10px; align-items: center; }
+
+/* v21：プログレッシブジャックポット */
+.jp-board { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 8px; }
+.jp-ctr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px 6px; border-radius: 10px; background: linear-gradient(180deg, rgba(0,0,0,.45), rgba(0,0,0,.25)); border: 1px solid rgba(240, 212, 143, .35); min-width: 0; }
+.jp-ctr .jp-name { font-family: Cinzel, serif; font-weight: 700; letter-spacing: .08em; font-size: 12px; }
+.jp-ctr .jp-val { font-size: clamp(15px, 4.2vw, 22px); font-weight: 700; color: #f6e7b8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.jp-ctr .jp-val small { font-size: .55em; margin-left: 2px; opacity: .8; }
+.jp-ctr.grand { border-color: rgba(255, 143, 177, .6); } .jp-ctr.grand .jp-name { color: #ff9fbd; }
+.jp-ctr.grand .jp-val { font-size: clamp(17px, 5vw, 26px); }
+.jp-ctr.major .jp-name { color: #f0d48f; } .jp-ctr.mini .jp-name { color: #9adfff; }
+@media (max-width: 420px) { .jp-board { grid-template-columns: 1fr 1fr; } .jp-ctr.grand { grid-column: 1 / -1; } }
+.slot-machine .jp-board { margin: 4px 0 10px; }
+.slot-line-tag { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); background: rgba(0,0,0,.78); color: #fff; padding: 3px 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; pointer-events: none; z-index: 3; }
+.jp-celebrate { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 45%, rgba(60, 40, 0, .85), rgba(0, 0, 0, .92)); overflow: hidden; }
+.jp-cel-box { position: relative; z-index: 1; text-align: center; color: #fff; display: flex; flex-direction: column; gap: 12px; align-items: center; padding: 24px; animation: jpPop .6s cubic-bezier(.2, 1.4, .4, 1) both; }
+.jp-cel-t { font-family: Cinzel, serif; font-weight: 700; font-size: clamp(26px, 8vw, 48px); letter-spacing: .06em; color: #f3d48a; text-shadow: 0 0 24px rgba(243, 212, 138, .7); }
+.jp-celebrate.grand .jp-cel-t { color: #ffb3c9; text-shadow: 0 0 28px rgba(255, 143, 177, .8); }
+.jp-cel-v { font-size: clamp(30px, 10vw, 64px); font-weight: 800; }
+.jp-rays { position: absolute; inset: -50%; background: repeating-conic-gradient(rgba(243, 212, 138, .14) 0 8deg, transparent 8deg 20deg); animation: jpSpin 14s linear infinite; }
+.jp-celebrate.calm .jp-cel-box { animation: none; }
+@keyframes jpPop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes jpSpin { to { transform: rotate(360deg); } }
+.reduce-motion .jp-rays, .reduce-motion .jp-cel-box { animation: none; }
+.casino-toggles .btn.on { border-color: var(--gold); }
+.casino-toggles { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) { .casino-toggles .btn { padding: 0 8px; font-size: 11px; min-height: 30px; } .casino-toggles { justify-content: flex-start; } }

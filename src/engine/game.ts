@@ -10,6 +10,7 @@ import { ACHIEVEMENTS } from './achievements';
 import { DAILY_BUY_SHARE, DAILY_SELL_SHARE, DAYS_PER_QUARTER, DAYS_PER_YEAR, TAX_RATE, DIFFICULTY, MAX_OWNERSHIP, RANKS, TRADE_UNIT, START_CASH, TICKS_PER_DAY, rankIndexFor } from './data';
 import { ConvSim, newConvState, type ConvHost } from './conv/sim';
 import { convOn } from './features';
+import { ensureJp, stepJp, type JpHost } from './jackpot';
 import {
   addMissingCompanies, bidAsk, isHome, limitBand, limitFree, createCompanies, dayOf, dayTime, initialEconomy, liquidity, marketCap, marketIndex,
   rollDay, stepFundamentals, stepPrices, warmup,
@@ -48,7 +49,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 25;
+export const SAVE_VERSION = 26;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -155,6 +156,16 @@ export class Game implements ConvHost {
     this.rng = new SeededRng(state.rngState);
     this.casinoRng = casinoRng;
     state.conv ??= newConvState();
+    ensureJp(state);
+    // v21：ゲーム別の累計がない旧セーブは、残っている履歴（最大500回）から作る
+    if (!state.cstats) {
+      state.cstats = {};
+      for (const r of state.casino ?? []) {
+        const gk = r.game.startsWith('slot:') ? 'slot' : r.game;
+        const cs = (state.cstats[gk] ??= { bet: 0, pay: 0, n: 0, max: 0 });
+        cs.bet += r.bet; cs.pay += r.payout; cs.n++; cs.max = Math.max(cs.max, r.payout - r.bet);
+      }
+    }
     state.ipos ??= [];
     state.delistedLog ??= [];
     bondState(state);
@@ -288,6 +299,20 @@ export class Game implements ConvHost {
     for (const p of [...state.pendingCasino]) this.casinoResolve(p.id, true);
     // v20.2：コンビニ経営の終了。店舗が残っているセーブは、通常の売却と同じ計算で全店を売って現金にする
     if (!convOn()) this.closeConvBusiness();
+  }
+
+  private jpHostCache: JpHost | null = null;
+  /** v21：ジャックポットの計算に渡す景気（国内の成長率・失業率・景況感・観光客・実質賃金） */
+  private jpHost(): JpHost {
+    const g = this;
+    return (this.jpHostCache ??= {
+      get s() { return g.s; },
+      econ: () => {
+        const wx = g.wx?.ready ? g.wx.country('mizuho') : null;
+        return { gdp: g.s.economy.gdp, unemp: wx?.unemp ?? 3, conf: wx?.conf ?? 50, tourism: wx?.tourism ?? 1, realWage: (g.s.conv.wageLevel || 1) / (g.s.conv.priceLevel || 1) };
+      },
+      news: (title, body, importance) => g.news(title, body, 'neu', importance),
+    });
   }
 
   /** v20.2：コンビニ経営を終了する（店舗の売却・加盟店の解消。会社にした店舗は会社の現金に入る）。2回目以降は何もしない */
@@ -1100,6 +1125,10 @@ export class Game implements ConvHost {
     st.maxWinStreak = Math.max(st.maxWinStreak, st.winStreak);
     st.maxLoseStreak = Math.max(st.maxLoseStreak, st.loseStreak);
     if (jackpot) st.jackpots++;
+    // v21：ゲーム別の累計（履歴は500件までなので、統計は別に積み上げる）
+    const gk = game.startsWith('slot:') ? 'slot' : game;
+    const cs = ((s.cstats ??= {})[gk] ??= { bet: 0, pay: 0, n: 0, max: 0 });
+    cs.bet += bet; cs.pay += payout; cs.n++; cs.max = Math.max(cs.max, payout - bet);
     s.casino.unshift({ id: s.nextId++, tick: s.tick, day: this.day, game, bet, payout, detail });
     if (s.casino.length > MAX_CASINO) s.casino.length = MAX_CASINO;
     if (!silent) this.afterChange(); else this.updateExtremes();
@@ -1177,6 +1206,8 @@ export class Game implements ConvHost {
     stepGold(gold, this.rng, s.economy, this.goldFair());
     this.processOrders();
     this.conv.tick();
+    // v21：スロットのジャックポット（NPCの利用者の積み立てと当選。時間が進むときだけ）
+    stepJp(this.jpHost());
     for (const x of this.exts()) x.stepTick();
     if (this.conv.visual) this.emit({ type: 'conv' });
     if (newDay) {

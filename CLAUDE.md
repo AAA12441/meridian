@@ -141,6 +141,14 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - イベントの追加：`src/engine/wx/flow/t_*.ts` に1件足す → `npx vitest run tests/flow_events.test.ts tests/wx_long.test.ts`。`fx.conv` は景気・物価・原材料・原油を通らない経路だけ
 - 長期の世界経済が従来の範囲に収まるよう、効果は `SEV_SCALE`（重要度ごとの係数）・`CAP`（1日の上限）・`BALANCE`（好材料と悪材料の釣り合い）で調整する。頻度（`FLOW_RATE`）とは別
 
+## カジノ・ジャックポットを変えるとき（v21）
+
+- ジャックポットは `src/engine/jackpot.ts`（`s.jp`）。3種類の初期額・積立率・定数Kは `JP_TIERS`。1回の当選確率は「賭け金÷K」で、プレイヤーとNPCで同じ。資産・損益・過去の結果で変えない
+- NPCは `stepJp`（`Game.step()` から1ティック1回、`last` で二重処理を防ぐ）。賭け金の合計を景気・失業率・賃金・観光客・時間帯から決める。乱数は独自の `s.jp.rs`（当たり・外れで使う数を変えない）。メイン・カジノの乱数を使わない
+- プレイヤーの抽選は `playerSpinJp`（`casinoRng`）。当たるのは一番高い種類の1つだけ。お金の動きは既存の `casinoSettle`（ledger）を通す
+- ゲームごとの成績は `s.cstats`（`casinoSettle` で更新）
+- 確認：`npx vitest run tests/jackpot.test.ts tests/integrity_random.test.ts`、ブラウザ `python3 scripts/e2e_casino_v21.py http://localhost:4173/`
+
 ## 起業・企業経営を変えるとき（v14）
 
 - 会社から個人へのお金は役員報酬（`exec`）・配当（`dividend`）・株式の売却（`firm`）だけ。必ず `host.pay`／`host.earn` を通す

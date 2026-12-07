@@ -35,6 +35,8 @@ export interface TableProps {
   result: number | null;
   wonKeys: Set<string> | null;        // 精算演出中：当選したベット
   zoom: number;
+  /** チップの半径（盤の座標）。スマホで盤を画面幅に縮めたときは大きくして金額を読めるようにする */
+  chipR?: number;
   vertical: boolean;                  // スマホ：0を上にした縦向き
   disabled: boolean;
   onMove: (s: Spot | null) => void;
@@ -128,7 +130,7 @@ export const BetTable = forwardRef<SVGSVGElement, TableProps>(function BetTable(
         const q = toView(v, pos.x, pos.y);
         const k = betKey(b);
         const state = p.wonKeys ? (p.wonKeys.has(k) ? 'won' : 'lost') : '';
-        return <g key={k} class={`rl-chip ${state}`} style={{ transformOrigin: `${q.x}px ${q.y}px` }}><ChipStack amount={b.amount} cx={q.x} cy={q.y} r={14} /></g>;
+        return <g key={k} class={`rl-chip ${state}`} style={{ transformOrigin: `${q.x}px ${q.y}px` }}><ChipStack amount={b.amount} cx={q.x} cy={q.y} r={p.chipR ?? 14} /></g>;
       })}
     </svg>
   );
