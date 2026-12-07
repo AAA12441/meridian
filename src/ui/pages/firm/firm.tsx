@@ -21,6 +21,7 @@ import { COUNTRY_MAP } from '../../../engine/wx/countries';
 import { AdviceBox } from '../../components/Advice';
 import { allStockRows } from '../../../engine/lco/view';
 import { flagEmoji } from '../../../engine/wx/world/registry';
+import { AssistMini, AssistPanel, Q } from './Assist';
 import { Bar, F, FirmMark, KV, ListChip, ManInput, Sec, StageChip, act, ask, pc, tn, yo } from './parts';
 
 const TABS = [
@@ -57,7 +58,7 @@ export function FirmPage({ id, tab }: { id: string; tab: string }) {
     case 'ma': page = <><MaTab f={f} /><IpoTab f={f} /></>; break;
     case 'policy': page = <PolicyTab f={f} />; break;
     case 'news': page = <NewsTab f={f} />; break;
-    default: page = <><AdviceBox ctx={{ kind: 'firm', id: f.id }} title="アドバイザーの提案（経営改善・資金調達）" /><OvTab f={f} /></>;
+    default: page = <><AssistPanel f={f} /><OvTab f={f} /></>;
   }
   const par = sim.parentOf(f);
   return (
@@ -69,12 +70,13 @@ export function FirmPage({ id, tab }: { id: string; tab: string }) {
           <h1>{f.name}</h1>
           <div class="fm-head-tags"><StageChip f={f} /><ListChip f={f} /><span class="tag">{FIRM_IND[f.ind].name}</span><span class="tag">格付け {f.rating}</span>{f.listing.cid && <a class="tag gold" href={hrefOf(`/stock/${f.listing.cid}`)}>銘柄ページ（{game.s.companies.find((c) => c.id === f.listing.cid)?.ticker}）</a>}</div>
         </div>
-        <div class="fm-head-v"><span class="l">企業価値{f.listing.status === 'listed' ? '（時価総額）' : '（推定）'}</span><b class="num">{yo(f.value)}</b></div>
+        <div class="fm-head-v"><span class="l">企業価値{f.listing.status === 'listed' ? '（時価総額）' : '（推定）'}<Q id="value" /></span><b class="num">{yo(f.value)}</b></div>
       </header>
       <nav class="wx-tabs fm-tabs" ref={ref} aria-label="会社の経営メニュー">
         {TABS.map((t) => { const on = (TAB_ALIAS[tab] ?? (TABS.some((x) => x.id === tab) ? tab : 'ov')) === t.id; return <a href={hrefOf(`/firm/${f.id}${t.id === 'ov' ? '' : `/${t.id}`}`)} class={cls(on && 'on')} aria-current={on ? 'page' : undefined}><t.icon />{t.label}{t.id === 'ov' && alerts > 0 && <span class="fm-dot">{alerts}</span>}</a>; })}
       </nav>
       {ended && <p class="fm-warn"><AlertTriangle />この会社は{f.state === 'bankrupt' ? '倒産' : f.state === 'liquidated' ? '清算' : f.state === 'sold' ? '売却' : f.state === 'merged' ? '合併' : '他社の傘下に'}しました（{f.ended !== undefined ? dayLabel(f.ended) : ''}）。記録だけを表示しています。</p>}
+      {tab !== 'ov' && TABS.some((t) => t.id === (TAB_ALIAS[tab] ?? tab)) && (TAB_ALIAS[tab] ?? tab) !== 'ov' && <AssistMini f={f} />}
       {page}
     </div>
   );
@@ -98,12 +100,12 @@ function OvTab({ f }: { f: Firm }) {
     <div class="fm-grid">
       <div class="kpis fm-kpis">
         <div class="kpi"><div class="label">売上高（年換算）</div><div class="value">{yo(m.rev)}</div><div class={cls('delta', tn(m.growth))}>{m.growth ? `前年比 ${pc(m.growth)}` : '　'}</div></div>
-        <div class="kpi"><div class="label">営業利益</div><div class={cls('value', tn(m.op))}>{yo(m.op)}</div><div class="delta sub">利益率 {pc(m.opMargin)}</div></div>
-        <div class="kpi"><div class="label">純利益</div><div class={cls('value', tn(m.net))}>{yo(m.net)}</div></div>
+        <div class="kpi"><div class="label">営業利益<Q id="op" /></div><div class={cls('value', tn(m.op))}>{yo(m.op)}</div><div class="delta sub">利益率 {pc(m.opMargin)}</div></div>
+        <div class="kpi"><div class="label">純利益<Q id="net" /></div><div class={cls('value', tn(m.net))}>{yo(m.net)}</div></div>
         <div class="kpi"><div class="label">現金</div><div class="value">{yo(f.cash)}</div>{f.ap > 0 && <div class="delta down">支払いの延滞 {yo(f.ap)}</div>}</div>
         <div class="kpi"><div class="label">有利子負債</div><div class="value">{yo(m.debt)}</div></div>
         <div class="kpi"><div class="label">従業員数</div><div class="value">{f.emp.toLocaleString()}人</div></div>
-        <div class="kpi"><div class="label">市場シェア（国内）</div><div class="value">{pc(sim.share(f), 2)}</div></div>
+        <div class="kpi"><div class="label">市場シェア（国内）<Q id="share" /></div><div class="value">{pc(sim.share(f), 2)}</div></div>
         <div class="kpi"><div class="label">信用格付け</div><div class="value">{f.rating}</div></div>
         <div class="kpi"><div class="label">あなたの持株比率</div><div class="value">{pc(sim.playerShares(f) / Math.max(1, f.shares))}</div><div class="delta sub">議決権 {pc(vp)}</div></div>
         <div class="kpi"><div class="label">支配の安定度</div><div class="value fm-ctl">{ctl.name}</div></div>
@@ -196,7 +198,7 @@ function FinTab({ f }: { f: Firm }) {
   const cf = per === 'month' ? p : t.p;
   return (
     <div class="fm-grid">
-      <Sec title="損益計算書" right={<div class="fm-seg">{(['ttm', 'year', 'month'] as const).map((x) => <button class={cls('btn sm', per === x && 'on')} onClick={() => setPer(x)}>{x === 'ttm' ? '直近12か月' : x === 'year' ? '前期（年）' : '前月'}</button>)}</div>}>
+      <Sec title={<>損益計算書<Q id="be" /></>} right={<div class="fm-seg">{(['ttm', 'year', 'month'] as const).map((x) => <button class={cls('btn sm', per === x && 'on')} onClick={() => setPer(x)}>{x === 'ttm' ? '直近12か月' : x === 'year' ? '前期（年）' : '前月'}</button>)}</div>}>
         {per === 'ttm' && t.days < YEAR && <p class="small sub">設立から{t.days}日のため、年換算しています。</p>}
         <PL p={p} k={k} />
       </Sec>
@@ -218,12 +220,12 @@ function FinTab({ f }: { f: Firm }) {
             <tr><th>資本金・資本剰余金</th><td class="num">{yo(f.paidIn)}</td></tr>
             <tr><th>利益剰余金</th><td class={cls('num', tn(f.retained))}>{yo(f.retained)}</td></tr>
             <tr class="sum"><th>純資産</th><td class={cls('num', tn(b.equity))}>{yo(b.equity)}</td></tr>
-            <tr><th>自己資本比率</th><td class="num">{pc(b.eqRatio)}</td></tr>
+            <tr><th>自己資本比率<Q id="eq" /></th><td class="num">{pc(b.eqRatio)}</td></tr>
           </tbody></table>
         </div>
         {b.equity < 0 && <p class="fm-warn small"><AlertTriangle />債務超過です（負債が資産を上回っています）。</p>}
       </Sec>
-      <Sec title={`キャッシュフロー（${per === 'month' ? '前月' : '直近12か月'}）`}>
+      <Sec title={<>{`キャッシュフロー（${per === 'month' ? '前月' : '直近12か月'}）`}<Q id="cf" /></>}>
         <KV rows={[
           ['営業キャッシュフロー', yo(opCf(cf)), tn(opCf(cf))],
           ['投資キャッシュフロー（設備投資）', yo(-cf.capex), tn(-cf.capex)],
@@ -234,7 +236,7 @@ function FinTab({ f }: { f: Firm }) {
       </Sec>
       <Sec title="財務指標">
         <KV rows={[
-          ['売上総利益率', pc(m.rev > 0 ? m.gross / m.rev : 0)], ['営業利益率', pc(m.opMargin)], ['自己資本利益率（ROE）', pc(m.roe)], ['総資産利益率（ROA）', pc(m.roa)],
+          ['売上総利益率', pc(m.rev > 0 ? m.gross / m.rev : 0)], ['営業利益率', pc(m.opMargin)], [<>自己資本利益率（ROE）<Q id="roe" /></>, pc(m.roe)], ['総資産利益率（ROA）', pc(m.roa)],
           ['EBITDA（営業利益＋減価償却）', yo(m.ebitda)], ['純有利子負債', yo(m.netDebt)], ['利息の支払い能力（営業利益÷支払利息）', m.cover >= 99 ? '借入なし' : `${m.cover.toFixed(1)}倍`],
           ['売上高成長率（前年比）', pc(m.growth)], ['研究開発費（年）', yo(m.rd)], ['設備投資（年）', yo(m.capex)],
         ]} />
@@ -459,7 +461,7 @@ function FundTab({ f }: { f: Firm }) {
         <KV rows={[['条件', bt.ok ? `発行できます（年${bt.rate.toFixed(2)}%・上限 約${yo(bt.cap)}）` : bt.why]]} />
         <button class="btn sm" disabled={dis(f) || !bt.ok} onClick={() => act(() => sim.issueBond(f, Math.max(10e8, Math.min(bt.cap, amt)), 5), '社債を発行しました')}>{yo(Math.max(10e8, Math.min(bt.cap, amt)))}の5年債を発行</button>
       </Sec>
-      <Sec title="株式による資金調達（増資）">
+      <Sec title={<>株式による資金調達（増資）<Q id="raise" /></>}>
         <div class="fm-chips">{(['angel', 'vc', 'third', 'player', 'public'] as const).map((k) => <button class={cls('chip', rk === k && 'on')} aria-pressed={rk === k} onClick={() => setRk(k)}>{RAISE_NAME[k]}</button>)}</div>
         {!ro.ok ? <p class="small fm-warn">{ro.why}</p> : (<>
           <div class="fm-form"><ManInput label="調達額" value={amt} onInput={setAmt} step={100} /></div>
@@ -561,7 +563,7 @@ function IpoTab({ f }: { f: Firm }) {
     const q = goPrivateQuote(sim, f, prem / 100);
     return (
       <div class="fm-grid">
-        <Sec title="上場の状況">
+        <Sec title={<>上場の状況<Q id="ipo" /></>}>
           <KV rows={[['市場', MARKET_NAME[f.listing.seg ?? 'growth']], ['証券コード', c?.ticker ?? '—'], ['株価', c ? `${Math.round(c.price).toLocaleString()}円` : '—'], ['時価総額', yo(f.value)], ['上場日', f.listing.day !== undefined ? dayLabel(f.listing.day) : '—'], ['上場維持基準', f.listing.warn !== undefined ? `未達（${dayLabel(f.listing.warn)}から。1年以内に改善が必要）` : '満たしています', f.listing.warn !== undefined ? 'down' : ''], ['自社株の売買', sim.mnpiBlocked(f) ? '制限中（重要事実の公表前）' : '可能']]} />
           {c && <a class="btn sm" href={hrefOf(`/stock/${c.id}`)}>銘柄のページを見る<ArrowRight /></a>}
         </Sec>
@@ -607,7 +609,7 @@ function IpoTab({ f }: { f: Firm }) {
   const cmp = compareListing(sim, f, seg);
   return (
     <div class="fm-grid">
-      <Sec title="上場審査の基準（目安）">
+      <Sec title={<>上場審査の基準（目安）<Q id="ipo" /></>}>
         <p class="small sub">基準は東京証券取引所の形式要件を参考にした値です（「ゲーム独自」と書いた項目はゲームの簡略化）。赤字でも成長性が高ければグロース市場に上場できます。</p>
         <div class="fm-crits">{(['growth', 'standard', 'prime'] as const).map((s) => <Crit f={f} seg={s} />)}</div>
       </Sec>

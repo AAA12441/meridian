@@ -3,6 +3,7 @@
 // - 会社のお金（f.cash）とプレイヤーの現金（s.cash）は別。会社からプレイヤーへは、役員報酬・配当・株式の売却だけで移る
 // - プレイヤーの現金が動くときは必ず host.pay / host.earn（取引履歴に同じ額を記録）
 // - 上場している会社のプレイヤー持分は株式市場の保有株（s.holdings）が正。総資産では非上場分だけを数える（二重に数えない）
+import { assistDay } from './assist';
 import { convLinked } from '../features';
 import { ENTRY_MAP, abroadFactors, type CountryCond, type EntryMode } from './abroad';
 import type { CalEvent } from '../calendar';
@@ -555,6 +556,8 @@ export class FirmSim implements Extension {
   stepDay(day: number) {
     const st = this.st;
     const ctx = this.h.ctx();
+    // v23：経営アシスト（金利の記録と、閉じた提案の期限切れの整理。会社があるときだけ。乱数は使わない）
+    if (st.firms.some((f) => f.state === 'active')) assistDay(this, day, ctx.rate);
     st.ipoMood = clamp(st.ipoMood * 0.97 + 0.03 * clamp(0.5 + ctx.senti * 0.4 + (ctx.gdp - 2) * 0.08 - (ctx.state === 'crisis' || ctx.state === 'recession' || ctx.state === 'bust' ? 0.25 : 0), 0, 1), 0, 1);
     for (const f of this.active()) {
       this.dayFirm(f, day, ctx);

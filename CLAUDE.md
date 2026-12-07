@@ -159,4 +159,5 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - 増資は `issueMath`、買収代金は買い手の会社の現金・借入・新株から。無からお金・株を作らない
 - プレイヤーの会社の銘柄（`c.pf`）は NPC の上場廃止・経営危機・配当の対象から外す。財務は `syncListed` で毎日同期
 - 業種は `industries.ts` に1行、イベントは `events.ts` に1件足せば増える（id は変えない）
+- 経営アシスト（v23）は `src/engine/firm/assist.ts`（`analyzeFirm`：乱数なし・会社の状態を変えない。設定と閉じた提案は `firm.assist`）。画面は `ui/pages/firm/Assist.tsx`（概要の上部の `AssistPanel`、ほかのタブの `AssistMini`、用語の `Q`）。提案を足すときは、実行できる条件（解放・現金）と向き（`dir`）・組（`group`）を必ず付ける（矛盾する提案を同時に出さない）。確認 `npx vitest run tests/firm_assist.test.ts`、ブラウザ `python3 scripts/e2e_firm_assist.py http://localhost:4173/`
 - 確認：`npx vitest run tests/firm_core.test.ts tests/integrity_random.test.ts`、長期 `FIRM_LONG=1 npx vitest run tests/firm_long.test.ts`（約20分）→ `docs/sim/firm_long.json`、ブラウザ `python3 scripts/e2e_firm.py http://localhost:4173/`

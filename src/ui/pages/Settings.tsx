@@ -1,3 +1,4 @@
+import { LevelSwitch } from './firm/Assist';
 import { useRef, useState } from 'preact/hooks';
 import { SPEEDS } from '../../engine/types';
 import { Download, HardDrive, RotateCcw, SlidersHorizontal, Upload, Volume2 } from 'lucide-preact';
@@ -92,6 +93,7 @@ export function SettingsPage() {
             <Row title="税金を計算する（特定口座・源泉徴収あり）" desc="株の売却益と配当に20.315%の税金がかかり、同じ年の損失と通算して還付されます"><Toggle checked={game.taxState().on} onChange={(v) => game.setTax(v)} label="税金を計算する" /></Row>
             <Row title="演出を軽減" desc="アニメーションを短く・控えめにします"><Toggle checked={s.reduceMotion} onChange={(v) => setSettings({ reduceMotion: v })} label="演出を軽減" /></Row>
             <Row title="演出をスキップ" desc="ルーレットやスロットの結果をすぐに表示します"><Toggle checked={s.skipAnimations} onChange={(v) => setSettings({ skipAnimations: v })} label="演出をスキップ" /></Row>
+            {game.firm && <Row title="経営アシスト（会社経営）" desc="詳細：初心者向けに次にやることと用語の解説まで／簡易：重要な提案だけ／オフ：提案・案内を出さない（セーブデータに保存）"><LevelSwitch /></Row>}
             <Row title="低負荷モード" desc="カジノの演出（カウンター・当選ラインの順番表示・コイン・ホイールの描画）を簡略にして、電池と処理を節約します"><Toggle checked={!!s.lowPower} onChange={(v) => setSettings({ lowPower: v })} label="低負荷モード" /></Row>
             <Row title="触覚フィードバック" desc="チップを置く・リールが止まる・当たりのときに軽く振動します（対応する端末・ブラウザだけ。iPhone は Safari の対応状況によって効かないことがあります）"><Toggle checked={s.haptics !== false} onChange={(v) => setSettings({ haptics: v })} label="触覚フィードバック" /></Row>
             <Row title="点滅を抑える" desc="価格のフラッシュ表示や当選時の点滅・コイン演出を止めます"><Toggle checked={s.noFlash} onChange={(v) => setSettings({ noFlash: v })} label="点滅を抑える" /></Row>
