@@ -11,6 +11,8 @@ import { DAILY_BUY_SHARE, DAILY_SELL_SHARE, DAYS_PER_QUARTER, DAYS_PER_YEAR, TAX
 import { ConvSim, newConvState, type ConvHost } from './conv/sim';
 import { convOn } from './features';
 import { ensureJp, stepJp, type JpHost } from './jackpot';
+import { ensureCw, stepCasinoWorld } from './casinoWorld';
+import { denyReason, ensureCPlay, onDebit, onSettle } from './casinoPlay';
 import {
   addMissingCompanies, bidAsk, isHome, limitBand, limitFree, createCompanies, dayOf, dayTime, initialEconomy, liquidity, marketCap, marketIndex,
   rollDay, stepFundamentals, stepPrices, warmup,
@@ -38,7 +40,7 @@ import { makeCompany, fairValue } from './market';
 import { cashProfit, setConvCommodityCost, setConvEventTraffic, setConvSkillLogi, setConvWorldFx } from './conv/sim';
 import { setEstateItDemand } from './estate/calc';
 import { wxOf } from './wx/registry';
-import { pushNews, randomNews, stepDistress, stepEarnings, stepEconomy, stepScheduled } from './news';
+import { pushNews, pushSideNews, randomNews, stepDistress, stepEarnings, stepEconomy, stepScheduled } from './news';
 import { CryptoRng, SeededRng, type Rng } from './rng';
 import type { Company, DelistReason, Difficulty, GameState, Ipo, OrderType, PendingOrder, Side, Stats } from './types';
 import { WorldEconomy, newWx } from './wx';
@@ -49,7 +51,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 26;
+export const SAVE_VERSION = 27;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -157,6 +159,9 @@ export class Game implements ConvHost {
     this.casinoRng = casinoRng;
     state.conv ??= newConvState();
     ensureJp(state);
+    // v22：カジノの世界（NPC）とプレイヤーの記録・自己制限
+    ensureCw(state);
+    ensureCPlay(state);
     // v21：ゲーム別の累計がない旧セーブは、残っている履歴（最大500回）から作る
     if (!state.cstats) {
       state.cstats = {};
@@ -301,6 +306,17 @@ export class Game implements ConvHost {
     if (!convOn()) this.closeConvBusiness();
   }
 
+  private cwHostCache: JpHost | null = null;
+  /** v22：カジノの世界。ニュースは s.nextId を進めない（ほかの処理の道筋を変えない） */
+  private cwHost(): JpHost {
+    const g = this;
+    const jh = this.jpHost();
+    return (this.cwHostCache ??= {
+      get s() { return g.s; },
+      econ: () => jh.econ(),
+      news: (title, body, importance) => { pushSideNews(g.s, { title, body, importance, tone: 'neu', sectors: [], companies: [], kind: 'macro' }, () => { const c = g.s.cw!; c.nid = (c.nid ?? 0) + 1; return c.nid; }); },
+    });
+  }
   private jpHostCache: JpHost | null = null;
   /** v21：ジャックポットの計算に渡す景気（国内の成長率・失業率・景況感・観光客・実質賃金） */
   private jpHost(): JpHost {
@@ -1077,10 +1093,23 @@ export class Game implements ConvHost {
 
   // ===== カジノ（共通ウォレット） =====
   /** 賭け金を引き落とす。残高不足なら false */
+  /** v22：直前の casinoDebit が断った理由（画面のメッセージ用） */
+  casinoDenied = '';
+  /** v22：決めた連続プレイ時間に達したか（画面の時計で判定。保存しない） */
+  casinoSessionOver = false;
+  /** v22：カジノの画面にいるか（カジノで過ごしたゲーム内時間を数える。保存しない） */
+  inCasino = false;
+  /** v22：賭けを受け付けない理由（自己制限）。なければ null */
+  casinoBlock(amount = 0): string | null { return denyReason(ensureCPlay(this.s), this.day, amount, this.casinoSessionOver); }
+
   casinoDebit(amount: number): boolean {
-    if (!(amount > 0) || !Number.isFinite(amount)) return false;
-    if (amount > this.s.cash + 1e-9) return false;
+    this.casinoDenied = '';
+    if (!(amount > 0) || !Number.isFinite(amount)) { this.casinoDenied = '賭け金が正しくありません'; return false; }
+    const block = this.casinoBlock(amount);
+    if (block) { this.casinoDenied = block; return false; }
+    if (amount > this.s.cash + 1e-9) { this.casinoDenied = `現金が足りません（あと${Math.ceil(amount - this.s.cash).toLocaleString('ja-JP')}円必要）`; return false; }
     this.s.cash -= amount;
+    onDebit(ensureCPlay(this.s), this.day, amount);
     // 画面の更新は、呼び出し側が続けて保留記録（casinoPending）を登録したあとに行う。
     // 以前はここで即座に通知していたため、全額を賭けた瞬間に「資金が尽きました」が出ることがあった
     queueMicrotask(() => this.afterChange());
@@ -1126,9 +1155,10 @@ export class Game implements ConvHost {
     st.maxLoseStreak = Math.max(st.maxLoseStreak, st.loseStreak);
     if (jackpot) st.jackpots++;
     // v21：ゲーム別の累計（履歴は500件までなので、統計は別に積み上げる）
-    const gk = game.startsWith('slot:') ? 'slot' : game;
+    const gk = game.startsWith('slot:') ? 'slot' : game.startsWith('classic:') ? 'classic' : game;
     const cs = ((s.cstats ??= {})[gk] ??= { bet: 0, pay: 0, n: 0, max: 0 });
     cs.bet += bet; cs.pay += payout; cs.n++; cs.max = Math.max(cs.max, payout - bet);
+    onSettle(ensureCPlay(s), this.day, bet, payout);
     s.casino.unshift({ id: s.nextId++, tick: s.tick, day: this.day, game, bet, payout, detail });
     if (s.casino.length > MAX_CASINO) s.casino.length = MAX_CASINO;
     if (!silent) this.afterChange(); else this.updateExtremes();
@@ -1208,6 +1238,9 @@ export class Game implements ConvHost {
     this.conv.tick();
     // v21：スロットのジャックポット（NPCの利用者の積み立てと当選。時間が進むときだけ）
     stepJp(this.jpHost());
+    // v22：ゲーム世界のカジノ（利用者・売上・高額当選。プレイヤーのお金は動かさない）
+    stepCasinoWorld(this.cwHost());
+    if (this.inCasino) ensureCPlay(s).ticks++;
     for (const x of this.exts()) x.stepTick();
     if (this.conv.visual) this.emit({ type: 'conv' });
     if (newDay) {

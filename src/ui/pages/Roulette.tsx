@@ -6,7 +6,9 @@ import {
   type Announced, type InsideKind, type RouletteBet,
 } from '../../casino/roulette';
 import { game, rev, settings, toast } from '../store';
-import { CasinoHeader } from '../components/casino';
+import { CasinoHeader, TableSelect, casinoBet, useTable } from '../components/casino';
+import { TABLE_MAP, checkSpots } from '../../casino/tables';
+import { haptic } from '../haptics';
 import { CasinoToggles } from '../components/Jackpot';
 import { Wheel, type WheelHandle, type WheelView, type SpinMode } from '../components/roulette/Wheel';
 import { BetTable, svgHit } from '../components/roulette/Table';
@@ -70,6 +72,10 @@ export function Roulette() {
   const [bets, setBetsRaw] = useState<RouletteBet[]>(draft);
   const [undo, setUndo] = useState<RouletteBet[][]>([]);
   const [chip, setChip] = useState(1000);
+  // v22：テーブル（一般・ハイリミット・VIP）の最低・最高賭け金
+  const [table, setTableRaw] = useTable('roulette');
+  useEffect(() => { setChip((c) => Math.min(table.max, Math.max(table.min, c))); }, [table.id]);
+  const overLimit = (list: RouletteBet[]) => { const e = checkSpots(table, list.map((b) => b.amount)); if (e) { sfx.play('error'); haptic('error'); toast(e, 'neg'); } return !!e; };
   const [custom, setCustom] = useState('');
   const [tab, setTab] = useState<Tab>('table');
   const [zoom, setZoom] = useState(1);
@@ -124,7 +130,7 @@ export function Roulette() {
       setPhase('paid');
       setSpinning(false);
       const net = p.payout - p.total;
-      if (net > 0) sfx.play(net >= p.total * 10 ? 'bigwin' : 'win'); else if (p.payout > 0) playSfx('cs.return'); else sfx.play('lose');
+      if (net > 0) { sfx.play(net >= p.total * 10 ? 'bigwin' : 'win'); haptic(net >= p.total * 10 ? 'big' : 'win'); } else if (p.payout > 0) playSfx('cs.return'); else sfx.play('lose');
       if (p.payout > 0) playSfx('cs.chips');
       setSettle(new Set(p.bets.filter((b) => wins(b, p.n)).map(betKey)));
       setCam(false);
@@ -139,9 +145,11 @@ export function Roulette() {
     const need = sum(add);
     const base = settle ? [] : bets;
     if (sum(base) + need > cash) { sfx.play('error'); toast(`現金が足りません（あと${yen(sum(base) + need - cash)}必要）`, 'neg'); return false; }
-    sfx.play('chip');
+    const merged = merge(base, add);
+    if (overLimit(merged)) return false;
+    sfx.play('chip'); haptic('chip');
     setUndo([...undo, base]);
-    setBets(merge(base, add));
+    setBets(merged);
     setSettle(null);
     setResult(null);
     setPhase('open');
@@ -158,6 +166,7 @@ export function Roulette() {
     if (!(v > 0)) { removeKey(k); return; }
     const next = bets.map((b) => (betKey(b) === k ? { ...b, amount: v } : b));
     if (sum(next) > cash) { toast('現金を超えるベットはできません', 'neg'); setBetsRaw([...bets]); return; }
+    if (overLimit(next)) { setBetsRaw([...bets]); return; }
     setUndo([...undo, bets]); setBets(next);
   };
   const doUndo = () => { if (spinning || !undo.length) return; setNearby(null); setBets(undo[undo.length - 1]); setUndo(undo.slice(0, -1)); sfx.play('click'); };
@@ -165,12 +174,14 @@ export function Roulette() {
   const rebet = () => {
     if (spinning || !lastRound.length) return;
     if (sum(lastRound) > cash) { toast('前回と同じベットをするには現金が足りません', 'neg'); return; }
+    if (overLimit(lastRound)) return;
     setUndo([...undo, bets]); setBets(lastRound.map((b) => ({ ...b }))); setResult(null); setSettle(null); sfx.play('chip');
   };
   const scale = (f: number) => {
     if (spinning || !bets.length) return;
     const next = bets.map((b) => ({ ...b, amount: Math.floor((b.amount * f) / 100) * 100 })).filter((b) => b.amount > 0);
     if (sum(next) > cash) { toast(`2倍にするには現金が${yen(sum(next) - cash)}不足しています`, 'neg'); return; }
+    if (overLimit(next)) return;
     setUndo([...undo, bets]); setBets(next); sfx.play('chip');
   };
 
@@ -208,6 +219,7 @@ export function Roulette() {
     const prev = undo[undo.length - 1];
     const next = merge(prev, spotBets(a));
     if (sum(next) > cash) { toast('現金が足りません', 'neg'); return; }
+    if (overLimit(next)) return;
     setBets(next); setNearby({ ...nearby, key: betKey(a) }); sfx.play('chip');
   };
   const onTableRemove = (s: Spot) => removeKey(betKey(s));
@@ -246,7 +258,8 @@ export function Roulette() {
     if (!game.guard('roulette', 400)) return;
     const list = bets.map((b) => ({ ...b, numbers: [...b.numbers] }));
     if (sum(list) > game.s.cash) { toast('現金が足りません', 'neg'); return; }
-    if (!game.casinoDebit(sum(list))) { sfx.play('error'); toast('現金が足りません', 'neg'); return; }
+    if (overLimit(list)) return;
+    if (!casinoBet(sum(list))) { return; }
     const n = spin(game.casinoRng);
     const payout = payoutFor(list, n);
     const straightHit = list.some((b) => b.kind === 'straight' && wins(b, n));
@@ -329,7 +342,7 @@ export function Roulette() {
           <div class="rl2-stage">
             <div class="rl2-wheelcol">
               <div class={cls('rl2-wheel', cam && 'cam')} ref={wheelBox}>
-                <div class={cls('wheel-wrap', view)}><Wheel ref={wheel} view={view} lite={lite} /></div>
+                <div class={cls('wheel-wrap', view)}><Wheel ref={wheel} view={view} lite={lite || !!settings.value.lowPower} /></div>
                 <div class="rl-wheel-tools">
                   <button class={cls('btn sm', lite && 'on')} aria-pressed={lite} title="解像度を下げ、待機中は盤を止めて描画します" onClick={() => { setLite(!lite); savePref('rl.lite', lite ? '0' : '1'); }}><Feather />軽量表示{lite ? '：オン' : ''}</button>
                 </div>
@@ -458,8 +471,9 @@ export function Roulette() {
                     <button class="chip" onClick={() => setNearby(null)}>このまま</button>
                   </div>
                 )}
+                <TableSelect table={table} onChange={(x) => { if (bets.length) { toast('テーブルを変えるときは、置いたチップを先に片付けてください', 'neu'); return; } setTableRaw(x); setChip((c) => Math.min(TABLE_MAP[x].max, Math.max(TABLE_MAP[x].min, c))); }} disabled={busy} />
                 <div class="rl-tray" role="group" aria-label="チップの額（ドラッグでテーブルに置けます）">
-                  {RL_CHIPS.map((v) => <ChipButton v={v} on={chip === v} disabled={v > cash || busy} onPick={() => { setChip(v); sfx.play('chip'); }} onDragStart={(e) => startDrag(e, v)} />)}
+                  {RL_CHIPS.filter((v) => v >= table.min && v <= table.max).map((v) => <ChipButton v={v} on={chip === v} disabled={v > cash || busy} onPick={() => { setChip(v); sfx.play('chip'); }} onDragStart={(e) => startDrag(e, v)} />)}
                   <div class="rl-custom">
                     <input class="input num" inputMode="numeric" placeholder="カスタム" value={custom} aria-label="カスタム金額"
                       onInput={(e) => setCustom((e.target as HTMLInputElement).value.replace(/[^\d]/g, ''))} />

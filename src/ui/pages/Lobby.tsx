@@ -1,127 +1,180 @@
+// v22：カジノロビー（iPhone の縦画面を優先：2列のゲームカード・種類の切り替え・今日のカジノの様子）
+import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
+import { BarChart3, Users } from 'lucide-preact';
 import { THEMES, computeRtp } from '../../casino/slots';
+import { CLASSICS, computeClassic } from '../../casino/classic';
 import { ROULETTE_RTP } from '../../casino/roulette';
 import { HILO_EDGE, VP_RTP } from '../../casino/poker';
+import { GAME_LIMITS, TABLE_MAP } from '../../casino/tables';
 import { game, navigate, rev } from '../store';
-import { SlotSymbol } from '../components/casino';
-import { cls, signedYen, tone, yen, dayLabel } from '../format';
+import { SlotSymbol, RollingYen } from '../components/casino';
+import { ClassicSymbol } from '../components/ClassicSymbols';
+import { cls, dayLabel, tone, yen } from '../format';
 import { JackpotBoard } from '../components/Jackpot';
 import { JP_MAP, jpRtp } from '../../engine/jackpot';
+import { cwNowTotal, ensureCw, type CwGame } from '../../engine/casinoWorld';
 
 function RouletteArt() {
   const n = 37;
   return (
-    <svg viewBox="-60 -60 120 120" width="110" height="110" aria-hidden="true">
-      <circle r="58" fill="#3a2410" stroke="#d1a954" />
+    <svg viewBox="-60 -60 120 120" width="96" height="96" aria-hidden="true">
+      <defs><radialGradient id="lb-wood" cx=".5" cy=".5" r=".5"><stop offset=".7" stop-color="#5a3517" /><stop offset="1" stop-color="#2a170a" /></radialGradient></defs>
+      <circle r="58" fill="url(#lb-wood)" stroke="#c9a24f" stroke-width="1.5" />
       {Array.from({ length: n }, (_, i) => {
         const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
-        return <path d={`M${Math.cos(a0) * 52} ${Math.sin(a0) * 52} A52 52 0 0 1 ${Math.cos(a1) * 52} ${Math.sin(a1) * 52} L${Math.cos(a1) * 34} ${Math.sin(a1) * 34} A34 34 0 0 0 ${Math.cos(a0) * 34} ${Math.sin(a0) * 34} Z`} fill={i === 0 ? '#0d6b45' : i % 2 ? '#a8242f' : '#14191f'} stroke="rgba(209,169,84,.5)" stroke-width=".4" />;
+        return <path d={`M${Math.cos(a0) * 50} ${Math.sin(a0) * 50} A50 50 0 0 1 ${Math.cos(a1) * 50} ${Math.sin(a1) * 50} L${Math.cos(a1) * 34} ${Math.sin(a1) * 34} A34 34 0 0 0 ${Math.cos(a0) * 34} ${Math.sin(a0) * 34} Z`} fill={i === 0 ? '#0d6b45' : i % 2 ? '#a8242f' : '#14191f'} stroke="rgba(201,162,79,.55)" stroke-width=".4" />;
       })}
-      <circle r="30" fill="#2a1a0a" stroke="#d1a954" stroke-width=".6" />
-      <circle cx="0" cy="-43" r="3.2" fill="#fff" />
+      <circle r="30" fill="#2a1a0a" stroke="#c9a24f" stroke-width=".8" />
+      <path d="M0 -26 L4 0 L0 26 L-4 0Z M-26 0 L0 4 L26 0 L0 -4Z" fill="#c9a24f" />
+      <circle cx="0" cy="-42" r="3.4" fill="#f4f1ea" />
     </svg>
   );
 }
 
-function CardsArt({ a, b }: { a: string; b: string }) {
+function Card({ v, s, x, y, r }: { v: string; s: string; x: number; y: number; r: number }) {
+  const red = s === '♥' || s === '♦';
   return (
-    <svg viewBox="0 0 140 100" width="140" height="100" aria-hidden="true">
-      <g transform="rotate(-10 50 60)"><rect x="28" y="14" width="52" height="74" rx="5" fill="#f6f2e8" /><text x="54" y="60" text-anchor="middle" font-size="26" fill="#14181f">{a}</text></g>
-      <g transform="rotate(8 90 60)"><rect x="66" y="12" width="52" height="74" rx="5" fill="#f6f2e8" /><text x="92" y="58" text-anchor="middle" font-size="26" fill="#b3202c">{b}</text></g>
-    </svg>
+    <g transform={`rotate(${r} ${x + 24} ${y + 34})`}>
+      <rect x={x} y={y} width="48" height="68" rx="5" fill="#f7f3ea" stroke="#d8cfb8" />
+      <text x={x + 6} y={y + 15} font-size="12" font-weight="700" fill={red ? '#b3202c' : '#14181f'}>{v}</text>
+      <text x={x + 24} y={y + 46} text-anchor="middle" font-size="24" fill={red ? '#b3202c' : '#14181f'}>{s}</text>
+    </g>
   );
 }
+const CardsArt = ({ a, b }: { a: [string, string]; b: [string, string] }) => (
+  <svg viewBox="0 0 130 96" width="120" height="88" aria-hidden="true"><Card v={a[0]} s={a[1]} x={22} y={14} r={-10} /><Card v={b[0]} s={b[1]} x={58} y={12} r={8} /></svg>
+);
+const DiceArt = () => (
+  <svg viewBox="0 0 120 96" width="110" height="88" aria-hidden="true">
+    <g transform="rotate(-12 42 50)"><rect x="18" y="26" width="48" height="48" rx="9" fill="#f7f3ea" stroke="#d8cfb8" />{[[30, 38], [54, 38], [42, 50], [30, 62], [54, 62]].map(([x, y]) => <circle cx={x} cy={y} r="4.2" fill="#14181f" />)}</g>
+    <g transform="rotate(14 82 46)"><rect x="60" y="20" width="44" height="44" rx="8" fill="#b3202c" />{[[72, 32], [92, 52]].map(([x, y]) => <circle cx={x} cy={y} r="4" fill="#f7f3ea" />)}</g>
+  </svg>
+);
+
+interface GameCard {
+  path: string; name: string; kind: 'table' | 'slot'; art: ComponentChildren; bg: string;
+  min: number; max: number; rtp: number; vol: string; rule: string; npc: number; jackpot?: boolean; badge?: string;
+}
+
+const short = (v: number) => (v >= 1e8 ? `${(Math.round(v / 1e6) / 100).toLocaleString('ja-JP')}億` : v >= 1e4 ? `${Math.round(v / 1e4).toLocaleString('ja-JP')}万` : Math.round(v).toLocaleString('ja-JP')) + '円';
 
 export function Lobby() {
   rev.value;
-  const st = game.s.stats;
-  const winRate = st.casinoRounds ? st.casinoWins / st.casinoRounds : 0;
-  const lastNpc = game.s.jp?.wins[0];
-  const games = [
-    { path: '/casino/roulette', name: 'EUROPEAN ROULETTE', art: <RouletteArt />, rtp: ROULETTE_RTP, vol: '可変', min: 100, desc: 'シングルゼロ。ストレートから赤黒まで複数箇所に賭けられます', bg: 'radial-gradient(circle at 50% 120%, #1f4a35, #0d1f17)' },
-    { path: '/casino/blackjack', name: 'BLACKJACK', art: <CardsArt a="A♠" b="K♥" />, rtp: 0.995, vol: '低', min: 100, desc: '基本戦略で還元率が最も高いゲーム。ヒント表示あり', bg: 'radial-gradient(circle at 50% 120%, #1f4a35, #0d1f17)' },
-    { path: '/casino/baccarat', name: 'BACCARAT', art: <CardsArt a="9♣" b="8♦" />, rtp: 0.9894, vol: '低', min: 100, desc: 'プレイヤーかバンカーか。シンプルで高還元', bg: 'radial-gradient(circle at 50% 120%, #3a1d22, #160b0d)' },
-    { path: '/casino/dice', name: 'DICE', art: <svg viewBox="0 0 100 100" width="90" height="90" aria-hidden="true"><rect x="14" y="14" width="72" height="72" rx="12" fill="#f6f2e8" />{[[34, 34], [66, 34], [50, 50], [34, 66], [66, 66]].map(([x, y]) => <circle cx={x} cy={y} r="6" fill="#14181f" />)}</svg>, rtp: 0.99, vol: '自由', min: 100, desc: '当選確率を2〜98%で調整。リスクを自分で決められます', bg: 'radial-gradient(circle at 50% 120%, #22324d, #0b111c)' },
-    { path: '/casino/poker', name: 'VIDEO POKER', art: <CardsArt a="A♥" b="K♥" />, rtp: VP_RTP, vol: '中', min: 100, desc: 'ジャックス・オア・ベター。残すカードを選んで役を作ります', bg: 'radial-gradient(circle at 50% 120%, #1c2f5a, #0a1022)' },
-    { path: '/casino/hilo', name: 'HIGH & LOW', art: <CardsArt a="7♣" b="Q♦" />, rtp: 1 - HILO_EDGE, vol: '自由', min: 100, desc: '次のカードは大きいか小さいか。当てるほど倍率が伸び、好きな時に受け取れます', bg: 'radial-gradient(circle at 50% 120%, #4a2a12, #1a0d05)' },
+  const s = game.s;
+  const st = s.stats;
+  const cw = ensureCw(s);
+  const [tab, setTab] = useState<'all' | 'table' | 'slot'>(() => { try { return (localStorage.getItem('casino.lobby.tab') as 'all') || 'all'; } catch { return 'all'; } });
+  const pickTab = (t: typeof tab) => { setTab(t); try { localStorage.setItem('casino.lobby.tab', t); } catch { /* noop */ } };
+  const now = (g: CwGame, share = 1) => Math.max(0, Math.round(cw.now[g] * share));
+  const vip = TABLE_MAP.vip;
+  const games: GameCard[] = [
+    { path: '/casino/roulette', name: 'ルーレット', kind: 'table', art: <RouletteArt />, bg: 'felt', min: 100, max: vip.max, rtp: ROULETTE_RTP, vol: '賭け方しだい', rule: 'シングルゼロ。37個のポケットのどこに入るかを当てる。1点賭けは36倍', npc: now('roulette') },
+    { path: '/casino/blackjack', name: 'ブラックジャック', kind: 'table', art: <CardsArt a={['A', '♠']} b={['K', '♥']} />, bg: 'felt', min: 100, max: vip.max, rtp: 0.995, vol: '低', rule: '21を超えずにディーラーより21に近づける。基本戦略のヒントあり', npc: now('blackjack') },
+    { path: '/casino/baccarat', name: 'バカラ', kind: 'table', art: <CardsArt a={['9', '♣']} b={['8', '♦']} />, bg: 'wine', min: 100, max: vip.max, rtp: 0.9894, vol: '低', rule: 'プレイヤーとバンカーのどちらが9に近いかを当てる', npc: now('baccarat') },
+    { path: '/casino/dice', name: 'ダイス', kind: 'table', art: <DiceArt />, bg: 'navy', min: 100, max: GAME_LIMITS.dice.max, rtp: 0.99, vol: '自分で決める', rule: '当選確率を2〜98%から選び、出目が範囲に入れば当たり', npc: now('dice') },
+    { path: '/casino/poker', name: 'ビデオポーカー', kind: 'table', art: <CardsArt a={['A', '♥']} b={['K', '♥']} />, bg: 'navy', min: 100, max: GAME_LIMITS.poker.max, rtp: VP_RTP, vol: '中', rule: 'ジャックス・オア・ベター。残すカードを選んで役を作る', npc: now('poker') },
+    { path: '/casino/hilo', name: 'ハイ＆ロー', kind: 'table', art: <CardsArt a={['7', '♣']} b={['Q', '♦']} />, bg: 'wood', min: 100, max: GAME_LIMITS.hilo.max, rtp: 1 - HILO_EDGE, vol: '自分で決める', rule: '次のカードが大きいか小さいか。当てるほど倍率が伸びる', npc: now('hilo') },
+    ...CLASSICS.map((m, i): GameCard => {
+      const c = computeClassic(m);
+      return {
+        path: `/casino/classic/${m.id}`, name: m.name, kind: 'slot', badge: m.kind === 'クラシック' ? '3リール' : `3リール・${m.kind}`, bg: 'classic',
+        art: <div class="lb-syms">{(m.id === 'fruit' ? ['CH', 'S7', 'ML'] : m.id === 'goldrush' ? ['GB', 'W', 'DI'] : ['B3', 'S7', 'B2'] as const).map((x) => <div class="lb-sym"><ClassicSymbol s={x as never} /></div>)}</div>,
+        min: 50, max: GAME_LIMITS.classic.max, rtp: c.rtp, vol: m.volatility, rule: `3リール・5ライン。${m.tagline}`, npc: now('classic', [0.45, 0.35, 0.2][i]),
+      };
+    }),
+    ...THEMES.map((t, i): GameCard => {
+      const r = computeRtp(t);
+      return {
+        path: `/casino/slots/${t.id}`, name: t.name, kind: 'slot', badge: 'プログレッシブ', jackpot: true, bg: `theme:${t.id}`,
+        art: <div class="lb-syms">{(['H1', 'W', 'H2'] as const).map((x) => <div class="lb-sym"><SlotSymbol t={t} s={x} /></div>)}</div>,
+        min: 100, max: GAME_LIMITS.slot.max, rtp: r.total - r.jackpot + jpRtp(), vol: t.volatility, rule: `5リール・20ライン・フリースピン×${t.freeMult}。${t.tagline}`, npc: now('slot', [0.28, 0.22, 0.17, 0.18, 0.15][i]),
+      };
+    }),
   ];
+  const shown = games.filter((g) => tab === 'all' || g.kind === tab);
+  const latest = cw.recent[0];
+  const lastJp = s.jp?.wins[0];
+  const todayProfit = cw.today.sales - cw.today.payout;
+  const yday = cw.days[cw.days.length - 1];
+  const themeBg = (bg: string) => {
+    if (bg.startsWith('theme:')) { const t = THEMES.find((x) => x.id === bg.slice(6))!; return `radial-gradient(circle at 50% 130%, ${t.palette.accent}55, ${t.palette.bg})`; }
+    return undefined;
+  };
+
   return (
-    <div class="stack">
-      <div class="casino-head">
+    <div class="stack lobby-v22">
+      <div class="casino-head lobby-head">
         <div>
           <h1>MERIDIAN CASINO</h1>
-          <p>株式市場と同じ財布で遊べます。カジノにいる間も市場は動き続けます</p>
+          <p>株式市場と同じ財布で遊べます（ゲーム内の仮想のお金だけ）。カジノにいる間も市場は動き続けます</p>
         </div>
-        <div class="row wrap" style={{ gap: 22 }}>
-          <div class="right"><div class="tiny sub">使える現金</div><div class="num" style={{ fontSize: 18 }}>{yen(game.s.cash)}</div></div>
-          <div class="right"><div class="tiny sub">カジノ損益</div><div class={cls('num', tone(st.casinoNet))} style={{ fontSize: 18 }}>{signedYen(st.casinoNet)}</div></div>
-          <button class="btn sm" onClick={() => navigate('/casino/stats')}>統計・履歴</button>
+        <div class="lb-wallet">
+          <div><div class="tiny sub">使える現金</div><div class="num lb-big"><RollingYen value={s.cash} /></div></div>
+          <div><div class="tiny sub">カジノの累計損益</div><div class={cls('num lb-big', tone(st.casinoNet))}><RollingYen value={st.casinoNet} signed /></div></div>
+          <button class="btn sm" onClick={() => navigate('/casino/stats')}><BarChart3 />統計・履歴・上限</button>
         </div>
       </div>
-      <JackpotBoard />
-      {lastNpc && <p class="small sub" style={{ margin: 0 }}>最近の当選：{JP_MAP[lastNpc.tier].name} {yen(lastNpc.amount)}（{lastNpc.name}・{dayLabel(lastNpc.day)}）</p>}
-      <div class="kpis">
-        <div class="kpi"><div class="label">プレイ回数</div><div class="value">{st.casinoRounds.toLocaleString()}</div></div>
-        <div class="kpi"><div class="label">勝率</div><div class="value">{st.casinoRounds ? `${(winRate * 100).toFixed(1)}%` : '—'}</div></div>
-        <div class="kpi"><div class="label">最大の勝ち</div><div class="value up">{yen(st.biggestCasinoWin)}</div></div>
-        <div class="kpi"><div class="label">最大連勝／連敗</div><div class="value">{st.maxWinStreak}／{st.maxLoseStreak}</div></div>
-        <div class="kpi"><div class="label">ジャックポット獲得</div><div class="value">{st.jackpots}回</div></div>
+
+      <div class="lb-today" aria-label="今日のカジノ（ゲーム内の架空の利用者）">
+        <div><span class="tiny sub">いまの利用者</span><b class="num"><Users size={13} /> {cwNowTotal(cw).toLocaleString('ja-JP')}人</b></div>
+        <div><span class="tiny sub">今日の売上（賭け金）</span><b class="num">{short(cw.today.sales)}</b></div>
+        <div><span class="tiny sub">今日の営業利益</span><b class={cls('num', tone(todayProfit))}>{short(Math.abs(todayProfit)).replace(/^/, todayProfit < 0 ? '−' : '')}</b></div>
+        <div><span class="tiny sub">昨日の来場者</span><b class="num">{yday ? `${yday.visitors.toLocaleString('ja-JP')}人` : '—'}</b></div>
       </div>
-      <div class="lobby-ext">
-        <button class="ext-card lottery" onClick={() => navigate('/lottery')}>
-          <svg viewBox="0 0 120 70" width="120" height="70" aria-hidden="true">
-            <rect x="6" y="10" width="92" height="50" rx="4" fill="#fff7dc" stroke="#d1a954" />
-            <rect x="6" y="10" width="20" height="50" rx="4" fill="#d6342c" />
-            <text x="62" y="32" text-anchor="middle" font-size="9" fill="#7a5a10" font-weight="700">JUMBO</text>
-            <text x="62" y="48" text-anchor="middle" font-size="12" fill="#14181f" font-family="monospace">123456</text>
-            <circle cx="104" cy="22" r="10" fill="#ffd15c" /><text x="104" y="26" text-anchor="middle" font-size="10" fill="#14181f">7</text>
-            <circle cx="108" cy="48" r="8" fill="#5b8def" /><text x="108" y="51" text-anchor="middle" font-size="8" fill="#fff">23</text>
-          </svg>
-          <span><b>宝くじ売り場</b><span class="small sub">ジャンボ・ロト・ナンバーズ・スクラッチ</span></span>
-        </button>
-        <button class="ext-card racing" onClick={() => navigate('/racing')}>
-          <svg viewBox="0 0 120 70" width="120" height="70" aria-hidden="true">
-            <rect x="0" y="44" width="120" height="26" fill="#2f6b3a" /><rect x="0" y="44" width="120" height="3" fill="#f4efe0" />
-            <path d="M30 40 q8 -16 26 -12 q10 -10 18 -2 l-4 4 q-4 -2 -8 2 l6 16 h-5 l-6 -12 l-12 2 l-4 12 h-5 l2 -14 q-6 2 -8 4z" fill="#3a2414" />
-            <circle cx="56" cy="20" r="4" fill="#ffd15c" /><rect x="52" y="22" width="8" height="8" rx="2" fill="#d6342c" />
-            <rect x="96" y="18" width="3" height="30" fill="#f4efe0" /><rect x="90" y="16" width="16" height="6" fill="#f4efe0" />
-          </svg>
-          <span><b>競馬場</b><span class="small sub">出馬表・馬券・レース観戦</span></span>
-        </button>
+
+      <JackpotBoard compact />
+      <div class="lb-news">
+        {lastJp && <p>🏆 <b>{JP_MAP[lastJp.tier].name}</b> {yen(lastJp.amount)}　{lastJp.who === 'player' ? 'あなた' : lastJp.name.replace(/（.*）$/, '')}・{dayLabel(lastJp.day)}</p>}
+        {latest && <p>✨ {latest.npc.flag} {latest.npc.name}（{latest.npc.wealth}）が{latest.label}で <b>{yen(latest.amount)}</b>・{dayLabel(latest.day)}</p>}
+        <p class="tiny mute">ほかの利用者はゲーム内の架空の人物です。利用者数は景気・失業率・賃金・観光客・時間帯で変わりますが、当たる確率は変わりません。</p>
       </div>
-      <h2 class="casino-title" style={{ color: 'var(--gold-2)', fontSize: 16, marginTop: 6 }}>Table games</h2>
-      <div class="lobby">
-        {games.map((g) => (
-          <div class="game-card" role="link" tabIndex={0} onClick={() => navigate(g.path)} onKeyDown={(e) => e.key === 'Enter' && navigate(g.path)}>
-            <div class="art" style={{ background: g.bg }}>{g.art}</div>
-            <div class="info">
+
+      <div class="seg lb-tabs" role="tablist" aria-label="ゲームの種類">
+        {([['all', 'すべて'], ['table', 'テーブル'], ['slot', 'スロット']] as const).map(([k, l]) => <button role="tab" aria-selected={tab === k} class={cls(tab === k && 'on')} onClick={() => pickTab(k)}>{l}</button>)}
+      </div>
+
+      <div class="lb-grid">
+        {shown.map((g) => (
+          <div class={cls('lb-card', g.kind)} role="link" tabIndex={0} onClick={() => navigate(g.path)} onKeyDown={(e) => e.key === 'Enter' && navigate(g.path)}>
+            <div class={cls('lb-art', !g.bg.startsWith('theme:') && g.bg)} style={{ background: themeBg(g.bg) }}>
+              {g.art}
+              {g.badge && <span class="lb-badge">{g.badge}</span>}
+              <span class="lb-npc" title="いま遊んでいるほかの利用者（架空）"><Users size={11} />{g.npc}人</span>
+            </div>
+            <div class="lb-info">
               <h3>{g.name}</h3>
-              <p class="small sub" style={{ marginTop: 4 }}>{g.desc}</p>
-              <div class="meta"><span>RTP <b>{(g.rtp * 100).toFixed(2)}%</b></span><span>変動 <b>{g.vol}</b></span><span>最低 <b>{yen(g.min)}</b></span></div>
+              <p class="lb-rule">{g.rule}</p>
+              <div class="lb-meta">
+                <span>賭け金 <b>{short(g.min)}〜{short(g.max)}</b></span>
+                <span>RTP <b>{(g.rtp * 100).toFixed(1)}%</b></span>
+                <span>変動 <b>{g.vol}</b></span>
+                {g.jackpot && s.jp && <span class="lb-jp">GRAND <b>{short(Math.floor(s.jp.pool.grand))}</b></span>}
+              </div>
             </div>
           </div>
         ))}
       </div>
-      <h2 class="casino-title" style={{ color: 'var(--gold-2)', fontSize: 16, marginTop: 6 }}>Video slots</h2>
-      <div class="lobby">
-        {THEMES.map((t) => {
-          const r = computeRtp(t);
-          return (
-            <div class="game-card" role="link" tabIndex={0} onClick={() => navigate(`/casino/slots/${t.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/casino/slots/${t.id}`)}>
-              <div class="art" style={{ background: `radial-gradient(circle at 50% 130%, ${t.palette.accent}55, ${t.palette.bg})` }}>
-                <div class="row" style={{ gap: 2 }}>
-                  {(['H3', 'H1', 'W', 'H2', 'S'] as const).map((s) => <div class="lobby-sym"><SlotSymbol t={t} s={s} /></div>)}
-                </div>
-              </div>
-              <div class="info">
-                <h3 style={{ color: t.palette.glow }}>{t.name}</h3>
-                <p class="small sub" style={{ marginTop: 4 }}>{t.tagline}・20ライン・フリースピン×{t.freeMult}</p>
-                <div class="meta"><span>RTP <b>約{((r.total - r.jackpot + jpRtp()) * 100).toFixed(2)}%</b></span><span>ボラティリティ <b>{t.volatility}</b></span><span>最低 <b>{yen(100)}</b></span></div>
-              </div>
-            </div>
-          );
-        })}
+
+      <div class="lobby-ext">
+        <button class="ext-card lottery" onClick={() => navigate('/lottery')}>
+          <svg viewBox="0 0 120 70" width="100" height="58" aria-hidden="true">
+            <rect x="6" y="10" width="92" height="50" rx="4" fill="#fff7dc" stroke="#d1a954" />
+            <rect x="6" y="10" width="20" height="50" rx="4" fill="#d6342c" />
+            <text x="62" y="32" text-anchor="middle" font-size="9" fill="#7a5a10" font-weight="700">JUMBO</text>
+            <text x="62" y="48" text-anchor="middle" font-size="12" fill="#14181f" font-family="monospace">123456</text>
+          </svg>
+          <span><b>宝くじ売り場</b><span class="small sub">ジャンボ・ロト・ナンバーズ・スクラッチ</span></span>
+        </button>
+        <button class="ext-card racing" onClick={() => navigate('/racing')}>
+          <svg viewBox="0 0 120 70" width="100" height="58" aria-hidden="true">
+            <rect x="0" y="44" width="120" height="26" fill="#2f6b3a" /><rect x="0" y="44" width="120" height="3" fill="#f4efe0" />
+            <path d="M30 40 q8 -16 26 -12 q10 -10 18 -2 l-4 4 q-4 -2 -8 2 l6 16 h-5 l-6 -12 l-12 2 l-4 12 h-5 l2 -14 q-6 2 -8 4z" fill="#3a2414" />
+          </svg>
+          <span><b>競馬場</b><span class="small sub">出馬表・馬券・レース観戦</span></span>
+        </button>
       </div>
-      <p class="tiny mute">すべてのゲームは暗号論的乱数で抽選し、プレイヤーの勝敗や資産によって結果を操作することはありません。長く遊ぶほど理論RTPに近づくため、平均すると賭け金は少しずつ減っていきます。</p>
+      <p class="tiny mute">すべてのゲームは暗号論的乱数で抽選し、所持金・連勝・連敗・プレイ時間・景気によって結果を操作することはありません。RTP（理論還元率）は長く遊んだときの平均で、100%未満なので、平均すると賭け金は少しずつ減っていきます。ゲーム内の仮想のお金だけを使い、現実のお金には換えられません。VIPルームの最高賭け金（{short(vip.max)}）は純資産1億円以上で使えます。</p>
     </div>
   );
 }

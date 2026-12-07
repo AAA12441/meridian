@@ -20,6 +20,14 @@ export function trimNews(s: GameState) {
 
 /** v20.2：コンビニ経営の終了後は、コンビニ業界だけの話題（各社の売上・出店・新商品など）をニュースに出さない。経済への効果はそのまま */
 const CONV_ONLY_NEWS = /コンビニ各社|コンビニ既存店|のコンビニで売上|コンビニでの利用/;
+/** v22：ほかの仕組みの通し番号（s.nextId）を進めないニュース（カジノの世界の話題。番号は負の数で重ならない）。
+ *  s.nextId は企業・注文などと共有しているため、飾りのニュースで進めると、ほかの処理の道筋が変わってしまう */
+export function pushSideNews(s: GameState, n: Omit<NewsItem, 'id' | 'tick' | 'day'>, seq: () => number): NewsItem {
+  const item: NewsItem = { ...n, id: -seq(), tick: s.tick, day: Math.floor(s.tick / 8) };
+  s.news.unshift(item);
+  trimNews(s);
+  return item;
+}
 export function pushNews(s: GameState, n: Omit<NewsItem, 'id' | 'tick' | 'day'>): NewsItem {
   const item: NewsItem = { ...n, id: s.nextId++, tick: s.tick, day: Math.floor(s.tick / 8) };
   if (!convOn() && CONV_ONLY_NEWS.test(n.title)) return item;
