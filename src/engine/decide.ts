@@ -5,6 +5,7 @@
 // ・pausePolicy が「止める」と判断したカードが残っている間は Game.step() が進まない（株価・損益・世界経済・新しい出来事・給与のすべて）。
 // ・選択の処理は既存の処理（借入・増資・売買・内定の承諾など）を呼ぶだけ。無からお金を作らない。
 // ・解決したカードは元の一覧から消えるので、同じボタンを2回押しても二重に処理されない。
+import { TRADE_UNIT } from './data';
 import type { Game } from './game';
 import { metrics, loanTerms } from './firm/model';
 import { STAGE_NAME } from './firm/types';
@@ -45,6 +46,8 @@ export interface Decision {
   advice: string;
   /** 詳しい情報の画面 */
   go?: { path: string; label: string };
+  /** 時間を止める設定に関係なく、必ず画面の中央に出す（保有株の破綻など、すぐ対応しないとお金を失うもの） */
+  force?: boolean;
 }
 /** この仕組みが見つけて保存する出来事 */
 export interface Crisis extends Decision {
@@ -248,20 +251,20 @@ export function detectDaily(g: Game): void {
     }, `fwarn:${f.id}`, 120);
   }
 
-  // ---- 保有企業の経営破綻
+  // ---- 保有企業の経営破綻（v22.1：保有額に関係なく必ず知らせる。売り切れなかった分は翌日にもう一度）
   for (const [id, h] of Object.entries(s.holdings)) {
     const c = g.company(id);
     if (!c || !h.shares || c.pf) continue;
     if (c.action?.kind === 'bankrupt' && c.status !== 'delisted') {
+      if ((st.cool[`hbankHold:${id}`] ?? -1) > day) continue; // 「持ち続ける」を選んだ
       const v = h.shares * c.price * g.fxOf(c);
-      if (v < Math.max(5e4, total * 0.01)) continue; // 影響の小さい保有はニュースだけ
       push(g, {
-        kind: 'hbank', cat: 'invest', sev: 'major', icon: 'trendDown', title: `保有中の${c.name}が経営破綻`,
+        kind: 'hbank', cat: 'invest', sev: 'major', icon: 'trendDown', title: `保有中の${c.name}が経営破綻`, force: true,
         why: `${c.name}の資金繰りが行き詰まり、${Math.max(0, c.action.endDay - day)}日後に上場廃止になります`,
         now: `保有 ${h.shares.toLocaleString()}株・評価額 約${yenS(v)}`,
         impact: '上場廃止の時点で持っている株は無価値になります',
         choices: [], advice: '', data: { cid: id }, until: c.action.endDay - 1, dflt: 'hold',
-      }, `hbank:${id}`, 30);
+      }, `hbank:${id}`, 1);
     }
   }
 
@@ -317,6 +320,15 @@ export function detectDaily(g: Game): void {
 }
 
 /** 保存した出来事の選択肢・助言を、今の状況で組み立てる */
+/** 破綻した保有株のうち、今日売れる株数（売り注文中の株も含め、1日の売却上限まで。全株なら端数も売れる） */
+export function hbankSellQty(g: Game, cid: string): number {
+  const h = g.s.holdings[cid];
+  if (!h?.shares) return 0;
+  const L = g.limits(cid);
+  if (h.shares <= L.sellable) return h.shares;
+  return Math.max(0, Math.floor(L.sellable / TRADE_UNIT) * TRADE_UNIT);
+}
+
 function crisisCard(g: Game, c: Crisis): Decision | null {
   const s = g.s;
   const d: Decision = { ...c };
@@ -350,10 +362,15 @@ function crisisCard(g: Game, c: Crisis): Decision | null {
   if (c.kind === 'hbank') {
     const cid = String(c.data.cid), co = g.company(cid), h = s.holdings[cid];
     if (!co || !h?.shares || co.status === 'delisted') return null;
-    const v = h.shares * co.price * g.fxOf(co);
-    d.now = `保有 ${h.shares.toLocaleString()}株・評価額 約${yenS(v)}`;
+    const fx = g.fxOf(co);
+    const v = h.shares * co.price * fx;
+    const q = hbankSellQty(g, cid);
+    const left = Math.max(0, (co.action?.endDay ?? g.day) - g.day);
+    d.now = `保有 ${h.shares.toLocaleString()}株・いまの株価 ${Math.round(co.price * fx).toLocaleString('ja-JP')}円・評価額 約${yenS(v)}${h.reserved ? `（うち${h.reserved.toLocaleString()}株は売り注文中）` : ''}`;
+    d.why = `${co.name}の資金繰りが行き詰まり、${left}日後に上場廃止になります。それまでは市場で売れます`;
+    const all = q >= h.shares;
     d.choices = [
-      { id: 'sell', label: '今すぐ全株を売る', pros: [`いまの株価で約${yenS(v)}を回収できる見込み`], cons: ['売買の手数料がかかる'], risk: '値下がりが続くため、受取額は表示より少なくなることがある' },
+      { id: 'sell', label: all ? `今すぐ全株（${h.shares.toLocaleString()}株）を売る` : `今日売れるだけ売る（${q.toLocaleString()}株）`, pros: [`いまの株価で約${yenS(q * co.price * fx)}を回収できる見込み`, ...(all ? [] : [`残り${(h.shares - q).toLocaleString()}株は明日以降にもう一度お知らせします`])], cons: ['売買の手数料がかかる', ...(h.reserved ? ['出している売り注文は取り消してから売ります'] : [])], risk: '値下がりが続くため、受取額は表示より少なくなることがある', disabled: q <= 0 ? '今日の売却上限に達しています。明日もう一度お知らせします' : undefined },
       { id: 'hold', label: '持ち続ける', pros: ['手数料がかからない'], cons: ['上場廃止の時点で価値がなくなる'], risk: '回復する見込みはほとんどない' },
     ];
     d.advice = '破綻した企業の株は、上場廃止で価値を失うのが通常です。売却を優先して考えましょう';
@@ -597,7 +614,19 @@ function runCrisis(g: Game, c: Crisis, choice: string): Outcome {
     }
     case 'hbank': {
       const cid = String(c.data.cid), h = s.holdings[cid];
-      if (choice === 'sell' && h?.shares) { const before = s.cash; const r = g.marketOrder(cid, 'sell', h.shares); return r.ok ? ok(`全株を売却し、${yenS(s.cash - before)}を回収しました`, 'neu') : ng(r.error ?? ''); }
+      if (choice === 'sell' && h?.shares) {
+        // 出している売り注文を取り消してから、今日売れるだけ売る（全株が売却上限を超えると以前は売れなかった）
+        for (const o of s.orders.filter((x) => x.companyId === cid && x.side === 'sell')) g.cancelOrder(o.id, true);
+        const qty = hbankSellQty(g, cid);
+        if (qty <= 0) return ng('今日の売却上限に達しています。明日もう一度お知らせします');
+        const before = s.cash;
+        const r = g.marketOrder(cid, 'sell', qty);
+        if (!r.ok) return ng(r.error ?? '');
+        const rest = s.holdings[cid]?.shares ?? 0;
+        return ok(rest > 0 ? `${qty.toLocaleString()}株を売却し、${yenS(s.cash - before)}を回収しました。残り${rest.toLocaleString()}株は明日以降にもう一度お知らせします` : `全株を売却し、${yenS(s.cash - before)}を回収しました`, 'neu');
+      }
+      const co = g.company(cid);
+      dqOf(g).cool[`hbankHold:${cid}`] = (co?.action?.endDay ?? g.day) + 1;
       return ok('保有を続けます。上場廃止の時点で価値がなくなる見込みです', 'neg');
     }
     case 'pdrop': case 'world': {
