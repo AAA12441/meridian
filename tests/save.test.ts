@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
 import { Game, newState } from '../src/engine/game';
 import { compress, decompress, deserialize, serialize } from '../src/engine/save';
+import { testFlags } from '../src/engine/features';
+// v20.2：このファイルにはコンビニ経営（画面からは外した）の店舗を使う試験があるため、エンジンを有効にして動かす
+testFlags.conv = true;
 
 test('圧縮セーブは元に戻り、サイズが大幅に小さい', () => {
   const g = new Game(newState('normal', 3));

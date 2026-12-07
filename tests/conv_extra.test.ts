@@ -2,6 +2,9 @@ import { expect, test } from 'vitest';
 import { Game, newState } from '../src/engine/game';
 import { SeededRng } from '../src/engine/rng';
 import { netProfit } from '../src/engine/conv/sim';
+import { testFlags } from '../src/engine/features';
+// v20.2：コンビニ経営は画面から外したが、残っている処理（店舗の計算・法人化・旧セーブの読み込み）を確かめるため、この試験だけエンジンを有効にして動かす
+testFlags.conv = true;
 
 const mk = () => { const g = new Game(newState('normal', 31), new SeededRng(2)); g.guardMs = 0; g.s.cash = 1e9; (g.conv as any).hqLevel = () => 5; return g; };
 const days = (g: Game, n: number) => { for (let i = 0; i < n * 8; i++) g.step(); };

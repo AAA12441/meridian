@@ -1,6 +1,6 @@
 # CLAUDE.md — MERIDIAN 開発メモ
 
-ブラウザで動く日本語の経済ゲーム（株式投資・コンビニ経営・不動産・カジノ・宝くじ・競馬・世界経済）。Vite + Preact + @preact/signals + TypeScript、単一 HTML にビルドする。
+ブラウザで動く日本語の経済ゲーム（株式投資・起業・不動産・カジノ・宝くじ・競馬・世界経済。コンビニ経営は v20.2 で終了）。Vite + Preact + @preact/signals + TypeScript、単一 HTML にビルドする。
 
 ## コマンド
 
@@ -124,6 +124,14 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - スキルの事業効果は上限付き。投資・ギャンブルの結果をスキルで変えない
 - 長期の検証：`CAREER_LONG=1 npx vitest run tests/career_long.test.ts`（約10分）→ `docs/sim/career_long.json`、結果は `docs/CAREER_SIM_REPORT.md`
 - ブラウザ確認：`python3 scripts/e2e_career.py http://localhost:4185/`
+
+## コンビニ経営の終了（v20.2）
+
+- ユーザーの指示でコンビニ経営は終了した。`src/engine/features.ts` の `CONV_ENABLED = false`（画面）と `convOn()`（エンジン）。コードは残しているが、画面には出さず、`openStore` は失敗する
+- 店舗のあるセーブは `Game.closeConvBusiness()`（コンストラクタから）で全店を売却して現金に。2回目以降は何もしない
+- 起業の「コンビニ」業種は `convLinked()` が false なので、普通の業種として動く
+- `s.conv` の物価・賃金の水準（`priceLevel`・`wageLevel`）はほかの機能が使うので、日々の締め（`closeDay`）は動かし続ける（乱数の使い方も変えない）
+- コンビニの試験（`tests/conv*.test.ts` など）は先頭で `testFlags.conv = true` にして、残っている処理を確かめる。終了の動作は `tests/conv_closed.test.ts`
 
 ## コンビニ経営・世界経済イベントを変えるとき（v13）
 

@@ -1,3 +1,4 @@
+import { convOn } from './features';
 import { CYCLES, DAYS_PER_QUARTER, DIFFICULTY, SECTOR_MAP, SECTORS } from './data';
 import { wxOf } from './wx/registry';
 import { archive, flowOf } from './wx/flow/engine';
@@ -17,8 +18,11 @@ export function trimNews(s: GameState) {
   if (f) for (let i = over.length - 1; i >= 0; i--) archive(f, toArch(over[i]));
 }
 
+/** v20.2：コンビニ経営の終了後は、コンビニ業界だけの話題（各社の売上・出店・新商品など）をニュースに出さない。経済への効果はそのまま */
+const CONV_ONLY_NEWS = /コンビニ各社|コンビニ既存店|のコンビニで売上|コンビニでの利用/;
 export function pushNews(s: GameState, n: Omit<NewsItem, 'id' | 'tick' | 'day'>): NewsItem {
   const item: NewsItem = { ...n, id: s.nextId++, tick: s.tick, day: Math.floor(s.tick / 8) };
+  if (!convOn() && CONV_ONLY_NEWS.test(n.title)) return item;
   s.news.unshift(item);
   trimNews(s);
   return item;

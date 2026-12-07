@@ -1,4 +1,5 @@
 // 会社経営（/firm）：自分の会社の一覧・設立・会社ごとの経営画面
+import { convLinked } from '../../../engine/features';
 import { useState } from 'preact/hooks';
 import { Building2, Plus, Rocket, Store, Handshake, Archive, Wallet, AlertTriangle } from 'lucide-preact';
 import { game, rev, navigate, hrefOf } from '../../store';
@@ -147,12 +148,12 @@ function FoundPage({ preset }: { preset?: FirmIndId }) {
   const [cap, setCap] = useState(defCap(d));
   const [pct, setPct] = useState(100);
   const [emp, setEmp] = useState(Math.max(1, Math.ceil(d.staff)));
-  const [units, setUnits] = useState(ind === 'conv' ? 0 : 1);
+  const [units, setUnits] = useState(convLinked(ind) ? 0 : 1);
   const [policy, setPolicy] = useState<PolicyId>('stable');
   const [loan, setLoan] = useState(0);
   const [angel, setAngel] = useState(0);
   const [step, setStep] = useState(0);
-  const pick = (id: FirmIndId) => { const x = FIRM_IND[id]; setInd(id); setCap(defCap(x)); setEmp(Math.max(1, Math.ceil(x.staff))); setUnits(id === 'conv' ? 0 : 1); };
+  const pick = (id: FirmIndId) => { const x = FIRM_IND[id]; setInd(id); setCap(defCap(x)); setEmp(Math.max(1, Math.ceil(x.staff))); setUnits(convLinked(id) ? 0 : 1); };
   const bad = sim.foundCheck({ ind, capital: cap, founderPct: pct / 100 });
   const mineCash = cap * pct / 100;
   const buildCost = (d.unitCost || 0) * units * game.s.conv.priceLevel;
@@ -193,7 +194,7 @@ function FoundPage({ preset }: { preset?: FirmIndId }) {
               ['参入の難しさ', d.barrier >= 0.7 ? '高い' : d.barrier >= 0.4 ? 'ふつう' : '低い'],
               ['必要な許認可', d.license ? `${d.license.name}（${yo(d.license.cost)}${d.license.minCap > 0 ? `・資本金${yo(d.license.minCap)}以上` : ''}${d.license.netWorth > 0 ? `・出資者の純資産${yo(d.license.netWorth)}以上` : ''}）` : 'なし'],
             ]} />
-            {ind === 'conv' && <p class="small fm-note"><Store />{convN > 0 ? `いま経営している${convN}店舗を現物出資として会社に引き継ぎます。以後の出店・経費は会社の口座から払います。` : '会社としてコンビニ事業を始めます。店舗は「コンビニ店舗一覧・本部」から会社の資金で出店します。'}</p>}
+            {convLinked(ind) && <p class="small fm-note"><Store />{convN > 0 ? `いま経営している${convN}店舗を現物出資として会社に引き継ぎます。以後の出店・経費は会社の口座から払います。` : '会社としてコンビニ事業を始めます。店舗は「コンビニ店舗一覧・本部」から会社の資金で出店します。'}</p>}
           </div>
         </Sec>}
         {step === 1 && <Sec title="会社の概要">
@@ -211,7 +212,7 @@ function FoundPage({ preset }: { preset?: FirmIndId }) {
             <ManInput label="創業融資（代表者の個人保証つき・7年返済）" value={loan} onInput={setLoan} step={100} />
             <ManInput label="エンジェル投資家からの出資" value={angel} onInput={setAngel} step={100} />
             <div class="field"><label>最初の従業員数</label><input class="input num" type="number" min={1} max={2000} value={emp} onInput={(e) => setEmp(Math.max(1, Number((e.target as HTMLInputElement).value) || 1))} /></div>
-            {ind !== 'conv' && <div class="field"><label>最初に建設する{d.unit}の数</label><input class="input num" type="number" min={0} max={5} value={units} onInput={(e) => setUnits(Math.max(0, Math.min(5, Number((e.target as HTMLInputElement).value) || 0)))} /></div>}
+            {!convLinked(ind) && <div class="field"><label>最初に建設する{d.unit}の数</label><input class="input num" type="number" min={0} max={5} value={units} onInput={(e) => setUnits(Math.max(0, Math.min(5, Number((e.target as HTMLInputElement).value) || 0)))} /></div>}
           </div>
           <KV rows={[
             ['あなたの出資額（現金から）', yo(mineCash), mineCash > game.s.cash ? 'down' : ''],
@@ -231,7 +232,7 @@ function FoundPage({ preset }: { preset?: FirmIndId }) {
             ['会社名', name || '（未入力）'], ['業種', d.name], ['本社', hq], ['経営方針', POLICIES.find((p) => p.id === policy)?.name ?? ''],
             ['資本金', yo(cap)], ['あなたの持株比率', `${pct}%`], ['あなたの出資額（現金から）', yo(mineCash), mineCash > game.s.cash ? 'down' : ''],
             ['創業融資（個人保証）', loan > 0 ? yo(loan) : 'なし'], ['エンジェル投資家', angel > 0 ? yo(angel) : 'なし'],
-            ['最初の従業員', `${emp}人`], ...(ind !== 'conv' ? [[`最初の${d.unit}`, `${units}`] as [string, string]] : []),
+            ['最初の従業員', `${emp}人`], ...(!convLinked(ind) ? [[`最初の${d.unit}`, `${units}`] as [string, string]] : []),
             ['設立後の会社の現金（目安）', yo(startCash), startCash < 0 ? 'down' : ''], ['売上がなくても続けられる期間', burn > 0 ? `約${Math.max(0, Math.floor(startCash / burn))}か月` : '—'],
           ]} />
           <div class="form-err" role="alert">{bad ?? (mineCash > game.s.cash ? '出資額が現金を超えています' : !name.trim() ? '会社名を入力してください（手順2）' : '')}</div>

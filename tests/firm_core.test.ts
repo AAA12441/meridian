@@ -9,6 +9,9 @@ import { equityOf, issueMath, metrics, controlOf } from '../src/engine/firm/mode
 import { advanceIpo, floatPlan, goPrivate, ipoCriteria, startIpo } from '../src/engine/firm/ipo';
 import { createHolding, dealQuote, foundSub, launchDeal } from '../src/engine/firm/ma';
 import type { Firm } from '../src/engine/firm/types';
+import { testFlags } from '../src/engine/features';
+// v20.2：このファイルにはコンビニ経営（画面からは外した）の店舗を使う試験があるため、エンジンを有効にして動かす
+testFlags.conv = true;
 
 const mk = (seed = 21, cash = 50e8) => { const g = new Game(newState('normal', seed), new SeededRng(1)); g.guardMs = 0; g.s.cash = cash; return g; };
 const days = (g: Game, n: number) => { for (let i = 0; i < n * 8; i++) g.step(); };

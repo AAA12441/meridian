@@ -177,7 +177,7 @@ export function FiPage() {
           <div class="stack">
             <a class="cr-choice" href={hrefOf('/career/work')}><Briefcase /><span><b>仕事を続ける</b><span class="tiny sub">給与を投資に回して資産を加速させる</span></span></a>
             <button class="cr-choice" onClick={() => r(c.goFreelance(), 'フリーランスになりました')}><Rocket /><span><b>独立する</b><span class="tiny sub">副業案件に日中の時間を使う（報酬+15%）</span></span></button>
-            <a class="cr-choice" href={hrefOf('/conv/stores')}><BarChart3 /><span><b>事業経営に専念する</b><span class="tiny sub">コンビニの多店舗展開などに集中</span></span></a>
+            <a class="cr-choice" href={hrefOf('/firm/new')}><BarChart3 /><span><b>事業経営に専念する</b><span class="tiny sub">会社を起業して経営に集中</span></span></a>
             <button class="cr-choice" onClick={() => r(c.retire(), '退職しました')}><Sunset /><span><b>退職して資産運用に専念</b><span class="tiny sub">いつでも求人に応募して戻れます</span></span></button>
             {st.mode !== 'normal' && <button class="btn sm" onClick={() => r(c.backToNormal())}><Moon />通常の状態に戻す</button>}
           </div>

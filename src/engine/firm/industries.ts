@@ -1,5 +1,6 @@
 // 起業できる業種（v14）。数値は日本の業界平均などを参考にした「ゲーム独自の設定値」で、現実の統計値そのものではない。
 // 1行足せば業種が増える（id は変えない。セーブに保存される）。
+import { CONV_ENABLED } from '../features';
 import type { CountryId, IndustryId as WxInd } from '../wx/types';
 import type { SectorId } from '../types';
 import type { FirmGroup, FirmIndId } from './types';
@@ -59,7 +60,7 @@ const 億 = 1e8, 万 = 1e4, 兆 = 1e12;
 
 export const FIRM_INDS: FirmIndDef[] = [
   // ===== 小売・サービス =====
-  { id: 'conv', name: 'コンビニ', group: 'service', desc: '既存のコンビニ経営（店舗ビュー）をそのまま会社の事業として運営する', unit: '店舗', unitCost: 2000 * 万, unitRev: 1.5 * 億, gm: 0.286, fixed: 0.12 * 億, staff: 8, wage: 260 * 万, ramp: 30, rd: 0, ad: 0.004, beta: 0.4, rate: 0.3, exp: 0, oil: 0.03, wx: 'conv', sector: 'consumer', market: 12 * 兆, shareCap: 0.3, growth: 0.02, barrier: 2, minCap: 100 * 万, arDays: 1, invDays: 8, life: 10, vol: 0.06 },
+  { id: 'conv', name: 'コンビニ', group: 'service', desc: CONV_ENABLED ? '既存のコンビニ経営（店舗ビュー）をそのまま会社の事業として運営する' : 'コンビニのチェーンを出店して運営する（ほかの業種と同じく店舗数で売上が決まる）', unit: '店舗', unitCost: 2000 * 万, unitRev: 1.5 * 億, gm: 0.286, fixed: 0.12 * 億, staff: 8, wage: 260 * 万, ramp: 30, rd: 0, ad: 0.004, beta: 0.4, rate: 0.3, exp: 0, oil: 0.03, wx: 'conv', sector: 'consumer', market: 12 * 兆, shareCap: 0.3, growth: 0.02, barrier: 2, minCap: 100 * 万, arDays: 1, invDays: 8, life: 10, vol: 0.06 },
   { id: 'super', name: 'スーパーマーケット', group: 'service', desc: '食品・日用品を販売する大型店舗。客数は多いが利益率は薄い', unit: '店舗', unitCost: 5 * 億, unitRev: 14 * 億, gm: 0.227, fixed: 1.1 * 億, staff: 40, wage: 300 * 万, ramp: 60, rd: 0, ad: 0.01, beta: 0.2, rate: 0.3, exp: 0, oil: 0.03, wx: 'retail', sector: 'consumer', market: 15 * 兆, shareCap: 0.15, growth: 0.015, barrier: 2, minCap: 1000 * 万, arDays: 2, invDays: 12, life: 20, vol: 0.05 },
   { id: 'drug', name: 'ドラッグストア', group: 'service', desc: '医薬品と日用品・食品を扱う。調剤の併設で利益率が上がる', unit: '店舗', unitCost: 1.2 * 億, unitRev: 4.5 * 億, gm: 0.246, fixed: 0.33 * 億, staff: 12, wage: 330 * 万, ramp: 60, rd: 0, ad: 0.012, beta: 0.15, rate: 0.3, exp: 0, oil: 0.02, wx: 'retail', sector: 'consumer', market: 9 * 兆, shareCap: 0.2, growth: 0.04, barrier: 2, minCap: 500 * 万, license: { name: '医薬品販売業の許可', days: 30, cost: 300 * 万, minCap: 500 * 万, netWorth: 0 }, arDays: 3, invDays: 30, life: 15, vol: 0.05 },
   { id: 'ec', name: 'ネットショップ', group: 'service', desc: '通販サイトを運営する。広告費と物流費の管理が利益を決める', unit: '商品ライン', unitCost: 3000 * 万, unitRev: 2 * 億, gm: 0.231, fixed: 0.22 * 億, staff: 4, wage: 420 * 万, ramp: 120, base: 2.5, rd: 0.01, ad: 0.08, beta: 0.6, rate: 0.4, exp: 0.05, oil: 0.05, wx: 'retail', sector: 'consumer', market: 15 * 兆, shareCap: 0.1, growth: 0.08, barrier: 1, minCap: 10 * 万, arDays: 10, invDays: 35, life: 5, vol: 0.12 },

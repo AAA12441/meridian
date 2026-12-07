@@ -1,4 +1,5 @@
 // 世界地図の表示モード：国ごとの色・ツールチップの値・凡例
+import { CONV_ENABLED } from '../../../engine/features';
 import { COUNTRY_DEFS, COUNTRY_MAP, HOME, INDUSTRY_MAP, PHASE_NAME, nominalGdp } from '../../../engine/wx';
 import type { CountryId, CountryState } from '../../../engine/wx/types';
 import { marketCap } from '../../../engine/market';
@@ -141,7 +142,7 @@ export function modeInfo(mode: MapMode): ModeInfo {
     }
     case 'home':
       by((c) => { fill[c.id] = c.id === HOME ? '#6b5a2e' : '#1a2230'; val[c.id] = c.id === HOME ? homeSummary() : `上場企業 ${game.s.companies.filter((x) => x.cty === c.id && x.status !== 'delisted').length}社`; });
-      return { fill, val, overlay: 'home', legend: { kind: 'cat', items: [{ c: '#f2a65a', l: 'コンビニ店舗' }, { c: '#5ee0b0', l: '保有物件' }], note: '事業と不動産はすべて瑞穂国内です' } };
+      return { fill, val, overlay: 'home', legend: { kind: 'cat', items: [...(CONV_ENABLED ? [{ c: '#f2a65a', l: 'コンビニ店舗' }] : []), { c: '#5ee0b0', l: '保有物件' }], note: '事業と不動産はすべて瑞穂国内です' } };
   }
 }
 
@@ -150,7 +151,7 @@ const commName = (k: string) => ({ gold: '金', silver: '銀', copper: '銅', cr
 export function homeSummary() {
   const st = game.s.conv.stores.length;
   const es = game.s.estate?.owned.length ?? 0;
-  return `コンビニ ${st}店舗・保有物件 ${es}件`;
+  return CONV_ENABLED ? `コンビニ ${st}店舗・保有物件 ${es}件` : `保有物件 ${es}件`;
 }
 
 /** 国内の時価総額合計（参考） */

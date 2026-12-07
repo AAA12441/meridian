@@ -3,6 +3,7 @@
 // - 会社のお金（f.cash）とプレイヤーの現金（s.cash）は別。会社からプレイヤーへは、役員報酬・配当・株式の売却だけで移る
 // - プレイヤーの現金が動くときは必ず host.pay / host.earn（取引履歴に同じ額を記録）
 // - 上場している会社のプレイヤー持分は株式市場の保有株（s.holdings）が正。総資産では非上場分だけを数える（二重に数えない）
+import { convLinked } from '../features';
 import { ENTRY_MAP, abroadFactors, type CountryCond, type EntryMode } from './abroad';
 import type { CalEvent } from '../calendar';
 import type { Extension } from '../ext';
@@ -141,7 +142,7 @@ export class FirmSim implements Extension {
       if (d.license.netWorth > 0 && this.netWorth() < d.license.netWorth) return `${d.license.name}には、出資者の信用力として純資産${(d.license.netWorth / 1e8).toFixed(0)}億円以上が必要です（ゲーム独自の条件）`;
     }
     if (!(o.founderPct > 0 && o.founderPct <= 1)) return '持株比率は1〜100%で指定してください';
-    if (o.ind === 'conv' && this.st.firms.some((f) => f.ind === 'conv' && f.state === 'active')) return 'コンビニ事業はすでに会社として運営しています';
+    if (convLinked(o.ind) && this.st.firms.some((f) => convLinked(f.ind) && f.state === 'active')) return 'コンビニ事業はすでに会社として運営しています';
     if (this.active().length >= 30) return '会社は30社まで経営できます';
     return null;
   }
@@ -171,7 +172,7 @@ export class FirmSim implements Extension {
     this.st.personal.invested += playerPay;
     f.cash = o.capital; f.paidIn = o.capital;
     f.segs.push(newSeg(this, o.ind, undefined, day));
-    if (o.ind === 'conv') {
+    if (convLinked(o.ind)) {
       // 既存のコンビニ事業を現物出資として会社に移す（店舗・在庫・未払金・開業ローン）
       const c = this.h.conv;
       const book = c.book(), inv = c.inventory();
@@ -204,12 +205,12 @@ export class FirmSim implements Extension {
       f.lastRound = { day, post: m.post, kind: 'エンジェル' };
       this.note(f, `エンジェル投資家から${(o.angel / 1e4).toLocaleString('ja-JP', { maximumFractionDigits: 0 })}万円を調達（評価額 ${(pre / 1e4).toLocaleString('ja-JP', { maximumFractionDigits: 0 })}万円・持分${(m.dilution * 100).toFixed(1)}%）`, 'neu');
     }
-    f.emp = o.ind === 'conv' ? f.emp : Math.max(1, Math.round(o.emp));
+    f.emp = convLinked(o.ind) ? f.emp : Math.max(1, Math.round(o.emp));
     f.empTarget = f.emp;
     // 最初の拠点
-    for (let i = 0; i < Math.max(0, Math.min(5, o.units)) && o.ind !== 'conv'; i++) { const r = this.buildUnit(f, f.segs[0], true); if (!r.ok) { this.note(f, `最初の${d.unit}は資金が足りず建設できませんでした（${r.error}）`, 'neg'); break; } }
+    for (let i = 0; i < Math.max(0, Math.min(5, o.units)) && !convLinked(o.ind); i++) { const r = this.buildUnit(f, f.segs[0], true); if (!r.ok) { this.note(f, `最初の${d.unit}は資金が足りず建設できませんでした（${r.error}）`, 'neg'); break; } }
     // 事業の手応え：同じ業種・同じ資金でも、商品が市場に合うかどうかで売上が大きく変わる（0.5〜1.5倍）
-    if (o.ind !== 'conv') f.fit = clamp(Math.exp(this.gauss() * 0.3), 0.5, 1.5);
+    if (!convLinked(o.ind)) f.fit = clamp(Math.exp(this.gauss() * 0.3), 0.5, 1.5);
     f.quality = 45 + this.rnd() * 10; f.brand = 5; f.gov = 20; f.comp = 70; f.trust = 50; f.morale = 65;
     f.rdBudget = 0; f.adBudget = 0;
     f.value = Math.max(0, equityOf(f));
@@ -227,7 +228,7 @@ export class FirmSim implements Extension {
   buildDays(d: (typeof FIRM_INDS)[number]) { const k = d.group === 'tech' && d.unitCost < 10e8 ? 0.45 : d.group === 'service' ? 0.7 : 1; return Math.round(clamp((15 + Math.log10(Math.max(1e6, d.unitCost) / 1e6) * 40) * k, 10, 360)); }
   buildUnit(f: Firm, s: Segment, quiet = false): Res {
     const d = FIRM_IND[s.ind];
-    if (d.id === 'conv') return ng('コンビニの店舗は「店舗一覧・本部」から出店します');
+    if (convLinked(d.id)) return ng('コンビニの店舗は「店舗一覧・本部」から出店します');
     if (d.id === 'holding') return ng('持株会社は自分では事業を行いません');
     const cost = Math.round(d.unitCost * this.h.ctx().cpi * (s.cty ? 1.2 : 1));
     if (f.cash < cost) return ng(`建設費 ${(cost / 1e4).toLocaleString('ja-JP', { maximumFractionDigits: 0 })}万円 が会社の現金を超えています`);
@@ -271,7 +272,7 @@ export class FirmSim implements Extension {
       if (mode && ENTRY_MAP[mode]?.soon) return ng(`${ENTRY_MAP[mode].name}は準備中です`);
     } else if (!this.unlocked(f, 'newbiz')) return ng('新規事業への参入は中小企業の段階から行えます');
     const d = FIRM_IND[ind];
-    if (!d || ind === 'holding' || ind === 'conv') return ng('その業種には参入できません');
+    if (!d || ind === 'holding' || convLinked(ind)) return ng('その業種には参入できません');
     if (d.license && d.license.netWorth > 0 && equityOf(f) < d.license.netWorth) return ng(`${d.license.name}には、会社の純資産${(d.license.netWorth / 1e8).toFixed(0)}億円以上が必要です`);
     if (f.segs.some((s) => s.ind === ind && (s.cty ?? '') === (cty ?? ''))) return ng('同じ事業がすでにあります');
     if (f.segs.length >= 8) return ng('事業は8つまでです');
@@ -589,7 +590,7 @@ export class FirmSim implements Extension {
       }
     }
     // コンビニ事業（会社化した既存の店舗）は店舗の側で処理し、締めのときに損益を受け取る（onConvDay）
-    const convOnly = f.ind === 'conv' && f.segs.length === 1;
+    const convOnly = convLinked(f.ind) && f.segs.length === 1;
     if (convOnly) { this.syncConv(f); }
     else {
       // 採用と退職：目標人員に向かって動く。人手不足（失業率が低い）のときは採用が遅い。上場していると採用しやすい
@@ -890,7 +891,7 @@ export class FirmSim implements Extension {
   autoManage(f: Firm, day: number) {
     const boss = f.mgrs.find((x) => x.role === 'ceo') ?? f.mgrs.find((x) => x.role === 'coo');
     if (!boss) { f.delegated = false; return; }
-    if (f.ind === 'holding' || (f.ind === 'conv' && f.segs.length === 1)) return;
+    if (f.ind === 'holding' || (convLinked(f.ind) && f.segs.length === 1)) return;
     const m = metrics(f);
     const skill = boss.ability / 100;
     const pol = f.policy;

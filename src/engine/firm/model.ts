@@ -1,5 +1,6 @@
 // 会社の事業・財務のモデル（純関数に近い形。乱数は呼び出し側から渡す）。
 // 数値はゲーム独自の設定値。現実の制度や統計を参考にしているが、そのままではない。
+import { convLinked } from '../features';
 import { abroadFactors } from './abroad';
 import type { CountryId, IndustryId as WxInd } from '../wx/types';
 import { FIRM_IND, STAGE_REQ, type FirmIndDef } from './industries';
@@ -94,7 +95,7 @@ export function metrics(f: Firm) {
   };
 }
 
-export const needStaff = (f: Firm) => f.segs.reduce((a, s) => a + (s.units * (s.k ?? 1) + s.building.length * 0.5) * (s.ind === 'conv' ? 0 : FIRM_IND[s.ind].staff), 0);
+export const needStaff = (f: Firm) => f.segs.reduce((a, s) => a + (s.units * (s.k ?? 1) + s.building.length * 0.5) * (convLinked(s.ind) ? 0 : FIRM_IND[s.ind].staff), 0);
 export const unitsOf = (f: Firm) => f.segs.reduce((a, s) => a + s.units, 0);
 
 /** 市場シェア（国内の主力事業の売上÷市場規模） */
@@ -116,7 +117,7 @@ export function operateDay(f: Firm, ctx: Ctx, rnd: () => number, gauss: () => nu
   const policyVol = f.policy === 'share' ? 1.06 : f.policy === 'margin' ? 0.97 : 1;
   for (const s of f.segs) {
     const d = FIRM_IND[s.ind];
-    if (d.id === 'holding' || d.id === 'conv') { s.age += 1; continue; }
+    if (d.id === 'holding' || convLinked(d.id)) { s.age += 1; continue; }
     s.age += 1;
     if (s.units <= 0) { s.rev30 *= 0.95; s.op30 *= 0.95; continue; }
     const mature = Math.pow(clamp(s.age / d.ramp, 0.05, 1), 0.7);

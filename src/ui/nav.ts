@@ -39,14 +39,6 @@ export const NAV_GROUPS: NavGroup[] = [
   { id: 'biz', section: 'biz', label: 'ビジネス', items: [
     { path: '/firm', label: '企業一覧', icon: Factory, desc: '経営中の会社と対応が必要な問題' },
     { path: '/firm/new', label: '新規起業', icon: Rocket, desc: '業種・資本金・資金調達を決めて設立' },
-    { path: '/conv', label: 'コンビニ店舗', icon: StoreIcon, desc: '店舗の様子と日々の運営' },
-    { path: '/conv/dashboard', label: 'コンビニ経営ダッシュボード', icon: LayoutDashboard, desc: '売上・利益・経費の内訳' },
-    { path: '/conv/stores', label: '店舗一覧・本部', icon: Building2, desc: '出店・閉店・本部' },
-    { path: '/conv/products', label: '商品・仕入れ', icon: ShoppingBasket, sub: true },
-    { path: '/conv/inventory', label: '在庫管理', icon: Boxes, sub: true },
-    { path: '/conv/staff', label: '従業員管理', icon: Users, sub: true },
-    { path: '/conv/equipment', label: '設備・拡張', icon: Wrench, sub: true },
-    { path: '/conv/analytics', label: 'コンビニ経営分析', icon: PieChart, sub: true },
   ] },
   { id: 'world', section: 'world', label: '世界', items: [
     { path: '/world', label: '世界経済', icon: Globe, desc: '各国の成長率・物価・金利・景気' },

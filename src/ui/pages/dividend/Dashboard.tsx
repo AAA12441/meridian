@@ -1,4 +1,5 @@
 // 配当金管理ダッシュボード：予想と実績を分けて表示する
+import { CONV_ENABLED } from '../../../engine/features';
 import { useState } from 'preact/hooks';
 import { BellRing, CalendarClock, Flag, Gem, Layers, ListOrdered, Scale } from 'lucide-preact';
 import { EV_NAME, whyText } from '../../../engine/dividends';
@@ -123,7 +124,7 @@ export function DividendDashboard() {
                 <table class="t dv-cmp" style={{ marginTop: 10 }}>
                   <caption class="tiny sub" style={{ textAlign: 'left' }}>1か月あたりの比較</caption>
                   <tbody>
-                    {([['配当・分配金（予想）', sum.monthlyAvg, 'gold'], ['給与（額面）', other.salary, ''], ['コンビニの利益（直近1か月）', other.store, ''], ['家賃収入（見込み）', other.rent, '']] as [string, number, string][]).map(([k, v, c]) => {
+                    {([['配当・分配金（予想）', sum.monthlyAvg, 'gold'], ['給与（額面）', other.salary, ''], ...(CONV_ENABLED ? [['コンビニの利益（直近1か月）', other.store, ''] as [string, number, string]] : []), ['家賃収入（見込み）', other.rent, '']] as [string, number, string][]).map(([k, v, c]) => {
                       const mx = Math.max(1, sum.monthlyAvg, other.salary, Math.abs(other.store), other.rent);
                       return <tr><th scope="row" class="small">{k}</th><td style={{ width: '42%' }}><HBar v={Math.max(0, v)} max={mx} color={c === 'gold' ? 'var(--gold)' : 'var(--blue)'} /></td><td class={cls('num', v < 0 && 'down')}>{yen(Math.round(v))}</td></tr>;
                     })}

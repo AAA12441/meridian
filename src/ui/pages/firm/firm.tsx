@@ -1,4 +1,5 @@
 // 会社ごとの経営画面（タブ：概要・財務・事業・人事・投資/研究開発・資金調達・株主・株式上場・M&A・経営方針・ニュース）
+import { convLinked } from '../../../engine/features';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   LayoutDashboard, FileSpreadsheet, Factory, Users, FlaskConical, Landmark, PieChart, TrendingUp, Handshake, Compass, Newspaper,
@@ -255,12 +256,12 @@ function FinTab({ f }: { f: Firm }) {
 function BizTab({ f }: { f: Firm }) {
   rev.value;
   const sim = F();
-  const [ind, setInd] = useState<FirmIndId>(FIRM_INDS.find((d) => d.id !== f.ind && d.id !== 'holding' && d.id !== 'conv')!.id);
+  const [ind, setInd] = useState<FirmIndId>(FIRM_INDS.find((d) => d.id !== f.ind && d.id !== 'holding' && !convLinked(d.id))!.id);
   const [cty, setCty] = useState<string>('');
   const [mode, setMode] = useState<EntryMode>('sub');
   const [reg, setReg] = useState<Region | ''>('');
   const [spin, setSpin] = useState('');
-  const conv = f.ind === 'conv';
+  const conv = convLinked(f.ind);
   return (
     <div class="fm-grid">
       {f.segs.map((s) => {
@@ -277,7 +278,7 @@ function BizTab({ f }: { f: Firm }) {
               ['事業の売却額の目安', yo(segValue(sim, f, s.id))],
             ]} />
             <Building f={f} s={s} />
-            {d.id === 'conv' ? <p class="small"><a href={hrefOf('/conv/stores')}>コンビニ店舗一覧・本部</a>で会社の資金を使って出店・閉店します。</p> : d.id === 'holding' ? <p class="small sub">持株会社は子会社からの経営指導料と配当で運営します。</p> : (
+            {convLinked(d.id) ? <p class="small"><a href={hrefOf('/conv/stores')}>コンビニ店舗一覧・本部</a>で会社の資金を使って出店・閉店します。</p> : d.id === 'holding' ? <p class="small sub">持株会社は子会社からの経営指導料と配当で運営します。</p> : (
               <div class="row fm-btns">
                 <button class="btn sm gold" disabled={dis(f) || f.cash < cost} onClick={() => act(() => sim.buildUnit(f, s))}><Plus />{d.unit}を建設</button>
                 <button class="btn sm" disabled={dis(f) || s.units <= 0} onClick={() => ask(`${d.unit}を1つ閉鎖しますか？設備は帳簿価額の35%で売却されます。`, () => act(() => sim.closeUnit(f, s)))}><Minus />1つ閉鎖</button>
@@ -285,7 +286,7 @@ function BizTab({ f }: { f: Firm }) {
                 {f.segs.length > 1 && <button class="btn sm danger" disabled={dis(f)} onClick={() => ask(`${d.name}事業から撤退しますか？拠点を閉鎖します。`, () => act(() => sim.exitSegment(f, s.id)))}><LogOut />撤退</button>}
               </div>
             )}
-            {f.segs.length > 1 && d.id !== 'conv' && (
+            {f.segs.length > 1 && !convLinked(d.id) && (
               <div class="row fm-inline">
                 <input class="input" placeholder="新会社の名前" value={spin} onInput={(e) => setSpin((e.target as HTMLInputElement).value)} aria-label="分割後の会社名" />
                 <button class="btn sm" disabled={dis(f) || !spin.trim()} onClick={() => act(() => spinOff(sim, f, s.id, spin, Math.min(f.cash * 0.2, 5e8)), '会社分割を行いました')}>会社分割（子会社へ）</button>
@@ -298,7 +299,7 @@ function BizTab({ f }: { f: Firm }) {
         <Sec title="新規事業・海外進出">
           <p class="small sub">新規事業は{STAGE_NAME[3]}、海外進出は{STAGE_NAME[4]}の段階から。事業は8つまで。現在：{STAGE_NAME[sim.stage(f)]}</p>
           <div class="fm-form">
-            <div class="field"><label>業種</label><select class="input" value={ind} onChange={(e) => setInd((e.target as HTMLSelectElement).value as FirmIndId)}>{FIRM_INDS.filter((d) => d.id !== 'holding' && d.id !== 'conv').map((d) => <option value={d.id}>{d.name}</option>)}</select></div>
+            <div class="field"><label>業種</label><select class="input" value={ind} onChange={(e) => setInd((e.target as HTMLSelectElement).value as FirmIndId)}>{FIRM_INDS.filter((d) => d.id !== 'holding' && !convLinked(d.id)).map((d) => <option value={d.id}>{d.name}</option>)}</select></div>
             <div class="field"><label>地域</label><select class="input" value={reg} onChange={(e) => { setReg((e.target as HTMLSelectElement).value as Region | ''); setCty(''); }}><option value="">国内</option>{REGIONS.map((r) => <option value={r}>{REGION_NAME[r]}</option>)}</select></div>
             {reg && <div class="field"><label>進出先の国・地域</label><select class="input" value={cty} onChange={(e) => setCty((e.target as HTMLSelectElement).value)}><option value="">選んでください</option>{game.wx.viewsCached().filter((v) => v.def.region === reg && v.iso !== 'JP').sort((a, b) => b.gdpUsd - a.gdpUsd).map((v) => <option value={v.detail ?? v.iso}>{v.def.name}</option>)}</select></div>}
             {reg && <div class="field"><label>進出方法</label><select class="input" value={mode} onChange={(e) => setMode((e.target as HTMLSelectElement).value as EntryMode)}>{ENTRY_MODES.map((m) => <option value={m.id} disabled={m.soon}>{m.name}{m.soon ? '（準備中）' : ''}</option>)}</select></div>}
@@ -344,7 +345,7 @@ function HrTab({ f }: { f: Firm }) {
   const need = Math.round(needStaff(f));
   const [target, setTarget] = useState(f.empTarget);
   const [pay, setPay] = useState(f.execPay);
-  const conv = f.ind === 'conv' && f.segs.length === 1;
+  const conv = convLinked(f.ind) && f.segs.length === 1;
   return (
     <div class="fm-grid">
       <Sec title="従業員">
@@ -683,7 +684,7 @@ function MaTab({ f }: { f: Firm }) {
           <button class="btn sm ghost" disabled={dis(f) || s.stake < 2 / 3} onClick={() => ask(`${s.f.name}を吸収合併しますか？`, () => act(() => mergeSub(sim, f, s.f), '吸収合併しました'))}>吸収合併</button></li>)}</ul> : <p class="small sub">子会社はありません。</p>}
         <div class="fm-form">
           <div class="field"><label>子会社の名前</label><input class="input" value={subName} onInput={(e) => setSubName((e.target as HTMLInputElement).value)} /></div>
-          <div class="field"><label>業種</label><select class="input" value={subInd} onChange={(e) => setSubInd((e.target as HTMLSelectElement).value as FirmIndId)}>{FIRM_INDS.filter((d) => d.id !== 'holding' && d.id !== 'conv').map((d) => <option value={d.id}>{d.name}</option>)}</select></div>
+          <div class="field"><label>業種</label><select class="input" value={subInd} onChange={(e) => setSubInd((e.target as HTMLSelectElement).value as FirmIndId)}>{FIRM_INDS.filter((d) => d.id !== 'holding' && !convLinked(d.id)).map((d) => <option value={d.id}>{d.name}</option>)}</select></div>
           <ManInput label="出資額（親会社の現金から）" value={subCap} onInput={setSubCap} step={100} />
         </div>
         <button class="btn sm" disabled={dis(f)} onClick={() => act(() => foundSub(sim, f, subName, subInd, subCap), '子会社を設立しました')}><Plus />子会社を設立</button>

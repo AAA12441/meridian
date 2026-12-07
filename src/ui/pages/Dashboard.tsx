@@ -1,3 +1,4 @@
+import { CONV_ENABLED } from '../../engine/features';
 import { useRef, useState } from 'preact/hooks';
 import { Check, ChevronDown, ChevronUp, Factory, SlidersHorizontal } from 'lucide-preact';
 import { actionItems, openAction } from '../actions';
@@ -187,7 +188,7 @@ function BizCards() {
           <span class="s">ワンルーム300万円から。ローンも使えます</span>
         </>}
       </button>
-      <button class="biz-card store" onClick={() => navigate('/conv')}>
+      {CONV_ENABLED && <button class="biz-card store" onClick={() => navigate('/conv')}>
         <span class="k"><StoreIcon />コンビニ経営</span>
         {c.stores.length ? <>
           <span class={cls('v', tone(lastNet))}>{signedYen(Math.round(lastNet))}<span class="tiny sub"> /前日</span></span>
@@ -196,7 +197,7 @@ function BizCards() {
           <span class="v">未出店</span>
           <span class="s">店長に任せれば毎日自動で稼ぐ事業に</span>
         </>}
-      </button>
+      </button>}
       <button class="biz-card fun" onClick={() => navigate('/casino')}>
         <span class="k"><Dices />娯楽（カジノ・宝くじ・競馬）</span>
         <span class={cls('v', tone(fun))}>{signedYen(Math.round(fun))}</span>
@@ -230,7 +231,7 @@ function Hero({ compact }: { compact?: boolean } = {}) {
     { label: '投資信託', value: g.funds ? g.funds.assets() : 0, color: '#4fc4b4' },
     { label: '国債', value: g.bondValue(), color: '#5b8def' },
     { label: '金', value: g.goldValue(), color: '#e8c547' },
-    { label: 'コンビニ', value: Math.max(0, g.bizValue()), color: '#f2a65a' },
+    ...(CONV_ENABLED ? [{ label: 'コンビニ', value: Math.max(0, g.bizValue()), color: '#f2a65a' }] : []),
     { label: '不動産', value: g.estate.assets(), color: '#2f4b8a' },
     { label: '未受取の賞金', value: g.lottery.assets() + g.racing.assets(), color: '#ffd15c' },
     { label: '注文・申込で拘束中', value: s.reservedCash, color: '#8a6c30' },
@@ -304,7 +305,7 @@ function Briefing() {
   if (afr.nextMeeting - day >= 0 && afr.nextMeeting - day <= 5) items.push({ tone: 'neu', icon: Globe, text: 'FRB（アメリカの金融政策）', sub: `あと${afr.nextMeeting - day}日${afr.consensus !== null ? `・予想 ${afr.consensus === 0 ? '据え置き' : (afr.consensus > 0 ? '+' : '') + afr.consensus.toFixed(2) + '%'}` : ''}・為替と株価が大きく動きやすい`, go: '/world/country/armelia' });
   if (game.wx.w.tension > 0.6) items.push({ tone: 'neg', icon: Globe, text: '地政学リスクが高まっています', sub: '原油・金・円が動きやすい局面です', go: '/world' });
   for (const i of s.ipos) if (i.status === 'upcoming') items.push({ tone: i.app ? 'neu' : 'gold', icon: Rocket, text: `${i.company.name}のIPO${i.app ? 'に申込済み' : '・申込受付中'}`, sub: `公募 ${i.offer.toLocaleString()}円・上場まであと${i.listDay - day}日`, go: '/market' });
-  if (s.conv.arrears > 0) items.push({ tone: 'neg', icon: AlertTriangle, text: 'コンビニの経費が未払いです', sub: `未払金 ${yen(Math.round(s.conv.arrears))}・入金されると自動で支払います`, go: '/conv/stores' });
+  if (s.conv.arrears > 0) items.push({ tone: 'neg', icon: AlertTriangle, text: 'コンビニの経費が未払いです', sub: `未払金 ${yen(Math.round(s.conv.arrears))}・入金されると自動で支払います`, go: CONV_ENABLED ? '/conv/stores' : '/history' });
   for (const st of s.conv.stores) {
     const left = g.conv.supportDaysLeft(st);
     if (left > 0 && left <= 5) items.push({ tone: 'neu', icon: Gift, text: `${st.name}の開業支援がまもなく終了`, sub: `あと${left}日・以降は通常の損益になります`, go: '/conv' });
@@ -606,7 +607,7 @@ function Guide() {
     { done: Object.values(s.holdings).some((h) => h.shares > 0) || g.funds.assets() > 0, t: '株か投資信託を買ってみる', d: '迷ったら全世界株式のインデックスを少額から', go: '/funds' },
     { done: !!g.career.st.job, t: '仕事に就いて毎月の収入を作る', d: '未経験でも応募できる求人があります', go: '/career/jobs' },
     { done: (s.funds?.plans?.length ?? 0) > 0, t: '積立を設定して自動で投資する', d: '毎月決まった額を買い付けます', go: '/funds/plans' },
-    { done: (g.firm?.st.firms.length ?? 0) > 0 || s.conv.stores.length > 0, t: '事業を始める（会社かコンビニ）', d: '資金に余裕ができたら。会社のお金と個人のお金は別です', go: '/firm/new' },
+    { done: (g.firm?.st.firms.length ?? 0) > 0 || s.conv.stores.length > 0, t: CONV_ENABLED ? '事業を始める（会社かコンビニ）' : '事業を始める（会社を作る）', d: '資金に余裕ができたら。会社のお金と個人のお金は別です', go: '/firm/new' },
     { done: g.day > 40, t: '世界経済とニュースを見る', d: '金利・為替・景気が投資と経営に効きます', go: '/world' },
   ];
   const left = steps.filter((x) => !x.done);

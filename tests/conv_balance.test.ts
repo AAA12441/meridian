@@ -3,6 +3,9 @@ import { Game, newState } from '../src/engine/game';
 import { SeededRng } from '../src/engine/rng';
 import { AREAS, STORE_TYPES } from '../src/engine/conv/data';
 import { opProfit, netProfit } from '../src/engine/conv/sim';
+import { testFlags } from '../src/engine/features';
+// v20.2：コンビニ経営は画面から外したが、残っている処理（店舗の計算・法人化・旧セーブの読み込み）を確かめるため、この試験だけエンジンを有効にして動かす
+testFlags.conv = true;
 
 export function runStore(type: any, area: any, days = 90, seed = 1, manage = true, contract: any = 'A') {
   const g = new Game(newState('normal', seed), new SeededRng(3));

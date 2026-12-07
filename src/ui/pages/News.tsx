@@ -1,3 +1,4 @@
+import { CONV_ENABLED } from '../../engine/features';
 import { useMemo, useState } from 'preact/hooks';
 import { Briefcase, CalendarClock, ChevronRight, Globe2, Newspaper, Radio, Search, SlidersHorizontal, Store as StoreIcon, Zap } from 'lucide-preact';
 import { COUNTRY_DEFS, COUNTRY_MAP, INDUSTRY_DEFS, INDUSTRY_MAP, MEDIA, MEDIA_SHORT, PHASE_NAME } from '../../engine/wx';
@@ -138,7 +139,7 @@ export function NewsDetail({ n, onClose }: { n: NewsItem; onClose: () => void })
             <div class="news-meta" style={{ marginTop: 8 }}>
               {(n.countries ?? []).map((id) => <a class="news-cty" href={hrefOf(`/world/country/${id}`)} onClick={onClose}><Flag spec={COUNTRY_MAP[id].flag} size={13} />{COUNTRY_MAP[id].short}</a>)}
               {(n.inds ?? []).map((id) => <a class="news-ind" href={hrefOf(`/world/industry/${id}`)} onClick={onClose}>{INDUSTRY_MAP[id].name}</a>)}
-              {convRelated(n) && <a class="news-ind" href={hrefOf('/conv/dashboard')} onClick={onClose}>コンビニ経営に関係</a>}
+              {CONV_ENABLED && convRelated(n) && <a class="news-ind" href={hrefOf('/conv/dashboard')} onClick={onClose}>コンビニ経営に関係</a>}
             </div>
           </section>
         )}
@@ -269,7 +270,7 @@ export function NewsPage() {
   const filtered = cat !== 'all' || minSev > 0 || cty !== '' || ind !== '' || kw !== '';
   const reset = () => { setCat('all'); setMinSev(0); setCty(''); setInd(''); setQ(''); };
   const empty = tab === 'mine' && held.ids.size === 0 ? '株式を保有すると、その銘柄・産業・国に関係するニュースがここに集まります。'
-    : tab === 'conv' && !hasConv ? '経営している会社・コンビニに関係するニュースはまだありません（会社を作るか出店すると、その業界のニュースが集まります）。'
+    : tab === 'conv' && !hasConv ? (CONV_ENABLED ? '経営している会社・コンビニに関係するニュースはまだありません（会社を作るか出店すると、その業界のニュースが集まります）。' : '経営している会社に関係するニュースはまだありません（会社を作ると、その業界のニュースが集まります）。')
     : '該当するニュースはありません。';
   return (
     <div class="stack nw">
@@ -325,7 +326,7 @@ export function NewsPage() {
           <div class="nw-count tiny sub">
             {tab === 'search' ? `直近 ${items.length}件・過去 ${archHits.length}件` : `${items.length}件`}
             {tab === 'mine' && held.ids.size > 0 && '（保有銘柄・同じ産業・保有銘柄の国に関係するニュース）'}
-            {tab === 'conv' && '（経営している会社の業界・コンビニの売上や経費に関係するニュース）'}
+            {tab === 'conv' && (CONV_ENABLED ? '（経営している会社の業界・コンビニの売上や経費に関係するニュース）' : '（経営している会社の業界に関係するニュース）')}
           </div>
           {items.length ? <NewsList items={items.slice(0, limit)} /> : tab !== 'search' || !archHits.length ? <Empty>{empty}</Empty> : null}
           {items.length > limit && <div class="nw-more"><button class="btn" onClick={() => setLimit(limit + 40)}>さらに表示（残り{items.length - limit}件）</button></div>}

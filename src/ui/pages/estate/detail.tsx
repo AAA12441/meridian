@@ -1,4 +1,5 @@
 // 物件詳細：全指標・価格推移・購入（現金/ローン）・家賃設定・募集・リフォーム・売却・コンビニ出店
+import { CONV_ENABLED } from '../../../engine/features';
 import { useState } from 'preact/hooks';
 import { AlertTriangle, ArrowLeft, Check, Hammer, Megaphone, Store as StoreIcon, Tag } from 'lucide-preact';
 import {
@@ -188,7 +189,7 @@ function Manage({ p }: { p: Prop }) {
   const [tab, setTab] = useState<Tab>('rent');
   const tabs: { id: Tab; label: string; show: boolean }[] = [
     { id: 'rent', label: '家賃設定', show: true }, { id: 'ad', label: p.type === 'hotel' ? '販促' : '入居者募集', show: true }, { id: 'reno', label: 'リフォーム', show: true },
-    { id: 'sell', label: '売却', show: true }, { id: 'conv', label: 'コンビニ出店', show: t.tenant },
+    { id: 'sell', label: '売却', show: true }, { id: 'conv', label: 'コンビニ出店', show: t.tenant && CONV_ENABLED },
   ];
   return (
     <section class="es-panel es-manage">

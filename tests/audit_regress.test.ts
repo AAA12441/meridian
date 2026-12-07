@@ -2,6 +2,9 @@
 import { describe, expect, test } from 'vitest';
 import { Game, newState } from '../src/engine/game';
 import { SeededRng } from '../src/engine/rng';
+import { testFlags } from '../src/engine/features';
+// v20.2：このファイルにはコンビニ経営（画面からは外した）の店舗を使う試験があるため、エンジンを有効にして動かす
+testFlags.conv = true;
 
 const mk = (seed = 7, cash = 1e8) => { const g = new Game(newState('normal', seed), new SeededRng(seed + 1)); g.guardMs = 0; g.s.cash = cash; return g; };
 

@@ -1,5 +1,6 @@
 // 「対応が必要な事項」（v15）。ホームのカード・下部ナビのバッジ・通知の一覧が同じ一覧を使う。
 // 緊急（倒産の危機・資金不足・延滞）→ 重要（判断待ち・急落・重大な経済イベント・提案）→ 一般（予定）の順に並べる。
+import { CONV_ENABLED } from '../engine/features';
 import { AlertTriangle, CalendarClock, Gauge, Gift, Globe, Landmark, Receipt, Rocket, Building, Ticket, Flag, Factory, TrendingDown, MessagesSquare, Store, Briefcase, Handshake } from 'lucide-preact';
 import { REASON_NAME } from '../engine/corporate';
 import { dayChange } from '../engine/market';
@@ -38,7 +39,7 @@ export function actionItems(g: Game): ActionItem[] {
   // ---- 不動産・コンビニ（延滞は緊急）
   const es = g.estate.summary();
   if (es.liabilities - es.loanBalance > 1) add({ id: 'estate-due', level: 'urgent', icon: AlertTriangle, text: '不動産の支払いが滞っています', sub: `延滞・未払い ${shortYen(es.liabilities - es.loanBalance)}・3か月で競売になります`, go: '/estate/loans' });
-  if (s.conv.arrears > 0) add({ id: 'conv-due', level: 'urgent', icon: AlertTriangle, text: 'コンビニの経費が未払いです', sub: `未払金 ${shortYen(s.conv.arrears)}・入金されると自動で支払います`, go: '/conv/stores' });
+  if (s.conv.arrears > 0) add({ id: 'conv-due', level: 'urgent', icon: AlertTriangle, text: 'コンビニの経費が未払いです', sub: `未払金 ${shortYen(s.conv.arrears)}・入金されると自動で支払います`, go: CONV_ENABLED ? '/conv/stores' : '/history' });
   for (const st of s.conv.stores) {
     if ((st.lossDays ?? 0) >= 60) add({ id: `conv-loss-${st.id}`, level: (st.lossDays ?? 0) >= 120 ? 'urgent' : 'important', icon: Store, text: `${st.name}の赤字が続いています`, sub: `赤字の状態が${st.lossDays}日。180日で営業停止になります`, go: '/conv/dashboard' });
     const left = g.conv.supportDaysLeft(st);
