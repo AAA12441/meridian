@@ -1,4 +1,9 @@
 import { isoOf } from './wx/world/registry';
+import { stepLco, toCompany } from './lco/sim';
+import { etfAssets, etfBuy, etfSell, stepEtf, type EtfHost } from './lco/etf';
+import { CYCLES, SECTORS } from './data';
+import type { SectorId } from './types';
+import { dayDraws, MKT_DAY, SEC_DAY, sectorRel } from './pricemodel';
 import { countryCond } from './firm/abroad';
 import { collectDecisions, resolveDecision, detectDaily, askPromotion, noticeLayoff, type Decision, type Outcome } from './decide';
 import { ACHIEVEMENTS } from './achievements';
@@ -42,7 +47,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 23;
+export const SAVE_VERSION = 25;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -406,6 +411,57 @@ export class Game implements ConvHost {
     this.afterChange();
     return c;
   }
+  private etfHost(): EtfHost {
+    return { s: this.s, fxOf: (c) => this.fxOf(c), pay: (a, l) => this.payCash(a, 'fund', l), earn: (a, l) => this.earnCash(a, 'fund', l), tax: (gain) => this.applyTax(gain) };
+  }
+  /** v20：ETFを金額で買う（基準価額で約定） */
+  etfBuy(id: string, yen: number) { const r = etfBuy(this.etfHost(), id, yen); if (r.ok) this.afterChange(); return r; }
+  /** v20：ETFを口数で売る（売却代金は1円未満切り捨て。利益には税） */
+  etfSell(id: string, units: number) { const r = etfSell(this.etfHost(), id, units); if (r.ok) this.afterChange(); return r; }
+  /** v20：標準銘柄の1日分。国内の共通要因・業界の衝撃は詳細銘柄と同じ日の値を使う */
+  stepLco(day: number) {
+    const s = this.s, e = s.economy, cyc = CYCLES[e.state];
+    const vq = Math.min(Math.sqrt(e.vh ?? 1), 4.5 / cyc.volMult);
+    const D = dayDraws(s.seed, day, s.companies, SECTORS.map((x) => x.id));
+    const w = this.wx?.ready ? this.wx.w : undefined;
+    const ind = (id: string) => w?.inds.find((x) => x.id === id);
+    stepLco(s, {
+      seed: s.seed, day, e, wx: w, views: () => (this.wx?.ready ? this.wx.viewsCached() : []),
+      homeMkt: MKT_DAY * cyc.volMult * vq * D.mkt,
+      sec: (id) => SEC_DAY * sectorRel(id as SectorId) * cyc.volMult * vq * (D.sec[id as SectorId] ?? 0),
+      indRet: (id) => ind(id)?.ret ?? 0, indG: (id) => ind(id)?.g ?? 0, indTrend: (id) => ind(id)?.trend ?? 0,
+      rate: e.rate,
+      news: (title, body, tone, imp) => { pushNews(s, { title, body, importance: imp, tone, sectors: [], companies: [], kind: 'company' }); },
+    });
+  }
+  /** v20：標準銘柄を詳細銘柄に格上げする（買う・お気に入り・詳細を見るとき）。IDは L+通し番号で、以後は変えない */
+  promoteLco(i: number): Company | null {
+    const s = this.s;
+    const have = s.companies.find((c) => c.lidx === i);
+    if (have) return have;
+    const B = s.lco; if (!B) return null;
+    const x = B.c.find((y) => y.i === i); if (!x) return null;
+    const c = toCompany(x, this.day);
+    // チャート：1か月ごとの終値（最大約1年）から日足をつなぐ（途中は直線で補う）
+    const pts = x.h.length ? x.h : [x.p];
+    const closes: number[] = [];
+    for (let k = 0; k < pts.length; k++) { const a = pts[k], b = pts[k + 1] ?? x.p; for (let j = 0; j < 20; j++) closes.push(Math.round((a + (b - a) * j / 20) * 100) / 100); }
+    closes.push(x.p);
+    const days = closes.length;
+    c.candles = closes.map((cl, k) => ({ t: dayTime(this.day - days + 1 + k), o: k ? closes[k - 1] : cl, h: Math.max(cl, k ? closes[k - 1] : cl), l: Math.min(cl, k ? closes[k - 1] : cl), c: cl, v: Math.round(liquidity(c) / Math.max(1, cl)) }));
+    // 国内の銘柄は株価指数の計算に入るので、格上げで指数が跳ねないよう基準を合わせる（新規上場と同じ）
+    if (isHome(c) && s.economy.indexBase) {
+      let cap0 = 0;
+      for (const y of s.companies) if (y.status !== 'delisted' && isHome(y)) cap0 += marketCap(y);
+      if (cap0 > 0) s.economy.indexBase *= (cap0 + marketCap(c)) / cap0;
+    }
+    c.dv = initDiv(c, this.fxOf(c), this.day, undefined);
+    s.companies.push(c);
+    B.c = B.c.filter((y) => y.i !== i);
+    B.promoted.push(i);
+    this.reindex();
+    return c;
+  }
   /** プレイヤーの会社の上場廃止。settle='none' は保有株を精算しない（非上場の株主として会社の側に残す） */
   delistFirm(cid: string, reason: DelistReason, settle: 'none' | 'price', price?: number) {
     const s = this.s;
@@ -483,6 +539,8 @@ export class Game implements ConvHost {
     const f = s.flow;
     if (f) { if (f.buy[c.id]) f.buy[c.id] *= n; if (f.sell[c.id]) f.sell[c.id] *= n; }
     this.funds?.onSplit(c, n);
+    // v20：国・業種別ETFの組入株数
+    for (const f of Object.values(s.etf?.f ?? {})) for (const e of f.q) if (e[0] === c.id) { e[1] *= n; e[2] /= n; }
     this.advisor?.onSplit(c.id, n);
     splitDiv(c, n);
     if (h?.shares) this.emit({ type: 'notice', text: `${c.name}が1株→${n}株の株式分割。保有株は${h.shares.toLocaleString()}株になりました`, tone: 'gold', cid: c.id });
@@ -553,14 +611,14 @@ export class Game implements ConvHost {
   /** いまの資産の内訳（ダッシュボードのグラフ用） */
   assetMixNow(t: number): import('./types').AssetMixPoint {
     const s = this.s, R = Math.round;
-    const funds = this.funds ? this.funds.assets() : 0;
+    const funds = (this.funds ? this.funds.assets() : 0) + etfAssets(this.s);
     const estate = this.estate ? this.estate.assets() : 0;
     const other = s.reservedCash + (this.lottery ? this.lottery.assets() : 0) + (this.racing ? this.racing.assets() : 0) + (this.career ? this.career.assets() : 0);
     const firm = this.firm ? this.firm.assets() : 0;
     return { t, c: R(s.cash), s: R(this.stockValue()), f: R(funds), b: R(this.bondValue() + this.goldValue()), k: R(this.convPersonal() + firm), e: R(estate), o: R(other), d: R(this.liabilities()) };
   }
   /** 資産の合計（負債を引く前） */
-  grossAssets(): number { return this.s.cash + this.s.reservedCash + this.stockValue() + this.bondValue() + this.goldValue() + this.convPersonal() + this.exts().reduce((a, x) => a + x.assets(), 0); }
+  grossAssets(): number { return this.s.cash + this.s.reservedCash + this.stockValue() + etfAssets(this.s) + this.bondValue() + this.goldValue() + this.convPersonal() + this.exts().reduce((a, x) => a + x.assets(), 0); }
   /** 負債の合計（不動産ローンなど） */
   liabilities(): number { return this.exts().reduce((a, x) => a + x.liabilities(), 0); }
   exts(): Extension[] {
@@ -1081,6 +1139,10 @@ export class Game implements ConvHost {
       for (const x of this.exts()) x.stepDay(day);
       // 配当：発表・年1回の配当決定・権利落ち（株価の調整と権利の確定）・支払い
       this.stepDividends(day);
+      // v20：標準銘柄（約570社）の前日の取引日分
+      if (day > 0) this.stepLco(day - 1);
+      // v20：国・業種・スタイル別のETF（組入銘柄の値動きの後）
+      if (day > 0) stepEtf(s, day - 1, (c) => this.fxOf(c));
     }
     this.wx.tick();
     stepPrices(s, this.rng);

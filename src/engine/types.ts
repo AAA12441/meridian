@@ -57,6 +57,9 @@ export interface Company {
   cty?: import('./wx/types').CountryId;
   /** 所属産業（世界経済エンジンの産業サイクル・サプライチェーンに連動） */
   ind?: import('./wx/types').IndustryId;
+  /** v20：標準銘柄から格上げした銘柄の通し番号と国（ISO）。cty は計算用の近い詳細国 */
+  lidx?: number;
+  iso?: string;
   /** 財務（円）：現金・有利子負債・純資産。四半期ごとに更新 */
   cash?: number;
   debt?: number;
@@ -164,6 +167,10 @@ export interface Economy {
   oil: number;         // 資源価格指数
   indexBase: number;
   scheduled: ScheduledEvent[];
+  /** v19：株価の変動率の集中（GJR-GARCH の分散の倍率。平均1）。旧セーブは1として扱う */
+  vh?: number;
+  /** v19：vh を更新した日 */
+  vhDay?: number;
 }
 
 export interface Stats {
@@ -254,6 +261,10 @@ export interface GameState {
   tax?: { year: number; gain: number; withheld: number; on: boolean; paidTotal: number; history: { year: number; gain: number; tax: number }[] };
   /** 当日の銘柄別売買株数（売買上限の判定用） */
   flow?: { day: number; buy: Record<string, number>; sell: Record<string, number> };
+  /** v20：標準銘柄（約570社）。会社の設定は lco/catalog.ts の lcoDef から作り直す */
+  lco?: import('./lco/sim').LcoBook;
+  /** v20：国・業種・スタイル別のETF（組入銘柄の株価から基準価額を計算） */
+  etf?: import('./lco/etf').EtfBook;
   seed: number;
   rngState: [number, number, number, number];
   difficulty: Difficulty;

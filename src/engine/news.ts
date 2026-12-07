@@ -3,6 +3,7 @@ import { wxOf } from './wx/registry';
 import { archive, flowOf } from './wx/flow/engine';
 import { LIVE_NEWS, toArch } from './newsMeta';
 import { eps } from './market';
+import { EARN, earningsReaction, earningsSpread } from './pricemodel';
 import { gauss, pick, weighted, type Rng } from './rng';
 import type { Company, CycleState, GameState, NewsItem, SectorId } from './types';
 
@@ -283,7 +284,8 @@ export function stepEarnings(s: GameState, r: Rng, day: number) {
   for (const c of s.companies) {
     if (c.status !== 'listed') continue;
     if (c.consensusEps === undefined && day >= c.earningsDay - 5) {
-      const est = (eps(c) / 4) * (1 + gauss(r) * 0.03);
+      // v19：アナリストの予想は控えめに出る（現実でも予想を上回る企業が約75%）
+      const est = (eps(c) / 4) * (1 - EARN.lowball * earningsSpread(c.risk) + gauss(r) * 0.03);
       c.consensusEps = est;
       if (c.risk >= 4 || r.next() < 0.35) {
         pushNews(s, { title: `【決算予想】${c.name}の四半期EPS予想は${fmtEps(est)}`, body: `${c.earningsDay - day}日後に決算発表予定。前回実績は${fmtEps(c.lastEps)}。`, importance: 1, tone: 'neu', sectors: [c.sector], companies: [c.id], kind: 'forecast' });
@@ -292,11 +294,15 @@ export function stepEarnings(s: GameState, r: Rng, day: number) {
     if (day >= c.earningsDay && c.consensusEps !== undefined) {
       const est = c.consensusEps;
       const base = eps(c) / 4;
-      const noise = gauss(r) * (0.04 + c.risk * 0.03) + (s.economy.gdp - 2) * 0.01;
-      const actual = base * (1 + noise) + Math.abs(base) * 0.01;
+      const noise = gauss(r) * earningsSpread(c.risk) + (s.economy.gdp - 2) * 0.01;
+      const actual = base * (1 + noise);
       const denom = Math.max(Math.abs(est), Math.abs(base) * 0.5, 0.5);
       const surprise = Math.max(-1, Math.min(1, (actual - est) / denom));
-      c.pendingShock += surprise * (0.25 + c.risk * 0.05);
+      // v19：株価の反応は「市場予想との差」から、織り込み・企業ごとの差（リスク）・ばらつきを入れて決める
+      const cl = c.candles, prev20 = cl.length > 21 ? cl[cl.length - 21].c : c.price;
+      const react = earningsReaction(surprise, c.risk, c.price / prev20 - 1, gauss(r));
+      // 悪材料は行き過ぎてから一部戻る（下げの25%は需給の一時的な行き過ぎとして数日で戻る）
+      if (react < 0) { c.pendingShock += react * 1.25; c.flow += react * 0.25; } else c.pendingShock += react;
       c.margin += surprise * 0.01;
       c.lastEps = actual;
       c.consensusEps = undefined;
@@ -305,7 +311,7 @@ export function stepEarnings(s: GameState, r: Rng, day: number) {
       pushNews(s, {
         title: `${c.name}決算：EPS ${fmtEps(actual)}（予想${fmtEps(est)}）${beat ? '予想を上回る' : miss ? '予想を下回る' : 'ほぼ予想通り'}`,
         body: `売上高は年換算${(c.revenue / 1e8).toFixed(0)}億円、営業利益率は${(c.margin * 100).toFixed(1)}%。`,
-        importance: Math.abs(surprise) > 0.15 ? 2 : 1, tone: beat ? 'pos' : miss ? 'neg' : 'neu', sectors: [c.sector], companies: [c.id], kind: 'earnings', eff: { co: surprise * (0.25 + c.risk * 0.05) } });
+        importance: Math.abs(surprise) > 0.15 ? 2 : 1, tone: beat ? 'pos' : miss ? 'neg' : 'neu', sectors: [c.sector], companies: [c.id], kind: 'earnings', eff: { co: react } });
     }
   }
 }

@@ -32,9 +32,11 @@ test('チャート（日足・ティック）は列形式で保存され、読�
   for (const [i, c] of g.s.companies.entries()) {
     const d = st.companies[i];
     expect(d.candles.length).toBe(c.candles.length);
-    expect(d.ticks.length).toBe(c.ticks.length);
+    // v25：保有していない海外銘柄の時間足は保存しない。国内の未保有銘柄は直近80ティック（10日分）だけ
+    const keepT = c.cty && c.cty !== 'mizuho' ? [] : c.ticks.slice(-80);
+    expect(d.ticks.length).toBe(keepT.length);
     expect(d.candles.map((x) => x.t)).toEqual(c.candles.map((x) => x.t));
-    expect(d.ticks.map((x) => x.t)).toEqual(c.ticks.map((x) => x.t));
+    expect(d.ticks.map((x) => x.t)).toEqual(keepT.map((x) => x.t));
     const a = c.candles[c.candles.length - 1], b = d.candles[d.candles.length - 1];
     expect(b.c).toBeCloseTo(a.c, 3); expect(b.v).toBe(Math.round(a.v * 1e4) / 1e4);
     expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort());

@@ -1,15 +1,16 @@
+import { lcoDef } from '../lco/catalog';
 // 質問の意図を分類する（外部のAIは使わない）。キーワード・言い換え・直前の相談の文脈で判定する。
 import type { Company } from '../types';
 
 export type IntentId =
   | 'todo' | 'safe' | 'bankrupt' | 'rich' | 'picks' | 'whyfall' | 'policy' | 'job' | 'skill' | 'divlife' | 'future'
   | 'economy' | 'news' | 'casino' | 'goal' | 'compare' | 'report' | 'second' | 'stress' | 'debt' | 'cost' | 'contract'
-  | 'stock' | 'help' | 'greet' | 'unknown';
+  | 'stock' | 'lstock' | 'help' | 'greet' | 'unknown';
 
-export interface Parsed { intent: IntentId; score: number; cid?: string; years?: number; predict?: boolean; more?: boolean; second?: IntentId }
+export interface Parsed { intent: IntentId; score: number; cid?: string; li?: number; years?: number; predict?: boolean; more?: boolean; second?: IntentId }
 
 type Rule = [RegExp, number];
-const R: Record<Exclude<IntentId, 'stock' | 'unknown'>, Rule[]> = {
+const R: Record<Exclude<IntentId, 'stock' | 'lstock' | 'unknown'>, Rule[]> = {
   todo: [[/(何|なに|なん)を?(す|やれ|した|やった)/, 3], [/(次|今|いま|これから).{0,6}(やる|する|すべき|べき|行動|一手)/, 3], [/(優先|アドバイス|助言|おすすめの行動|どうすれば(いい|良い|よい)|どうしたら(いい|良い|よい)|やること|todo)/, 2], [/するべき|すべき|したらいい/, 1]],
   safe: [[/(安全|健全|大丈夫|だいじょうぶ|問題ない|平気)/, 3], [/(資産|家計|財務|お金).{0,6}(状況|状態|診断|点検|チェック|評価)/, 3], [/(健全度|スコア|点数|何点|診断して)/, 3]],
   bankrupt: [[/(破産|破綻|倒産|一文無し|すっからかん|詰む|詰み)/, 4], [/(お金|資金|現金|貯金).{0,5}(尽き|なくな|無くな|底|枯渇|足りな)/, 3], [/(やばい|危ない|危険).{0,4}(\?|？|か|です)?/, 1]],
@@ -51,6 +52,21 @@ export function findCompany(q: string, companies: Company[]): Company | undefine
     if (c.status === 'delisted') continue;
     if (c.name.length >= 2 && n.includes(c.name) && c.name.length > len) { best = c; len = c.name.length; }
     else if (c.ticker.length >= 3 && new RegExp(`(^|[^A-Z0-9])${c.ticker.toUpperCase().replace(/[^A-Z0-9]/g, '')}([^A-Z0-9]|$)`).test(up) && c.ticker.length > len) { best = c; len = c.ticker.length; }
+  }
+  return best;
+}
+
+/** v20：標準銘柄の社名・ティッカーを探す（見つかれば通し番号） */
+export function findLco(q: string, book: { c: { i: number }[] } | undefined): number | undefined {
+  if (!book) return undefined;
+  const n = q.normalize('NFKC'), up = n.toUpperCase();
+  let best: number | undefined, len = 0;
+  for (const x of book.c) {
+    const d = lcoDef(x.i);
+    if (d.name.length >= 3 && n.includes(d.name) && d.name.length > len) { best = x.i; len = d.name.length; continue; }
+    const head = d.name.split(' ')[0];
+    if (head.length >= 5 && n.includes(head) && head.length > len) { best = x.i; len = head.length; continue; }
+    if (new RegExp(`(^|[^A-Z0-9])${d.ticker}([^A-Z0-9]|$)`).test(up) && d.ticker.length > len) { best = x.i; len = d.ticker.length; }
   }
   return best;
 }

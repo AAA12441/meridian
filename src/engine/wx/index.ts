@@ -2,6 +2,8 @@
 // 共通のゲームクロックで動かす。画面描画とは独立。国内（日本）のマクロは既存の国内経済モデルと同期させ、
 // 同じ出来事を二重に計算しないよう、世界→国内への影響はここで一度だけ受け渡す。
 import { linkCurrencies, linkRates } from './world/unions';
+import { EVENT_REACTION } from '../market_stats';
+import { hashGauss } from '../pricemodel';
 import { ensureLite, stepLite, viewAll, recordAnnual, type CountryView, type ExtraComm } from './world/lite';
 import { runLiteEvents, type RunHost } from './world/run';
 import { computeTrade, type TradeResult } from './world/trade';
@@ -148,6 +150,8 @@ export class WorldEconomy {
   readonly indTick: Partial<Record<IndustryId, number>> = {};
   private comms!: Record<CommodityId, WxState['comms'][number]>;
   private cache = { inp: null as MacroInputs | null };
+  /** v20：追加の国の株価指数・為替の前日からの変化（保存しない。読み込み直後は0） */
+  liteRet: Record<string, { stk: number; fx: number; lvl: [number, number] }> = {};
   constructor(readonly h: WxHost) {}
 
   get s() { return this.h.s; }
@@ -228,6 +232,7 @@ export class WorldEconomy {
   factor(c: Company): { foreign: boolean; macro: number; fx: number; ind: number; fair: number } | null {
     if (!this.ready) return null;
     const ind = c.ind ? this.indTick[c.ind] ?? 0 : 0;
+    if (c.iso && this.liteRet[c.iso]) { const lr = this.liteRet[c.iso]; return { foreign: true, macro: lr.stk / TPD, fx: lr.fx / TPD, ind, fair: 1 }; }
     if (!c.cty || c.cty === HOME) return { foreign: false, macro: 0, fx: 0, ind, fair: 1 };
     const k = this.country(c.cty);
     // 売上は初期レートで円換算した値なので、適正株価には為替の変化（現在／初期）を掛ける
@@ -299,6 +304,10 @@ export class WorldEconomy {
     linkRates(w);
     // v18：追加の国・地域（177）の経済
     stepLite(w, lite, inp, day, { active: () => this.activeIsos() }, this.extraDemand);
+    // v20：追加の国の株価指数・為替（円換算）の1日の変化。格上げした標準銘柄（c.iso）の値動きに使う
+    { const usdYen = this.country('armelia').fx; const nx: Record<string, { stk: number; fx: number; lvl: [number, number] }> = {};
+      for (const lc of lite.c) { const yen = usdYen / lc.fx; const p = this.liteRet[lc.iso]; nx[lc.iso] = { stk: p && p.lvl[0] > 0 && lc.stk > 0 ? Math.log(lc.stk / p.lvl[0]) : 0, fx: p ? Math.log(yen / p.lvl[1]) : 0, lvl: [lc.stk, yen] }; }
+      this.liteRet = nx; }
     if (day % MONTH === 0) this.trade = null;
     updatePpp(w, this.country(HOME));
     // 世界の株価指数
@@ -812,7 +821,7 @@ export class WorldEconomy {
       } else if (c.cash > c.revenue * 0.3 && c.margin > 0.12 && roll < 0.2) {
         const amt = Math.min(c.cash * 0.3, cap * 0.02);
         c.cash -= amt; c.shares = Math.max(1000, Math.round(c.shares * (1 - amt / cap)));
-        c.pendingShock += 0.015; acts.push(`自社株買いを発表（発行済株式の${(amt / cap * 100).toFixed(1)}%）`);
+        c.pendingShock += EVENT_REACTION.buyback[0] + hashGauss(c.id, day) * EVENT_REACTION.buyback[1]; acts.push(`自社株買いを発表（発行済株式の${(amt / cap * 100).toFixed(1)}%）`);
       } else if (c.health <= 2 && c.cash < c.revenue * 0.05 && roll < 0.3) {
         const k = 0.06 + r.next() * 0.06;
         c.shares = Math.round(c.shares * (1 + k)); c.cash += cap * k * 0.9; c.pendingShock -= 0.05; acts.push(`公募増資を実施（株式の希薄化${(k * 100).toFixed(0)}%）`);

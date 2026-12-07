@@ -14,13 +14,17 @@ import { bankRisk, findings, health, man, months, pc, prioritize, spc, yen, type
 import { clamp, takeSnap, type Snap } from './snapshot';
 import { SUGGEST, type IntentId, type Parsed } from './intent';
 import { BASE_RET, OPT_ADD, PES_SUB, PROJ_MARKS, defaultInput, goalStatus, project } from './project';
+import { allStockRows, type StockRow } from '../lco/view';
+import { lcoDef, SUB_MAP } from '../lco/catalog';
+import { lcoFin } from '../lco/sim';
+import { WORLD_MAP } from '../wx/world/registry';
 
 export interface Ctx { g: Game; sn: Snap; h: Health; risk: BankRisk; fs: Finding[]; P: PersonaDef; tier: TierId; rank: number; seq: number; p: Parsed }
 
 /** 意図ごとに必要な契約ランク（基本的な警告と点検は無料） */
 export const INTENT_TIER: Record<IntentId, TierId> = {
   todo: 'free', safe: 'free', bankrupt: 'free', rich: 'free', debt: 'free', cost: 'free', contract: 'free', help: 'free', greet: 'free', unknown: 'free', goal: 'free', casino: 'free', economy: 'free',
-  picks: 'standard', whyfall: 'standard', policy: 'standard', job: 'standard', skill: 'standard', divlife: 'standard', stock: 'standard', second: 'standard',
+  picks: 'standard', lstock: 'standard', whyfall: 'standard', policy: 'standard', job: 'standard', skill: 'standard', divlife: 'standard', stock: 'standard', second: 'standard',
   future: 'senior', news: 'senior', compare: 'senior', report: 'private', stress: 'private',
 };
 /** 優先行動を何件まで示すか */
@@ -160,6 +164,63 @@ export function pickStocks(c: Pick<Ctx, 'g' | 'sn' | 'P'>, n = 4): { co: Company
   }
   return outRows;
 }
+/** v20：標準銘柄からの候補（公開されている指標だけ。値上がりを保証しない） */
+export function pickLco(c: Pick<Ctx, 'g' | 'sn' | 'P'>, n = 2): { r: StockRow; reason: string; risk: string }[] {
+  const { g, sn, P } = c;
+  const held = new Set(sn.pos.map((p) => p.c.sector));
+  const rows = allStockRows(g.s, (co) => g.fxOf(co)).filter((r) => r.kind === 'l' && !r.distressed && r.price > 0 && (sn.cash < 10_000 || r.price * 100 <= sn.cash * 0.5));
+  const score = (r: StockRow) => {
+    const y = r.yld * 100, gr = r.g * 100, base = r.health * 1.2 + Math.min(gr, 25) * 0.1 + y * 0.4 + (r.m < 0 ? -3 : 0);
+    if (P.id === 'stable' || P.id === 'risk') return r.health * 2 + (r.per !== null && r.per < 20 ? 1 : 0) + y * 0.3 - (r.arch === 'startup' || r.arch === 'turnaround' ? 5 : 0);
+    if (P.id === 'growth') return r.m > 0 ? gr * 0.6 + r.m * 12 - (r.per !== null && r.per > 60 ? 2 : 0) + r.health : -99;
+    if (P.id === 'income') return r.yld >= 0.03 && r.yld < 0.08 && r.health >= 3 ? y * 1.2 + r.health : -99;
+    return base + (held.has(r.sector) ? -1 : 0);
+  };
+  const scored = rows.map((r) => ({ r, sc: score(r) })).filter((x) => x.sc > -50).sort((a, b) => b.sc - a.sc || a.r.id.localeCompare(b.r.id));
+  const out: ReturnType<typeof pickLco> = [], used = new Set<string>();
+  for (const { r } of scored) {
+    if (used.has(r.subName)) continue;
+    used.add(r.subName);
+    const why: string[] = [];
+    if (r.yld >= 0.03) why.push(`配当利回り ${pc(r.yld)}`);
+    if (r.g >= 0.08) why.push(`売上成長率 年${pc(r.g, 0)}`);
+    why.push(`財務の健全度（推定）${r.health}/5・${r.archName ?? ''}`);
+    const rk = [`${r.subName}（${r.iso === 'JP' ? '国内' : '海外'}）の銘柄`];
+    if (r.per === null) rk.push('赤字のためPERは計算できません');
+    else if (r.per > 35) rk.push(`PER ${r.per.toFixed(1)}倍と割高`);
+    if (r.iso !== 'JP') rk.push('海外株のため為替でも評価額が動く');
+    out.push({ r, reason: why.slice(0, 2).join('／'), risk: rk.join('／') });
+    if (out.length >= n) break;
+  }
+  return out;
+}
+/** v20：標準銘柄の分析 */
+function aLStock(c: Ctx): Answer {
+  const i = c.p.li ?? -1;
+  const x = c.g.s.lco?.c.find((y) => y.i === i);
+  const promoted = c.g.s.companies.find((y) => y.lidx === i);
+  if (!x) return out(c, promoted ? `${promoted.name}は詳しい銘柄になっています。銘柄の画面で確認してください。` : 'この銘柄は上場していないようです。', [], promoted ? [L(`${promoted.ticker}を見る`, `/stock/${promoted.id}`)] : [], ['おすすめの株は？']);
+  const d = lcoDef(i), f = lcoFin(x, d), sub = SUB_MAP[d.sub];
+  const sw = c.sn.sectorW.find((w) => w.id === sub.sec)?.w ?? 0;
+  const pros: string[] = [], cons: string[] = [];
+  if (f.per !== null && f.per < 12) pros.push(`PER ${f.per.toFixed(1)}倍と利益に対して割安`);
+  if (f.roe !== null && f.roe >= 0.12) pros.push(`ROE ${pc(f.roe, 0)}と資本の効率が高い`);
+  if (f.yld >= 0.03) pros.push(`配当利回り ${pc(f.yld)}`);
+  if (x.g >= 0.08) pros.push(`売上成長率 年${pc(x.g, 0)}`);
+  if (f.health >= 4) pros.push(`財務の健全度（推定）${f.health}/5と高い`);
+  if (f.per === null) cons.push('赤字のためPERは計算できません');
+  else if (f.per > 40) cons.push(`PER ${f.per.toFixed(1)}倍と割高で、期待が外れると下げが大きい`);
+  if (f.health <= 2) cons.push(`財務の健全度（推定）${f.health}/5・負債資本倍率 ${f.de.toFixed(1)}倍`);
+  if (x.st === 1) cons.push('経営危機に指定されている');
+  if (d.iso !== 'JP') cons.push('海外株のため為替でも評価額が動く');
+  if (sw > 0.25) cons.push(`同じ業種（${SECTOR_MAP[sub.sec].name}）の保有がすでに${pc(sw, 0)}あり、偏りが増える`);
+  return out(c, `${d.name}（${d.ticker}）は${WORLD_MAP[d.iso]?.name ?? d.iso}の${sub.name}の企業です。公開されている指標から見た点を挙げます。`, [
+    sec(H.now, [`株価 ${yen(x.p)}・時価総額 ${man(f.cap)}・売上 ${man(x.rev)}・営業利益率 ${pc(x.m, 0)}`, `PER ${f.per !== null ? `${f.per.toFixed(1)}倍` : '―'}・PBR ${f.pbr !== null ? `${f.pbr.toFixed(2)}倍` : '―'}・ROE ${f.roe !== null ? pc(f.roe, 0) : '―'}・配当利回り ${f.yld > 0 ? pc(f.yld) : 'なし'}・格付け（推定）${f.rating}`]),
+    sec('良い点', pros.length ? pros : ['目立つ強みは指標からは読み取れません']),
+    sec(H.risk, [...cons, '分析は今の指標によるもので、値上がりを約束するものではありません']),
+    sec(H.fix, ['買う場合は投資に回せる現金の1〜2割までにし、数回に分ける']),
+  ], [L(`${d.ticker}を見る`, `/lstock/${i}`)], ['おすすめの株は？', '今の投資方針に問題はある？']);
+}
 function pickFunds(c: Ctx): { d: FundDef; nav: number; r1y: number | null }[] {
   const want: string[] = c.P.id === 'income' ? ['dividend', 'global'] : c.P.id === 'stable' || c.P.id === 'risk' ? ['balanced', 'bond', 'global'] : c.P.id === 'growth' ? ['global', 'tech'] : ['global', 'balanced'];
   const res: ReturnType<typeof pickFunds> = [];
@@ -173,18 +234,19 @@ function pickFunds(c: Ctx): { d: FundDef; nav: number; r1y: number | null }[] {
 function aPicks(c: Ctx): Answer {
   const { sn } = c;
   const fundsFirst = c.P.id === 'index' || (sn.stock + sn.fund <= 0 && c.P.id !== 'growth' && c.P.id !== 'income');
-  const st = pickStocks(c, c.rank >= 2 ? 5 : 3), fu = pickFunds(c);
+  const st = pickStocks(c, c.rank >= 2 ? 5 : 3), fu = pickFunds(c), lc = pickLco(c, c.rank >= 2 ? 2 : 1);
   const warn = c.fs.find((f) => f.sev >= 80 && (f.cat === 'cash' || f.cat === 'debt'));
   const table: AnsTable = { cols: ['銘柄', '現在値', 'PER', '配当利回り', 'リスク'], rows: [
     ...fu.map((f) => ({ cells: [`${f.d.short || f.d.name}（ファンド）`, `基準価額 ${yen(f.nav)}`, '—', f.r1y !== null ? `1年 ${spc(f.r1y)}` : '—', `${f.d.risk}/5`], path: `/fund/${f.d.id}` })),
     ...st.map((r) => ({ cells: [`${r.co.name}（${r.co.ticker}）`, yen(r.co.price), r.per !== null ? `${r.per.toFixed(1)}倍` : '—', pc(r.yld), `${r.co.risk}/5`], path: `/stock/${r.co.id}` })),
+    ...lc.map(({ r }) => ({ cells: [`${r.name}（${r.ticker}・標準銘柄）`, yen(r.price), r.per !== null ? `${r.per.toFixed(1)}倍` : '—', pc(r.yld), `健全度${r.health}/5`], path: `/lstock/${r.i}` })),
   ] };
   const head = warn ? `先に「${warn.title}」を解消してください。そのうえで候補を挙げます。` : fundsFirst ? `${c.P.id === 'index' ? '私の立場では' : '最初の一歩としては'}、個別の銘柄より広く分散したファンドを軸にすることを勧めます。` : `${c.P.title}の基準で、いまの公開データから候補を${st.length}社挙げます。`;
   return out(c, head, [
     sec(H.now, [`使える現金 ${man(sn.cash)}。${sn.fundMonths !== null ? `支出の約${months(sn.fundMonths)}分です` : ''}`, sn.pos.length ? `保有 ${sn.pos.length}銘柄・最大の1銘柄は${pc(sn.topW, 0)}${sn.sectorW[0] ? `・最も多い業種は${sn.sectorW[0].name}（${pc(sn.sectorW[0].w, 0)}）` : ''}` : '個別株は保有していません']),
-    sec(H.why, [...fu.map((f) => `${f.d.short || f.d.name}：信託報酬 年${f.d.fee}%・連動の目標は${f.d.bench}`), ...st.map((r) => `${r.co.name}：${r.reason}`)]),
+    sec(H.why, [...fu.map((f) => `${f.d.short || f.d.name}：信託報酬 年${f.d.fee}%・連動の目標は${f.d.bench}`), ...st.map((r) => `${r.co.name}：${r.reason}`), ...lc.map((x) => `${x.r.name}（標準銘柄）：${x.reason}`)]),
     sec(H.fix, [`1回で買う額は投資に回せる現金の2〜3割までにし、数回に分けて買う`, sn.fundMonths !== null && sn.fundMonths < 3 ? '現金が支出の3か月分を下回っています。買う前に現金を増やすことを優先してください' : '買ったあとも1銘柄が全体の2割を超えないようにする']),
-    sec(H.risk, [...st.map((r) => `${r.co.name}：${r.risk}`), '候補は今の指標で選んだもので、値上がりを約束するものではありません。株価は下がることがあります']),
+    sec(H.risk, [...st.map((r) => `${r.co.name}：${r.risk}`), ...lc.map((x) => `${x.r.name}：${x.risk}`), '候補は今の指標で選んだもので、値上がりを約束するものではありません。株価は下がることがあります']),
   ], [...fu.slice(0, 1).map((f) => L(`${f.d.short || f.d.name}を見る`, `/fund/${f.d.id}`)), ...st.slice(0, 2).map((r) => L(`${r.co.ticker}を見る`, `/stock/${r.co.id}`)), L('売買提案を見る', '/advisor/trade')], ['今の投資方針に問題はある？', 'セカンドオピニオンを聞きたい', '投資戦略を比較して'], { table });
 }
 function fallReasons(c: Ctx, co: Company): string[] {
@@ -450,7 +512,7 @@ function aGreet(c: Ctx): Answer {
   return out(c, `${c.P.name}です。${f ? `いま気になるのは「${f.title}」です。` : 'いまのところ大きな問題はありません。'}ご相談をどうぞ。`, [sec(H.now, [`資産健全度 ${c.h.score}点（${c.h.label}）`])], [], ['今何をするべき？', '今の資産状況は安全？', 'おすすめの株は？']);
 }
 
-const WHAT: Partial<Record<IntentId, string>> = { picks: '銘柄の提案', whyfall: '保有株の下落の分析', policy: 'ポートフォリオの診断', job: 'キャリアの分析', skill: '学習の提案', divlife: '配当生活の試算', stock: '個別銘柄の分析', second: 'セカンドオピニオン', future: '長期の資産シミュレーション', news: 'ニュースの影響分析', compare: '投資戦略の比較', report: '総合レポート', stress: '下落時の耐久力の点検' };
+const WHAT: Partial<Record<IntentId, string>> = { picks: '銘柄の提案', whyfall: '保有株の下落の分析', policy: 'ポートフォリオの診断', job: 'キャリアの分析', skill: '学習の提案', divlife: '配当生活の試算', stock: '個別銘柄の分析', lstock: '個別銘柄の分析', second: 'セカンドオピニオン', future: '長期の資産シミュレーション', news: 'ニュースの影響分析', compare: '投資戦略の比較', report: '総合レポート', stress: '下落時の耐久力の点検' };
 
 export function answer(c: Ctx): Answer {
   const id = c.p.intent, need = INTENT_TIER[id];
@@ -461,7 +523,7 @@ export function answer(c: Ctx): Answer {
     case 'skill': return aSkill(c); case 'divlife': return aDivLife(c); case 'future': return aFuture(c); case 'economy': return aEconomy(c);
     case 'news': return aNews(c); case 'casino': return aCasino(c); case 'goal': return aGoal(c); case 'compare': return aCompare(c);
     case 'report': return aReport(c); case 'second': return aSecond(c); case 'stress': return aStress(c); case 'debt': return aDebt(c);
-    case 'cost': return aCost(c); case 'contract': return aContract(c); case 'stock': return aStock(c); case 'greet': return aGreet(c);
+    case 'cost': return aCost(c); case 'contract': return aContract(c); case 'stock': return aStock(c); case 'lstock': return aLStock(c); case 'greet': return aGreet(c);
     case 'help': return aHelp(c); default: return aHelp(c, true);
   }
 }
