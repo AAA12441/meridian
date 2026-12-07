@@ -23,7 +23,8 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - `src/engine/lco/`：v20 の標準銘柄（573社・84業種・18性格）・全銘柄の一覧・国／業種／スタイル別ETF（72本）。画面は `ui/pages/stocks/`
 - `src/engine/funds/`：投資信託・ETF・積立（`FundSim` は Extension。基準価額は組入企業から計算）。設計は `docs/FUNDS_AND_PLANS.md`
 - `src/engine/career/`：仕事・キャリア・学習（`CareerSim` は Extension。独自の乱数 `career.rs`）。設計は `docs/CAREER_SYSTEM.md`
-- `src/engine/advisor/`：パーソナルアドバイザー（`AdvisorSim` は Extension。外部AIなし・乱数なし・公開情報だけを読む。助言・通知・売買提案を行う。注文は既存の売買処理で実行する。プレイヤーが確定したとき、または自動運用（`s.advisor.auto.on`。初期値はオフで、プレイヤーがオンにしたときだけ）の1日1回の点検のとき。カジノ・宝くじ・競馬の自動ベットは作らない。提案の追跡と成績は `advisor/trade.ts`）。設計は `docs/ADVISOR_SYSTEM.md`
+- `src/engine/advisor/`：パーソナルアドバイザー（`AdvisorSim` は Extension。エンジン側は外部AIなし・乱数なし・公開情報だけを読む。助言・通知・売買提案を行う。注文は既存の売買処理で実行する。プレイヤーが確定したとき、または自動運用（`s.advisor.auto.on`。初期値はオフで、プレイヤーがオンにしたときだけ）の1日1回の点検のとき。カジノ・宝くじ・競馬の自動ベットは作らない。提案の追跡と成績は `advisor/trade.ts`）。設計は `docs/ADVISOR_SYSTEM.md`
+  - v25 常駐のAIチャット：データを読む共通の入口 `advisor/tools.ts`（読み取り専用。内部の乱数・未公表の値を返さない）、知識ベース `advisor/kb.ts`、質問の読み取りと回答 `advisor/chat/`（`AdvisorSim.chat`）。画面は `ui/chat/`（常駐タブ `Dock`・パネルと確認ダイアログ `Panel`・エンジンの切り替え `engines.ts`。ブラウザ内AI・外部AIは任意で、UI層だけに置く）。操作は必ず確認ダイアログから既存の処理を呼ぶ。会話の履歴はセーブデータに入れず端末に保存。APIキーをソース・セーブ・書き出しに入れない
 - `src/engine/firm/`：起業・企業経営・株式上場（v14。`FirmSim` は Extension。独自の乱数 `s.firm.rs`）。会社の現金 `Firm.cash` と個人の現金は別。上場した会社は株式市場の銘柄（`Company.pf`）になり、プレイヤーの持分は `s.holdings` が正。設計は `docs/FIRM_SYSTEM.md`
 - `src/engine/decide.ts`：重要な判断と自動一時停止（v16）。判断カードは既存の一覧（会社の判断・承認・提案・株主の要求・内定・アドバイザー）から毎回作るものと、`s.dq.q` に保存するもの（資金不足・急落・破綻・世界的な危機・昇進・人員削減など。`detectDaily` が乱数なしで点検）。`Game.pausePolicy` が止めるカードがある間は `Game.step()` が何もしない。選択は `Game.decide(key, choice)`（既存の処理を呼ぶだけ・二重に処理しない）。設計は `docs/DECISIONS.md`
 - `src/casino/`：カジノの抽選と配当（純関数）
@@ -48,6 +49,14 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - **画面を離れたら止める**：画面で予約したタイマー・アニメーション・連続音は、アンマウント時に必ず止める（画面外で賭け・処理が続かないように）。中断したラウンドの精算額は常に最新に保つ（保留記録を更新）
 - **複数タブ**：同じセーブを同時に進めない（`store.ts` の `claimTab`）。保存・時間の進行は `tabInactive` のときは行わない
 - **ゲーム時間**：1ティック＝3時間（1日8ティック）、1か月20日、1年240日。速さは停止・1・2・5・10倍（1倍＝1ティック1.5秒）
+
+## AIチャットアドバイザーを変えるとき（v25）
+
+- 回答を足す：必要な数字を `advisor/tools.ts`（読み取りだけ）に、回答を `advisor/chat/reply.ts` の関数と `route()` の1行に。用語は `advisor/kb.ts` に1件（id は変えない）
+- 回答からお金・会社を動かさない。出せるのはボタン（`ChatAction`）だけで、実行は `ui/chat/Panel.tsx` の確認ダイアログが既存の処理を呼ぶ（売買の処理を新しく書かない・二重に実行しない）
+- 将来の株価を断定しない・利益を保証しない・カジノの勝ち方を出さない・存在しない銘柄を作らない。範囲外の質問は「答えられない」
+- 外部AIへの送信は `settings.chat.extOk` が true のときだけ。キーや許可がなければ通信せずに内蔵型が答える
+- 確認：`npx vitest run tests/advisor_chat.test.ts`、ブラウザ `npx vite preview --port 4173 & node scripts/e2e_chat.mjs http://localhost:4173/`
 
 ## 重要な判断・自動一時停止を変えるとき（v16）
 

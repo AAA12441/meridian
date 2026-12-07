@@ -91,6 +91,11 @@ export const NOTICE_KINDS: { id: NoticeKind; name: string; desc: string }[] = [
   { id: 'contract', name: '契約のお知らせ', desc: '契約料の支払い・更新できなかったとき' },
   { id: 'proposal', name: '売買提案', desc: '優先度の高い売買提案が出たとき' },
   { id: 'auto', name: '自動運用の報告', desc: '自動運用で注文を実行したとき・実行できなかったとき' },
+  { id: 'holdfall', name: '保有銘柄の急落', desc: '保有株が1日で大きく下げたとき' },
+  { id: 'firm', name: '自分の会社の資金・赤字', desc: '会社の赤字が続いたとき・資金が尽きそうなとき' },
+  { id: 'debt', name: '返済の負担', desc: '借入の返済が収入に対して重くなったとき' },
+  { id: 'divpay', name: '配当金の受け取り', desc: '配当金を受け取ったとき（使い道の提案）' },
+  { id: 'unlock', name: '新しい機能の解放', desc: '会社の成長やスキルで、新しい機能が使えるようになったとき' },
 ];
 
 export const GOAL_KINDS: { id: GoalKind; name: string; unit: string; presets?: number[] }[] = [

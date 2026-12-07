@@ -13,7 +13,10 @@ import { ACTIONS_BY_RANK, answer, makeCtx } from './answer';
 import { goalStatus, type GoalStatus } from './project';
 import type { PropStatus, Proposal, TradeState } from './types';
 import { PROP_KIND } from './defs';
-import { OPEN_BY_RANK, draft, execute, isOpen, newTradeState, onExDiv, onSell, onSplit, perfOf, preview, record, stepProps, type Perf, type Preview } from './trade';
+import { OPEN_BY_RANK, draft, execute, isOpen, newTradeState, onExDiv, onSell, onSplit, perfOf, preview, record, recordChat, stepProps, type Perf, type Preview } from './trade';
+import { UNLOCKS } from '../firm/industries';
+import { chatReply } from './chat/reply';
+import type { ChatReply, ChatReq } from './chat/types';
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const ok = <T extends object>(x?: T) => ({ ok: true, ...(x ?? {}) }) as { ok: true } & T;
@@ -23,7 +26,7 @@ import { PERSONAS } from './defs';
 const PERSONAS_IDS = PERSONAS.map((p) => p.id);
 export const MAX_NOTICES = 60, MAX_LOG = 60, MAX_GOALS = 8;
 /** 無料でも届く通知（基本的なリスクの警告と自分で設定したもの） */
-const FREE_NOTICES: NoticeKind[] = ['bankrupt', 'cash', 'casino', 'jobloss', 'goal', 'contract'];
+const FREE_NOTICES: NoticeKind[] = ['bankrupt', 'cash', 'casino', 'jobloss', 'goal', 'contract', 'holdfall', 'firm', 'debt', 'divpay', 'unlock'];
 
 export const newAdvisorState = (day: number): AdvisorState => ({
   v: 1, tier: 'free', persona: 'balance', hired: day, paidUntil: 0, lastDay: day, seq: 0, notices: [], notifyOn: true, mute: {}, marks: {}, goals: [], log: [], fees: 0, prev: {}, nextId: 1,
@@ -120,6 +123,17 @@ export class AdvisorSim implements Extension {
     this.h.changed();
     return a;
   }
+  /** v25：常駐チャットの質問に答える（内蔵型）。資産・株価・乱数は変えない。変わるのは相談の記録と、勧めた売買を追跡する提案の記録だけ */
+  chat(req: ChatReq): ChatReply {
+    const st = this.st;
+    const text = req.text.trim().slice(0, 300);
+    const r = chatReply(this.g, { ...req, text });
+    st.seq++;
+    st.log.unshift({ d: this.day, q: text.slice(0, 200), intent: 'chat', persona: st.persona, head: r.blocks[0]?.t === 'text' ? r.blocks[0].text.slice(0, 120) : '' });
+    if (st.log.length > MAX_LOG) st.log.length = MAX_LOG;
+    this.h.changed();
+    return r;
+  }
   /** 指定した意図の回答（おすすめ質問のボタン・画面の部品用。記録には残さない） */
   peek(intent: IntentId, persona?: PersonaId): Answer {
     return answer(makeCtx(this.g, persona ?? this.st.persona, this.st.tier, this.st.seq, { intent, score: 9 }));
@@ -148,12 +162,17 @@ export class AdvisorSim implements Extension {
   markRead(id?: number) { for (const n of this.st.notices) if (id === undefined || n.id === id) n.read = true; this.h.changed(); }
   clearNotices() { this.st.notices = []; this.h.changed(); }
   setNotify(on: boolean) { this.st.notifyOn = on; this.h.changed(); }
+  setFreq(f: 'low' | 'normal' | 'high') { this.st.freq = f; this.h.changed(); }
   setMute(kind: NoticeKind, muted: boolean) { if (muted) this.st.mute[kind] = true; else delete this.st.mute[kind]; this.h.changed(); }
   private allowed(kind: NoticeKind) { return this.st.notifyOn && !this.st.mute[kind] && (this.rank >= 1 || FREE_NOTICES.includes(kind)); }
   /** 通知を出す。同じキーは cd 日のあいだ繰り返さない */
   private push(kind: NoticeKind, sev: 1 | 2 | 3, title: string, body: string, route: string | undefined, key: string, cd: number, force = false): boolean {
     const st = this.st, d = this.day;
     if (!force && !this.allowed(kind)) return false;
+    // v25：頻度の設定。少なめ＝重要なものだけ・同じ通知の間隔を2倍に、多め＝間隔を半分に
+    const fq = st.freq ?? 'normal';
+    if (!force && fq === 'low' && sev < 3) return false;
+    if (!force) cd = fq === 'low' ? cd * 2 : fq === 'high' ? Math.ceil(cd / 2) : cd;
     if (st.marks[key] !== undefined && d - st.marks[key] < cd) return false;
     st.marks[key] = d;
     st.notices.unshift({ id: st.nextId++, d, kind, sev, title, body, route });
@@ -210,19 +229,64 @@ export class AdvisorSim implements Extension {
       const gs = goalStatus(g, sn, goal);
       if (gs.done) { goal.done = day; this.push('goal', 2, `目標を達成しました：${gs.title}`, '次の目標を設定すると、そこから逆算した行動をお伝えできます。', '/advisor/goals', `goal:${goal.id}`, 1, true); }
     }
+    this.scanExtra(day, sn, first);
     this.proposeDaily(day, sn);
     // 古い記録の掃除
     for (const k of Object.keys(st.marks)) if (day - st.marks[k] > 240) delete st.marks[k];
   }
 
+  /** v25：保有株の急落・自分の会社・返済の負担・配当の受け取り・機能の解放（公開されている数字と前日との差だけで判定） */
+  private scanExtra(day: number, sn: Snap, first: boolean) {
+    const st = this.st, g = this.g, prev = st.prev, base = sn.stock + sn.fund;
+    for (const p of sn.pos) {
+      if (!(p.day <= -0.08) || p.value < Math.max(10_000, sn.total * 0.01)) continue;
+      const big = p.value > sn.total * 0.1;
+      this.push('holdfall', big ? 3 : 2, `${p.c.name}が急落しました`, `前日比 ${spc(p.day)}。保有額 ${man(p.value)}（株式・投資信託の${pc(p.w, 0)}）・評価損益 ${man(p.pl)}。会社の中身が悪くなったのか、市場全体につられただけかを先に確かめてください。理由はチャットで「なぜ下がった？」と聞けます。`, `/stock/${p.c.id}`, `fall:${p.c.id}`, 5);
+    }
+    for (const f of sn.firms) {
+      const burn = f.op < 0 ? -f.op / 12 : 0, run = burn > 0 ? Math.max(0, f.cash) / burn : null;
+      if (f.ap > 0) this.push('firm', 3, `${f.name}の支払いが滞っています`, `未払金が ${man(f.ap)} あります。この状態が続くと倒産します。増資・借入で現金を入れるか、赤字の拠点と人員を減らしてください。${f.guarantee > 0 ? `個人で保証している借入が ${man(f.guarantee)} あります。` : ''}`, `/firm/${f.id}/fund`, `firm:${f.id}:ap`, 10);
+      else if (run !== null && run < 3) this.push('firm', 3, `${f.name}の資金が残り約${months(run)}分です`, `営業利益は年 ${man(f.op)}、現金は ${man(f.cash)}。いまの赤字が続くと資金が尽きます。余裕のあるうちのほうが良い条件で調達できます。`, `/firm/${f.id}/fund`, `firm:${f.id}:run`, 20);
+      else if (f.lossMonths >= 3) this.push('firm', 2, `${f.name}の赤字が${f.lossMonths}か月続いています`, `営業利益は年 ${man(f.op)}。売上に対して大きい費用（人件費・固定費）から見直してください。チャットで「なぜ赤字？」と聞くと内訳を示します。`, `/firm/${f.id}/fin`, `firm:${f.id}:loss`, 40);
+    }
+    if (sn.debt > 0) {
+      const pay = sn.expense.loan, inc = sn.income.total;
+      if (pay > 0 && inc > 0 && pay > inc * 0.35) this.push('debt', pay > inc * 0.6 ? 3 : 2, '借入の返済が重くなっています', `毎月の返済 ${man(pay)} は収入 ${man(inc)} の${pc(pay / inc, 0)}です（目安は3割まで）。金利の高い借入から繰上返済するか、借り換えを検討してください。`, '/estate', 'debt:pay', 60);
+      else if (sn.debtRatio > 0.6) this.push('debt', 2, '負債の割合が高くなっています', `負債 ${man(sn.debt)} は資産の${pc(sn.debtRatio, 0)}です。資産の値下がりと金利の上昇の両方に弱い状態です。`, '/advisor', 'debt:ratio', 60);
+    }
+    const divNow = g.s.stats.dividends;
+    if (prev.div !== undefined && divNow > prev.div + 0.5 && base > 0) {
+      const got = divNow - prev.div;
+      this.push('divpay', 1, `配当金 ${man(got)} を受け取りました`, `年間の配当の予想は ${man(sn.div.annual)}（月あたり ${man(sn.div.monthly)}）です。${sn.fundMonths !== null && sn.fundMonths < 3 ? '現金が少ないので、今回は手元に残すのが安全です。' : '使う予定がなければ、再投資すると複利が働きます。'}`, '/dividend', 'divpay', 5);
+    }
+    prev.div = divNow;
+    const stages: Record<string, number> = {};
+    for (const f of sn.firms) {
+      stages[f.id] = f.stage;
+      const was = prev.stage?.[f.id];
+      if (first || was === undefined || f.stage <= was) continue;
+      const un = UNLOCKS.filter((u) => u.stage > was && u.stage <= f.stage).map((u) => u.name);
+      if (un.length) this.push('unlock', 2, `${f.name}で新しい機能が使えます`, `会社が成長し、${un.join('・')}が使えるようになりました。使うかどうかは資金の余裕を見て決めてください。`, `/firm/${f.id}`, `unlock:${f.id}:${f.stage}`, 1);
+    }
+    prev.stage = stages;
+    const perks = g.career.perks().filter((x) => x.on).map((x) => x.id);
+    if (!first && prev.perks) for (const x of g.career.perks()) if (x.on && !prev.perks.includes(x.id)) { this.push('unlock', 1, `「${x.name}」が使えるようになりました`, `スキル「${x.skill}」が伸びた効果です：${x.effect}。`, x.route, `perk:${x.id}`, 240); break; }
+    prev.perks = perks;
+  }
+
   // ===== 売買提案 =====
+  /** v25：チャットの相談から出た提案を記録する（注文はしない）。同じ銘柄・同じ向きの受付中の提案があればそれを返す */
+  chatPropose(d: { t: 'stock' | 'fund'; cid: string; side: 'buy' | 'sell'; qty: number; reasons: string[]; risks: string[] }): Proposal | null {
+    const p = recordChat(this.g, this.tp, this.st.persona, d, () => this.st.nextId++);
+    return p;
+  }
   /** 1日1回：担当者の提案を作り、過去の提案を評価する。担当外の人の提案も参考として1日1人ずつ記録する（成績の比較用） */
   private proposeDaily(day: number, sn: Snap) {
     const st = this.st, tp = this.tp, g = this.g;
     stepProps(g, tp, sn);
     if (this.rank < 1) return;
     const next = () => st.nextId++;
-    let open = tp.props.filter(isOpen).length, added = 0, top: Proposal | null = null;
+    let open = tp.props.filter((p) => isOpen(p) && p.src !== 'chat').length, added = 0, top: Proposal | null = null;
     for (const d of draft(g, sn, st.persona, tp)) {
       if (open >= OPEN_BY_RANK[this.rank] || added >= 2) break;
       const p = record(g, tp, st.persona, d, false, next);
@@ -255,7 +319,8 @@ export class AdvisorSim implements Extension {
     const floor = (sn.expense.livingRef + sn.expense.loan) * 3;
     const done: string[] = [], skipped: string[] = [];
     let n = 0;
-    for (const p of this.tp.props.filter((x) => isOpen(x) && x.persona === st.persona && (x.status === 'new' || x.status === 'seen')).sort((x, y) => y.prio - x.prio || x.id - y.id)) {
+    // チャットから出た提案は自動では注文しない（プレイヤーが確認画面で確定したときだけ）
+    for (const p of this.tp.props.filter((x) => isOpen(x) && x.src !== 'chat' && x.persona === st.persona && (x.status === 'new' || x.status === 'seen')).sort((x, y) => y.prio - x.prio || x.id - y.id)) {
       if (n >= 3) break;
       if (p.side === 'hold') { p.status = 'adopted'; p.sd = day; continue; }
       let qty = p.qty - p.exec.reduce((s, x) => s + x.qty, 0);

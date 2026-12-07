@@ -11,6 +11,7 @@ import { slotNow, DEFAULT_PAUSE, exportSave, game, importSave, newGame, resetSav
 import { Modal, Toggle } from '../components/common';
 import { SCENARIOS } from '../../engine/wx/scenarios';
 import { AudioPanel } from '../components/audio';
+import { ChatSettingsSection } from '../chat/SettingsSection';
 
 function Row({ title, desc, children }: { title: string; desc?: string; children: any }) {
   return (
@@ -81,6 +82,7 @@ export function SettingsPage() {
             <Row title="はじめての案内" desc="ホームに「次にやること」を表示します"><Toggle checked={!s.guideDone} onChange={(v) => setSettings({ guideDone: !v })} label="はじめての案内を表示" /></Row>
           </div>
         </section>
+        <ChatSettingsSection />
         <section class="panel span-6">
           <div class="panel-head"><h2><Volume2 />サウンド</h2></div>
           <div class="panel-body">

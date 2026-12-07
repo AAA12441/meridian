@@ -6,7 +6,9 @@ export type PersonaId = 'stable' | 'growth' | 'income' | 'index' | 'career' | 'm
 
 export type NoticeKind =
   | 'crash' | 'earnings' | 'divcut' | 'swing' | 'cash' | 'jobloss' | 'jobready' | 'recession'
-  | 'rate' | 'concentration' | 'casino' | 'goal' | 'bankrupt' | 'contract' | 'proposal' | 'auto';
+  | 'rate' | 'concentration' | 'casino' | 'goal' | 'bankrupt' | 'contract' | 'proposal' | 'auto'
+  // v25：保有株の急落・自分の会社・返済の負担・配当の受け取り・機能の解放
+  | 'holdfall' | 'firm' | 'debt' | 'divpay' | 'unlock';
 
 export interface AdvNotice {
   id: number;
@@ -59,7 +61,9 @@ export interface AdvisorState {
   /** 累計の契約料 */
   fees: number;
   /** 前日の値（変化の検出用） */
-  prev: { rate?: number; cycle?: string; job?: string | null; idx?: number; co?: Record<string, [number, number]>; ready?: string[] };
+  prev: { rate?: number; cycle?: string; job?: string | null; idx?: number; co?: Record<string, [number, number]>; ready?: string[]; /** v25：受け取った配当の累計・会社の段階・使えるようになった特典 */ div?: number; stage?: Record<string, number>; perks?: string[] };
+  /** v25：自動アドバイスの頻度（low＝重要なものだけ・間隔を長く、high＝参考も含めて間隔を短く）。項目がなければ normal */
+  freq?: 'low' | 'normal' | 'high';
   /** 自動運用（v18）。オンのあいだ、担当アドバイザーの売買提案を1日1回の点検のときに推奨どおり注文する。初期値はオフ */
   auto?: { on: boolean; /** 買い1回の上限（純資産に対する%） */ cap: number; since: number; /** 自動で実行した注文の数 */ n: number };
   /** 売買提案・実行の記録・成績（v17） */
@@ -118,6 +122,8 @@ export interface Proposal {
   persona: PersonaId;
   /** 担当外のアドバイザーの参考提案（成績の比較用。注文はできない） */
   shadow?: boolean;
+  /** v25：チャットでの相談から出た提案（自動運用の対象にしない。プレイヤーが確認画面で確定したときだけ注文する） */
+  src?: 'chat';
   kind: PropKind;
   side: 'buy' | 'sell' | 'hold';
   t: 'stock' | 'fund';
