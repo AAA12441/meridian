@@ -136,6 +136,8 @@ function attach(g: Game) {
 export const DEFAULT_PAUSE: NonNullable<Settings['pause']> = { level: 'major', cats: { firm: true, invest: true, world: true, career: true } };
 /** このカードで時間を止めるか（設定の範囲・分類による） */
 export function pausePolicy(d: Decision): boolean {
+  // v22.1：保有株の破綻など、すぐ対応しないとお金を失うものは設定に関係なく必ず出す
+  if (d.force) return true;
   const p = settings.value.pause ?? DEFAULT_PAUSE;
   if (!p.cats[d.cat]) return false;
   return d.sev === 'major' || p.level === 'all';
