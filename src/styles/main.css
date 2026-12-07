@@ -1503,3 +1503,9 @@ html[data-theme='light'] .ts-panel { background: rgba(17, 24, 34, 0.7); }
 .sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-items: end; }
 .sc-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .sc-f .input { width: 100%; min-width: 0; }
+
+/* v20.1：企業ロゴの素材 */
+.logo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.logo-cell { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+.logo-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.logo-list li { display: flex; gap: 10px; align-items: center; }

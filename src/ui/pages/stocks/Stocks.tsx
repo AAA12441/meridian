@@ -6,6 +6,9 @@ import {
 import { game, hrefOf, navigate, rev, settings, toggleFavorite, toast } from '../../store';
 import { cls, pct, pctPlain, px, short, tone, dayLabel } from '../../format';
 import { Empty, Spark } from '../../components/common';
+import { BrandLogo, RowLogo } from '../../components/wx/CompanyLogo';
+import { FRAMES, MOTIFS, MOTIF_MAP } from '../../../engine/logo/motifs';
+import { logoFor } from '../../../engine/logo/classify';
 import { TileGrid, type TileItem } from '../../components/Tiles';
 import { allStockRows, rankRows, RANKINGS, screen, type ScreenCond, type StockRow } from '../../../engine/lco/view';
 import { ARCH_NAME, lcoDef, SUB_MAP, SUBINDS, type Arch } from '../../../engine/lco/catalog';
@@ -75,10 +78,10 @@ function RowTable({ rows, metric, empty }: { rows: StockRow[]; metric?: { label:
             return (
               <tr class="click" key={r.id} onClick={() => goRow(r)}>
                 <td><button class={cls('icon-btn', fav && 'fav-on')} aria-label={fav ? 'お気に入りから外す' : 'お気に入りに追加'} aria-pressed={fav} onClick={(e) => { e.stopPropagation(); toggleFavorite(r.id); }}><Star fill={fav ? 'currentColor' : 'none'} /></button></td>
-                <td><div style={{ minWidth: 0 }}>
+                <td><div class="sym"><RowLogo r={r} /><div style={{ minWidth: 0 }}>
                   <div class="tk"><span aria-hidden="true">{flagEmoji(r.iso)}</span> {r.ticker}{h && <span class="tag pos" style={{ marginLeft: 6 }}>保有</span>}{r.distressed && <span class="tag neg" style={{ marginLeft: 6 }}>経営危機</span>}</div>
                   <div class="nm ellipsis">{r.name}</div>
-                </div></td>
+                </div></div></td>
                 <td class="sub small hide-sm">{r.subName}</td>
                 <td class="num">{px(r.price)}</td>
                 <td class={cls('num', tone(r.chg))}>{pct(r.chg)}</td>
@@ -305,7 +308,7 @@ export function LStockDetail({ i }: { i: number }) {
     <div class="stack">
       <div class="page-head">
         <div>
-          <h1><span aria-hidden="true">{flagEmoji(d.iso)} </span>{d.name}</h1>
+          <h1 class="row" style={{ gap: 10 }}><RowLogo r={{ ticker: d.ticker, name: d.name, i }} size={40} /><span><span aria-hidden="true">{flagEmoji(d.iso)} </span>{d.name}</span></h1>
           <p>{d.ticker}・{ctyName(d.iso)}・{d.market}・{sub.name}・{ARCH_NAME[d.arch]}{x.st === 1 && <span class="tag neg" style={{ marginLeft: 6 }}>経営危機</span>}</p>
         </div>
         <div class="row" style={{ gap: 8 }}>
@@ -349,3 +352,34 @@ export function LStockDetail({ i }: { i: number }) {
     </div>
   );
 }
+
+/** v20.1：企業ロゴの素材（図柄・枠・塗り方）と、自動判別の結果 */
+export function LogoGallery() {
+  rev.value;
+  const [q, setQ] = useState('');
+  const rows = rowsNow();
+  const use = new Map<string, number>();
+  for (const r of rows) { const sp = logoFor({ key: r.ticker, name: r.name, ind: r.ind, sector: r.sector, sub: r.i !== undefined ? lcoDef(r.i).sub : undefined }); use.set(sp.motif, (use.get(sp.motif) ?? 0) + 1); }
+  const hits = q.trim() ? rankRows(screen(rows, { q }), 'cap', 60) : [];
+  return (
+    <div class="stack">
+      <Head title="企業ロゴの素材" sub={`図柄${MOTIFS.length}種×枠${FRAMES.length}種×塗り方3種。会社の業種・社名から自動で選び、色と枠は会社ごとに決まります`} />
+      <section class="panel"><div class="panel-body">
+        <div class="logo-grid">{MOTIFS.map((m) => (
+          <div class="logo-cell">
+            <div class="row" style={{ gap: 4 }}>{(['solid', 'dark', 'light'] as const).map((st, k) => <BrandLogo spec={{ motif: m.id, frame: FRAMES[k].id, style: st, hue: m.hue, by: 'hash' }} size={34} />)}</div>
+            <div class="small">{m.name}</div><div class="tiny sub num">{use.get(m.id) ?? 0}社</div>
+          </div>
+        ))}</div>
+      </div></section>
+      <section class="panel"><div class="panel-head"><h2>会社のロゴを確かめる</h2></div><div class="panel-body">
+        <div class="search" style={{ width: 'min(320px, 100%)' }}><Search /><input class="input" type="search" placeholder="社名・ティッカー・業種" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} aria-label="会社を探す" /></div>
+        {q.trim() && <ul class="logo-list">{hits.map((r) => { const sp = logoFor({ key: r.ticker, name: r.name, ind: r.ind, sector: r.sector, sub: r.i !== undefined ? lcoDef(r.i).sub : undefined }); return (
+          <li><RowLogo r={r} size={34} /><div><b>{r.name}</b><div class="tiny sub">{r.ticker}・{r.subName}・図柄「{MOTIF_MAP[sp.motif].name}」（{BY_NAME[sp.by]}で判別）</div></div></li>
+        ); })}</ul>}
+      </div></section>
+      <p class="tiny sub">ロゴはすべてゲーム独自の図形です。新しく上場・起業した会社にも、その時点で自動で付きます（保存はしません）。</p>
+    </div>
+  );
+}
+const BY_NAME: Record<string, string> = { name: '社名', sub: '細かい業種', firm: '起業の業種', ind: '産業', sector: 'セクター', hash: 'ティッカー' };

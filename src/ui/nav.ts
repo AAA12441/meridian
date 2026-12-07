@@ -5,7 +5,7 @@ import {
   Spade, Club, Dice5, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart, Factory,
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
   Coins, Gem, Repeat, GitCompare, MessagesSquare, Globe, Map as MapIcon, ArrowLeftRight, ScrollText, FileBarChart, Rocket, HelpCircle, Bell,
-  Search, Receipt, Laptop, BookOpen, Award, Network, Ship, LayoutGrid, SlidersHorizontal,
+  Search, Receipt, Laptop, BookOpen, Award, Network, Ship, LayoutGrid, SlidersHorizontal, Shapes,
 } from 'lucide-preact';
 
 export type SectionId = 'home' | 'invest' | 'biz' | 'world' | 'more';
@@ -23,6 +23,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/market', label: '株式市場', icon: CandlestickChart, desc: '銘柄の検索・売買・お気に入り' },
     { path: '/stocks/screen', label: 'スクリーナー', icon: SlidersHorizontal, desc: 'PER・利回り・ROEなどで絞り込む', sub: true },
     { path: '/stocks/rank', label: '株式ランキング', icon: Trophy, desc: '時価総額・値上がり・利回りなど10種', sub: true },
+    { path: '/stocks/logos', label: '企業ロゴの素材', icon: Shapes, desc: '業種の図柄と自動判別の結果', sub: true },
     { path: '/portfolio', label: '保有資産', icon: Briefcase, desc: '保有銘柄・評価損益・注文' },
     { path: '/funds', label: 'インデックス・ETF', icon: PiggyBank, desc: '投資信託とETF' },
     { path: '/etf', label: '国・業種別ETF', icon: Boxes, desc: '国・業種・投資スタイル別の72本' },

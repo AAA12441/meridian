@@ -1,5 +1,7 @@
 // 会社経営の画面の共通部品
 import type { ComponentChildren } from 'preact';
+import { BrandLogo } from '../../components/wx/CompanyLogo';
+import { logoFor } from '../../../engine/logo/classify';
 import { signal } from '@preact/signals';
 import { Modal } from '../../components/common';
 import { game, rev, toast } from '../../store';
@@ -44,19 +46,9 @@ export function Bar({ v, tone, label }: { v: number; tone?: 'pos' | 'neg' | 'gol
   return <span class={cls('fm-bar', tone)} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.max(0, Math.min(1, v)) * 100)} aria-label={label}><i style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%` }} /></span>;
 }
 
-/** 会社のロゴ（名前と業種から作る図形。実在のロゴは使わない） */
-export function FirmMark({ f, size = 40 }: { f: Pick<Firm, 'name' | 'ind'>; size?: number }) {
-  let h = 0;
-  for (const ch of f.name) h = (h * 31 + ch.charCodeAt(0)) % 360;
-  const g = FIRM_IND[f.ind]?.group ?? 'service';
-  const shape = g === 'tech' ? 'M8 30 L20 8 L32 30 Z' : g === 'industry' ? 'M8 30 V14 L16 18 V12 L24 16 V10 L32 14 V30 Z' : g === 'finance' ? 'M8 16 L20 8 L32 16 V30 H8 Z' : 'M10 30 V14 Q20 4 30 14 V30 Z';
-  return (
-    <svg class="fm-mark" width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
-      <rect x="1" y="1" width="38" height="38" rx="9" fill={`hsl(${h} 45% 18%)`} stroke={`hsl(${h} 60% 45%)`} />
-      <path d={shape} fill={`hsl(${h} 70% 62%)`} opacity="0.9" />
-      <text x="20" y="35" text-anchor="middle" font-size="8" fill="#fff" font-weight="700">{f.name.slice(0, 1)}</text>
-    </svg>
-  );
+/** 会社のロゴ（業種と名前から自動で決める図柄＋色。実在のロゴは使わない） */
+export function FirmMark({ f, size = 40 }: { f: Pick<Firm, 'name' | 'ind'> & Partial<Pick<Firm, 'id'>>; size?: number }) {
+  return <BrandLogo spec={logoFor({ key: `firm:${f.id ?? f.name}`, name: f.name, firm: f.ind })} size={size} />;
 }
 
 export function StageChip({ f }: { f: Firm }) {

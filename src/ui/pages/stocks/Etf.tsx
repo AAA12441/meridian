@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import { game, hrefOf, navigate, rev, toast } from '../../store';
 import { cls, pct, pctPlain, px, short, tone, yen } from '../../format';
 import { Empty, Spark } from '../../components/common';
+import { RowLogo } from '../../components/wx/CompanyLogo';
 import { ETF_CAT_NAME, ETF_DEFS, ETF_MAP, etfNav, type EtfCat } from '../../../engine/lco/etf';
 import { allStockRows } from '../../../engine/lco/view';
 import { flagEmoji } from '../../../engine/wx/world/registry';
@@ -91,7 +92,7 @@ export function EtfDetail({ id }: { id: string }) {
         <div class="table-wrap"><table class="t"><thead><tr><th>銘柄</th><th class="num">比率</th><th class="num">株価</th><th class="num">前日比</th><th class="num hide-sm">時価総額</th></tr></thead>
           <tbody>{hold.map(({ cid, r, w }) => (
             <tr class="click" onClick={() => r && navigate(r.kind === 'd' ? `/stock/${r.id}` : `/lstock/${r.i}`)}>
-              <td>{r ? <><div class="tk"><span aria-hidden="true">{flagEmoji(r.iso)}</span> {r.ticker}</div><div class="nm ellipsis">{r.name}</div></> : cid}</td>
+              <td>{r ? <div class="sym"><RowLogo r={r} /><div style={{ minWidth: 0 }}><div class="tk"><span aria-hidden="true">{flagEmoji(r.iso)}</span> {r.ticker}</div><div class="nm ellipsis">{r.name}</div></div></div> : cid}</td>
               <td class="num">{pctPlain(w, 1)}</td><td class="num">{r ? px(r.price) : '―'}</td>
               <td class={cls('num', tone(r?.chg ?? 0))}>{r ? pct(r.chg) : '―'}</td><td class="num hide-sm">{r ? `${short(r.cap)}円` : '―'}</td>
             </tr>
