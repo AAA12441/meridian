@@ -152,6 +152,9 @@ function award(s: GameState, tier: JpTier, share: number): number {
   return amount;
 }
 
+/** 開発用（デバッグパネル）：プレイヤーの当選を起こす（乱数を使わない）。賞金の受け取りは呼び出し側が casinoSettle で行う */
+export function debugAward(s: GameState, tier: JpTier): number { return award(s, tier, 1); }
+
 /** 賭け金1回あたりの当選確率（表示用） */
 export const jpChance = (tier: JpTier, bet: number) => Math.min(1, bet / JP_MAP[tier].k);
 /**

@@ -134,7 +134,7 @@ export function SettingsPage() {
         <section class="panel span-6">
           <div class="panel-head"><h2><HardDrive />セーブデータの書き出し・読み込み（セーブ{slotNow.value}）</h2></div>
           <div class="panel-body">
-            <p class="small sub">進行は8秒ごとと画面を閉じる時にブラウザ内（IndexedDB）へ自動保存されます。ブラウザを閉じている間は市場の時間も止まります。保存のたびに1つ前のデータをバックアップし、破損時は自動で復元します。</p>
+            <p class="small sub">進行は15秒ごと（時間を止めて何もしていない間は省略）と、画面を閉じる・切り替える時にブラウザ内（ローカルストレージとIndexedDB）へ自動保存されます。ブラウザを閉じている間は市場の時間も止まります。保存のたびに1つ前のデータをバックアップし、破損時は自動で復元します。</p>
             <div class="row wrap" style={{ marginTop: 12 }}>
               <button class="btn" onClick={doExport}><Download />書き出す（JSON）</button>
               <button class="btn" onClick={() => file.current?.click()}><Upload />読み込む</button>

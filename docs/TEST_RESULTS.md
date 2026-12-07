@@ -2,6 +2,21 @@
 
 実行環境：Linux・Node（Vitest 5）・ヘッドレス Chrome（Playwright）・2コア。**実機（iPhone Safari・PWA・Android）での確認は行っていない**。スマホの結果はすべてブラウザのエミュレーション（画面サイズ・タッチ・端末ピクセル比）による。
 
+## v24.0.0（ゲーム全体の総合監査）— 2026-12-08
+
+| 確認 | 結果 |
+| --- | --- |
+| `npx tsc --noEmit -p .` | エラーなし |
+| `npx vitest run`（全体・最終の変更後） | 54ファイル成功・6ファイル省略（長時間の試験）。538件成功・失敗0・13件省略。約18分 |
+| `tests/audit_v24.test.ts`（新規15件） | 成功：同じ時点の往復売買で資産が増えない（国内・海外・標準銘柄・ETF・ファンド・金・債券・不動産）／会社の設立→清算・増資と株式売却の繰り返し・借入→配当・自社株買い・役員報酬／カジノの二重精算・不正な賭け金／株の不正な数量／途中保存→読み込みで同じ結果／一時停止中は進まない／1年でNaNなし |
+| `tests/audit_regress.test.ts`（3件追加） | 成功。ETFの評価額・個人保証は修正前のコードで失敗することを確認 |
+| `RANDOM_LONG=1 tests/integrity_random.test.ts` | 9件成功（新しい操作を混ぜたシード71・83・97・113を含む）。毎日「現金の変化＝取引履歴の合計」 |
+| `CENTURY=1 tests/game_century.test.ts`（100年×シード101/202/303） | 成功。整合性の問題なし。1か月・1年・5年・10年・30年・50年・100年の時点を記録（`docs/sim/game_century.json`） |
+| ブラウザ（ヘッドレス Chrome） | 成功：e2e・audit（11サイズ×113画面・ダーク3サイズで問題0）・audit_flows・roulette（スクリプト更新後）・roulette_flow・casino_v21/v22・slots・firm・firm_assist・bankrupt・decide・stocks・dividend・world_real・advisor・advisor_trade・funds（スクリプト更新後）・career（スクリプト更新後）・devpanel |
+| 公開ビルドにデバッグパネルが入らない | `dist/index.html` に該当の文字列 0件 |
+
+未確認：実機（iPhone Safari・ホーム画面に追加したPWA・Android）、GPUありの描画性能、クラウド保存（Google）の実通信。
+
 ## v20.0.0（株式市場の拡張：約780銘柄・ETF72本）— 2026-12-07
 
 | 確認 | 結果 |

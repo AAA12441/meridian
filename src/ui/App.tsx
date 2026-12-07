@@ -410,6 +410,9 @@ const darkScene = (cur: string) => ['/casino', '/lottery', '/racing'].some((p) =
 export function App() {
   // v22：カジノの連続プレイ時間とカジノで過ごした時間
   useEffect(() => startCasinoSession(), []);
+  // v24：開発者専用のデバッグパネル（npm run dev のときだけ読み込む。公開ビルドでは import.meta.env.DEV が false になり、コードごと取り除かれる）
+  const [Dev, setDev] = useState<null | (() => preact.JSX.Element)>(null);
+  useEffect(() => { if (import.meta.env.DEV) import('./debug/DevPanel').then((m) => setDev(() => m.DevPanel)); }, []);
   return (
     <div class="app">
       <Sidebar />
@@ -421,6 +424,7 @@ export function App() {
       <Toasts />
       <DecisionHost />
       <StartPicker />
+      {Dev && <Dev />}
       <RealWorldNotice />
       <RankUp />
       <Bankrupt />

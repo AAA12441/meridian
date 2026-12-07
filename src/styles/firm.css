@@ -60,7 +60,9 @@
 .fm-kv > div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 13px; }
 .fm-kv dt { color: var(--sub); min-width: 0; }
 .fm-kv dd { text-align: right; min-width: 0; overflow-wrap: anywhere; }
-.fm-t th { text-align: left; font-weight: 500; color: var(--sub); }
+.fm-t th { text-align: left; font-weight: 500; color: var(--sub); white-space: normal; }
+/* v24：幅320pxで損益計算書が10pxはみ出していた */
+@media (max-width: 360px) { .fm-t th, .fm-t td { padding-left: 6px; padding-right: 6px; } }
 .fm-t td.num { text-align: right; white-space: nowrap; }
 .fm-t tr.sum th, .fm-t tr.sum td { color: var(--text); font-weight: 700; border-top: 1px solid var(--line-2); }
 .fm-two { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }

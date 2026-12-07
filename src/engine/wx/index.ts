@@ -20,7 +20,8 @@ import { ensureMacro, reviewRating, stepBanks, stepBudget, yieldCurve } from './
 import { RATINGS } from './countries';
 import { indExcess, newCommodity, newIndustry, stepCommodityDay, stepCommodityTick, stepIndustries, stepIndustriesYear, stepTrade } from './sectors';
 import { applyEvents, emptyEvAcc, maybeStartEvent, type EvAcc, type EvHost } from './events';
-import { ensureFlow, flowConvFx, flowDay, flowOf, type FlowConvFx, type FlowHost, type FlowStart } from './flow/engine';
+import { TPL_MAP as TPL_MAP_DBG } from './flow/templates';
+import { debugStart, ensureFlow, flowConvFx, flowDay, flowOf, type FlowConvFx, type FlowHost, type FlowStart } from './flow/engine';
 import { TPL_MAP } from './flow/templates';
 import { trimNews } from '../news';
 import { convRelated } from '../newsMeta';
@@ -477,6 +478,16 @@ export class WorldEconomy {
     };
   }
 
+  /** 開発用（デバッグパネル）：世界の出来事を起こす。効果は翌日からの受け皿に入る */
+  debugFire(id: string, day: number): string | null {
+    const w = this.s.wx!;
+    const flow = ensureFlow(w, this.s.seed ?? 1, day);
+    const fs = debugStart(w, flow, id, day, this.flowHost());
+    if (!fs) return null;
+    const before = this.s.news[0];
+    this.onFlowStart(fs, day);
+    return this.s.news[0] !== before ? this.s.news[0].title : (TPL_MAP_DBG[id]?.title ?? id).replace('{c}', fs.ev.c ?? '');
+  }
   private flowHost(): FlowHost {
     return {
       companies: () => this.h.companies().filter((c) => c.status === 'listed').map((c) => ({ id: c.id, name: c.name, cty: (c.cty ?? HOME) as CountryId, ind: c.ind, cap: c.price * c.shares })),

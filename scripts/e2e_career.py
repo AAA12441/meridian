@@ -16,6 +16,8 @@ def run(mobile):
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
         ctx = b.new_context(viewport={'width': 390, 'height': 844} if mobile else {'width': 1440, 'height': 900}, is_mobile=mobile, has_touch=mobile)
         ctx.add_init_script("localStorage.setItem('meridian.audio', JSON.stringify({asked:true,titleScreen:false,muteAll:true}))")
+        # ほかのブラウザ確認と同じく、判断カードで時間を止めない設定で動かす（止める動作は e2e_decide.py で確認）
+        ctx.add_init_script("(() => { const k='kabu-casino:settings'; let s={}; try { s=JSON.parse(localStorage.getItem(k)||'{}'); } catch(e){} s.pause={level:'major',cats:{firm:false,invest:false,world:false,career:false}}; localStorage.setItem(k, JSON.stringify(s)); })()")
         pg = ctx.new_page()
         errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -26,7 +28,9 @@ def run(mobile):
         pg.locator('button[aria-label="一時停止"]').first.click()  # 実時間の進行を止めて、時間はテストから進める
         # メニューから仕事・キャリアへ
         if mobile:
-            pg.locator('.bottom-nav a', has_text='キャリア').click()
+            # v16から下部ナビは分類（ホーム／投資／ビジネス／世界／その他）。キャリアは「その他」のタイルから開く
+            pg.locator('.bottom-nav a', has_text='その他').click(); pg.wait_for_timeout(400)
+            pg.locator('main a', has_text='仕事・キャリア').first.click()
         else:
             pg.locator('.side a', has_text='仕事・キャリア').click()
         pg.wait_for_timeout(600)

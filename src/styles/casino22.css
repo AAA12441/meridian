@@ -127,6 +127,15 @@
 .cm-spin { min-width: 132px; height: 56px; font-family: var(--display); font-size: 19px; letter-spacing: 0.12em; border-radius: 28px; }
 .cs-mini { display: inline-grid; place-items: center; min-width: 26px; height: 26px; font-size: 10px; color: var(--sub); }
 .cs-mini .symbol { width: 24px; height: 24px; }
+/* v24：幅320pxで操作の列が14pxはみ出していた */
+@media (max-width: 360px) {
+  .cm-controls { gap: 6px; }
+  .cm-bet { gap: 4px; }
+  .cm-bet .btn { width: 38px; height: 40px; }
+  .cm-betv { min-width: 66px; }
+  .cm-betv b { font-size: 14px; }
+  .cm-spin { min-width: 92px !important; font-size: 16px; }
+}
 @media (max-width: 640px) {
   .classic-machine { padding: 10px 10px 12px; border-radius: 18px; }
   .cm-name { font-size: 18px; }

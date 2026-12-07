@@ -5,6 +5,9 @@ import { deserialize, serialize } from '../src/engine/save';
 import { FUND_DEFS } from '../src/engine/funds/defs';
 import { COURSE_DEFS } from '../src/engine/career/courses';
 import { AREAS, STORE_TYPES } from '../src/engine/conv/data';
+import { CLASSICS, spinClassic } from '../src/casino/classic';
+import { startIpo } from '../src/engine/firm/ipo';
+import { ensureCPlay, setLimit } from '../src/engine/casinoPlay';
 
 export function rngOf(seed: number) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
@@ -35,6 +38,9 @@ export function reload(g: Game, seed: number): Game {
 }
 
 export type Op = { day: number; op: string; ok: boolean | string };
+/** 新しい操作（標準銘柄・ETF・判断カード・会社の上場/人員/新規事業・クラシック・自己制限）も混ぜる */
+export let EXTENDED = false;
+export const setExtended = (v: boolean) => { EXTENDED = v; };
 
 export function act(g: Game, r: () => number, log: Op[]) {
   const pick = <T,>(a: T[]): T | undefined => (a.length ? a[Math.floor(r() * a.length)] : undefined);
@@ -44,7 +50,8 @@ export function act(g: Game, r: () => number, log: Op[]) {
     const ok = res && typeof res === 'object' && 'ok' in o ? (o.ok || o.error || o.msg || 'ng') : String(res);
     log.push({ day, op, ok: ok as boolean | string });
   };
-  const k = Math.floor(r() * 20);
+  // v24：20〜25 は新しい操作（EXT=0 のとき従来の20種類だけ）
+  const k = Math.floor(r() * (EXTENDED ? 26 : 20));
   const cos = g.s.companies.filter((c) => c.delistDay === undefined);
   switch (k) {
     case 0: case 1: { const c = pick(cos); if (c) rec(`buy ${c.id}`, g.marketOrder(c.id, 'buy', Math.max(1, Math.floor(r() * 5)) * 100)); break; }
@@ -86,6 +93,22 @@ export function act(g: Game, r: () => number, log: Op[]) {
       else { const s = f.segs[0]; if (s) rec(`firm build ${f.id}`, g.firm.buildUnit(f, s)); }
       break;
     }
+    case 20: { const row = pick((g.s.lco?.c ?? []).filter((x) => !x.st)); if (row) { const c = g.promoteLco(row.i); if (c) rec(`lco buy ${c.id}`, g.marketOrder(c.id, 'buy', 100 * (1 + Math.floor(r() * 3)))); } break; }
+    case 21: { const ids = Object.keys(g.s.etf?.f ?? {}); const id = pick(ids); if (id) { if (r() < 0.6) rec(`etf+ ${id}`, g.etfBuy(id, Math.floor(10_000 + r() * 300_000))); else { const u = g.s.etf!.f[id].u; if (u > 0) rec(`etf- ${id}`, g.etfSell(id, u * (0.2 + r() * 0.8))); } } break; }
+    case 22: { const ds = g.decisions(); const d = pick(ds); if (d && d.choices.length) { const ch = pick(d.choices.filter((c) => !c.disabled)); if (ch) rec(`decide ${d.key} ${ch.id}`, g.decide(d.key, ch.id)); } break; }
+    case 23: {
+      const f = pick(g.firm.active()); if (!f) break;
+      const x = Math.floor(r() * 6);
+      if (x === 0) rec(`firm buyback ${f.id}`, g.firm.buyback(f, Math.floor(f.cash * 0.05)));
+      else if (x === 1) rec(`firm layoff ${f.id}`, g.firm.layoff(f, 0.1));
+      else if (x === 2) rec(`firm newseg ${f.id}`, g.firm.newSegment(f, pick(['ec', 'gym', 'laundry'] as const)!));
+      else if (x === 3) rec(`firm ipo ${f.id}`, startIpo(g.firm, f, 'growth'));
+      else if (x === 4) { const l = pick(f.loans.filter((y) => !y.ext)); if (l) rec(`firm repay ${f.id}`, g.firm.repay(f, l.id, Math.floor(l.bal * 0.5))); }
+      else rec(`firm emp ${f.id}`, g.firm.setEmpTarget(f, Math.floor(r() * 40)));
+      break;
+    }
+    case 24: { const m = pick(CLASSICS)!; const lb = pick([10, 50, 200, 1000])!; if (g.casinoDebit(lb * 5)) { const res = spinClassic(m, lb, g.casinoRng); const id = g.casinoPending(`classic:${m.name}`, lb * 5, res.payout, 'test'); if (r() < 0.9) g.casinoResolve(id); log.push({ day, op: `classic ${lb * 5}->${res.payout}`, ok: true }); } break; }
+    case 25: { if (r() < 0.2) { setLimit(ensureCPlay(g.s), g.day, { dayBet: r() < 0.5 ? 0 : 50_000, dayLoss: r() < 0.5 ? 0 : 20_000, sessionMin: 0 }); log.push({ day, op: 'casino limit', ok: true }); } break; }
     case 19: { for (const f of g.firm.active()) { for (const d of [...f.decisions]) g.firm.resolve(f, d.id, Math.floor(r() * d.options.length)); for (const a of [...f.approvals]) g.firm.approve(f, a.id, r() < 0.5); } if (r() < 0.02) { const f = pick(g.firm.active()); if (f) rec(`firm liquidate ${f.id}`, g.firm.liquidate(f)); } break; }
   }
 }

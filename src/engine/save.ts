@@ -66,8 +66,12 @@ export function checksum(str: string): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
-/** 小数は4桁に丸めて保存（容量を半分程度に。ゲーム上の誤差は無視できる） */
-const round4 = (_k: string, v: unknown) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e4) / 1e4 : v);
+/**
+ * 小数は4桁に丸めて保存（容量を半分程度に。ゲーム上の誤差は無視できる）。
+ * v24：1未満の小さな数は有効数字6桁で残す（以前は小数4桁で切っていたため、ETFの「1口あたりの株数」のような小さな値の
+ * 相対誤差が大きくなり、保存→読み込みのたびに評価額が変わっていた）
+ */
+const round4 = (_k: string, v: unknown) => (typeof v === 'number' && !Number.isInteger(v) ? (Math.abs(v) >= 1 ? Math.round(v * 1e4) / 1e4 : Number(v.toPrecision(6))) : v);
 
 /**
  * チャート（日足・ティック）は列ごとの配列に詰め替えて保存する（キー名の繰り返しをなくし、時刻は差分で持つ）。

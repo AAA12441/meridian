@@ -692,12 +692,18 @@ export class EstateSim implements Extension {
     const p = st.market.find((x) => x.id === id);
     if (!p) return { ok: false, error: 'この物件はすでに売れたか、掲載が終了しています' };
     if (st.owned.length >= MAX_OWNED) return { ok: false, error: `保有できる物件は${MAX_OWNED}件までです` };
+    // v24：ローンの条件が数値でない（NaN など）と、頭金の支払いが失敗したまま物件を取得できていた（無料で手に入る）。条件を確かめ、支払いの成否も確かめる
+    if (loan && (!Number.isFinite(loan.years) || loan.years < 1 || !Number.isFinite(loan.down) || loan.down < 0 || loan.down > 1)) return { ok: false, error: 'ローンの条件を正しく指定してください' };
     const q = this.quoteBuy(p, loan);
     if (q.loan && !q.loan.approved) return { ok: false, error: `融資審査に通りませんでした：${q.loan.reasons[0]}` };
+    if (![q.cashNeeded, q.downAmt, q.costs.total, q.loan?.amount ?? 0, q.loan?.rate ?? 0, q.loan?.payment ?? 0].every(Number.isFinite)) return { ok: false, error: '購入の条件を計算できませんでした' };
     if (q.cashNeeded > this.s.cash) return { ok: false, error: `現金が不足しています（必要 ${q.cashNeeded.toLocaleString()}円）` };
     // ローン資金は売主へ直接支払われる（ウォレットを通らない＝他の用途に使えない）
-    h.pay(q.downAmt, 'estate', `${p.name} 購入代金${q.loan ? '（頭金）' : ''}`);
-    h.pay(q.costs.total, 'estate', `${p.name} 購入諸費用（仲介手数料・登記・税など）`);
+    if (!h.pay(q.downAmt, 'estate', `${p.name} 購入代金${q.loan ? '（頭金）' : ''}`)) return { ok: false, error: '購入代金を支払えませんでした' };
+    if (!h.pay(q.costs.total, 'estate', `${p.name} 購入諸費用（仲介手数料・登記・税など）`)) {
+      h.earn(Math.round(q.downAmt), 'estate', `${p.name} 購入の取り消し（代金の返金）`);
+      return { ok: false, error: '購入の諸費用を支払えませんでした' };
+    }
     st.market = st.market.filter((x) => x !== p);
     p.owned = { buyDay: this.day, buyPrice: q.price, buyCosts: q.costs.total, capex: 0, acc: 0, cur: { rent: 0, out: 0, in: 0, renew: 0 }, pl: [], cum: { rent: 0, exp: 0 } };
     if (q.loan) {

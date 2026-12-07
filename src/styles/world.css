@@ -230,13 +230,13 @@ a.wx-cty:hover span { color: var(--gold-2); }
 .wx-confirm p { grid-column: span 2; }
 
 /* ダッシュボードの世界経済カード */
-.wdc-body { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; padding: 12px 14px; align-items: center; }
+.wdc-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 20px; padding: 12px 14px; align-items: center; }
 .wdc-body:hover { background: var(--panel-2); }
 .wdc-nums { display: flex; gap: 18px; }
 .wdc-nums > div { display: grid; }
 .wdc-nums .label { font-size: 11px; color: var(--sub); white-space: nowrap; }
 .wdc-nums b { font-size: 17px; font-weight: 500; }
-.wdc-phases { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: flex-end; }
+.wdc-phases { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: flex-end; min-width: 0; }
 .wdc-ph { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
 .wdc-news { grid-column: span 2; display: flex; gap: 8px; align-items: center; font-size: 13px; min-width: 0; border-top: 1px solid var(--line); padding-top: 9px; }
 
