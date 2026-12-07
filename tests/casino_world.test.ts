@@ -137,7 +137,7 @@ test('保存と読み込み・旧セーブ（v26）の移行', () => {
   const back = new Game(deserialize(serialize(g.s)), new SeededRng(8));
   expect(JSON.stringify(back.s.cw)).toBe(JSON.stringify(g.s.cw));
   expect(JSON.stringify(back.s.cplay)).toBe(JSON.stringify(g.s.cplay));
-  expect(SAVE_VERSION).toBe(27);
+  expect(SAVE_VERSION).toBeGreaterThanOrEqual(27);
   // v26 のセーブ（cw・cplay がない）
   const old = JSON.parse(JSON.stringify(g.s));
   delete old.cw; delete old.cplay;

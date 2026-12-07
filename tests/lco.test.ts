@@ -1,5 +1,6 @@
 // v20：標準銘柄（約570社）の定義・日々の動き・格上げ・セーブの移行
 import { describe, expect, test } from 'vitest';
+import { SeededRng } from '../src/engine/rng';
 import { Game, newState, SAVE_VERSION } from '../src/engine/game';
 import { checksum, deserialize, serialize } from '../src/engine/save';
 import { ARCH_NAME, INITIAL_COUNT, lcoDef, SUBINDS } from '../src/engine/lco/catalog';
@@ -33,7 +34,8 @@ describe('定義', () => {
 
 describe('日々の動き', () => {
   test('毎日すべての標準銘柄が動き、現金・保有は変わらない。同じシードなら同じ結果', () => {
-    const a = new Game(newState('normal', 5)), b = new Game(newState('normal', 5));
+    // カジノ・競馬・宝くじの乱数（既定は暗号論的乱数で毎回変わる）も固定して、同じシードで同じ結果になることを確かめる
+    const a = new Game(newState('normal', 5), new SeededRng(5)), b = new Game(newState('normal', 5), new SeededRng(5));
     const cash = a.s.cash;
     run(a, 3);
     const p1 = new Map(a.s.lco!.c.map((x) => [x.i, x.p]));

@@ -353,6 +353,8 @@ export interface FirmState {
   lastImpact?: number;
   /** IPO市場の状況（0〜1。景気・心理で変わる） */
   ipoMood: number;
+  /** v23：経営アシストの設定（詳細・簡易・オフ）と、閉じた提案・金利の記録。古いセーブにはない（初めて使うときに作る） */
+  assist?: import('./assist').AssistState;
 }
 
 /** 銘柄（株式市場）側に持たせる情報：プレイヤーの会社にひもづく */
