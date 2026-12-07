@@ -315,3 +315,51 @@ describe('セーブ形式15への移行（配当・高配当企業・配当フ�
     expect((g2.s.divLog ?? []).length).toBeGreaterThan(0);
   });
 });
+
+// v24 総合監査で見つけた不具合の再現テスト
+describe('v24 監査', () => {
+  test('ETFの評価額が保存→読み込みで変わらない（1口あたりの株数が小さいと、小数4桁の丸めで評価額がずれていた）', async () => {
+    const { deserialize, serialize } = await import('../src/engine/save');
+    const { etfAssets } = await import('../src/engine/lco/etf');
+    const g = new Game(newState('normal', 113), new SeededRng(1));
+    g.guardMs = 0; g.decisionsOn = false; g.s.cash = 1e9;
+    for (let i = 0; i < 8 * 3; i++) g.step();
+    for (const id of Object.keys(g.s.etf!.f).slice(0, 12)) g.etfBuy(id, 5e7);
+    const before = etfAssets(g.s);
+    const g2 = new Game(deserialize(serialize(g.s)), new SeededRng(1));
+    const after = etfAssets(g2.s);
+    expect(Math.abs(after - before)).toBeLessThan(Math.max(5, before * 2e-7));
+  });
+});
+
+describe('v24 監査（入力の検証）', () => {
+  const mk = () => { const g = new Game(newState('normal', 5), new SeededRng(1)); g.guardMs = 0; g.decisionsOn = false; g.s.cash = 1e9; for (let i = 0; i < 16; i++) g.step(); return g; };
+  test('不動産：ローンの条件が数値でないと、代金を払わずに物件を取得できていた', () => {
+    const g = mk();
+    const p = g.s.estate!.market[0];
+    const cash = g.s.cash, n = g.s.estate!.owned.length;
+    const r = g.estate.buy(p.id, { bank: 'mirai', kind: 'fixed', years: NaN, down: NaN });
+    expect(r.ok).toBe(false);
+    expect(g.s.estate!.owned.length).toBe(n);
+    expect(g.s.cash).toBe(cash);
+  });
+  test('会社：人員削減の割合が NaN・Infinity だと会社の現金が NaN になっていた', () => {
+    const g = mk();
+    const f = g.firm.found({ name: '削減テスト', ind: 'restaurant', hq: '蒼都', capital: 1e8, founderPct: 1, emp: 20, units: 1, policy: 'stable', loan: 0, angel: 0 }).data!.firm;
+    for (const v of [NaN, Infinity, -1, 0]) expect(g.firm.layoff(f, v).ok).toBe(false);
+    expect(Number.isFinite(f.cash)).toBe(true);
+    expect(g.firm.layoff(f, 1e9).ok).toBe(true); // 大きすぎる割合は上限（50%）に丸める
+    expect(Number.isFinite(f.cash) && f.morale >= 0).toBe(true);
+  });
+  test('会社の倒産：個人保証の支払いが現金の端数で失敗しても「支払った」と記録されていた', () => {
+    const g = mk();
+    const f = g.firm.found({ name: '保証テスト', ind: 'restaurant', hq: '蒼都', capital: 1e8, founderPct: 1, emp: 5, units: 1, policy: 'stable', loan: 0, angel: 0 }).data!.firm;
+    g.firm.borrow(f, 5e7, true);
+    f.cash = 0; f.inv = 0; f.ar = 0; f.ppe = 0;
+    g.s.cash = 1000.6;
+    g.firm.bankrupt(f, 'テスト');
+    const paid = g.firm.st.personal.guaranteePaid;
+    expect(paid).toBeGreaterThan(0);
+    expect(Math.abs(g.s.cash - (1000.6 - paid))).toBeLessThan(1e-6);
+  });
+});

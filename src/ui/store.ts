@@ -260,7 +260,17 @@ export function toggleFavorite(id: string) {
 
 // ===== 保存 =====
 let saveTimer: ReturnType<typeof setInterval> | null = null;
-export async function saveNow() { if (tabInactive.value) return false; return saveGame(game.s); }
+// v24：時間を止めて何も操作していない間は、5秒ごとの自動保存を省く（保存は1回100〜200ms以上かかり、スマホでは電池と動作の重さに響く）。
+// 画面の更新番号（rev：時間の進行・操作のたびに増える）が前回の保存から変わっていなければ保存しない。念のため60秒に1回は保存する
+let savedRev = -1, savedAt = 0;
+export async function saveNow() {
+  if (tabInactive.value) return false;
+  const r = rev.peek();
+  if (r === savedRev && Date.now() - savedAt < 60_000) return true;
+  const ok = await saveGame(game.s);
+  if (ok) { savedRev = r; savedAt = Date.now(); }
+  return ok;
+}
 
 // ===== 複数タブ：同じセーブを同時に進めない =====
 // 以前は2つのタブがそれぞれ時間を進めて5秒ごとに保存し、後から保存した方が他方の進行（売買・購入など）を上書きしていた。
@@ -321,7 +331,9 @@ export async function boot() {
   slotNow.value = currentSlot();
   ready.value = true;
   startLoop();
-  saveTimer = setInterval(saveNow, 5000);
+  // v24：自動保存は15秒ごと（以前は5秒ごと。1回の保存に圧縮込みで約0.3〜0.4秒かかり、スマホの動作と電池に響いていた）。
+  // 画面を閉じる・切り替える瞬間は従来どおりすぐ保存する（flushSync）ので、失われるのは最大15秒の進行だけ
+  saveTimer = setInterval(saveNow, 15_000);
   // 閉じる・切り替える瞬間は同期で書き込む（非同期の保存は完了しないことがあるため）
   const flushSync = () => { if (tabInactive.value) return; saveLocalSync(game.s); void saveGame(game.s, true); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushSync(); });
@@ -407,4 +419,4 @@ export const nextRank = () => RANKS[game.s.rankIndex + 1];
 export { saveTimer, hasCloud };
 
 // 動作確認用（URLに ?debug を付けた時のみ）
-if (typeof location !== 'undefined' && location.search.includes('debug')) { Object.defineProperty(window, '__game', { get: () => game }); Object.defineProperty(window, '__rev', { get: () => rev.value }); }
+if (typeof location !== 'undefined' && location.search.includes('debug')) { Object.defineProperty(window, '__game', { get: () => game }); Object.defineProperty(window, '__rev', { get: () => rev.value }); Object.defineProperty(window, '__ready', { get: () => ready.value }); }

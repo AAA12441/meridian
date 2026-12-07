@@ -64,6 +64,8 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - ゲーム全体の長期：`CENTURY=1 npx vitest run tests/game_century.test.ts`（約15分）→ `docs/sim/game_century.json`
 - 画面：`python3 scripts/e2e_audit.py http://localhost:4186/ /tmp/audit after`（79画面×11サイズ）、`scripts/e2e_audit_flows.py`、`scripts/e2e_roulette_flow.py`
 - 記録：`docs/BUG_REPORT.md`・`docs/TEST_RESULTS.md`・`docs/PERFORMANCE_REPORT.md`・`docs/SAVE_DATA_SPEC.md`
+- v24：往復売買・会社の繰り返し操作・境界値・二重処理の検査は `tests/audit_v24.test.ts`。ランダム操作は `tests/random_player.ts` の `setExtended(true)` で新しい操作（標準銘柄・ETF・判断カード・会社の上場/人員/新規事業・クラシック・自己制限）も混ぜる（`integrity_random.test.ts` のシード71・83〜）
+- 開発者専用のデバッグパネル（v24）：`npm run dev` のときだけ画面左下に「DEV」。時間の早送り・資金・景気・世界の出来事・株価の暴落/急騰・会社の状態・上場条件・ジャックポット・エラーログ・データ・性能・自動検査（複製で30日）・結果の出力。`src/ui/debug/`（App.tsx で `import.meta.env.DEV` のときだけ読み込むので、公開ビルドには含まれない。`dist/index.html` に「開発ビルドだけ」の文字がないことで確認）。ブラウザ確認 `npx vite --port 5175 & python3 scripts/e2e_devpanel.py`
 
 ## 世界経済を調整するとき
 

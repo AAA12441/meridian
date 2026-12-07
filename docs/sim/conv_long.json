@@ -158,8 +158,8 @@
   ],
   "sold": 0,
   "priceLevel": 1.0280594193611645,
-  "msPerDayFirst": 37.5,
-  "msPerDayLast": 52.4
+  "msPerDayFirst": 40.9,
+  "msPerDayLast": 34.8
  },
  "y5": {
   "stores": [
@@ -301,10 +301,10 @@
   ],
   "sold": 0,
   "priceLevel": 1.16381210170561,
-  "msPerDayFirst": 38.6,
-  "msPerDayLast": 32
+  "msPerDayFirst": 34.7,
+  "msPerDayLast": 34.1
  },
- "saveMB": 5.06,
+ "saveMB": 5.07,
  "y10": {
   "stores": [
    {
@@ -445,7 +445,7 @@
   ],
   "sold": 0,
   "priceLevel": 1.3772238804189478,
-  "msPerDayFirst": 40.3,
-  "msPerDayLast": 31.5
+  "msPerDayFirst": 41.5,
+  "msPerDayLast": 31.7
  }
 }

@@ -207,6 +207,12 @@ function start(f: FlowState, w: WxState, t: Tpl, day: number, h: FlowHost, v: Wo
 }
 
 /** 1日分：連鎖の実行 → 新しいイベントの発生 → 効果の適用。発生したイベントを返す */
+/** 開発用（デバッグパネル）：テンプレートを指定して出来事を起こす。通常のゲームからは呼ばない */
+export function debugStart(w: WxState, f: FlowState, id: string, day: number, h: FlowHost): FlowStart | null {
+  const t = TEMPLATES.find((x) => x.id === id);
+  if (!t) return null;
+  return start(f, w, t, day, h, view(w, day));
+}
 export function flowDay(w: WxState, f: FlowState, day: number, acc: EvAcc, h: FlowHost): FlowStart[] {
   const out: FlowStart[] = [];
   const v = view(w, day);

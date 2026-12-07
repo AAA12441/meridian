@@ -2,16 +2,20 @@
 // 既定：3シード×120日（数十秒）。RANDOM_LONG=1 で 5シード×720日。
 // 失敗時はシードと操作履歴（直近60件）を表示するので、同じシードで再現できる。
 import { describe, expect, test } from 'vitest';
-import { act, findBadNumbers, mk, reload, rngOf, type Op } from './random_player';
+import { act, findBadNumbers, mk, reload, rngOf, setExtended, type Op } from './random_player';
 
 const ENV: Record<string, string | undefined> = (globalThis as any).process?.env ?? {};
 const LONG = ENV.RANDOM_LONG === '1';
 const SEEDS = LONG ? [11, 23, 37, 41, 59] : [11, 23, 37];
 const DAYS = LONG ? 720 : 120;
 
+// v24：新しい操作（標準銘柄・ETF・判断カード・会社の上場/人員/新規事業・クラシック・自己制限）も混ぜるシード
+const EXT_SEEDS = LONG ? [71, 83, 97, 113] : [71, 83];
 describe('ランダム操作プレイヤー：共通ウォレットと状態の整合性', () => {
-  for (const seed of SEEDS) {
-    test(`seed ${seed}：${DAYS}日`, () => {
+  for (const seed of [...SEEDS, ...EXT_SEEDS]) {
+    const ext = EXT_SEEDS.includes(seed);
+    test(`seed ${seed}${ext ? '（新しい操作も）' : ''}：${DAYS}日`, () => {
+      setExtended(ext);
       const r = rngOf(seed);
       let g = mk(seed, [1e6, 3e7, 2e8][seed % 3]);
       const log: Op[] = [];
@@ -42,6 +46,11 @@ describe('ランダム操作プレイヤー：共通ウォレットと状態の�
         if (g.s.cash < -1) fail(`現金がマイナス ${g.s.cash}`);
         const ta = g.totalAssets();
         if (!Number.isFinite(ta)) fail(`総資産が ${ta}`);
+        // v24：保有株の数がマイナス・売り注文の拘束が保有を超える・会社の現金が数値でない
+        for (const [id, h] of Object.entries(g.s.holdings)) {
+          if (h.shares < 0 || h.reserved < 0 || h.reserved > h.shares + 1e-9) fail(`保有 ${id} の株数 ${h.shares}・拘束 ${h.reserved}`);
+        }
+        for (const f of g.firm.active()) if (!Number.isFinite(f.cash) || !Number.isFinite(f.value)) fail(`会社 ${f.id} の現金 ${f.cash}・価値 ${f.value}`);
         if (d % 30 === 29) {
           const bad = findBadNumbers(g.s);
           if (bad.length) fail(`NaN/Infinity: ${bad.join(', ')}`);
@@ -61,7 +70,8 @@ describe('ランダム操作プレイヤー：共通ウォレットと状態の�
       if (problems.length) {
         console.error(`seed ${seed} の問題:\n${problems.join('\n')}\n直近の操作:\n${log.slice(-60).map((o) => `${o.day} ${o.op} ${o.ok}`).join('\n')}`);
       }
+      setExtended(false);
       expect(problems).toEqual([]);
-    }, LONG ? 600_000 : 180_000);
+    }, LONG ? 900_000 : 240_000);
   }
 });

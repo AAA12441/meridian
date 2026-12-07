@@ -19,7 +19,11 @@ ROUTES = ['/', '/market', '/sectors', '/portfolio', '/bonds', '/news', '/calenda
           '/lottery', '/lottery/draw', '/lottery/loto', '/lottery/numbers', '/lottery/scratch', '/lottery/tickets', '/lottery/results',
           '/racing', '/racing/bet', '/racing/race', '/racing/watch', '/racing/results', '/racing/tickets', '/racing/horses', '/racing/win5',
           '/world', '/world/map', '/world/countries', '/world/n/VN', '/world/n/US', '/world/n/TV', '/world/rank', '/world/trade', '/world/orgs', '/world/country/armelia', '/world/fx', '/world/commodities', '/world/industries', '/world/history', '/world/report',
-          '/more', '/inbox', '/help', '/advisor', '/firm', '/firm/new', '/dividend', '/dividend/stocks']
+          '/more', '/inbox', '/help', '/advisor', '/firm', '/firm/new', '/dividend', '/dividend/stocks',
+          # v20〜v23 で増えた画面
+          '/stocks', '/stocks/search', '/stocks/rank', '/stocks/screen', '/stocks/logos', '/etf',
+          '/casino/stats', '/casino/classic/classic7', '/casino/classic/fruit', '/casino/classic/goldrush', '/casino/slots/cyber',
+          '/firm/{FID}', '/firm/{FID}/fin', '/firm/{FID}/biz', '/firm/{FID}/hr', '/firm/{FID}/fund', '/firm/{FID}/holders', '/firm/{FID}/ipo', '/firm/{FID}/policy']
 SIZES = [(320, 568), (375, 667), (390, 844), (393, 852), (430, 932), (768, 1024), (1024, 768), (1280, 720), (1440, 900), (1920, 1080), (2560, 1440)]
 if os.environ.get('SIZES'):
     SIZES = [tuple(map(int, s.split('x'))) for s in os.environ['SIZES'].split(',')]
@@ -33,6 +37,9 @@ PROBE = """() => {
   for (const el of document.querySelectorAll('main *')) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
+    // v24：SVG の中の図形は、SVG 自体が画面内なら切り取られて見えないので数えない（誤検出だった）
+    const svg = el.ownerSVGElement;
+    if (svg && svg.getBoundingClientRect().right <= vw + 2) continue;
     if (r.right > vw + 2 && !scrollable(el)) {
       out.push((el.className && typeof el.className === 'string' ? el.tagName.toLowerCase() + '.' + el.className.split(' ')[0] : el.tagName.toLowerCase()) + ' ' + Math.round(r.right - vw) + 'px');
       if (out.length > 4) break;
@@ -69,9 +76,12 @@ with sync_playwright() as p:
         load_ms = round((time.time() - t1) * 1000)
         # 店舗・物件などがある状態も見るため、少し資金を入れる（隔離されたテスト用データ）
         pg.evaluate("() => { const g = window.__game; if (g) { g.s.cash = 4.9e6; g.afterChange(); } }")
+        # v24：会社の画面も見るため、テスト用の会社を1つ作る（隔離されたテスト用データ）
+        fid = pg.evaluate("() => { const g = window.__game; g.s.cash = 6e7; const r = g.firm.found({ name: '監査テスト食堂', ind: 'restaurant', hq: '蒼都', capital: 3e7, founderPct: 1, emp: 4, units: 1, policy: 'stable', loan: 0, angel: 0 }); g.s.cash = 4.9e6; g.afterChange(); return r.ok ? r.data.firm.id : 'none'; }")
         size = f'{w}x{h}'
         res[size] = {'load_ms': load_ms, 'routes': {}}
-        for r in ROUTES:
+        for r0 in ROUTES:
+            r = r0.replace('{FID}', fid)
             errs.clear()
             pg.evaluate(f"location.hash = '{r}'")
             pg.wait_for_timeout(450)

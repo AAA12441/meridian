@@ -98,9 +98,9 @@ with sync_playwright() as p:
     # 前回と同じ・2倍・半額・取消
     pg.click('button:has-text("前回と同じ")'); pg.wait_for_timeout(150)
     check(num(pg.locator('.casino-head .right .num').nth(0).inner_text()) == 7100, "前回と同じベットを再現")
-    pg.click('button:has-text("2倍")'); pg.wait_for_timeout(150)
+    pg.click('button[aria-label="2倍"]'); pg.wait_for_timeout(150)
     check(num(pg.locator('.casino-head .right .num').nth(0).inner_text()) == 14200, "2倍")
-    pg.click('button:has-text("半額")'); pg.wait_for_timeout(150)
+    pg.click('button[aria-label="半額"]'); pg.wait_for_timeout(150)
     check(num(pg.locator('.casino-head .right .num').nth(0).inner_text()) == 7100, "半額")
     pg.click('button[aria-label="赤を取り消す"]'); pg.wait_for_timeout(150)
     check(num(pg.locator('.casino-head .right .num').nth(0).inner_text()) == 6100, "個別取消")
@@ -117,6 +117,7 @@ with sync_playwright() as p:
 
     # ===== スマホ =====
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2)
+    ctx.add_init_script("localStorage.setItem('rl.confirm','1')")  # v21から既定は即配置。2回タップの確認は設定をオンにして試す
     ctx.add_init_script("localStorage.setItem('meridian.audio', JSON.stringify({asked:true,titleScreen:false,muteAll:true}))")
     pg = ctx.new_page()
     pg.goto(URL + '#options'); pg.wait_for_timeout(1200)

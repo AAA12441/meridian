@@ -17,7 +17,7 @@ def run(p, mobile):
     errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'favicon' not in m.text else None)
-    pg.goto(URL + '?debug#funds'); pg.wait_for_function('!!window.__game'); pg.wait_for_timeout(800)
+    pg.goto(URL + '?debug#funds'); pg.wait_for_function('!!window.__game && window.__ready'); pg.wait_for_timeout(800)
     pg.evaluate("window.__game.s.cash = 5_000_000")
     # 購入
     pg.locator('tr', has_text='メリディアン全世界株式インデックス').get_by_role('button', name='買う').click()
@@ -50,7 +50,7 @@ def run(p, mobile):
     pg.wait_for_timeout(1500)
     total = pg.evaluate("Math.round(window.__game.totalAssets())")
     day = pg.evaluate("window.__game.day")
-    pg.reload(); pg.wait_for_function('!!window.__game'); pg.wait_for_timeout(1500)
+    pg.reload(); pg.wait_for_function('!!window.__game && window.__ready'); pg.wait_for_timeout(1500)
     total2 = pg.evaluate("Math.round(window.__game.totalAssets())")
     day2 = pg.evaluate("window.__game.day")
     runs2 = pg.evaluate("window.__game.funds.st.runs.length")

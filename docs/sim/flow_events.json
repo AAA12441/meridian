@@ -41,7 +41,7 @@
    "corporate": 471
   },
   "kinds": 223,
-  "msPerDay": 3.57,
+  "msPerDay": 3.42,
   "world": {
    "g": 2.1095727590082727,
    "inf": 2.3006664295786163,
@@ -74,7 +74,7 @@
    "intl": 927
   },
   "kinds": 279,
-  "msPerDay": 2.53,
+  "msPerDay": 2.09,
   "world": {
    "g": 1.573138963458228,
    "inf": 2.438524118070349,
@@ -107,7 +107,7 @@
    "consumer": 1507
   },
   "kinds": 279,
-  "msPerDay": 2.1,
+  "msPerDay": 1.92,
   "world": {
    "g": 1.8586167817792272,
    "inf": 3.0065664007176895,
@@ -123,7 +123,7 @@
  "save": {
   "flowKB": 189,
   "newsKB": 100,
-  "saveMB": 1.93,
-  "compressedKB": 808
+  "saveMB": 1.94,
+  "compressedKB": 813
  }
 }

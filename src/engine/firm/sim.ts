@@ -1169,7 +1169,10 @@ export class FirmSim implements Extension {
   }
   /** リストラ（人員削減。退職金がかかる） */
   layoff(f: Firm, pct: number): Res {
-    const n = Math.floor(f.emp * clamp(pct, 0.05, 0.5));
+    // v24：割合が数値でない（NaN・Infinity）と会社の現金が NaN になっていた。範囲の外は断り、士気・信用にも丸めた値を使う
+    if (!Number.isFinite(pct) || pct <= 0) return ng('削減の割合を正しく指定してください');
+    pct = clamp(pct, 0.05, 0.5);
+    const n = Math.floor(f.emp * pct);
     if (n < 1) return ng('削減できる人員がいません');
     f.empTarget = Math.max(0, f.emp - n);
     const sev = n * 250e4 * this.ctx().wage;
@@ -1211,8 +1214,9 @@ export class FirmSim implements Extension {
     let guar = 0;
     for (const l of loans) if (l.guarantee) guar += l.bal * (1 - ratio);
     if (guar > 0) {
-      const payable = Math.min(guar, this.h.s.cash);
-      if (payable > 0) this.h.pay(payable, 'firm', `${f.name} の借入の個人保証の履行`);
+      // v24：現金に端数があると支払い額の丸めで支払いが失敗し、払っていない額が「履行済み」と記録されていた。円未満を切り捨て、支払えた額だけを記録する
+      let payable = Math.floor(Math.min(guar, this.h.s.cash));
+      if (payable > 0 && !this.h.pay(payable, 'firm', `${f.name} の借入の個人保証の履行`)) payable = 0;
       this.st.personal.guaranteePaid += payable;
       this.note(f, `代表者の個人保証により、あなたが${(payable / 1e4).toLocaleString('ja-JP', { maximumFractionDigits: 0 })}万円を返済しました${guar > payable ? `（残り${((guar - payable) / 1e4).toLocaleString('ja-JP', { maximumFractionDigits: 0 })}万円は返せず、債権者が損失を負いました）` : ''}`, 'neg');
     }
