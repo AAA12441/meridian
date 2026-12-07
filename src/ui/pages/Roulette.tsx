@@ -7,6 +7,7 @@ import {
 } from '../../casino/roulette';
 import { game, rev, settings, toast } from '../store';
 import { CasinoHeader } from '../components/casino';
+import { CasinoToggles } from '../components/Jackpot';
 import { Wheel, type WheelHandle, type WheelView, type SpinMode } from '../components/roulette/Wheel';
 import { BetTable, svgHit } from '../components/roulette/Table';
 import { Racetrack } from '../components/roulette/Racetrack';
@@ -72,7 +73,9 @@ export function Roulette() {
   const [custom, setCustom] = useState('');
   const [tab, setTab] = useState<Tab>('table');
   const [zoom, setZoom] = useState(1);
-  const [confirmTap, setConfirmTap] = useState(coarse);
+  // v21：既定は1回のタップで置く（境界の近くをタップしたときだけ、置いたあとに「近くの候補」で置き直せる）
+  const [confirmTap, setConfirmTap] = useState(() => pref('rl.confirm', '0') === '1');
+  const [nearby, setNearby] = useState<{ key: string; alts: Spot[] } | null>(null);
   const [hover, setHover] = useState<Spot | null>(null);
   const [trackHover, setTrackHover] = useState<{ n?: number; a?: Announced; f?: number } | null>(null);
   const [armed, setArmed] = useState<Armed>(null);
@@ -157,8 +160,8 @@ export function Roulette() {
     if (sum(next) > cash) { toast('現金を超えるベットはできません', 'neg'); setBetsRaw([...bets]); return; }
     setUndo([...undo, bets]); setBets(next);
   };
-  const doUndo = () => { if (spinning || !undo.length) return; setBets(undo[undo.length - 1]); setUndo(undo.slice(0, -1)); sfx.play('click'); };
-  const clearAll = () => { if (spinning || !bets.length) return; setUndo([...undo, bets]); setBets([]); sfx.play('click'); };
+  const doUndo = () => { if (spinning || !undo.length) return; setNearby(null); setBets(undo[undo.length - 1]); setUndo(undo.slice(0, -1)); sfx.play('click'); };
+  const clearAll = () => { if (spinning || !bets.length) return; setNearby(null); setUndo([...undo, bets]); setBets([]); sfx.play('click'); };
   const rebet = () => {
     if (spinning || !lastRound.length) return;
     if (sum(lastRound) > cash) { toast('前回と同じベットをするには現金が足りません', 'neg'); return; }
@@ -191,7 +194,21 @@ export function Roulette() {
     }
     // 境界の近くをタップしたときは、近くの別の対象も候補として出す（指で狙いにくい位置の選び直し）
     const alts = pointerType !== 'mouse' ? candidatesAt(at.x, at.y) : undefined;
-    tapPlace(betKey(s), spotBets(s), pointerType, alts && alts.length > 1 ? alts : undefined);
+    const many = alts && alts.length > 1 ? alts : undefined;
+    if (!confirmTap || pointerType === 'mouse') {
+      setArmed(null);
+      if (addBets(spotBets(s)) && many) setNearby({ key: betKey(s), alts: many }); else setNearby(null);
+      return;
+    }
+    tapPlace(betKey(s), spotBets(s), pointerType, many);
+  };
+  /** 直前に置いたチップを、近くの別の賭け方に置き直す（同じ額） */
+  const replaceWith = (a: Spot) => {
+    if (busy || !nearby || !undo.length) return;
+    const prev = undo[undo.length - 1];
+    const next = merge(prev, spotBets(a));
+    if (sum(next) > cash) { toast('現金が足りません', 'neg'); return; }
+    setBets(next); setNearby({ ...nearby, key: betKey(a) }); sfx.play('chip');
   };
   const onTableRemove = (s: Spot) => removeKey(betKey(s));
 
@@ -235,7 +252,7 @@ export function Roulette() {
     const straightHit = list.some((b) => b.kind === 'straight' && wins(b, n));
     const detail = `出目 ${n}（${colorOf(n) === 'red' ? '赤' : colorOf(n) === 'black' ? '黒' : '緑'}）／${list.length}件のベット${straightHit ? '／ストレート的中' : ''}`;
     pending.current = { id: game.casinoPending('roulette', sum(list), payout, detail), n, total: sum(list), payout, bets: list };
-    setSpinning(true); setResult(null); setArmed(null); setHover(null); setSettle(null);
+    setSpinning(true); setResult(null); setArmed(null); setHover(null); setSettle(null); setNearby(null);
     setPhase('locked');
     playSfx('cs.chips');
     const s = settings.value;
@@ -304,6 +321,7 @@ export function Roulette() {
   return (
     <div class={cls('stack rl-page', cam && 'cam-on')}>
       <div class={cls('rl-cam-dim', cam && 'on')} aria-hidden="true" />
+      <CasinoToggles />
       <CasinoHeader title="EUROPEAN ROULETTE" sub="シングルゼロ・全ベットRTP 97.30%" rules={rules}
         right={<div class="right"><div class="tiny sub">ベット合計</div><div class="num" style={{ fontSize: 18 }}>{yen(total)}</div></div>} />
       <div class="rl2">
@@ -363,12 +381,12 @@ export function Roulette() {
                   <button role="tab" aria-selected={tab === 'pick'} class={cls(tab === 'pick' && 'on')} onClick={() => { setTab('pick'); setArmed(null); }}>数字から選ぶ</button>
                 </div>
                 <div class="row wrap rl2-opts">
-                  {tab !== 'track' && !narrow && (
-                    <div class="seg" role="group" aria-label="テーブルの拡大">
-                      {[1, 1.5, 2].map((z) => <button class={cls(zoom === z && 'on')} aria-pressed={zoom === z} onClick={() => setZoom(z)}>{z}x</button>)}
+                  {tab !== 'track' && (
+                    <div class="seg" role="group" aria-label="ベット盤の大きさ">
+                      {[1, 1.5, 2].map((z) => <button class={cls(zoom === z && 'on')} aria-pressed={zoom === z} onClick={() => setZoom(z)}>{z === 1 ? '画面幅' : `${z}倍`}</button>)}
                     </div>
                   )}
-                  <label class="row tiny sub" style={{ gap: 6 }}><input type="checkbox" checked={confirmTap} onChange={(e) => { setConfirmTap((e.target as HTMLInputElement).checked); setArmed(null); }} />タップで確認してから置く</label>
+                  <label class="row tiny sub" style={{ gap: 6 }}><input type="checkbox" checked={confirmTap} onChange={(e) => { const v = (e.target as HTMLInputElement).checked; setConfirmTap(v); savePref('rl.confirm', v ? '1' : '0'); setArmed(null); setNearby(null); }} />毎回確認してから置く</label>
                 </div>
               </div>
 
@@ -392,9 +410,9 @@ export function Roulette() {
                   <p class="tiny mute" style={{ marginTop: 6 }}>数字をクリックするとホイール上の左右の数字を含めてストレートで賭けます。内側の帯はコールベット（1枚 {yen(unit)} 単位）。</p>
                 </div>
               ) : (
-                <div class={cls('rl2-tablewrap', zoom > 1 && !narrow && 'zoomed', narrow && 'vertical')}>
+                <div class={cls('rl2-tablewrap', zoom > 1 && 'zoomed')}>
                   <BetTable ref={tableRef} bets={bets} hover={tab === 'pick' ? null : hover} armed={armed ? armedSpot(armed) : null}
-                    highlight={tab === 'pick' ? new Set() : highlight} picked={tab === 'pick' ? picked : new Set()} result={!spinning && result ? result.n : null} wonKeys={settle} zoom={zoom} vertical={narrow} disabled={busy}
+                    highlight={tab === 'pick' ? new Set() : highlight} picked={tab === 'pick' ? picked : new Set()} result={!spinning && result ? result.n : null} wonKeys={settle} zoom={zoom} vertical={false} chipR={narrow && zoom === 1 ? 24 : 16} disabled={busy}
                     onMove={setHover} onTap={onTableTap} onRemove={onTableRemove} />
                 </div>
               )}
@@ -431,6 +449,13 @@ export function Roulette() {
                         {armed.alts.map((a) => <button class={cls('chip', betKey(a) === armed.key && 'on')} aria-pressed={betKey(a) === armed.key} onClick={() => armSpot(a)}>{betLabel(a)}</button>)}
                       </div>
                     )}
+                  </div>
+                )}
+                {nearby && !armed && !busy && (
+                  <div class="rl-alts rl-nearby" role="group" aria-label="近くの候補（置き直す）">
+                    <span class="tiny sub">置き直す：</span>
+                    {nearby.alts.slice(0, 5).map((a) => <button class={cls('chip', betKey(a) === nearby.key && 'on')} aria-pressed={betKey(a) === nearby.key} onClick={() => replaceWith(a)}>{betLabel(a)}</button>)}
+                    <button class="chip" onClick={() => setNearby(null)}>このまま</button>
                   </div>
                 )}
                 <div class="rl-tray" role="group" aria-label="チップの額（ドラッグでテーブルに置けます）">

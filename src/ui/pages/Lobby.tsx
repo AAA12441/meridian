@@ -3,7 +3,9 @@ import { ROULETTE_RTP } from '../../casino/roulette';
 import { HILO_EDGE, VP_RTP } from '../../casino/poker';
 import { game, navigate, rev } from '../store';
 import { SlotSymbol } from '../components/casino';
-import { cls, signedYen, tone, yen } from '../format';
+import { cls, signedYen, tone, yen, dayLabel } from '../format';
+import { JackpotBoard } from '../components/Jackpot';
+import { JP_MAP, jpRtp } from '../../engine/jackpot';
 
 function RouletteArt() {
   const n = 37;
@@ -33,6 +35,7 @@ export function Lobby() {
   rev.value;
   const st = game.s.stats;
   const winRate = st.casinoRounds ? st.casinoWins / st.casinoRounds : 0;
+  const lastNpc = game.s.jp?.wins[0];
   const games = [
     { path: '/casino/roulette', name: 'EUROPEAN ROULETTE', art: <RouletteArt />, rtp: ROULETTE_RTP, vol: '可変', min: 100, desc: 'シングルゼロ。ストレートから赤黒まで複数箇所に賭けられます', bg: 'radial-gradient(circle at 50% 120%, #1f4a35, #0d1f17)' },
     { path: '/casino/blackjack', name: 'BLACKJACK', art: <CardsArt a="A♠" b="K♥" />, rtp: 0.995, vol: '低', min: 100, desc: '基本戦略で還元率が最も高いゲーム。ヒント表示あり', bg: 'radial-gradient(circle at 50% 120%, #1f4a35, #0d1f17)' },
@@ -51,9 +54,11 @@ export function Lobby() {
         <div class="row wrap" style={{ gap: 22 }}>
           <div class="right"><div class="tiny sub">使える現金</div><div class="num" style={{ fontSize: 18 }}>{yen(game.s.cash)}</div></div>
           <div class="right"><div class="tiny sub">カジノ損益</div><div class={cls('num', tone(st.casinoNet))} style={{ fontSize: 18 }}>{signedYen(st.casinoNet)}</div></div>
-          <div class="right"><div class="tiny sub">累積ジャックポット</div><div class="num gold" style={{ fontSize: 18 }}>{yen(game.s.jackpotPool)}</div></div>
+          <button class="btn sm" onClick={() => navigate('/casino/stats')}>統計・履歴</button>
         </div>
       </div>
+      <JackpotBoard />
+      {lastNpc && <p class="small sub" style={{ margin: 0 }}>最近の当選：{JP_MAP[lastNpc.tier].name} {yen(lastNpc.amount)}（{lastNpc.name}・{dayLabel(lastNpc.day)}）</p>}
       <div class="kpis">
         <div class="kpi"><div class="label">プレイ回数</div><div class="value">{st.casinoRounds.toLocaleString()}</div></div>
         <div class="kpi"><div class="label">勝率</div><div class="value">{st.casinoRounds ? `${(winRate * 100).toFixed(1)}%` : '—'}</div></div>
@@ -110,7 +115,7 @@ export function Lobby() {
               <div class="info">
                 <h3 style={{ color: t.palette.glow }}>{t.name}</h3>
                 <p class="small sub" style={{ marginTop: 4 }}>{t.tagline}・20ライン・フリースピン×{t.freeMult}</p>
-                <div class="meta"><span>RTP <b>{(r.total * 100).toFixed(2)}%</b></span><span>ボラティリティ <b>{t.volatility}</b></span><span>最低 <b>{yen(100)}</b></span></div>
+                <div class="meta"><span>RTP <b>約{((r.total - r.jackpot + jpRtp()) * 100).toFixed(2)}%</b></span><span>ボラティリティ <b>{t.volatility}</b></span><span>最低 <b>{yen(100)}</b></span></div>
               </div>
             </div>
           );

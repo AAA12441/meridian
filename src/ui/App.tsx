@@ -20,6 +20,7 @@ import { Dashboard } from './pages/Dashboard';
 import { AdvisorApp } from './pages/advisor';
 import { Market } from './pages/Market';
 import { StockDetail } from './pages/StockDetail';
+import { CasinoStats } from './pages/CasinoStats';
 import { EtfDetail, EtfList } from './pages/stocks/Etf';
 import { LogoGallery, LStockDetail, StockCountries, StockInds, StockIpo, StockRank, StockScreener, StockSearch, StocksHub } from './pages/stocks/Stocks';
 import { Sectors } from './pages/Sectors';
@@ -375,6 +376,7 @@ function Page() {
     case '/calendar': return <CalendarPage />;
     case '/casino': return <Lobby />;
     case '/casino/roulette': return <Roulette />;
+    case '/casino/stats': return <CasinoStats />;
     case '/casino/blackjack': return <Blackjack />;
     case '/casino/baccarat': return <Baccarat />;
     case '/casino/dice': return <Dice />;

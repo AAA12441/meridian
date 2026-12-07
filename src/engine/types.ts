@@ -284,7 +284,12 @@ export interface GameState {
   pendingCasino: PendingCasino[];
   ipos: Ipo[];
   delistedLog: DelistRecord[];
+  /** v21 以前の単一ジャックポット（読み込み時に s.jp の MAJOR へ引き継ぐ。以後は使わない） */
   jackpotPool: number;
+  /** v21：プログレッシブジャックポット（MINI・MAJOR・GRAND） */
+  jp?: import('./jackpot').JpBook;
+  /** v21：カジノのゲーム別の累計（賭け金・払戻・回数・最大の獲得） */
+  cstats?: Record<string, { bet: number; pay: number; n: number; max: number }>;
   /** コンビニ経営 */
   conv: ConvState;
   slotFree: { theme: string; left: number; lineBet: number; won: number } | null;
