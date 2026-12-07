@@ -21,7 +21,7 @@ import { AdvisorApp } from './pages/advisor';
 import { Market } from './pages/Market';
 import { StockDetail } from './pages/StockDetail';
 import { EtfDetail, EtfList } from './pages/stocks/Etf';
-import { LStockDetail, StockCountries, StockInds, StockIpo, StockRank, StockScreener, StockSearch, StocksHub } from './pages/stocks/Stocks';
+import { LogoGallery, LStockDetail, StockCountries, StockInds, StockIpo, StockRank, StockScreener, StockSearch, StocksHub } from './pages/stocks/Stocks';
 import { Sectors } from './pages/Sectors';
 import { Bonds } from './pages/Bonds';
 import { CalendarPage } from './pages/Calendar';
@@ -365,6 +365,7 @@ function Page() {
     case '/stocks/inds': return <StockInds />;
     case '/stocks/countries': return <StockCountries />;
     case '/stocks/ipo': return <StockIpo />;
+    case '/stocks/logos': return <LogoGallery />;
     case '/sectors': return <Sectors />;
     case '/portfolio': return <Portfolio />;
     case '/bonds': return <Bonds />;

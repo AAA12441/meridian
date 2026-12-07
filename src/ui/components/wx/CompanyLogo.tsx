@@ -2,9 +2,11 @@
 import type { JSX } from 'preact';
 import type { Company } from '../../../engine/types';
 import type { LogoSpec } from '../../../engine/wx/companyTypes';
-import { profileOf } from '../../../engine/wx/seed';
 import { INDUSTRY_DEFS } from '../../../engine/wx';
-import { Logo } from '../common';
+import { FRAMES, MOTIF_MAP } from '../../../engine/logo/motifs';
+import { logoColors, logoFor, type LogoSpec2 } from '../../../engine/logo/classify';
+import { lcoDef } from '../../../engine/lco/catalog';
+import { game } from '../../store';
 
 function hash(s: string) {
   let h = 2166136261;
@@ -67,10 +69,33 @@ export function CompanyLogo({ spec, size = 28, title }: { spec: LogoSpec; size?:
   );
 }
 
-/** 企業のロゴ：プロフィール→ロゴ指定、なければ産業とティッカーから生成、産業もなければ従来のモノグラム */
-export function CoLogo({ c, size = 28 }: { c: Pick<Company, 'ticker' | 'hue' | 'shape' | 'ind' | 'cty'>; size?: number }) {
-  const p = profileOf(c);
-  if (p) return <CompanyLogo spec={p.logo} size={size} />;
-  if (c.cty && c.cty !== 'mizuho') return <CompanyLogo spec={fallbackLogo(c.ticker, c.ind)} size={size} />;
-  return <Logo c={c} size={size} />;
+/** v20.1：業種の図柄＋色のロゴ（素材は engine/logo/motifs.ts、判別は engine/logo/classify.ts） */
+export function BrandLogo({ spec, size = 28, title }: { spec: LogoSpec2; size?: number; title?: string }) {
+  const m = MOTIF_MAP[spec.motif] ?? MOTIF_MAP.spark;
+  const fr = FRAMES.find((f) => f.id === spec.frame) ?? FRAMES[0];
+  const col = logoColors(spec);
+  const paint = (p?: string) => (!p || p === 'none' ? 'none' : (col as Record<string, string>)[p]);
+  return (
+    <svg class="logo co-logo" width={size} height={size} viewBox="0 0 32 32" role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : 'true'}>
+      <path d={fr.d} fill={col.bg} stroke={col.edge} stroke-width="1" />
+      {m.parts.map((p) => <path d={p.d} fill={paint(p.fill ?? 'a')} stroke={paint(p.stroke)} stroke-width={p.w} stroke-linecap={p.cap} stroke-linejoin="round" />)}
+    </svg>
+  );
+}
+
+/** 会社の情報からロゴの入力を作る（標準銘柄から格上げした会社は細かい業種も使う） */
+export function logoOfCompany(c: Pick<Company, 'ticker' | 'ind'> & Partial<Pick<Company, 'name' | 'sector' | 'lidx' | 'id' | 'pf'>>): LogoSpec2 {
+  // プレイヤーの会社が上場した銘柄は、会社の画面と同じロゴ
+  if (c.pf) { const f = game.firm?.st.firms.find((x) => String(x.id) === String(c.pf)); if (f) return logoFor({ key: `firm:${f.id}`, name: f.name, firm: f.ind }); }
+  return logoFor({ key: c.ticker, name: c.name, ind: c.ind, sector: c.sector, sub: c.lidx !== undefined ? lcoDef(c.lidx).sub : undefined });
+}
+
+/** 企業のロゴ：すべての会社を業種の図柄＋色で描く（v20.1。以前の専用ロゴ・頭文字のマークから切り替え） */
+export function CoLogo({ c, size = 28 }: { c: Pick<Company, 'ticker' | 'hue' | 'shape' | 'ind' | 'cty'> & Partial<Pick<Company, 'name' | 'sector' | 'lidx' | 'id' | 'pf'>>; size?: number }) {
+  return <BrandLogo spec={logoOfCompany(c)} size={size} />;
+}
+
+/** 一覧の行（詳しい銘柄・標準銘柄）のロゴ。標準銘柄を格上げしても同じロゴになる */
+export function RowLogo({ r, size = 28 }: { r: { ticker: string; name: string; ind?: string; sector?: string; i?: number }; size?: number }) {
+  return <BrandLogo spec={logoFor({ key: r.ticker, name: r.name, ind: r.ind, sector: r.sector, sub: r.i !== undefined ? lcoDef(r.i).sub : undefined })} size={size} />;
 }
