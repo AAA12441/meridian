@@ -9,6 +9,7 @@ import { RANKS } from '../engine/data';
 import { SPEEDS, type GameSpeed } from '../engine/types';
 import { CYCLES } from '../engine/data';
 import { decisionsBlocking } from './store';
+import { startCasinoSession } from './casinoSession';
 import { game, rev, route, navigate, hrefOf, settings, setSettings, toasts, dismissToast, rankUp, bankrupt, newGame, tabInactive } from './store';
 import { CountUp, Modal, isMobile } from './components/common';
 import { cls, elapsedLabel, gameDate, signedYen, tone, yen, shortYen, fitYen } from './format';
@@ -36,6 +37,7 @@ import { NewsPage } from './pages/News';
 import { Lobby } from './pages/Lobby';
 import { Roulette } from './pages/Roulette';
 import { Slots } from './pages/Slots';
+import { ClassicSlot } from './pages/ClassicSlot';
 import { Blackjack } from './pages/Blackjack';
 import { Baccarat } from './pages/Baccarat';
 import { Dice } from './pages/Dice';
@@ -398,6 +400,7 @@ function Page() {
     case '/conv/dashboard': return CONV_ENABLED ? <ConvDashboard /> : <ConvClosed />;
   }
   if (parts[0] === 'casino' && parts[1] === 'slots') return <Slots theme={parts[2]} />;
+  if (parts[0] === 'casino' && parts[1] === 'classic') return <ClassicSlot id={parts[2]} />;
   return <Dashboard />;
 }
 
@@ -405,12 +408,14 @@ function Page() {
 const darkScene = (cur: string) => ['/casino', '/lottery', '/racing'].some((p) => cur === p || cur.startsWith(p + '/'));
 
 export function App() {
+  // v22：カジノの連続プレイ時間とカジノで過ごした時間
+  useEffect(() => startCasinoSession(), []);
   return (
     <div class="app">
       <Sidebar />
       <div class="main">
         <TopBar />
-        <main class={cls('content', darkScene(route.value) && 'scene-dark')} id="main" key={themeNow.value}><BackBar /><Page /></main>
+        <main class={cls('content', darkScene(route.value) && 'scene-dark', (route.value === '/casino' || route.value.startsWith('/casino/')) && 'scene-casino')} id="main" key={themeNow.value}><BackBar /><Page /></main>
       </div>
       <BottomNav />
       <Toasts />

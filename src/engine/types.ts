@@ -219,6 +219,10 @@ export interface Settings {
   realNotice?: boolean;
   /** v16：重要な出来事で時間を止める範囲（level：all＝重要以上・major＝重大のみ。cats：止める分類） */
   pause?: { level: 'all' | 'major'; cats: { firm: boolean; invest: boolean; world: boolean; career: boolean } };
+  /** v22：触覚フィードバック（対応する端末だけ。初期値はオン） */
+  haptics?: boolean;
+  /** v22：低負荷モード（カジノの演出を簡略にし、待機中の描画を止める） */
+  lowPower?: boolean;
 }
 
 /** 時間の速さ（0＝一時停止）。1倍速で1ティック1.5秒 */
@@ -290,6 +294,10 @@ export interface GameState {
   jp?: import('./jackpot').JpBook;
   /** v21：カジノのゲーム別の累計（賭け金・払戻・回数・最大の獲得） */
   cstats?: Record<string, { bet: number; pay: number; n: number; max: number }>;
+  /** v22：カジノの日別・月別の記録・自己制限・カジノで過ごした時間 */
+  cplay?: import('./casinoPlay').CPlay;
+  /** v22：ゲーム世界のカジノ（NPCの利用者・売上・高額当選） */
+  cw?: import('./casinoWorld').CwBook;
   /** コンビニ経営 */
   conv: ConvState;
   slotFree: { theme: string; left: number; lineBet: number; won: number } | null;

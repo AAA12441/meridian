@@ -3,7 +3,8 @@ import { ArrowDown, ArrowUp, HandCoins } from 'lucide-preact';
 import { HILO_EDGE, drawCard, hiloChance, hiloMult } from '../../casino/poker';
 import { RANK_LABEL, SUITS, type Card } from '../../casino/cards';
 import { game, rev, toast } from '../store';
-import { CasinoHeader, ChipTray, GameHistory } from '../components/casino';
+import { GAME_LIMITS } from '../../casino/tables';
+import { CasinoHeader, ChipTray, GameHistory, casinoBet } from '../components/casino';
 import { cls, signedYen, yen } from '../format';
 import { sfx } from '../sfx';
 import { play as playSfx } from '../../audio/sounds';
@@ -22,7 +23,7 @@ export function HiLo() {
 
   const start = () => {
     if (!game.guard('hilo', 250)) return;
-    if (!game.casinoDebit(ses.bet)) { sfx.play('error'); toast('現金が足りません', 'neg'); return; }
+    if (!casinoBet(ses.bet)) { return; }
     ses.card = drawCard(game.casinoRng);
     ses.value = ses.bet; ses.steps = 0; ses.trail = [ses.card]; ses.last = null;
     ses.pending = game.casinoPending('hilo', ses.bet, ses.bet, `開始カード ${RANK_LABEL[ses.card.r]}`);
@@ -94,7 +95,7 @@ export function HiLo() {
           </div>
         ) : (
           <div class="stack" style={{ alignItems: 'center', gap: 12 }}>
-            <ChipTray value={ses.bet} onChange={(v) => { ses.bet = v; redraw(); }} max={game.s.cash} />
+            <ChipTray value={ses.bet} onChange={(v) => { ses.bet = v; redraw(); }} max={game.s.cash} limit={GAME_LIMITS.hilo.max} />
             <button class="btn gold lg" onClick={start} disabled={ses.bet > game.s.cash}>{yen(ses.bet)}で始める</button>
           </div>
         )}

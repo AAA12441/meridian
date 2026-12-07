@@ -1,18 +1,21 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
+import { TABLES, TABLE_MAP, tableDenied, type TableDef, type TableId } from '../../casino/tables';
 import {
   ArrowLeft, Atom, Banknote, Bell, BellRing, BrainCircuit, CircuitBoard, Coins, Cpu, Crown, Diamond, Disc3, Fan, Flame, Gem, Info,
   Landmark, Moon, Orbit, Rocket, Sparkles, Sun, TrendingUp, Vault, Zap,
 } from 'lucide-preact';
 import type { Sym, ThemeDef } from '../../casino/slots';
-import { game, navigate, rev } from '../store';
+import { game, navigate, rev, toast } from '../store';
 import { Modal } from './common';
 import { cls, signedYen, tone, yen, short } from '../format';
 import { sfx } from '../sfx';
+import { haptic } from '../haptics';
+import { useRolling } from './Jackpot';
 
-export const CHIPS = [100, 500, 1000, 5000, 10000, 50000, 100000, 1000000];
+export const CHIPS = [100, 500, 1000, 5000, 10000, 50000, 100000, 1000000, 5000000, 10000000];
 const CHIP_COLORS: Record<number, string> = {
-  100: '#3a6fd8', 500: '#7b3fd1', 1000: '#1d8f5b', 5000: '#c2382f', 10000: '#c9952f', 50000: '#1f2733', 100000: '#d1477a', 1000000: '#8a6b2a',
+  100: '#3a6fd8', 500: '#7b3fd1', 1000: '#1d8f5b', 5000: '#c2382f', 10000: '#c9952f', 50000: '#1f2733', 100000: '#d1477a', 1000000: '#8a6b2a', 5000000: '#5a1f2e', 10000000: '#b48b2a',
 };
 export const chipLabel = (v: number) => (v >= 1_000_000 ? `${v / 1_000_000}M` : v >= 1000 ? `${v / 1000}K` : String(v));
 
@@ -26,12 +29,62 @@ export function Chip({ value, on, onClick, disabled, mini }: { value: number; on
   );
 }
 
-export function ChipTray({ value, onChange, max }: { value: number; onChange: (v: number) => void; max: number }) {
+export function ChipTray({ value, onChange, max, min = 100, limit }: { value: number; onChange: (v: number) => void; max: number; min?: number; limit?: number }) {
+  // テーブルの範囲外のチップは出さない（現金が足りないチップは押せない）
+  const list = CHIPS.filter((c) => c >= min && c <= (limit ?? Infinity));
   return (
     <div class="chip-tray" role="group" aria-label="チップの額">
-      {CHIPS.map((c) => <Chip value={c} on={value === c} disabled={c > max} onClick={() => { sfx.play('chip'); onChange(c); }} />)}
+      {list.map((c) => <Chip value={c} on={value === c} disabled={c > max} onClick={() => { sfx.play('chip'); haptic('chip'); onChange(c); }} />)}
     </div>
   );
+}
+
+/** v22：テーブルの選択（一般・ハイリミット・VIP）。端末に保存する */
+export function useTable(gameKey: string): [TableDef, (t: TableId) => void] {
+  const key = `casino.table.${gameKey}`;
+  const [id, setId] = useState<TableId>(() => { try { return (localStorage.getItem(key) as TableId) || 'standard'; } catch { return 'standard'; } });
+  let t = TABLE_MAP[id] ?? TABLE_MAP.standard;
+  // 入れなくなったテーブル（純資産が減った）は一般テーブルに戻す
+  if (tableDenied(t, game.totalAssets())) t = TABLE_MAP.standard;
+  const set = (x: TableId) => {
+    const d = tableDenied(TABLE_MAP[x], game.totalAssets());
+    if (d) { toast(d, 'neu'); sfx.play('error'); return; }
+    setId(x); try { localStorage.setItem(key, x); } catch { /* noop */ }
+    sfx.play('click'); haptic('tap');
+  };
+  return [t, set];
+}
+
+export function TableSelect({ table, onChange, disabled }: { table: TableDef; onChange: (t: TableId) => void; disabled?: boolean }) {
+  rev.value;
+  const net = game.totalAssets();
+  return (
+    <div class="table-select" role="radiogroup" aria-label="テーブル">
+      {TABLES.map((t) => {
+        const deny = tableDenied(t, net);
+        return (
+          <button role="radio" aria-checked={table.id === t.id} class={cls('ts-opt', table.id === t.id && 'on', t.id, deny && 'locked')} disabled={disabled} onClick={() => onChange(t.id)} title={deny ?? t.sub}>
+            <b>{t.name}</b><span>{shortYenR(t.min)}〜{shortYenR(t.max)}円</span>{deny && <span class="ts-lock">純資産1億円から</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+const shortYenR = (v: number) => (v >= 10_000 ? `${(v / 10_000).toLocaleString('ja-JP')}万` : `${v.toLocaleString('ja-JP')}`);
+
+/** v22：賭け金を引き落とす（自己制限・現金不足のときは理由を出して false） */
+export function casinoBet(amount: number): boolean {
+  if (game.casinoDebit(amount)) return true;
+  sfx.play('error'); haptic('error');
+  toast(game.casinoDenied || '賭けられません', 'neg');
+  return false;
+}
+
+/** v22：増減がなめらかに動く金額 */
+export function RollingYen({ value, signed }: { value: number; signed?: boolean }) {
+  const v = Math.round(useRolling(value));
+  return <>{signed ? signedYen(v) : yen(v)}</>;
 }
 
 /** カジノ画面共通の見出し（戻る・ルール・現金・カジノ損益） */
@@ -46,8 +99,8 @@ export function CasinoHeader({ title, sub, rules, right }: { title: string; sub:
         <div><h1>{title}</h1><p>{sub}</p></div>
         <div class="row wrap" style={{ gap: 16 }}>
           {right}
-          <div class="right"><div class="tiny sub">使える現金</div><div class="num" style={{ fontSize: 18 }}>{yen(game.s.cash)}</div></div>
-          <div class="right"><div class="tiny sub">カジノ損益</div><div class={cls('num', tone(st.casinoNet))} style={{ fontSize: 18 }}>{signedYen(st.casinoNet)}</div></div>
+          <div class="right"><div class="tiny sub">使える現金</div><div class="num" style={{ fontSize: 18 }}><RollingYen value={game.s.cash} /></div></div>
+          <div class="right"><div class="tiny sub">カジノ損益</div><div class={cls('num', tone(st.casinoNet))} style={{ fontSize: 18 }}><RollingYen value={st.casinoNet} signed /></div></div>
           {rules && <button class="btn sm" onClick={() => setOpen(true)}><Info />ルールと配当</button>}
         </div>
       </div>

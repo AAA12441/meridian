@@ -3,7 +3,8 @@ import { Lightbulb } from 'lucide-preact';
 import { VP_PAY, VP_RTP, evaluate, freshDeck, hint, nameOf, payOf, type HandRank } from '../../casino/poker';
 import type { Card } from '../../casino/cards';
 import { game, rev, toast } from '../store';
-import { CasinoHeader, ChipTray, GameHistory } from '../components/casino';
+import { GAME_LIMITS } from '../../casino/tables';
+import { CasinoHeader, ChipTray, GameHistory, casinoBet } from '../components/casino';
 import { Toggle } from '../components/common';
 import { cls, signedYen, yen } from '../format';
 import { sfx } from '../sfx';
@@ -25,7 +26,7 @@ export function VideoPoker() {
 
   const deal = () => {
     if (!game.guard('vp', 250)) return;
-    if (!game.casinoDebit(ses.bet)) { sfx.play('error'); toast('現金が足りません', 'neg'); return; }
+    if (!casinoBet(ses.bet)) { return; }
     ses.deck = freshDeck(game.casinoRng);
     ses.hand = ses.deck.splice(0, 5);
     ses.held = [false, false, false, false, false];
@@ -87,7 +88,7 @@ export function VideoPoker() {
             </div>
           ) : (
             <>
-              <ChipTray value={ses.bet} onChange={(v) => { ses.bet = v; redraw(); }} max={game.s.cash} />
+              <ChipTray value={ses.bet} onChange={(v) => { ses.bet = v; redraw(); }} max={game.s.cash} limit={GAME_LIMITS.poker.max} />
               <button class="btn gold lg" onClick={deal} disabled={ses.bet > game.s.cash}>{yen(ses.bet)}で配る</button>
             </>
           )}

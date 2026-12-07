@@ -141,13 +141,16 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - イベントの追加：`src/engine/wx/flow/t_*.ts` に1件足す → `npx vitest run tests/flow_events.test.ts tests/wx_long.test.ts`。`fx.conv` は景気・物価・原材料・原油を通らない経路だけ
 - 長期の世界経済が従来の範囲に収まるよう、効果は `SEV_SCALE`（重要度ごとの係数）・`CAP`（1日の上限）・`BALANCE`（好材料と悪材料の釣り合い）で調整する。頻度（`FLOW_RATE`）とは別
 
-## カジノ・ジャックポットを変えるとき（v21）
+## カジノ・ジャックポットを変えるとき（v21・v22）
 
 - ジャックポットは `src/engine/jackpot.ts`（`s.jp`）。3種類の初期額・積立率・定数Kは `JP_TIERS`。1回の当選確率は「賭け金÷K」で、プレイヤーとNPCで同じ。資産・損益・過去の結果で変えない
 - NPCは `stepJp`（`Game.step()` から1ティック1回、`last` で二重処理を防ぐ）。賭け金の合計を景気・失業率・賃金・観光客・時間帯から決める。乱数は独自の `s.jp.rs`（当たり・外れで使う数を変えない）。メイン・カジノの乱数を使わない
 - プレイヤーの抽選は `playerSpinJp`（`casinoRng`）。当たるのは一番高い種類の1つだけ。お金の動きは既存の `casinoSettle`（ledger）を通す
 - ゲームごとの成績は `s.cstats`（`casinoSettle` で更新）
-- 確認：`npx vitest run tests/jackpot.test.ts tests/integrity_random.test.ts`、ブラウザ `python3 scripts/e2e_casino_v21.py http://localhost:4173/`
+- v22：カジノの世界（NPC）は `src/engine/casinoWorld.ts`（`s.cw`。`stepJp` の直後に1ティック1回。スロットのNPCの賭け金 `s.jp.turnover` から割合でゲームごとの売上・利用者を出す。乱数は独自の `s.cw.rs`。プレイヤーのお金は動かさない）
+- v22：プレイヤーの記録と自己制限は `src/engine/casinoPlay.ts`（`s.cplay`）。賭けを断るのは `Game.casinoDebit`（理由は `casinoDenied`）。画面は `components/casino.tsx` の `casinoBet` を使う（直接 `casinoDebit` を呼ばない）。連続プレイ時間は `ui/casinoSession.ts`
+- v22：テーブルの上限は `src/casino/tables.ts`（確率・配当はテーブルで変えない）。クラシックスロットは `src/casino/classic.ts`（RTPは `computeClassic` の数え上げ。配当を変えたら `tests/classic_slots.test.ts`）
+- 確認：`npx vitest run tests/jackpot.test.ts tests/casino_world.test.ts tests/classic_slots.test.ts tests/integrity_random.test.ts`、ブラウザ `python3 scripts/e2e_casino_v21.py http://localhost:4173/`・`scripts/e2e_casino_v22.py`
 
 ## 起業・企業経営を変えるとき（v14）
 

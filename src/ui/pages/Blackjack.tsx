@@ -5,7 +5,7 @@ import {
   type BjRound, type Card,
 } from '../../casino/cards';
 import { game, rev, settings, toast } from '../store';
-import { CasinoHeader, ChipTray, GameHistory } from '../components/casino';
+import { CasinoHeader, ChipTray, GameHistory, TableSelect, casinoBet, useTable } from '../components/casino';
 import { Toggle } from '../components/common';
 import { cls, signedYen, yen } from '../format';
 import { sfx } from '../sfx';
@@ -33,7 +33,10 @@ export function Blackjack() {
   rev.value;
   const [, force] = useState(0);
   const [hint, setHint] = useState(false);
-  const [bet, setBet] = useState(session.bet);
+  const [rawBet, setBet] = useState(session.bet);
+  // v22：テーブルの最低・最高賭け金の範囲に収める
+  const [table, setTable] = useTable('blackjack');
+  const bet = Math.min(table.max, Math.max(table.min, rawBet));
   const rerender = () => force((x) => x + 1);
   if (!session.shoe) session.shoe = new Shoe(6, game.casinoRng);
   const shoe = session.shoe;
@@ -69,7 +72,7 @@ export function Blackjack() {
   const deal = () => {
     if (session.round && session.round.phase !== 'done') return;
     if (!game.guard('bj', 300)) return;
-    if (!game.casinoDebit(bet)) { sfx.play('error'); toast('現金が足りません', 'neg'); return; }
+    if (!casinoBet(bet)) { return; }
     session.bet = bet;
     session.wager = bet;
     session.pending = game.casinoPending('blackjack', bet, 0, 'ハンド中断（スタンドした扱いで精算）');
@@ -79,7 +82,7 @@ export function Blackjack() {
     after();
   };
   const extra = (amount: number) => {
-    if (!game.casinoDebit(amount)) { sfx.play('error'); toast('現金が足りません', 'neg'); return false; }
+    if (!casinoBet(amount)) { return false; }
     session.wager += amount;
     if (session.pending !== null) game.casinoUpdatePending(session.pending, session.wager, 0);
     return true;
@@ -152,7 +155,8 @@ export function Blackjack() {
             </div>
           ) : (
             <>
-              <ChipTray value={bet} onChange={setBet} max={game.s.cash} />
+              <TableSelect table={table} onChange={setTable} />
+              <ChipTray value={bet} onChange={setBet} max={game.s.cash} min={table.min} limit={table.max} />
               <button class="btn gold lg" onClick={deal} disabled={bet > game.s.cash}>{yen(bet)}を賭けて配る</button>
             </>
           )}

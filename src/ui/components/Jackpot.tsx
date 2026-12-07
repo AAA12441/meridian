@@ -7,11 +7,11 @@ import { audioSettings, saveAudioSettings } from '../../audio/settings';
 import { cls, yen } from '../format';
 
 /** 目標の値へなめらかに近づく数字（毎フレームの更新は表示中だけ。画面を離れたら止める） */
-function useRolling(target: number) {
+export function useRolling(target: number) {
   const [v, setV] = useState(target);
   const cur = useRef(target);
   useEffect(() => {
-    if (settings.value.reduceMotion || Math.abs(target - cur.current) > target * 0.5) { cur.current = target; setV(target); return; }
+    if (settings.value.reduceMotion || settings.value.lowPower || Math.abs(target - cur.current) > Math.abs(target) * 0.5) { cur.current = target; setV(target); return; }
     let raf = 0;
     const tick = () => {
       const d = target - cur.current;

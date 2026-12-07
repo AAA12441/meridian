@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DICE_EDGE, diceChance, diceMult, diceRoll } from '../../casino/cards';
 import { game, rev, settings, toast } from '../store';
-import { CasinoHeader, ChipTray, GameHistory } from '../components/casino';
+import { GAME_LIMITS } from '../../casino/tables';
+import { CasinoHeader, ChipTray, GameHistory, casinoBet } from '../components/casino';
 import { cls, signedYen, yen } from '../format';
 import { sfx } from '../sfx';
 
@@ -21,7 +22,7 @@ export function Dice() {
   const mult = diceMult(chance);
   const roll = () => {
     if (busy || !game.guard('dice', 250)) return;
-    if (!game.casinoDebit(bet)) { sfx.play('error'); toast('現金が足りません', 'neg'); return; }
+    if (!casinoBet(bet)) { return; }
     const r = diceRoll(game.casinoRng, bet, target, over);
     pending.current = game.casinoPending('dice', bet, r.payout, `${r.roll.toFixed(2)}（${over ? `${target}超` : `${target}未満`}・×${r.mult}）`);
     setBusy(true); setLast(null);
@@ -71,7 +72,7 @@ export function Dice() {
         </div>
         <div class="stack" style={{ alignItems: 'center', marginTop: 20 }}>
           {last && <div class={cls('num', last.win ? 'up' : 'down')} style={{ fontSize: 18 }}>{signedYen(last.payout - last.bet)}</div>}
-          <ChipTray value={bet} onChange={setBet} max={game.s.cash} />
+          <ChipTray value={bet} onChange={setBet} max={game.s.cash} limit={GAME_LIMITS.dice.max} />
           <button class="btn gold lg" onClick={roll} disabled={busy || bet > game.s.cash}>{yen(bet)}を賭けて振る</button>
         </div>
       </div>

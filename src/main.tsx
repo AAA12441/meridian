@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { installViewportFix } from './ui/viewportFix';
 import './styles/main.css';
+import './styles/casino22.css';
 import './styles/conv.css';
 import './styles/world.css';
 import './styles/funds.css';

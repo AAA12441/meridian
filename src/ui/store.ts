@@ -247,6 +247,7 @@ export function applyTheme() {
 export function applyMotionClass() {
   const s = settings.value;
   document.documentElement.classList.toggle('reduce-motion', s.reduceMotion);
+  document.documentElement.classList.toggle('low-power', !!s.lowPower);
   document.documentElement.classList.toggle('no-flash', s.noFlash);
 }
 

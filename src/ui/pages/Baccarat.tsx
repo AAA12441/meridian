@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BAC_PAYOUT, Shoe, bacPayout, bacPlay, bacValue, type BacRound, type BacSide } from '../../casino/cards';
 import { game, rev, settings, toast } from '../store';
-import { CasinoHeader, ChipTray, GameHistory } from '../components/casino';
+import { CasinoHeader, ChipTray, GameHistory, TableSelect, casinoBet, useTable } from '../components/casino';
 import { PlayingCard } from './Blackjack';
 import { cls, signedYen, yen } from '../format';
 import { sfx } from '../sfx';
@@ -15,7 +15,10 @@ export function Baccarat() {
   rev.value;
   if (!shoe) shoe = new Shoe(8, game.casinoRng);
   const [side, setSide] = useState<BacSide>('banker');
-  const [bet, setBet] = useState(1000);
+  const [rawBet, setBet] = useState(1000);
+  // v22：テーブルの最低・最高賭け金の範囲に収める
+  const [table, setTable] = useTable('baccarat');
+  const bet = Math.min(table.max, Math.max(table.min, rawBet));
   const [round, setRound] = useState<BacRound | null>(null);
   const [shown, setShown] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -26,7 +29,7 @@ export function Baccarat() {
 
   const play = () => {
     if (busy || !game.guard('bac', 300)) return;
-    if (!game.casinoDebit(bet)) { sfx.play('error'); toast('現金が足りません', 'neg'); return; }
+    if (!casinoBet(bet)) { return; }
     const r = bacPlay(shoe!);
     const payout = bacPayout(side, bet, r);
     pending.current = game.casinoPending('baccarat', bet, payout, `${NAME[side]}に賭け・${NAME[r.winner]}の勝ち（${r.pv}対${r.bv}）`);
@@ -91,7 +94,8 @@ export function Baccarat() {
         </div>
         <div class="stack" style={{ alignItems: 'center' }}>
           {last && <div class={cls('num', last.payout > last.bet ? 'up' : last.payout < last.bet ? 'down' : '')} style={{ fontSize: 20 }} aria-live="polite">{signedYen(last.payout - last.bet)}</div>}
-          <ChipTray value={bet} onChange={setBet} max={game.s.cash} />
+          <TableSelect table={table} onChange={setTable} disabled={busy} />
+          <ChipTray value={bet} onChange={setBet} max={game.s.cash} min={table.min} limit={table.max} />
           <button class="btn gold lg" onClick={play} disabled={busy || bet > game.s.cash}>{busy ? '配布中…' : `${NAME[side]}に${yen(bet)}賭ける`}</button>
         </div>
       </div>

@@ -8,9 +8,10 @@ import { randInt } from '../../engine/rng';
 import { JP_RATE_TOTAL, JP_TIERS, WHEEL_JP_FULL_BET, jpChance, jpRtp, playerSpinJp, wheelJp, type JpTier } from '../../engine/jackpot';
 import { CasinoToggles, JackpotBoard, JackpotCelebration } from '../components/Jackpot';
 import { game, navigate, rev, settings, toast } from '../store';
-import { CasinoHeader, GameHistory, SlotSymbol } from '../components/casino';
+import { CasinoHeader, GameHistory, SlotSymbol, casinoBet } from '../components/casino';
 import { cls, short, yen } from '../format';
 import { sfx } from '../sfx';
+import { haptic } from '../haptics';
 import { play as playSfx, reelSpin, type LoopHandle } from '../../audio/sounds';
 
 const statsCache = new Map<string, { hitRate: number; sd: number }>();
@@ -123,7 +124,7 @@ export function Slots({ theme: tid }: { theme?: string }) {
 
   // v21：当選ラインが2本以上なら、結果を見せたあと1本ずつ順に強調する（画面を離れる・次のスピンで止める）
   useEffect(() => {
-    if (!res || busy || anim || res.lineWins.length < 2 || settings.value.reduceMotion) { setLineIdx(-1); return; }
+    if (!res || busy || anim || res.lineWins.length < 2 || settings.value.reduceMotion || settings.value.lowPower) { setLineIdx(-1); return; }
     let i = -1;
     const id = window.setInterval(() => { i++; setLineIdx(i); }, 1100);
     return () => window.clearInterval(id);
@@ -148,8 +149,8 @@ export function Slots({ theme: tid }: { theme?: string }) {
     if (jpRef.current) { setCelebrate(jpRef.current); jpRef.current = null; }
     if (payout > cost) {
       setBanner({ amount: payout, big, label: jackpotWin > 0 ? 'JACKPOT' : x >= 50 ? 'MEGA WIN' : big ? 'BIG WIN' : x >= 5 ? 'NICE WIN' : r.mult > 1 ? `FREE SPIN ×${r.mult}` : 'WIN' });
-      sfx.play(big ? 'bigwin' : 'win');
-      if (big && !settings.value.reduceMotion && !settings.value.noFlash) setCoins((c) => c + 1);
+      sfx.play(big ? 'bigwin' : 'win'); haptic(big ? 'big' : 'win');
+      if (big && !settings.value.reduceMotion && !settings.value.noFlash && !settings.value.lowPower) setCoins((c) => c + 1);
     } else if (payout > 0) {
       setBanner({ amount: payout, big: false, label: `払い戻し（賭け金 ${yen(cost)} を下回る）` });
       playSfx('cs.return');
@@ -182,7 +183,7 @@ export function Slots({ theme: tid }: { theme?: string }) {
     const bet = lb * PAYLINES.length;
     if (!fs) {
       if (!game.guard('slot', 200)) return;
-      if (!game.casinoDebit(bet)) { sfx.play('error'); toast('現金が足りません。ベット額を下げてください', 'neg'); setAuto(0); return; }
+      if (!casinoBet(bet)) { setAuto(0); return; }
     } else fs.left--;
     // v21：有料スピンは賭け金の1%を3つのジャックポットへ積み立て、賭け金に比例した確率で抽選（資産・直近の損益では変わらない）
     const jpDraw = fs ? null : playerSpinJp(s, bet, game.casinoRng);
@@ -235,7 +236,7 @@ export function Slots({ theme: tid }: { theme?: string }) {
         );
         // 各リールの停止音は左から右へ定位させる（停止は全リール同じ音で、外れの惜しさは強調しない）
         a.onfinish = () => {
-          sfx.play('reel', (i - (seqs.length - 1) / 2) * 0.35);
+          sfx.play('reel', (i - (seqs.length - 1) / 2) * 0.35); haptic('stop');
           doneCount++;
           spinLoop.current?.set(1 - doneCount / seqs.length);
           if (doneCount === seqs.length) { spinLoop.current?.stop(); spinLoop.current = null; after(); }
