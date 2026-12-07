@@ -99,7 +99,13 @@ function unpackSeries(o: any, depth = 0): void {
 }
 
 export function serialize(state: GameState): string {
-  const data = JSON.stringify(state, packSeries);
+  // v25：保有・注文していない海外銘柄の当日のティック（分足）は保存しない（日足は残す。読み込み後は次のティックから記録し直す）。
+  // 標準銘柄（約570社）を足した分のセーブ容量をここで空ける
+  const keep = new Set<string>([...Object.keys(state.holdings ?? {}), ...((state as any).orders ?? []).map((o: any) => o.companyId)]);
+  const data = JSON.stringify(state, function (this: any, k: string, v: unknown) {
+    if (k === 'ticks' && this && typeof this.cty === 'string' && this.cty !== 'mizuho' && !keep.has(this.id)) return [];
+    return packSeries(k, v);
+  });
   const env = { app: 'kabu-casino', version: SAVE_VERSION, savedAt: Date.now(), checksum: checksum(data) };
   return JSON.stringify({ ...env, data: '@@DATA@@' }).replace('"@@DATA@@"', data);
 }
@@ -124,6 +130,8 @@ export function migrate(d: any, from: number): GameState {
   // 世界経済のテンプレート方式イベント（s.wx.flow。WorldEconomy.ensure が空の状態を追加）、ニュースの重要度・分類（無ければ種類から推定）。
   // 既存の値は書き換えない
   // v20：起業・企業経営（s.firm）は FirmSim の初期化で空の状態を追加する。コンビニの法人化の欄（conv.corp）は無ければ個人事業として扱う
+  // v25：標準銘柄（s.lco）は次の日の処理で自動で作る（ここでは何もしない）。格上げした銘柄は id「L番号」の企業として companies に入る。
+  // 保有・注文していない海外銘柄の当日のティックは保存しない（読み込み後は空から記録し直す）
   // v24：株価の変動率の集中（economy.vh・vhDay）は無ければ1として扱い、次の日から記録する（ここでは何もしない）。
   // v23：世界の国・地域（s.wx.lite）は次の日の処理で WorldEconomy が自動で作る（ここでは何もしない）。
   // v22：開始資金（旧セーブは100万円で始めたものとして扱う）

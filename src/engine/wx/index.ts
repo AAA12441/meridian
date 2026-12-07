@@ -150,6 +150,8 @@ export class WorldEconomy {
   readonly indTick: Partial<Record<IndustryId, number>> = {};
   private comms!: Record<CommodityId, WxState['comms'][number]>;
   private cache = { inp: null as MacroInputs | null };
+  /** v20：追加の国の株価指数・為替の前日からの変化（保存しない。読み込み直後は0） */
+  liteRet: Record<string, { stk: number; fx: number; lvl: [number, number] }> = {};
   constructor(readonly h: WxHost) {}
 
   get s() { return this.h.s; }
@@ -230,6 +232,7 @@ export class WorldEconomy {
   factor(c: Company): { foreign: boolean; macro: number; fx: number; ind: number; fair: number } | null {
     if (!this.ready) return null;
     const ind = c.ind ? this.indTick[c.ind] ?? 0 : 0;
+    if (c.iso && this.liteRet[c.iso]) { const lr = this.liteRet[c.iso]; return { foreign: true, macro: lr.stk / TPD, fx: lr.fx / TPD, ind, fair: 1 }; }
     if (!c.cty || c.cty === HOME) return { foreign: false, macro: 0, fx: 0, ind, fair: 1 };
     const k = this.country(c.cty);
     // 売上は初期レートで円換算した値なので、適正株価には為替の変化（現在／初期）を掛ける
@@ -301,6 +304,10 @@ export class WorldEconomy {
     linkRates(w);
     // v18：追加の国・地域（177）の経済
     stepLite(w, lite, inp, day, { active: () => this.activeIsos() }, this.extraDemand);
+    // v20：追加の国の株価指数・為替（円換算）の1日の変化。格上げした標準銘柄（c.iso）の値動きに使う
+    { const usdYen = this.country('armelia').fx; const nx: Record<string, { stk: number; fx: number; lvl: [number, number] }> = {};
+      for (const lc of lite.c) { const yen = usdYen / lc.fx; const p = this.liteRet[lc.iso]; nx[lc.iso] = { stk: p && p.lvl[0] > 0 && lc.stk > 0 ? Math.log(lc.stk / p.lvl[0]) : 0, fx: p ? Math.log(yen / p.lvl[1]) : 0, lvl: [lc.stk, yen] }; }
+      this.liteRet = nx; }
     if (day % MONTH === 0) this.trade = null;
     updatePpp(w, this.country(HOME));
     // 世界の株価指数

@@ -1,4 +1,8 @@
 import { isoOf } from './wx/world/registry';
+import { stepLco, toCompany } from './lco/sim';
+import { CYCLES, SECTORS } from './data';
+import type { SectorId } from './types';
+import { dayDraws, MKT_DAY, SEC_DAY, sectorRel } from './pricemodel';
 import { countryCond } from './firm/abroad';
 import { collectDecisions, resolveDecision, detectDaily, askPromotion, noticeLayoff, type Decision, type Outcome } from './decide';
 import { ACHIEVEMENTS } from './achievements';
@@ -42,7 +46,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 24;
+export const SAVE_VERSION = 25;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -404,6 +408,43 @@ export class Game implements ConvHost {
     if (playerShares > 0) s.holdings[c.id] = { shares: playerShares, reserved: 0, cost: playerCost };
     pushNews(s, { title: `${f.name}（${c.ticker}）が新規上場、公募価格${price.toLocaleString()}円`, body: `${d.name}。${f.desc}`, importance: 2, tone: 'pos', sectors: [c.sector], companies: [c.id], kind: 'company' });
     this.afterChange();
+    return c;
+  }
+  /** v20：標準銘柄の1日分。国内の共通要因・業界の衝撃は詳細銘柄と同じ日の値を使う */
+  stepLco(day: number) {
+    const s = this.s, e = s.economy, cyc = CYCLES[e.state];
+    const vq = Math.min(Math.sqrt(e.vh ?? 1), 4.5 / cyc.volMult);
+    const D = dayDraws(s.seed, day, s.companies, SECTORS.map((x) => x.id));
+    const w = this.wx?.ready ? this.wx.w : undefined;
+    const ind = (id: string) => w?.inds.find((x) => x.id === id);
+    stepLco(s, {
+      seed: s.seed, day, e, wx: w, views: () => (this.wx?.ready ? this.wx.viewsCached() : []),
+      homeMkt: MKT_DAY * cyc.volMult * vq * D.mkt,
+      sec: (id) => SEC_DAY * sectorRel(id as SectorId) * cyc.volMult * vq * (D.sec[id as SectorId] ?? 0),
+      indRet: (id) => ind(id)?.ret ?? 0, indG: (id) => ind(id)?.g ?? 0, indTrend: (id) => ind(id)?.trend ?? 0,
+      rate: e.rate,
+      news: (title, body, tone, imp) => { pushNews(s, { title, body, importance: imp, tone, sectors: [], companies: [], kind: 'company' }); },
+    });
+  }
+  /** v20：標準銘柄を詳細銘柄に格上げする（買う・お気に入り・詳細を見るとき）。IDは L+通し番号で、以後は変えない */
+  promoteLco(i: number): Company | null {
+    const s = this.s;
+    const have = s.companies.find((c) => c.lidx === i);
+    if (have) return have;
+    const B = s.lco; if (!B) return null;
+    const x = B.c.find((y) => y.i === i); if (!x) return null;
+    const c = toCompany(x, this.day);
+    // チャート：1か月ごとの終値（最大約1年）から日足をつなぐ（途中は直線で補う）
+    const pts = x.h.length ? x.h : [x.p];
+    const closes: number[] = [];
+    for (let k = 0; k < pts.length; k++) { const a = pts[k], b = pts[k + 1] ?? x.p; for (let j = 0; j < 20; j++) closes.push(Math.round((a + (b - a) * j / 20) * 100) / 100); }
+    closes.push(x.p);
+    const days = closes.length;
+    c.candles = closes.map((cl, k) => ({ t: dayTime(this.day - days + 1 + k), o: k ? closes[k - 1] : cl, h: Math.max(cl, k ? closes[k - 1] : cl), l: Math.min(cl, k ? closes[k - 1] : cl), c: cl, v: Math.round(liquidity(c) / Math.max(1, cl)) }));
+    s.companies.push(c);
+    B.c = B.c.filter((y) => y.i !== i);
+    B.promoted.push(i);
+    this.reindex();
     return c;
   }
   /** プレイヤーの会社の上場廃止。settle='none' は保有株を精算しない（非上場の株主として会社の側に残す） */
@@ -1081,6 +1122,8 @@ export class Game implements ConvHost {
       for (const x of this.exts()) x.stepDay(day);
       // 配当：発表・年1回の配当決定・権利落ち（株価の調整と権利の確定）・支払い
       this.stepDividends(day);
+      // v20：標準銘柄（約570社）の前日の取引日分
+      if (day > 0) this.stepLco(day - 1);
     }
     this.wx.tick();
     stepPrices(s, this.rng);
