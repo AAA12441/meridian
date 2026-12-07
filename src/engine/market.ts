@@ -1,5 +1,6 @@
 import { CYCLES, domesticRows, DIFFICULTY, EPOCH, MAX_CANDLES, MAX_TICKS, SECTOR_MAP, SECTORS, TICKS_PER_DAY, priceLimit } from './data';
-import { fatTail, gauss, type Rng } from './rng';
+import { gauss, type Rng } from './rng';
+import { dayDraws, idioDayVol, marketBeta, marketDraw, MKT_DAY, nextVarianceRatio, SEC_DAY, sectorRel, totalDayVol } from './pricemodel';
 import type { Company, Difficulty, Economy, GameState, SectorId } from './types';
 import { wxOf } from './wx/registry';
 import { ALL_PROFILES, FOREIGN_SEEDS } from './wx/companies';
@@ -19,9 +20,20 @@ function earningPower(c: Company): number {
   return Math.max(c.margin, 0.035 + c.growth * 0.28);
 }
 
+/**
+ * v19：成長率に応じたPERの倍率。成長が業界の想定より鈍ると、PERも市場の平均に向かって下がる（高い評価は成長が続く前提）。
+ * 成長率gに見合うPERを 15×(1＋(g−5%)×10) とし、業界の成長率のときの値との比を掛ける（0.35〜1.6倍）。
+ * 業界の成長率が5%以下の業界は従来どおり（直線で1.5倍）。成長株が「成長産業だから」上がり続けないようにする
+ */
+export function growthPEFactor(g: number, secG: number): number {
+  if (secG <= 0.05) return 1 + (g - secG) * 1.5;
+  const implied = (x: number) => Math.max(0.2, 1 + (x - 0.05) * 10);
+  return Math.max(0.35, Math.min(1.6, implied(g) / implied(secG)));
+}
+
 export function fairPE(c: Company, e: Economy): number {
   const sec = SECTOR_MAP[c.sector];
-  let pe = sec.basePE * (1 + (c.growth - sec.growth) * 1.5) * (c.peMul ?? 1);
+  let pe = sec.basePE * growthPEFactor(c.growth, sec.growth) * (c.peMul ?? 1);
   pe *= 1 - (e.rate - 2) * 0.045 * sec.rateSens;
   pe *= 1 + 0.12 * e.sentiment;
   return Math.max(4, Math.min(120, pe));
@@ -147,15 +159,33 @@ export function tickTime(tick: number) { return EPOCH + tick * (86400 / TICKS_PE
 export function dayTime(day: number) { return EPOCH + day * 86400; }
 
 /** 1ティック分の株価更新 */
+const SECTOR_IDS = SECTORS.map((x) => x.id);
+/**
+ * 企業固有の値動きのうち、乱数で作る分の割合。残りは決算・ニュース・業績・需給から入るので、合計が現実の変動率になるよう小さくする。
+ * ニュースの量は企業の規模によらずほぼ同じなので、大型株ほど乱数の分を小さくする（1兆円以上0.65〜100億円以下1.0。検証で調整）
+ */
+const idioK = (cap: number) => 0.65 + 0.35 * Math.max(0, Math.min(1, (12 - Math.log10(Math.max(1, cap))) / 2));
 export function stepPrices(s: GameState, rng: Rng) {
   const e = s.economy;
   const cyc = CYCLES[e.state];
   const dif = DIFFICULTY[s.difficulty as Difficulty];
   const sq = Math.sqrt(TICKS_PER_DAY);
-  // 市場全体の共通ショック（全銘柄が少しずつ同じ方向に動く）
-  const common = gauss(rng) * 0.0055 * cyc.volMult / sq;
+  const day = dayOf(s.tick);
+  // v19：変動率の集中（前日の市場の衝撃で分散の倍率を1日1回更新。荒れた日・下げた日のあとは荒れやすい）
+  if (e.vhDay !== day) {
+    if (e.vhDay !== undefined && e.vhDay < day) e.vh = nextVarianceRatio(e.vh ?? 1, marketDraw(s.seed, e.vhDay));
+    e.vhDay = day;
+  }
+  // 局面の倍率×集中の倍率は通常時の4.5倍まで（2008年の日次変動率は通常の約4〜5倍）
+  const vq = Math.min(Math.sqrt(e.vh ?? 1), 4.5 / cyc.volMult);
+  // v19：その日の衝撃（市場・業界・企業）を1日1回決め、8ティックに分けて織り込む。日中のゆらぎを少し足す（日次の分散は変えない）
+  const D = dayDraws(s.seed, day, s.companies, SECTOR_IDS);
+  const WIG = 0.35, NORM = 1 / Math.sqrt(1 + WIG * WIG), inv = 1 / TICKS_PER_DAY;
+  const part = (z: number) => NORM * (z * inv + WIG * gauss(rng) / sq);
+  // 市場全体の共通ショック（全銘柄が市場ベータに応じて同じ方向に動く）
+  const common = MKT_DAY * cyc.volMult * vq * part(D.mkt);
   const sectorShock: Partial<Record<SectorId, number>> = {};
-  for (const sec of SECTORS) sectorShock[sec.id] = gauss(rng) * sec.vol * 0.45 * cyc.volMult / sq;
+  for (const sec of SECTORS) sectorShock[sec.id] = SEC_DAY * sectorRel(sec.id) * cyc.volMult * vq * part(D.sec[sec.id] ?? 0);
 
   const byId = new Map(s.companies.map((c) => [c.id, c]));
   const wx = wxOf(s);
@@ -176,18 +206,22 @@ export function stepPrices(s: GameState, rng: Rng) {
       r += (cyc.drift * c.beta + (cyc.bias[c.sector] ?? 0) + c.alpha) / TICKS_PER_DAY;
       // 投資家心理：楽観時は高リスク株に資金が向かう
       r += e.sentiment * (c.risk - 3) * 0.00025 / TICKS_PER_DAY;
-      r += common * c.beta;
+      r += common * marketBeta(c, sec.cycleBeta);
     }
     // 業界の需給・評価（世界の産業サイクル）
     if (f) r += f.ind * (f.foreign ? 1 : 0.6);
     r += (-gap * overheat) / TICKS_PER_DAY;
     // 資源価格の影響
     r += ((e.oil - 100) / 100) * sec.oilSens * 0.0006 / TICKS_PER_DAY;
-    // セクター・個別ノイズ
-    r += (sectorShock[c.sector] ?? 0) * (isHome(c) ? 1 : sizeDamp(c));
-    // 個別の値動きの大きさは、時価総額が大きいほど小さい（1兆円を超える海外の大型株）
-    const sigma = c.vol * dif.volMult * cyc.volMult * (c.status === 'distressed' ? 1.8 : 1) * (isHome(c) ? 1 : sizeDamp(c)) / sq;
-    r += sigma * 0.65 * fatTail(rng);
+    // 業界の共通要因（海外企業は国の指数に業界の分も含まれるので小さめ）
+    r += (sectorShock[c.sector] ?? 0) * (isHome(c) ? 1 : 0.6);
+    // v19：企業固有の値動き。総変動率（時価総額・業界・財務・上場直後）から市場・業界の分を差し引いた残り
+    const total = totalDayVol(c, marketCap(c), day);
+    const idio = idioK(marketCap(c)) * idioDayVol(total, f?.foreign ? 0.9 : marketBeta(c, sec.cycleBeta), SEC_DAY * sectorRel(c.sector))
+      * dif.volMult * Math.pow(cyc.volMult, 0.6) * Math.sqrt(vq);
+    if (s.tick % TICKS_PER_DAY === 0) c.vol = Math.round(total * 1e5) / 1e5; // 画面の「変動率」も同じ目安にそろえる
+    const sigma = idio / sq;
+    r += idio * part(D.idio.get(c.id) ?? 0);
     // ニュースショックを数ティックかけて織り込む
     const take = c.pendingShock * 0.45;
     c.pendingShock -= take;
@@ -286,8 +320,10 @@ const MATURE_G = 0.055;
 /** 企業の規模に応じた長期の成長率の目標 */
 export function matureGrowth(c: Company, sectorG: number): number {
   if (sectorG <= MATURE_G) return sectorG;
-  const youth = Math.max(0, Math.min(1, Math.log(3e12 / Math.max(1, c.revenue)) / Math.log(100)));
-  return MATURE_G + (sectorG - MATURE_G) * youth;
+  // v19：高い成長は長く続かない（成長率は数年で平均に戻る）。売上が1兆円に近づくほど成熟した成長率に近づき、
+  // 若い企業でも業界の成長率の6割までを長期の目標にする（成長産業の株がいつまでも年20%以上で伸び続けないように）
+  const youth = Math.max(0, Math.min(1, Math.log(1e12 / Math.max(1, c.revenue)) / Math.log(100)));
+  return MATURE_G + (sectorG - MATURE_G) * youth * 0.6;
 }
 
 /**

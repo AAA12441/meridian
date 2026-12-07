@@ -2,6 +2,8 @@
 // 共通のゲームクロックで動かす。画面描画とは独立。国内（日本）のマクロは既存の国内経済モデルと同期させ、
 // 同じ出来事を二重に計算しないよう、世界→国内への影響はここで一度だけ受け渡す。
 import { linkCurrencies, linkRates } from './world/unions';
+import { EVENT_REACTION } from '../market_stats';
+import { hashGauss } from '../pricemodel';
 import { ensureLite, stepLite, viewAll, recordAnnual, type CountryView, type ExtraComm } from './world/lite';
 import { runLiteEvents, type RunHost } from './world/run';
 import { computeTrade, type TradeResult } from './world/trade';
@@ -812,7 +814,7 @@ export class WorldEconomy {
       } else if (c.cash > c.revenue * 0.3 && c.margin > 0.12 && roll < 0.2) {
         const amt = Math.min(c.cash * 0.3, cap * 0.02);
         c.cash -= amt; c.shares = Math.max(1000, Math.round(c.shares * (1 - amt / cap)));
-        c.pendingShock += 0.015; acts.push(`自社株買いを発表（発行済株式の${(amt / cap * 100).toFixed(1)}%）`);
+        c.pendingShock += EVENT_REACTION.buyback[0] + hashGauss(c.id, day) * EVENT_REACTION.buyback[1]; acts.push(`自社株買いを発表（発行済株式の${(amt / cap * 100).toFixed(1)}%）`);
       } else if (c.health <= 2 && c.cash < c.revenue * 0.05 && roll < 0.3) {
         const k = 0.06 + r.next() * 0.06;
         c.shares = Math.round(c.shares * (1 + k)); c.cash += cap * k * 0.9; c.pendingShock -= 0.05; acts.push(`公募増資を実施（株式の希薄化${(k * 100).toFixed(0)}%）`);

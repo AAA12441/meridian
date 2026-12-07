@@ -87,6 +87,12 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - 画面の予想と実績を混ぜない（`divview.ts`）。安全性スコアは「推定値」と表示する
 - 確認：`npx vitest run tests/dividends.test.ts`、戦略比較 `STRAT_LONG=1 npx vitest run tests/strategy_long.test.ts`（約8分）→ `docs/sim/strategy_long.json`、ブラウザ `python3 scripts/e2e_dividend.py http://localhost:4186/`
 
+## 株価の動き方を変えるとき（v19）
+
+- 統計と出典は `src/engine/market_stats.ts`、モデルの部品は `src/engine/pricemodel.ts`。設計と検証結果は `docs/MARKET_MODEL.md`
+- その日の衝撃は `dayDraws`（シードと日から作る別の乱数）で1日1回。メインの乱数・世界経済の乱数を余計に使わない（使うと世界経済のテストの道筋が変わる）
+- 確認：`npx vitest run tests/pricemodel.test.ts`、測定 `MKT_PROBE=1 Y=10 SEEDS=1,2 npx vitest run tests/market_real.test.ts -t 測定`、長期 `MKT_LONG=1 Y=50 SEEDS=1,2,3 npx vitest run tests/market_real.test.ts -t 長期`（約10分）→ `docs/sim/market_real.json`
+
 ## 国・地域を変えるとき（v18）
 
 - 国の追加・修正は `src/engine/wx/world/data.ts` に1行。ISO は変えない（セーブに保存される）。統計の値には品質（A/B/E）を付け、推定値は画面で「推定」と表示する

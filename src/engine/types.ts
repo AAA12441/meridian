@@ -164,6 +164,10 @@ export interface Economy {
   oil: number;         // 資源価格指数
   indexBase: number;
   scheduled: ScheduledEvent[];
+  /** v19：株価の変動率の集中（GJR-GARCH の分散の倍率。平均1）。旧セーブは1として扱う */
+  vh?: number;
+  /** v19：vh を更新した日 */
+  vhDay?: number;
 }
 
 export interface Stats {

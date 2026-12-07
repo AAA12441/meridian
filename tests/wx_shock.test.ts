@@ -43,9 +43,15 @@ describe('経済ショック', () => {
     expect(shock.wx.industry('oilgas').margin).toBeGreaterThan(base.wx.industry('oilgas').margin);
     expect(shock.wx.industry('aero').margin).toBeLessThan(base.wx.industry('aero').margin);
     expect(shock.wx.industry('logistics').margin).toBeLessThan(base.wx.industry('logistics').margin);
-    // 産油国の交易条件が改善し、通貨が強くなる
-    expect(C(shock, 'alzahra').fx / C(shock, 'eisen').fx).toBeGreaterThan(C(base, 'alzahra').fx / C(base, 'eisen').fx);
-  }, 60000);
+    // 産油国の交易条件が改善し、通貨が強くなる（効果は小さく1つの乱数の道筋では逆になることもあるので、3つのシードの平均で確かめる）
+    let rel = Math.log((C(shock, 'alzahra').fx / C(shock, 'eisen').fx) / (C(base, 'alzahra').fx / C(base, 'eisen').fx));
+    for (const sd of [12, 13]) {
+      const b2 = mk(sd), s2 = mk(sd); run(b2, 20); run(s2, 20);
+      const cr = s2.wx.commodity('crude'); cr.price *= 1.5; cr.inv = 25; run(b2, 120); run(s2, 120);
+      rel += Math.log((C(s2, 'alzahra').fx / C(s2, 'eisen').fx) / (C(b2, 'alzahra').fx / C(b2, 'eisen').fx));
+    }
+    expect(rel / 3).toBeGreaterThan(0);
+  }, 180000);
 
   test('政策金利3ポイント上昇 → 景気・住宅・株価が下がり通貨は上がる（時間差あり）', () => {
     const base = mk(), shock = mk();

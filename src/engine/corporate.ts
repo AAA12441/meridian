@@ -143,18 +143,23 @@ export function maybeStartDelisting(s: GameState, r: Rng, day: number, list: Com
   if (!cands.length) return null;
   // 割安な会社ほど買収されやすい
   const e = s.economy;
-  const scored = cands.map((c) => ({ c, w: Math.max(0.05, 1.4 - c.price / fairValue(c, e)) * (marketCap(c) < 3000e8 ? 1.5 : 0.6) }));
+  // v19：規模が大きいほど買収・非公開化は起きにくい（国内最大の非公開化でも約2兆円。超大型株が買収で消えて市場が数社に偏らないように）
+  const sizeW = (cap: number) => cap < 3000e8 ? 1.5 : cap < 1e12 ? 0.6 : cap < 3e12 ? 0.12 : 0.01;
+  const scored = cands.map((c) => ({ c, w: Math.max(0.05, 1.4 - c.price / fairValue(c, e)) * sizeW(marketCap(c)) }));
   let x = r.next() * scored.reduce((a, b) => a + b.w, 0);
   let target = scored[0].c;
   for (const sc of scored) { x -= sc.w; if (x < 0) { target = sc.c; break; } }
   const roll = r.next();
+  const big = marketCap(target) >= 2e12; // 投資ファンド・経営陣による買収は2兆円未満の会社だけ
   if (roll < 0.5) {
     const buyers = list.filter((c) => c !== target && marketCap(c) > marketCap(target) * 2 && !c.action);
-    const acquirer = buyers.length && r.next() < 0.6 ? pick(r, buyers).name : pick(r, ['ブルーオーシャン・キャピタル', '北辰パートナーズ', 'アトラス投資ファンド', 'グローバル・バイアウト・ファンド']);
+    if (big && !buyers.length) return null;
+    const acquirer = buyers.length && (big || r.next() < 0.6) ? pick(r, buyers).name : pick(r, ['ブルーオーシャン・キャピタル', '北辰パートナーズ', 'アトラス投資ファンド', 'グローバル・バイアウト・ファンド']);
     const premium = 0.25 + r.next() * 0.3;
     return { c: target, action: { kind: 'tob', announceDay: day, endDay: day + 12, price: round10(target.price * (1 + premium)), acquirer } };
   }
   if (roll < 0.72) {
+    if (big) return null;
     const premium = 0.15 + r.next() * 0.2;
     return { c: target, action: { kind: 'mbo', announceDay: day, endDay: day + 12, price: round10(target.price * (1 + premium)), acquirer: `${target.name}経営陣` } };
   }

@@ -124,6 +124,7 @@ export function migrate(d: any, from: number): GameState {
   // 世界経済のテンプレート方式イベント（s.wx.flow。WorldEconomy.ensure が空の状態を追加）、ニュースの重要度・分類（無ければ種類から推定）。
   // 既存の値は書き換えない
   // v20：起業・企業経営（s.firm）は FirmSim の初期化で空の状態を追加する。コンビニの法人化の欄（conv.corp）は無ければ個人事業として扱う
+  // v24：株価の変動率の集中（economy.vh・vhDay）は無ければ1として扱い、次の日から記録する（ここでは何もしない）。
   // v23：世界の国・地域（s.wx.lite）は次の日の処理で WorldEconomy が自動で作る（ここでは何もしない）。
   // v22：開始資金（旧セーブは100万円で始めたものとして扱う）
   d.startCash ??= 1_000_000;

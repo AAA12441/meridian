@@ -277,6 +277,12 @@ function stepHousing(c: CountryState, acc: DayAcc, r: Rng) {
   c.hpiMom = c.hpiMom * 0.92 + ch * 48 * 100 * 0.08;
 }
 
+/**
+ * v19：株価指数の変動率の国別の補正。現実の指数の年変動率（market_stats.ts の INDEX_STATS：S&P500 約16%、DAX 約19%、
+ * 上海総合 約24%（推定）、KOSPI 約21%、FTSE100 約15%）に近づける。長期の検証（tests/market_real.test.ts）で決めた倍率
+ */
+const STK_VOL_K: Record<string, number> = { armelia: 1.15, eisen: 1.15, huaron: 1.6, hanseong: 1.15, albion: 1.05 };
+
 /** 株価指数（1ティック分）。企業株価の共通要因になる */
 export const EQUITY_PREMIUM = 2.5;
 
@@ -291,7 +297,7 @@ export function stepIndexTick(c: CountryState, inp: MacroInputs, acc: DayAcc, r:
   const target = Math.exp(-0.07 * (c.rateEff - c.inflExp - rStar) + 0.25 * c.senti - 0.6 * c.stress + c.qe * 0.0015 + c.inst * 0.05 + c.foreign * 0.06);
   const mom = (c.retail * 0.0004) / ticksPerDay;
   // ショック（イベント・ノイズ）は評価の側に入り、時間とともに目標水準へ戻る。利益の指数は名目成長で伸びる
-  const sigma = 0.0088 * d.amp * (1 + c.stress * 1.5) * (1 - d.safe * 0.2) / Math.sqrt(ticksPerDay);
+  const sigma = 0.0088 * d.amp * (STK_VOL_K[c.id] ?? 1) * (1 + c.stress * 1.5) * (1 - d.safe * 0.2) / Math.sqrt(ticksPerDay);
   const ev = (acc.stk[c.id] ?? 0) / ticksPerDay;
   const dv = (Math.log(target) - Math.log(c.stkVal)) * 0.003 / ticksPerDay + mom + ev + sigma * gauss(r);
   c.stkVal = clamp(c.stkVal * Math.exp(dv), 0.25, 4);
