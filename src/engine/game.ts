@@ -1,4 +1,3 @@
-import { REGIONS as ESTATE_REGIONS } from './estate/data';
 import { isoOf } from './wx/world/registry';
 import { stepLco, toCompany } from './lco/sim';
 import { etfAssets, etfBuy, etfSell, stepEtf, type EtfHost } from './lco/etf';
@@ -52,7 +51,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 29;
+export const SAVE_VERSION = 28;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -428,16 +427,6 @@ export class Game implements ConvHost {
         return v && jp ? countryCond(v, jp, !!wx.w.lite?.sanc[iso]) : null;
       },
       yenWeak: wx ? wx.fx('armelia') / 150 : 1,
-      // v26：施設の建設費の指標（不動産市場の地価・資材の国際価格（円換算）・建設業の稼働率）
-      cost: () => {
-        let land = 1;
-        const rs = s.estate?.regions;
-        if (rs?.length) { let a = 0, b = 0; for (const r of rs) { const d0 = ESTATE_REGIONS.find((x) => x.id === r.id); if (d0) { a += r.land; b += d0.land; } } if (b > 0) land = a / b; }
-        if (!wx) return { land, mat: 1, cons: 0.9 };
-        const cm = (id: 'ironore' | 'copper') => { const c = wx.commodity(id); return c && c.base > 0 ? c.price / c.base : 1; };
-        const ci = wx.industry('construction');
-        return { land, mat: ((cm('ironore') + cm('copper')) / 2) * (wx.fx('armelia') / 150), cons: ci ? ci.dem / Math.max(1e-6, ci.cap) : 0.9 };
-      },
       evFx: (id) => {
         if (!wx) return { rev: 1, cost: 1 };
         const x = wx.industry(id);

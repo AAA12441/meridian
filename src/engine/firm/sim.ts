@@ -19,8 +19,6 @@ import type { Approval, Demand, Firm, FirmIndId, FirmState, Holder, HolderKind, 
 import { FIRM_EVENTS, type FirmEvCtx } from './events';
 import { advanceIpo, checkMaintenance, IPO_STEPS, ipoCriteria, startIpo } from './ipo';
 import { closeDeals, holdingFees, maTargets, refreshTargets } from './ma';
-import { facDay, facLiquidation, sellAllFacilities } from './facility';
-import { facQ } from './facrun';
 
 export interface FirmHost {
   readonly s: GameState;
@@ -309,7 +307,6 @@ export class FirmSim implements Extension {
     if (f.segs.length <= 1) return ng('主力事業からは撤退できません（会社の清算・売却を選んでください）');
     while (s.units > 0) this.closeUnit(f, s);
     for (const b of s.building) { f.cash += b.cost * 0.3; f.ppe -= b.cost; f.today.extra -= b.cost * 0.7; }
-    if (s.fac?.length) sellAllFacilities(this, f, s);
     f.segs = f.segs.filter((x) => x !== s);
     this.meetDemand(f, 'exit');
     this.note(f, `${FIRM_IND[s.ind].name}${s.cty ? `（${s.cty}）` : ''}から撤退しました`, 'neu');
@@ -595,8 +592,6 @@ export class FirmSim implements Extension {
         this.note(f, `${FIRM_IND[s.ind].name}の${FIRM_IND[s.ind].unit}が${done.length}つ完成しました（稼働 ${s.units}）`, 'pos');
       }
     }
-    // v26：施設の完成・増設・改修・老朽化
-    facDay(this, f, day);
     // コンビニ事業（会社化した既存の店舗）は店舗の側で処理し、締めのときに損益を受け取る（onConvDay）
     const convOnly = convLinked(f.ind) && f.segs.length === 1;
     if (convOnly) { this.syncConv(f); }
@@ -617,8 +612,7 @@ export class FirmSim implements Extension {
     const cto = f.mgrs.find((x) => x.role === 'cto');
     const rdEff = (f.rdBudget / YEAR) / rdNorm * YEAR * (cto ? 0.8 + cto.ability / 125 : 1);
     f.rdStock = f.rdStock * (1 - 0.6 / YEAR) + f.rdBudget / YEAR;
-    const fq = facQ(f); // v26：研究開発の施設による品質の目標の上乗せ（施設がなければ0）
-    f.quality += (clamp(45 + rdEff * 25 + Math.log10(1 + f.patents) * 6 + fq, 20, 98) - f.quality) * 0.004 + this.gauss() * 0.05;
+    f.quality += (clamp(45 + rdEff * 25 + Math.log10(1 + f.patents) * 6, 20, 98) - f.quality) * 0.004 + this.gauss() * 0.05;
     const cmo = f.mgrs.find((x) => x.role === 'cmo');
     const adNorm = Math.max(5e6, m.rev * Math.max(0.01, FIRM_IND[f.ind].ad));
     f.brand += (clamp(10 + (f.adBudget / adNorm) * 35 * (cmo ? 0.8 + cmo.ability / 125 : 1) + Math.log10(Math.max(1, m.rev / 1e8)) * 8 + (f.listing.status === 'listed' ? 10 : 0), 0, 95) - f.brand) * 0.006;
@@ -1198,7 +1192,7 @@ export class FirmSim implements Extension {
   }
   liquidationValue(f: Firm) {
     const subs = this.subsOf(f).reduce((a, x) => a + x.stake * Math.max(0, x.f.value) * 0.6, 0);
-    return Math.max(0, f.cash) + f.ar * 0.7 + f.inv * 0.4 + f.ppe * 0.3 + facLiquidation(f) + subs;
+    return Math.max(0, f.cash) + f.ar * 0.7 + f.inv * 0.4 + f.ppe * 0.3 + subs;
   }
   bankrupt(f: Firm, why: string) {
     if (f.state !== 'active') return;

@@ -6,7 +6,6 @@ import type { FirmSim } from './sim';
 import { FIRM_IND, STAGE_REQ } from './industries';
 import { balance, clamp, loanTerms, metrics, MONTH, needStaff, opInc, steadyMargin, YEAR } from './model';
 import { ipoCriteria } from './ipo';
-import { facAdvice } from './facility';
 
 export type AssistLevel = 'full' | 'lite' | 'off';
 export const ASSIST_LEVELS: { id: AssistLevel; name: string; desc: string }[] = [
@@ -218,7 +217,7 @@ export function analyzeFirm(sim: FirmSim, f: Firm, env: AssistEnv): Analysis {
   if (ctx.infl >= 4 && m.op > 0) add({ id: 'infl', pri: 'caution', title: '物価の上昇で原価・人件費が増えています', why: `物価上昇率 ${ctx.infl.toFixed(1)}%。原材料と賃金が上がりやすい局面です`, effect: '「利益率重視」の方針にすると価格を少し高めに設定し、利益率を守りやすくなります', cost: '—', risk: '値上げは客数を少し減らします', conf: '低', tab: 'policy', goLabel: '経営方針へ', dir: 'none', score: 40 });
   // 成長の機会（危機・大きな赤字のときは出さない）
   const healthy = life !== 'crisis' && f.ap <= 0 && runway > 9;
-  const firstUnit = f.segs.every((s) => s.units === 0 && s.building.length === 0 && !s.fac?.length);
+  const firstUnit = f.segs.every((s) => s.units === 0 && s.building.length === 0);
   if (firstUnit && main.unitCost > 0 && f.ind !== 'holding') {
     // 建設費が会社の現金を超えるときは、建設ではなく資金の用意を勧める（実行できない提案は出さない）
     if (f.cash >= unitCost) add({ id: 'first', pri: 'urgent', title: '最初の拠点を建設しましょう', why: `まだ${main.unit}がなく、売上が立っていません`, effect: `${main.unit}が完成すると売上が立ち始めます（立ち上がりまで約${Math.round(main.ramp / MONTH)}か月）`, cost: `建設費 約${man(unitCost)}`, risk: '立ち上がるまでは人件費と固定費だけがかかります', conf: '高', tab: 'biz', goLabel: '事業の画面へ', dir: 'expand', group: 'unit', score: 98 });
@@ -245,16 +244,6 @@ export function analyzeFirm(sim: FirmSim, f: Firm, env: AssistEnv): Analysis {
   }
   if (f.listing.warn !== undefined) add({ id: 'listwarn', pri: 'urgent', title: '上場維持基準を満たしていません', why: '改善期間のうちに基準を満たさないと、上場廃止になります', effect: '利益・株主数・流通株式を増やすと基準を満たせます', cost: '対策によって異なる', risk: '上場廃止になると、株式を市場で売れなくなります', conf: '高', tab: 'ipo', goLabel: '上場の画面へ', dir: 'none', score: 90 });
   if (healthy && stableProfit && f.cash > Math.max(m.rev * 0.6, 10e8) && unlocked('ma') && size >= 3) add({ id: 'ma', pri: 'chance', title: '余った現金の使い道を考えましょう', why: `現金 ${man(f.cash)} は売上の${pc(f.cash / Math.max(1, m.rev))}にあたり、使われていません`, effect: '企業買収で成長を買う、配当や自社株買いで株主に返す、などの選択肢があります', cost: '使う額は自由に決められます', risk: '高すぎる買収は損失（のれんの減損）につながります。現金を減らしすぎると不況に弱くなります', conf: '低', tab: 'ipo', goLabel: 'M&Aの画面へ', dir: 'expand', group: 'big2', score: 44 });
-  // 施設（v26）：赤字・低稼働の施設、老朽化、能力の足りない施設の増設
-  for (const s of f.segs) {
-    if (!s.fac?.length) continue;
-    const seg = FIRM_IND[s.ind].name;
-    for (const a of facAdvice(sim, f, s)) {
-      if (a.id === 'lowutil' && !acts.some((x) => x.id === 'fac-low')) add({ id: 'fac-low', pri: 'recommend', title: a.title, why: `${seg}：${a.text}`, effect: '休止すると維持費が85%減り、従業員が不要になります。売却すると現金が戻ります', cost: '休止は設備の減損（現金は減らない）、売却は帳簿価額との差が特別損益', risk: '需要が戻ると、休止・売却した能力を取り戻すのに費用と時間がかかります', conf: '中', tab: 'biz', goLabel: '施設を見る', dir: 'shrink', group: 'fac', score: 63 });
-      if (a.id === 'renew' && !acts.some((x) => x.id === 'fac-renew')) add({ id: 'fac-renew', pri: 'recommend', title: a.title, why: `${seg}：${a.text}`, effect: '設備の状態が100に戻り、能力の低下と維持費の増加がなくなります', cost: '改修の費用（施設のカードに表示）', risk: '工事中は能力が6割になります', conf: '高', tab: 'biz', goLabel: '施設を見る', dir: 'none', score: 57 });
-      if (a.id === 'expand' && !bad && !acts.some((x) => x.id === 'fac-expand' || x.id === 'cash')) add({ id: 'fac-expand', pri: 'chance', title: a.title, why: `${seg}：${a.text}`, effect: '工事中も稼働を続けたまま能力を増やせます', cost: '増設の費用（施設のカードに表示）', risk: '需要が落ちると稼働率が下がり、固定費が重くなります', conf: '中', tab: 'biz', goLabel: '施設を見る', dir: 'expand', group: 'unit', score: 58 });
-    }
-  }
   if (healthy && !stableProfit && m.op < 0 && !firstUnit && (f.lossMonths ?? 0) >= 3 && !acts.some((x) => x.id === 'overstaff' || x.id === 'lossseg')) add({ id: 'breakeven', pri: 'recommend', title: '黒字化を目指しましょう', why: `営業赤字が続いています（年換算 ${man(m.op)}）。売上が費用の${pc(m.rev / Math.max(1, m.rev - m.op))}しかまかなえていません`, effect: '拠点の立ち上がりを待ちつつ、固定費（本社の経費・役員報酬・広告）を抑えると、損益分岐点が下がります', cost: '—', risk: '費用を削りすぎると成長が遅れます', conf: '中', tab: 'fin', goLabel: '財務の画面へ', dir: 'shrink', score: 64 });
 
   // 矛盾を除く：危機・資金不足のときは拡大の提案を出さない。同じ組は最上位の1つ
@@ -277,7 +266,7 @@ export function analyzeFirm(sim: FirmSim, f: Firm, env: AssistEnv): Analysis {
     growth: [
       { text: '従業員を増やして人手不足をなくす', done: staffRatio >= 0.95, tab: 'hr' },
       { text: '広告やマーケティングを強化する', done: f.brand >= 50, tab: 'biz' },
-      { text: '設備投資（拠点を増やす）', done: f.segs.some((s) => s.building.length > 0 || !!s.fac?.length), tab: 'biz' },
+      { text: '設備投資（拠点を増やす）', done: f.segs.some((s) => s.building.length > 0), tab: 'biz' },
       { text: '生産性を上げる（1人あたりの売上）', done: (diag.find((x) => x.id === 'eff')?.score ?? 0) >= 60, tab: 'hr' },
       { text: '市場シェアを広げる', done: share >= shareCap * 0.3, tab: 'biz' },
     ],

@@ -21,7 +21,7 @@ import { BASE_RET, OPT_ADD, PES_SUB, defaultInput, monthsTo, needMonthly, projec
 import { signals } from '../trade';
 import { kbById, screenHelp, searchKb, type KbEntry } from '../kb';
 import {
-  analyzeBusiness, analyzePortfolio, getFacilities, closes, getAdviceRecord, getCasinoStats, getCountryEconomy, getRealEstate, getRecentNews, getStockDetails, getTransactionHistory, getWorldEconomy,
+  analyzeBusiness, analyzePortfolio, closes, getAdviceRecord, getCasinoStats, getCountryEconomy, getRealEstate, getRecentNews, getStockDetails, getTransactionHistory, getWorldEconomy,
   playerFirms, simulateInvestment, type StockInfo,
 } from '../tools';
 import { parse, pickFirm, pickRef, type Parse } from './parse';
@@ -424,7 +424,7 @@ function whichFirm(c: Ctx): Out {
   const fs = playerFirms(c.g);
   return { topic: 'firm', pending: { q: c.p.raw }, list: fs.map((f) => ({ k: 'firm' as const, id: f.id, name: f.name })), blocks: [tx('どの会社についてですか？', true), li(undefined, fs.map((f) => f.name))], chips: fs.slice(0, 4).map((f) => f.name) };
 }
-type FirmMode = 'next' | 'loss' | 'hire' | 'newbiz' | 'ipo' | 'ipoPros' | 'survive' | 'grow' | 'fac';
+type FirmMode = 'next' | 'loss' | 'hire' | 'newbiz' | 'ipo' | 'ipoPros' | 'survive' | 'grow';
 function firmTalk(c: Ctx, mode: FirmMode): Out {
   const { g } = c, { firm: f, all } = pickFirm(g, c.p, c.mem);
   if (!all.length) return mode === 'ipoPros' ? { topic: 'firm', blocks: [tx('上場には良い面と悪い面の両方があります。', true), prosConsIpo(), tx('いま経営している会社はありません。')], actions: [nav('事業を立ち上げる', '/firm/new')], chips: ['上場するにはどうすればいい？'] } : noFirm(c, c.p.raw);
@@ -497,28 +497,6 @@ function firmTalk(c: Ctx, mode: FirmMode): Out {
       { t: 'proscons', proLabel: '始めると', conLabel: '注意点', pros: ['収益の柱が増え、1つの事業の不振に強くなる', '成長の余地が広がり、企業価値が上がりやすい'], cons: ['立ち上げの費用がかかり、売上が満額になるまで赤字が続く', '人員と資金が分散し、本業が手薄になる', '慣れない業種は利益率が読みにくい'] },
       li('始める目安', ['本業の営業利益が黒字で安定している', '新しい拠点の立ち上げ費用と、立ち上がるまでの赤字を賄える現金がある（目安は1年分）']),
     ], actions: [nav('事業を確認する（会社の画面へ）', `${path}/biz`), nav('会社経営画面へ移動する', path)], chips };
-  }
-  if (mode === 'fac') {
-    const fc = getFacilities(g, f.id);
-    const segs = fc?.segments ?? [];
-    const all = segs.flatMap((sg) => sg.facilities.map((x) => ({ seg: sg.name, ...x })));
-    const cands = segs.flatMap((sg) => sg.candidates.map((x) => ({ seg: sg.name, ...x! })));
-    const ok = cands.filter((x) => !x.blocked && x.paybackYears !== null).sort((a, b) => (a.paybackYears ?? 99) - (b.paybackYears ?? 99));
-    const best = ok[0];
-    const adv = segs.flatMap((sg) => sg.advice);
-    const bad = all.filter((x) => x.loss || x.lowUtilization);
-    const lead = !cands.length ? 'この会社の事業には、投資できる施設がありません。'
-      : !best ? `いまの条件では、どの施設も${5}年以内に投資を回収できない見込みです。急いで投資する必要はありません。`
-      : best.risk === '高' || best.timing === '慎重に検討する時期' ? `いちばん条件の良い候補は「${best.name}」（回収 約${best.paybackYears}年）ですが、${best.timing === '慎重に検討する時期' ? 'いまは景気や需要の面で慎重に検討する時期です' : `リスクが高めです（${best.riskReasons[0] ?? ''}）`}。`
-      : `いまの候補では「${best.name}」（${best.seg}）がいちばん早く回収できる見込みです（初期投資 ${man(best.total)}・回収 約${best.paybackYears}年・リスク${best.risk}）。`;
-    return { topic: 'firm', focus: ref, blocks: [
-      tx(`${head}：${lead}`, true),
-      all.length ? { t: 'table', h: '保有している施設', cols: ['施設', '状態', '稼働率', '月の営業利益', '回収率'], rows: all.slice(0, 8).map((x) => ({ cells: [`${x.name}（${x.size}）`, x.state, pc(x.utilization, 0), sy(x.operatingProfitMonth), pc(x.recoveryRate, 0)], tone: x.loss ? 'neg' as const : x.lowUtilization ? 'neg' as const : 'neu' as const })) } : null,
-      cands.length ? { t: 'table', h: '新しい施設の試算（中規模・標準技術）', cols: ['施設', '初期投資', '月の営業利益', '回収', 'リスク'], rows: cands.slice(0, 8).map((x) => ({ cells: [x.name, man(x.total), sy(x.operatingProfitMonth), x.paybackYears !== null ? `${x.paybackYears}年` : '見込めず', x.risk], tone: x.risk === '高' || x.paybackYears === null ? 'neg' as const : x.risk === '低' ? 'pos' as const : 'neu' as const })) } : null,
-      adv.length ? li('アドバイザーの見立て', adv.slice(0, 4).map((a) => `${a.title}：${a.text}`)) : null,
-      bad.length ? tx(`赤字・低稼働の施設：${bad.map((x) => x.name).join('・')}。需要が戻らない場合は休止か売却も選べます。`) : null,
-      note('予測はいまの需要・物価・金利・為替から計算した目安で、結果は保証されません。投資は会社の画面の確認画面で決めます。'),
-    ], actions: [nav('施設の投資を試算する（会社の画面へ）', `${path}/biz`), nav('会社経営画面へ移動する', path)], chips: ['次に何をすればいい？', 'なぜ会社が赤字なの？', '売上や利益を増やす方法は？'] };
   }
   if (mode === 'grow') {
     const grow = an.actions.filter((a) => a.dir === 'expand' || a.priority === '成長機会' || a.priority === 'おすすめ').slice(0, 4);
@@ -826,7 +804,6 @@ function route(c: Ctx): Out {
   if (firmish || (onFirm && !stockish && !f.dWorld && !f.dCareer && (f.todo || f.should || f.why || f.evalq || short))) {
     if (/(起業|会社を(作|つく|設立|立ち上)|事業を(立ち上|始め|はじめ))/.test(n) && !playerFirms(g).length) return { topic: 'firm', blocks: [tx(kbById('firm')!.a, true), li('始める前に決めること', ['業種：拠点の費用・粗利率・必要な人数・立ち上がりの日数が違います', '資本金：立ち上がるまでの赤字を賄える額にします', '持株比率：外部の出資を受けると資金は増えますが、支配権が弱まります', `いまの現金は ${man(c.sn.cash)} です。個人の生活費の半年分は残してください`])], actions: [nav('事業を立ち上げる', '/firm/new')], chips: ['上場するにはどうすればいい？', 'なぜ会社が赤字になるの？'] };
     if (ipoQ) return firmTalk(c, f.proscons || /(意味|すべき|したほうが|した方が)/.test(n) ? 'ipoPros' : 'ipo');
-    if (/(工場|施設|設備投資|設備を|倉庫|発電所|研究所|物流センター|配送センター|稼働率|増設|老朽)/.test(n)) return firmTalk(c, 'fac');
     if (/(赤字|儲から|利益が出ない|黒字に)/.test(n)) return firmTalk(c, 'loss');
     if (/(従業員|社員|人員|人手|採用|雇)/.test(n)) return firmTalk(c, 'hire');
     if (/(新(しい|規)の?事業|多角化|海外進出|別の事業)/.test(n)) return firmTalk(c, 'newbiz');

@@ -1,7 +1,5 @@
 // ランダム操作プレイヤー（テスト用の共通部品）。integrity_random.test.ts などから使う
 import { Game, newState } from '../src/engine/game';
-import { buildFacility, expandFacility, idleFacility, renovateFacility, reopenFacility, sellFacility } from '../src/engine/firm/facility';
-import { facsOf } from '../src/engine/firm/facdata';
 import { SeededRng } from '../src/engine/rng';
 import { deserialize, serialize } from '../src/engine/save';
 import { FUND_DEFS } from '../src/engine/funds/defs';
@@ -53,7 +51,7 @@ export function act(g: Game, r: () => number, log: Op[]) {
     log.push({ day, op, ok: ok as boolean | string });
   };
   // v24：20〜25 は新しい操作（EXT=0 のとき従来の20種類だけ）
-  const k = Math.floor(r() * (EXTENDED ? 27 : 20));
+  const k = Math.floor(r() * (EXTENDED ? 26 : 20));
   const cos = g.s.companies.filter((c) => c.delistDay === undefined);
   switch (k) {
     case 0: case 1: { const c = pick(cos); if (c) rec(`buy ${c.id}`, g.marketOrder(c.id, 'buy', Math.max(1, Math.floor(r() * 5)) * 100)); break; }
@@ -111,17 +109,6 @@ export function act(g: Game, r: () => number, log: Op[]) {
     }
     case 24: { const m = pick(CLASSICS)!; const lb = pick([10, 50, 200, 1000])!; if (g.casinoDebit(lb * 5)) { const res = spinClassic(m, lb, g.casinoRng); const id = g.casinoPending(`classic:${m.name}`, lb * 5, res.payout, 'test'); if (r() < 0.9) g.casinoResolve(id); log.push({ day, op: `classic ${lb * 5}->${res.payout}`, ok: true }); } break; }
     case 25: { if (r() < 0.2) { setLimit(ensureCPlay(g.s), g.day, { dayBet: r() < 0.5 ? 0 : 50_000, dayLoss: r() < 0.5 ? 0 : 20_000, sessionMin: 0 }); log.push({ day, op: 'casino limit', ok: true }); } break; }
-    case 26: {
-      // v26：施設（建設・増設・改修・休止・再開・売却）
-      const f = pick(g.firm.active()); const s = f && pick(f.segs); if (!f || !s) break;
-      const fl = s.fac ?? []; const x = Math.floor(r() * 6); const fx = pick(fl);
-      if (x <= 1 || !fx) { const d = pick(facsOf(s.ind)); if (d) rec(`fac build ${f.id} ${d.id}`, buildFacility(g.firm, f, s, { def: d.id, size: Math.floor(r() * 3) as 0 | 1 | 2, tech: r() < 0.3 ? 1 : 0 })); }
-      else if (x === 2) rec(`fac expand ${f.id}`, expandFacility(g.firm, f, s, fx.id));
-      else if (x === 3) rec(`fac reno ${f.id}`, renovateFacility(g.firm, f, s, fx.id));
-      else if (x === 4) rec(`fac idle ${f.id}`, fx.st === 'idle' ? reopenFacility(g.firm, f, s, fx.id) : idleFacility(g.firm, f, s, fx.id));
-      else rec(`fac sell ${f.id}`, sellFacility(g.firm, f, s, fx.id));
-      break;
-    }
     case 19: { for (const f of g.firm.active()) { for (const d of [...f.decisions]) g.firm.resolve(f, d.id, Math.floor(r() * d.options.length)); for (const a of [...f.approvals]) g.firm.approve(f, a.id, r() < 0.5); } if (r() < 0.02) { const f = pick(g.firm.active()); if (f) rec(`firm liquidate ${f.id}`, g.firm.liquidate(f)); } break; }
   }
 }
