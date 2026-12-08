@@ -77,6 +77,9 @@ export interface FoundOpts {
   loan: number; angel: number;
 }
 
+/** 清算のときの資産の回収率（売掛金・在庫・設備・子会社株は帳簿の額で売れない） */
+export const LIQ_RATE = { ar: 0.7, inv: 0.4, ppe: 0.3, sub: 0.6 } as const;
+
 export class FirmSim implements Extension {
   h: FirmHost;
   constructor(h: FirmHost) {
@@ -1187,14 +1190,17 @@ export class FirmSim implements Extension {
   }
   /** 会社の清算（自主的な解散）：資産を売却して負債を返し、残りを株主に分配する */
   liquidate(f: Firm, why = '株主総会の決議による解散'): Res {
+    if (f.state !== 'active') return ng('この会社はすでに経営していません');
+    // v26.2：上場したまま清算すると、市場で持っている株に残余財産が届かなかった。先に非上場化する
+    if (f.listing.status === 'listed') return ng('上場している会社は清算できません。先に非上場化（上場・M&Aの画面）してください');
     if (this.votePct(f) < 2 / 3 && !this.vote(f, '会社の解散', true, 0).pass) return ng('解散の決議（3分の2以上）が否決されました');
     const rec = this.liquidationValue(f);
     this.windUp(f, rec, 'liquidated', why);
     return ok();
   }
   liquidationValue(f: Firm) {
-    const subs = this.subsOf(f).reduce((a, x) => a + x.stake * Math.max(0, x.f.value) * 0.6, 0);
-    return Math.max(0, f.cash) + f.ar * 0.7 + f.inv * 0.4 + f.ppe * 0.3 + subs;
+    const subs = this.subsOf(f).reduce((a, x) => a + x.stake * Math.max(0, x.f.value) * LIQ_RATE.sub, 0);
+    return Math.max(0, f.cash) + f.ar * LIQ_RATE.ar + f.inv * LIQ_RATE.inv + f.ppe * LIQ_RATE.ppe + subs;
   }
   bankrupt(f: Firm, why: string) {
     if (f.state !== 'active') return;

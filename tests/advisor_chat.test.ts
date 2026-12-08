@@ -142,6 +142,24 @@ describe('回答（内蔵型）', () => {
     expect(head(w)).toContain('どの会社');
     expect(head(fresh('テスト工房'))).toContain('テスト工房');
   });
+  test('会社をたたみたい：清算の見積もりを出し、清算はしない（画面へ案内するだけ）', () => {
+    const g = mk(43, 200_000_000);
+    const r0 = g.firm.found({ name: '朝日テスト海運', ind: 'restaurant', hq: '蒼都', capital: 3e7, founderPct: 1, emp: 6, units: 1, policy: 'stable', loan: 0, angel: 0 });
+    expect(r0.ok).toBe(true);
+    const f = r0.data!.firm;
+    days(g, 20);
+    const cash = g.s.cash;
+    for (const q of ['海運会社を畳みたい', '会社を清算したい', '会社をやめたい', '解散するといくら戻る？']) {
+      const x = talker(g)(q, '/');
+      expect(x.topic, q).toBe('firm');
+      expect(all(x), q).toContain('清算の見積もり');
+      expect(all(x), q).not.toMatch(/NaN|undefined|Infinity/);
+      expect(x.actions.some((a) => a.k === 'nav' && a.path === `/firm/${f.id}/fund`), q).toBe(true);
+    }
+    expect(f.state).toBe('active');
+    expect(g.s.cash).toBe(cash);
+    expect((callTool(g, 'getLiquidationEstimate') as { firm: { id: string } }).firm.id).toBe(f.id);
+  });
   test('幅広い質問に、空・NaN・未定義を出さずに答える（レベル・詳しさの設定も効く）', () => {
     const { g, cs } = setup(33);
     const ask = talker(g);

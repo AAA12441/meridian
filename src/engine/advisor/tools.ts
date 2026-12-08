@@ -19,6 +19,7 @@ import { balance, metrics as firmMetrics, needStaff, opInc } from '../firm/model
 import { FIRM_IND } from '../firm/industries';
 import { analyzeFirm, LIFE_NAME, PRI_NAME } from '../firm/assist';
 import { ipoCriteria } from '../firm/ipo';
+import { liquidationQuote } from '../firm/liquidquote';
 import type { Firm } from '../firm/types';
 import { takeSnap, type Snap } from './snapshot';
 import { bankRisk, findings, health } from './analyze';
@@ -288,6 +289,19 @@ export function analyzeBusiness(g: Game, firmId?: string) {
   };
 }
 
+/** 会社を清算（解散）した場合の見積もり（読み取りだけ。清算はしない） */
+export function getLiquidationEstimate(g: Game, firmId?: string) {
+  const f = playerFirms(g).find((x) => !firmId || x.id === firmId || x.name === firmId);
+  if (!f) return null;
+  const q = liquidationQuote(g.firm, f);
+  return {
+    firm: { id: f.id, name: f.name }, recovery: Math.round(q.recovery), payables: Math.round(q.payAp), debtRepaid: Math.round(q.payDebt), debt: Math.round(q.debt), repayRatio: q.repayRatio,
+    residual: Math.round(q.residual), playerPct: q.myPct, playerReceives: q.myGets, personalGuarantee: q.guaranteePay, playerNet: q.myNet,
+    valueNow: Math.round(q.myValueNow), invested: Math.round(q.myCost), assets: q.assets.map((a) => ({ name: a.name, book: Math.round(a.book), recovered: Math.round(a.value) })),
+    effects: q.effects, vote: q.vote.note, blocked: q.block ?? null, path: `/firm/${f.id}/fund`,
+  };
+}
+
 /** 最近のニュース（新しい順）。query は題名・本文・関係する企業名の一致 */
 export function getRecentNews(g: Game, o: { days?: number; limit?: number; query?: string; minImportance?: number } = {}) {
   const days = Math.max(1, Math.min(60, o.days ?? 10)), lim = Math.max(1, Math.min(20, o.limit ?? 6));
@@ -442,6 +456,7 @@ export const TOOL_DEFS: ToolDef[] = [
   T('getCountryEconomy', '1つの国・地域の成長率・物価・金利・失業率・為替などを返す', { country: { type: 'string', description: 'ISOコードまたは国名（例：US、ドイツ）' } }, ['country']),
   T('getBusinessStatus', 'プレイヤーが経営する会社の売上・利益・人件費・固定費・現金・借入・上場状況・株主構成', { firmId: { type: 'string', description: '会社のid（省略ですべて）' } }),
   T('analyzeBusiness', '会社の診断と次の一手（優先度・理由・効果・リスク）、上場条件の達成状況', { firmId: { type: 'string', description: '会社のid（省略で最初の1社）' } }),
+  T('getLiquidationEstimate', '会社を清算（解散）した場合に、プレイヤーが受け取る額・返済・個人保証・失うものの見積もり（清算はしない）', { firmId: { type: 'string', description: '会社のid（省略で最初の1社）' } }),
   T('getRecentNews', '最近の経済ニュース（株価への影響の見込みつき）', { days: { type: 'number', description: '何日前まで（既定10）' }, query: { type: 'string', description: '題名・企業名での絞り込み' } }),
   T('getTransactionHistory', '過去の売買・入出金の履歴と、投資・娯楽の成績の集計', { limit: { type: 'number', description: '件数（既定12）' } }),
   T('getCurrentScreen', 'プレイヤーがいま開いている画面と、その画面に出ている対象（銘柄・会社・国）'),
@@ -472,6 +487,7 @@ export function callTool(g: Game, name: string, args: Record<string, unknown> = 
     case 'getCountryEconomy': return getCountryEconomy(g, s('country')) ?? { error: 'その国・地域は見つかりません' };
     case 'getBusinessStatus': return getBusinessStatus(g, args.firmId ? s('firmId') : undefined);
     case 'analyzeBusiness': return analyzeBusiness(g, args.firmId ? s('firmId') : undefined) ?? { error: '経営中の会社がありません' };
+    case 'getLiquidationEstimate': return getLiquidationEstimate(g, args.firmId ? s('firmId') : undefined) ?? { error: '経営中の会社がありません' };
     case 'getRecentNews': return getRecentNews(g, { days: n('days'), query: args.query ? s('query') : undefined });
     case 'getTransactionHistory': return getTransactionHistory(g, { limit: n('limit') });
     case 'getCurrentScreen': return getCurrentScreen(g, env.route);

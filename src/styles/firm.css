@@ -275,3 +275,12 @@
 .ub-block svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
 .ub-foot { justify-content: flex-end; position: sticky; bottom: -1px; background: var(--panel); padding: 8px 0 2px; border-top: 1px solid var(--line); }
 @media (max-width: 560px) { .ub-foot .btn { flex: 1; min-height: 44px; } }
+
+/* v26.2 会社の清算の確認 */
+.lq-agree { gap: 8px; align-items: center; margin: 10px 0 4px; }
+.lq-agree input { width: 18px; height: 18px; accent-color: var(--down); }
+.lq .ub-t td.num { white-space: nowrap; }
+.lq .ub-t th .tiny { display: block; font-weight: normal; }
+.lq .lq-sub { display: block; white-space: normal; font-size: 11px; color: var(--sub); }
+.lq .ub-total.pos { background: var(--up-dim); }
+.lq .ub-total.pos b { color: var(--up); }

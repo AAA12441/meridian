@@ -22,7 +22,7 @@ import { signals } from '../trade';
 import { kbById, screenHelp, searchKb, type KbEntry } from '../kb';
 import {
   analyzeBusiness, analyzePortfolio, closes, getAdviceRecord, getCasinoStats, getCountryEconomy, getRealEstate, getRecentNews, getStockDetails, getTransactionHistory, getWorldEconomy,
-  playerFirms, simulateInvestment, type StockInfo,
+  getLiquidationEstimate, playerFirms, simulateInvestment, type StockInfo,
 } from '../tools';
 import { parse, pickFirm, pickRef, type Parse } from './parse';
 import type { ChatAction, ChatBlock, ChatMem, ChatReply, ChatReq, Ref } from './types';
@@ -425,6 +425,34 @@ function whichFirm(c: Ctx): Out {
   return { topic: 'firm', pending: { q: c.p.raw }, list: fs.map((f) => ({ k: 'firm' as const, id: f.id, name: f.name })), blocks: [tx('どの会社についてですか？', true), li(undefined, fs.map((f) => f.name))], chips: fs.slice(0, 4).map((f) => f.name) };
 }
 type FirmMode = 'next' | 'loss' | 'hire' | 'newbiz' | 'ipo' | 'ipoPros' | 'survive' | 'grow';
+/** 会社をたたむ（清算・解散）：見積もりを見せ、清算の画面へ案内する（チャットからは清算しない） */
+function firmClose(c: Ctx): Out {
+  const { g } = c, { firm: f, all } = pickFirm(g, c.p, c.mem);
+  if (!all.length) return noFirm(c, c.p.raw);
+  if (!f) return whichFirm(c);
+  const q = getLiquidationEstimate(g, f.id)!, ref: Ref = { k: 'firm', id: f.id, name: f.name };
+  const chips = ['なぜ会社が赤字なの？', '倒産を回避するには？', '次に何をすればいい？'];
+  if (q.blocked) return { topic: 'firm', focus: ref, blocks: [tx(`${f.name}はいまは清算できません。${q.blocked}。`, true), tx('会社をたたむ方法は、清算（解散）のほかに、買収の提案に応じて会社ごと売る方法があります。')], actions: [nav('会社の画面へ移動する', `/firm/${f.id}`)], chips };
+  const big = q.valueNow > Math.max(0, q.playerNet) * 1.2;
+  return { topic: 'firm', focus: ref, blocks: [
+    tx(`${f.name}をいま清算すると、あなたの手取りは約${sy(q.playerNet)}の見込みです。`, true),
+    tx('清算では、会社の資産を売却し、取引先への未払金と借入を返して、残りを株主に持株数に応じて分配します。売掛金・在庫・設備は帳簿の額では売れないため、回収額は帳簿より少なくなります。'),
+    { t: 'table', h: '清算の見積もり', cols: ['項目', '金額'], rows: [
+      { cells: ['資産の回収額', man(q.recovery)] },
+      { cells: ['未払金の支払い', `−${man(q.payables)}`] },
+      { cells: ['借入の返済', `−${man(q.debtRepaid)}`] },
+      { cells: ['株主に分配する額', man(q.residual)] },
+      { cells: [`あなたの受け取り（持株 ${pc(q.playerPct, 1)}）`, man(q.playerReceives)], tone: 'pos' },
+      ...(q.personalGuarantee > 0 ? [{ cells: ['個人保証の支払い', `−${man(q.personalGuarantee)}`], tone: 'neg' as const }] : []),
+      { cells: ['いまの企業価値（あなたの持分）', man(q.valueNow)] },
+    ] },
+    li('清算すると', q.effects),
+    li('ほかの方法', [big && '清算は企業価値より受け取りが少なくなります。買収の提案が届いたら、会社ごと売るほうが多く受け取れることがあります', '赤字の事業だけをやめたいなら、事業の売却・撤退（事業・投資の画面）でも小さくできます', '経営の手間を減らしたいなら、日常の経営を幹部に任せる方法もあります（経営方針の画面）']),
+    tx(q.vote),
+    note('清算は元に戻せません。チャットからは清算しません。会社の画面の「会社を清算する」で、見積もりを確かめてから決めてください。'),
+  ], actions: [nav('清算の見積もりを開く（会社の資金調達の画面へ）', q.path), nav('事業の売却・撤退を見る', `/firm/${f.id}/biz`)], chips };
+}
+
 function firmTalk(c: Ctx, mode: FirmMode): Out {
   const { g } = c, { firm: f, all } = pickFirm(g, c.p, c.mem);
   if (!all.length) return mode === 'ipoPros' ? { topic: 'firm', blocks: [tx('上場には良い面と悪い面の両方があります。', true), prosConsIpo(), tx('いま経営している会社はありません。')], actions: [nav('事業を立ち上げる', '/firm/new')], chips: ['上場するにはどうすればいい？'] } : noFirm(c, c.p.raw);
@@ -782,7 +810,8 @@ function route(c: Ctx): Out {
 
   const stockish = f.dStock || f.pick || textStocks.length > 0 || !!textFund;
   const ipoQ = /(上場|ipo)/.test(n) && !/(上場(企業|銘柄|株|している会社))/.test(n);
-  const firmish = !!textFirm || ipoQ || (f.dFirm && !stockish) || (f.dFirm && /(自社|経営|事業|従業員|社員|起業|倒産|赤字|私の会社|自分の会社)/.test(n) && !textStocks.length && !f.buy && !(onStock && f.deictic));
+  const closeQ = /((畳|たた)(む|み|め|ん)|清算|解散|廃業|店じまい|(会社|事業)を(やめ|辞め|止め|終わ|閉じ|閉め|手放))/.test(n) && !/(株|銘柄|ファンド|口座)を/.test(n);
+  const firmish = !!textFirm || ipoQ || (closeQ && (f.dFirm || !!playerFirms(g).length)) || (f.dFirm && !stockish) || (f.dFirm && /(自社|経営|事業|従業員|社員|起業|倒産|赤字|私の会社|自分の会社)/.test(n) && !textStocks.length && !f.buy && !(onStock && f.deictic));
 
   // ゲームにも経済にも関係のない話題（対象の名前も、指し示す言葉もない）は、画面や直前の話題に引き寄せずに「答えられない」と返す
   const anyDomain = f.dStock || f.dPf || f.dFirm || f.dWorld || f.dMoney || f.dCareer || f.dEstate || f.dCasino || f.dNews || f.buy || f.sell || f.pick || f.todo || f.proscons || f.forecast || f.compare;
@@ -803,6 +832,7 @@ function route(c: Ctx): Out {
   const onFirm = scr.kind === 'firm' || scr.kind === 'firmNew';
   if (firmish || (onFirm && !stockish && !f.dWorld && !f.dCareer && (f.todo || f.should || f.why || f.evalq || short))) {
     if (/(起業|会社を(作|つく|設立|立ち上)|事業を(立ち上|始め|はじめ))/.test(n) && !playerFirms(g).length) return { topic: 'firm', blocks: [tx(kbById('firm')!.a, true), li('始める前に決めること', ['業種：拠点の費用・粗利率・必要な人数・立ち上がりの日数が違います', '資本金：立ち上がるまでの赤字を賄える額にします', '持株比率：外部の出資を受けると資金は増えますが、支配権が弱まります', `いまの現金は ${man(c.sn.cash)} です。個人の生活費の半年分は残してください`])], actions: [nav('事業を立ち上げる', '/firm/new')], chips: ['上場するにはどうすればいい？', 'なぜ会社が赤字になるの？'] };
+    if (closeQ && !/(倒産|破綻)/.test(n)) return firmClose(c);
     if (ipoQ) return firmTalk(c, f.proscons || /(意味|すべき|したほうが|した方が)/.test(n) ? 'ipoPros' : 'ipo');
     if (/(赤字|儲から|利益が出ない|黒字に)/.test(n)) return firmTalk(c, 'loss');
     if (/(従業員|社員|人員|人手|採用|雇)/.test(n)) return firmTalk(c, 'hire');

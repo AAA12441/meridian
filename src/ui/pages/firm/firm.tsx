@@ -23,6 +23,7 @@ import { allStockRows } from '../../../engine/lco/view';
 import { flagEmoji } from '../../../engine/wx/world/registry';
 import { AssistMini, AssistPanel, Q } from './Assist';
 import { UnitBuild } from './UnitBuild';
+import { Liquidate } from './Liquidate';
 import { Bar, F, FirmMark, KV, ListChip, ManInput, Sec, StageChip, act, ask, pc, tn, yo } from './parts';
 
 const TABS = [
@@ -437,6 +438,7 @@ function FundTab({ f }: { f: Firm }) {
   const [guar, setGuar] = useState(false);
   const [rk, setRk] = useState<'angel' | 'vc' | 'third' | 'player' | 'public'>(f.listing.status === 'listed' ? 'public' : 'third');
   const [div, setDiv] = useState(0);
+  const [liq, setLiq] = useState(false);
   const t = loanTerms(f, ctx, sim.homeStress(), guar);
   const bt = sim.bondTerms(f);
   const ro = sim.raiseOffer(f, rk);
@@ -493,11 +495,18 @@ function FundTab({ f }: { f: Firm }) {
           <div class="row fm-btns">
             <button class="btn sm" disabled={dis(f)} onClick={() => ask('借入の40%を株式に振り替えます（あなたの持株比率は大きく下がります）', () => act(() => sim.restructureDebt(f)))}>債務再編（債務の株式化）</button>
             <button class="btn sm" disabled={dis(f)} onClick={() => ask('スポンサー企業に新株の大半を引き受けてもらいます（支配権を失うことがあります）', () => act(() => sim.sponsorRescue(f)))}>スポンサーによる再建</button>
-            <button class="btn sm danger" disabled={dis(f)} onClick={() => ask('会社を清算しますか？資産を売却して負債を返し、残りを株主に分配します。', () => act(() => sim.liquidate(f)))}>会社を清算する</button>
+            <button class="btn sm danger" disabled={dis(f)} onClick={() => setLiq(true)} data-liquidate>会社を清算する（見積もりを見る）</button>
           </div>
           <p class="small sub">ほかに：事業の売却・撤退（事業の画面）、人員削減（人事の画面）、追加の借入・増資（この画面）。</p>
         </Sec>
       )}
+      {!distress && !dis(f) && (
+        <Sec title="会社をたたむ（解散・清算）">
+          <p class="small">会社を解散して資産を売却し、未払金と借入を返した残りを株主に分配します。押すと、受け取れる額の見積もりを確かめてから決められます。</p>
+          <div class="row fm-btns"><button class="btn sm danger" onClick={() => setLiq(true)} data-liquidate>会社を清算する（見積もりを見る）</button></div>
+        </Sec>
+      )}
+      {liq && <Liquidate f={f} onClose={() => setLiq(false)} />}
     </div>
   );
 }
