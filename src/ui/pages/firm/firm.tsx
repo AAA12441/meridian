@@ -22,6 +22,8 @@ import { AdviceBox } from '../../components/Advice';
 import { allStockRows } from '../../../engine/lco/view';
 import { flagEmoji } from '../../../engine/wx/world/registry';
 import { AssistMini, AssistPanel, Q } from './Assist';
+import { FacilitySection } from './Facility';
+import { firmFacBook } from '../../../engine/firm/facrun';
 import { Bar, F, FirmMark, KV, ListChip, ManInput, Sec, StageChip, act, ask, pc, tn, yo } from './parts';
 
 const TABS = [
@@ -209,6 +211,7 @@ function FinTab({ f }: { f: Firm }) {
             <tr><th>売掛金</th><td class="num">{yo(f.ar)}</td></tr>
             <tr><th>在庫</th><td class="num">{yo(f.inv)}</td></tr>
             <tr><th>設備（有形固定資産）</th><td class="num">{yo(f.ppe)}</td></tr>
+            {firmFacBook(f) > 0 && <tr><th>施設（土地・建物・設備）</th><td class="num">{yo(firmFacBook(f))}</td></tr>}
             <tr><th>無形資産・のれん</th><td class="num">{yo(f.intang)}</td></tr>
             <tr><th>子会社・関連会社の株式</th><td class="num">{yo(f.invest)}</td></tr>
             <tr class="sum"><th>資産合計</th><td class="num">{yo(b.assets)}</td></tr>
@@ -280,6 +283,7 @@ function BizTab({ f }: { f: Firm }) {
               ['事業の売却額の目安', yo(segValue(sim, f, s.id))],
             ]} />
             <Building f={f} s={s} />
+            <FacilitySection f={f} s={s} />
             {convLinked(d.id) ? <p class="small"><a href={hrefOf('/conv/stores')}>コンビニ店舗一覧・本部</a>で会社の資金を使って出店・閉店します。</p> : d.id === 'holding' ? <p class="small sub">持株会社は子会社からの経営指導料と配当で運営します。</p> : (
               <div class="row fm-btns">
                 <button class="btn sm gold" disabled={dis(f) || f.cash < cost} onClick={() => act(() => sim.buildUnit(f, s))}><Plus />{d.unit}を建設</button>
@@ -416,7 +420,7 @@ function RdTab({ f }: { f: Firm }) {
         <p class="small sub">研究開発費は品質と特許（売上・利益率）に、広告は知名度（客数）に時間をかけて効きます。どちらも成果が出るかどうかには運があり、出なくても費用は戻りません。</p>
       </Sec>
       <Sec title="設備投資の状況">
-        <KV rows={[['設備の帳簿価額', yo(f.ppe)], ['設備投資（直近12か月）', yo(m.capex)], ['減価償却費（直近12か月）', yo(ttm(f).p.dep * YEAR / Math.max(1, ttm(f).days))], ['建設中の拠点', `${f.segs.reduce((a, s) => a + s.building.length, 0)}`]]} />
+        <KV rows={[['設備の帳簿価額', yo(f.ppe + firmFacBook(f))], ['設備投資（直近12か月）', yo(m.capex)], ['減価償却費（直近12か月）', yo(ttm(f).p.dep * YEAR / Math.max(1, ttm(f).days))], ['建設中の拠点', `${f.segs.reduce((a, s) => a + s.building.length, 0)}`]]} />
         {f.segs.map((s) => <Building f={f} s={s} />)}
         <a class="btn sm" href={hrefOf(`/firm/${f.id}/biz`)}>事業の画面で拠点を建設する<ArrowRight /></a>
       </Sec>

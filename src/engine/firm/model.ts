@@ -5,6 +5,7 @@ import { abroadFactors } from './abroad';
 import type { CountryId, IndustryId as WxInd } from '../wx/types';
 import { FIRM_IND, STAGE_REQ, type FirmIndDef } from './industries';
 import type { Firm, Holder, Period, Segment, Stage } from './types';
+import { attrDay, capOn, capW, effOf, facCapNom, facCut, facStaff, firmFacBook } from './facrun';
 
 export const YEAR = 240, MONTH = 20;
 export const TAX_RATE = 0.3;           // 法人税等の実効税率（ゲーム独自の値）
@@ -35,6 +36,8 @@ export interface Ctx {
   yenWeak: number;
   /** 世界経済イベントの業種別の一時的な効果（売上・原価の倍率） */
   evFx(id: WxInd): { rev: number; cost: number };
+  /** v26：建設費の指標（地価・資材価格・建設需要。開始時＝1）。ない場合は1として扱う */
+  cost?(): { land: number; mat: number; cons: number };
 }
 
 export const emptyPeriod = (d: number): Period => ({ d, rev: 0, cogs: 0, labor: 0, fixed: 0, ads: 0, rd: 0, dep: 0, other: 0, intExp: 0, intInc: 0, extra: 0, tax: 0, capex: 0, dWc: 0, div: 0, buyback: 0, raised: 0, borrowed: 0, repaid: 0, intra: 0, sdiv: 0, exec: 0, emp: 0 });
@@ -64,7 +67,8 @@ export function ttm(f: Firm): { p: Period; days: number } {
 export const annualize = (v: number, days: number) => (v * YEAR) / Math.max(1, days);
 
 export function debtOf(f: Firm) { return f.loans.reduce((a, l) => a + l.bal, 0); }
-export function assetsOf(f: Firm) { return Math.max(0, f.cash) + f.ar + f.inv + f.ppe + f.intang + f.invest; }
+/** 総資産（v26：施設の帳簿価額を含む） */
+export function assetsOf(f: Firm) { return Math.max(0, f.cash) + f.ar + f.inv + f.ppe + firmFacBook(f) + f.intang + f.invest; }
 export function liabOf(f: Firm) { return debtOf(f) + f.ap; }
 export function equityOf(f: Firm) { return assetsOf(f) - liabOf(f); }
 
@@ -72,7 +76,7 @@ export function equityOf(f: Firm) { return assetsOf(f) - liabOf(f); }
 export function balance(f: Firm) {
   const assets = assetsOf(f), debt = debtOf(f), liab = liabOf(f), eq = assets - liab;
   return {
-    cash: f.cash, ar: f.ar, inv: f.inv, ppe: f.ppe, intang: f.intang, invest: f.invest, assets,
+    cash: f.cash, ar: f.ar, inv: f.inv, ppe: f.ppe + firmFacBook(f), fac: firmFacBook(f), intang: f.intang, invest: f.invest, assets,
     ap: f.ap, debt, bank: f.loans.filter((l) => l.kind !== 'bond').reduce((a, l) => a + l.bal, 0), bonds: f.loans.filter((l) => l.kind === 'bond').reduce((a, l) => a + l.bal, 0), liab,
     paidIn: f.paidIn, retained: f.retained, treasury: -f.treasury, equity: eq,
     /** 資本金＋剰余金の合計と、資産−負債のずれ（評価差額・その他。整合の確認用） */
@@ -95,7 +99,12 @@ export function metrics(f: Firm) {
   };
 }
 
-export const needStaff = (f: Firm) => f.segs.reduce((a, s) => a + (s.units * (s.k ?? 1) + s.building.length * 0.5) * (convLinked(s.ind) ? 0 : FIRM_IND[s.ind].staff), 0);
+export const needStaff = (f: Firm) => f.segs.reduce((a, s) => {
+  if (!s.fac?.length) return a + (s.units * (s.k ?? 1) + s.building.length * 0.5) * (convLinked(s.ind) ? 0 : FIRM_IND[s.ind].staff);
+  // v26：施設の人員と、効率化の施設による従来の拠点の人員の削減
+  const st = convLinked(s.ind) ? 0 : FIRM_IND[s.ind].staff;
+  return a + (s.units * (s.k ?? 1) + s.building.length * 0.5) * st * (1 - facCut(s.fac, s.units * (s.k ?? 1))) + facStaff(s.fac);
+}, 0);
 export const unitsOf = (f: Firm) => f.segs.reduce((a, s) => a + s.units, 0);
 
 /** 市場シェア（国内の主力事業の売上÷市場規模） */
@@ -115,11 +124,24 @@ export function operateDay(f: Firm, ctx: Ctx, rnd: () => number, gauss: () => nu
   const qm = 0.75 + f.quality / 200, bm = 0.92 + f.brand / 600;
   const policyPrice = f.policy === 'share' ? 0.97 : f.policy === 'margin' ? 1.02 : 1;
   const policyVol = f.policy === 'share' ? 1.06 : f.policy === 'margin' ? 0.97 : 1;
+  let facDep = 0;
   for (const s of f.segs) {
     const d = FIRM_IND[s.ind];
     if (d.id === 'holding' || convLinked(d.id)) { s.age += 1; continue; }
     s.age += 1;
-    if (s.units <= 0) { s.rev30 *= 0.95; s.op30 *= 0.95; continue; }
+    // v26：施設（ない区分は従来と同じ計算）
+    const fl = s.fac && s.fac.length ? s.fac : null;
+    if (s.units <= 0 && !(fl && fl.some(capOn))) {
+      if (fl) {
+        // 能力のある施設が稼働していない区分：維持費と減価償却だけかかる
+        const fu = (d.fixed / YEAR) * ctx.cpi * (s.cty ? ctx.cty(s.cty).fxIdx : 1);
+        const a = attrDay(fl, ctx.day, { r: 0, boost: 0, gm: d.gm, legacyW: 0, facW: 0, dIdx: 1, fixUnit: fu, wageDay: (d.wage * wageK(ctx)) / YEAR, eff: null, qm: 1, legStaff: 0, T: 0 });
+        fixed += a.fixed; facDep += a.dep;
+        s.op30 = s.op30 * (1 - 1 / MONTH) - a.fixed - a.labor;
+        s.rev30 *= 0.95;
+      } else { s.rev30 *= 0.95; s.op30 *= 0.95; }
+      continue;
+    }
     const mature = Math.pow(clamp(s.age / d.ramp, 0.05, 1), 0.7);
     // 顧客が積み上がる型：品質が高いほど早く・大きく積み上がり、低いと解約が増える
     if (d.base) {
@@ -156,7 +178,19 @@ export function operateDay(f: Firm, ctx: Ctx, rnd: () => number, gauss: () => nu
     mult = clamp(mult, 0.5, 1.5); // 一時的な効果が重なっても売上は半分〜1.5倍まで
     mult *= f.fit ?? 1;
     const noise = Math.exp(gauss() * d.vol * 0.12);
-    const r = (d.unitRev / YEAR) * s.units * (s.k ?? 1) * mature * baseF * dem * qm * bm * capRate * sat * fxm * mult * ev.rev * noise * policyVol * ctx.cpi * (ab ? ab.rev : 1);
+    // 従来の拠点の分（掛け算の順序を変えない）＋施設の分
+    let cu = (d.unitRev / YEAR) * s.units * (s.k ?? 1) * mature;
+    let fW = 0, legW = 0, T = 0, eff: ReturnType<typeof effOf> | null = null;
+    if (fl) {
+      legW = s.units * (s.k ?? 1) * mature;
+      for (const x of fl) fW += capW(x, ctx.day, dem);
+      if (fW > 0) cu += (d.unitRev / YEAR) * fW;
+      T = s.units * (s.k ?? 1) + facCapNom(fl);
+      eff = effOf(fl, ctx.day, T);
+    }
+    let r = cu * baseF * dem * qm * bm * capRate * sat * fxm * mult * ev.rev * noise * policyVol * ctx.cpi * (ab ? ab.rev : 1);
+    const rBase = r;
+    if (eff && eff.rev > 0) r *= 1 + eff.rev;
     // 原価：燃料費・業界の価格（世界の利益率の平常との差）・物価
     let gm = d.gm * policyPrice + ind.dm * 0.6 - d.oil * (ctx.oil / 100 - 1);
     for (const e of f.fx) if (e.k === 'cost' && e.until >= ctx.day && (e.seg === undefined || e.seg === s.id)) gm -= (e.mult - 1) * (1 - d.gm);
@@ -164,18 +198,28 @@ export function operateDay(f: Firm, ctx: Ctx, rnd: () => number, gauss: () => nu
     // 規模の利益：シェアが高いほど原価率が少し下がる（上限つき）
     gm += clamp(segShare * 0.15, 0, 0.03);
     if (ab) gm += ab.gmAdj;
+    if (eff && eff.gm > 0) gm += eff.gm;
     gm = clamp(gm, 0.02, 0.97);
     const sf = (d.fixed / YEAR) * (s.units * (s.k ?? 1) + s.building.length * 0.3) * ctx.cpi * (s.cty ? fxm : 1) * (ab ? ab.fixed : 1);
     rev += r; cogs += r * (1 - gm); fixed += sf;
     s.rev30 = s.rev30 * (1 - 1 / MONTH) + r;
-    s.op30 = s.op30 * (1 - 1 / MONTH) + r * gm - sf - (d.staff * s.units * d.wage * wageK(ctx)) / YEAR;
+    if (!fl) s.op30 = s.op30 * (1 - 1 / MONTH) + r * gm - sf - (d.staff * s.units * d.wage * wageK(ctx)) / YEAR;
+    else {
+      const wageDay = (d.wage * wageK(ctx)) / YEAR;
+      const legStaff = d.staff * s.units * (s.k ?? 1);
+      const a = attrDay(fl, ctx.day, { r: rBase, boost: eff?.rev ?? 0, gm, legacyW: legW, facW: fW, dIdx: dem, fixUnit: (d.fixed / YEAR) * ctx.cpi * (s.cty ? fxm : 1) * (ab ? ab.fixed : 1), wageDay, eff, qm, legStaff, T });
+      fixed += a.fixed; facDep += a.dep; cogs += a.cogsAdj;
+      s.op30 = s.op30 * (1 - 1 / MONTH) + r * gm - a.cogsAdj - sf - a.fixed - (d.staff * s.units * d.wage * wageK(ctx)) / YEAR * (1 - (eff?.cut ?? 0)) - a.labor;
+    }
   }
   // 人件費：従業員（地域・業種の平均）・経営幹部・プレイヤーの役員報酬
   const avgWage = f.segs.length ? f.segs.reduce((a, s) => a + FIRM_IND[s.ind].wage * Math.max(1, s.units), 0) / Math.max(1, f.segs.reduce((a, s) => a + Math.max(1, s.units), 0)) : 500e4;
   const listedPrem = f.listing.status === 'listed' ? 0.97 : 1;
   const labor = (f.emp * avgWage * wageK(ctx) * listedPrem) / YEAR + f.mgrs.reduce((a, m) => a + m.pay, 0) / YEAR + (f.playerCeo ? f.execPay / MONTH : 0);
   const ads = f.adBudget / YEAR, rd = f.rdBudget / YEAR;
-  const dep = f.ppe > 0 ? Math.min(f.ppe, f.ppeGross / (Math.max(3, avgLife(f)) * YEAR)) : 0;
+  const depOld = f.ppe > 0 ? Math.min(f.ppe, f.ppeGross / (Math.max(3, avgLife(f)) * YEAR)) : 0;
+  // v26：施設の減価償却（施設の帳簿価額は attrDay で減らしている。f.ppe からは引かない）
+  const dep = facDep > 0 ? depOld + facDep : depOld;
   const intExp = f.loans.reduce((a, l) => a + (l.ext ? 0 : (l.bal * l.rate) / 100 / YEAR), 0);
   const intInc = f.cash > 0 ? (f.cash * Math.max(0, ctx.rate - 1)) / 100 / YEAR * 0.5 : 0;
   // 上場維持費（年額。上場していれば毎日按分）
@@ -186,7 +230,7 @@ export function operateDay(f: Firm, ctx: Ctx, rnd: () => number, gauss: () => nu
   const arT = rev * d0.arDays, invT = cogs * d0.invDays;
   const dAr = (arT - f.ar) * 0.08, dInv = (invT - f.inv) * 0.05;
   f.ar += dAr; f.inv += dInv;
-  f.ppe = Math.max(0, f.ppe - dep);
+  f.ppe = Math.max(0, f.ppe - depOld);
   p.rev += rev; p.cogs += cogs; p.labor += labor; p.fixed += fixed; p.ads += ads; p.rd += rd; p.dep += dep; p.other += other; p.intExp += intExp; p.intInc += intInc; p.dWc += dAr + dInv;
   p.exec += f.playerCeo ? f.execPay / MONTH : 0;
   p.emp = f.emp;

@@ -19,6 +19,8 @@ import { balance, metrics as firmMetrics, needStaff, opInc } from '../firm/model
 import { FIRM_IND } from '../firm/industries';
 import { analyzeFirm, LIFE_NAME, PRI_NAME } from '../firm/assist';
 import { ipoCriteria } from '../firm/ipo';
+import { facAdvice, facQuote, facRows } from '../firm/facility';
+import { facsOf, SIZE_NAME } from '../firm/facdata';
 import type { Firm } from '../firm/types';
 import { takeSnap, type Snap } from './snapshot';
 import { bankRisk, findings, health } from './analyze';
@@ -288,6 +290,27 @@ export function analyzeBusiness(g: Game, firmId?: string) {
   };
 }
 
+/** 会社の施設（v26）：一覧・稼働率・損益・回収状況と、事業ごとの投資候補の試算（中規模・標準技術・本社の地域。乱数を使わない予測） */
+export function getFacilities(g: Game, firmId?: string) {
+  const f = playerFirms(g).find((x) => !firmId || x.id === firmId || x.name === firmId);
+  if (!f) return null;
+  const sim = g.firm;
+  return {
+    firm: f.name, path: `/firm/${f.id}/biz`, cash: R(f.cash),
+    segments: f.segs.filter((s) => facsOf(s.ind).length).map((s) => ({
+      name: FIRM_IND[s.ind].name,
+      facilities: facRows(sim, f, s).map((r) => ({ name: r.name, size: r.sizeName, state: r.state, progress: r4(r.progress), utilization: r4(r.util), revenueMonth: R(r.revMo), operatingProfitMonth: R(r.opMo), upkeepMonth: R(r.fixedMo), invested: R(r.spent), recovered: R(r.recovered), recoveryRate: r4(r.roi), condition: R(r.cond), loss: r.loss, lowUtilization: r.low })),
+      candidates: facsOf(s.ind).map((d) => {
+        const q = facQuote(sim, f, s, { def: d.id, size: 1, tech: 0 });
+        return q && { name: d.name, role: q.roleName, size: SIZE_NAME[q.size], total: R(q.cost.total), land: R(q.cost.land), building: R(q.cost.bld + q.cost.other), equipment: R(q.cost.eq), staff: R(q.staff), laborMonth: R(q.laborMo), upkeepMonth: R(q.fixedMo), buildDays: q.buildDays,
+          revenueMonth: R(q.std.steady.rev), operatingProfitMonth: R(q.std.steady.op), pessimisticProfitMonth: R(q.scen[2].steady.op), utilization: r4(q.std.steady.util), paybackYears: q.payYears === null ? null : r1(q.payYears), risk: q.risk.level, riskReasons: q.risk.reasons, timing: q.timing.label, cashAfter: R(q.cashAfter), blocked: q.block ?? null };
+      }).filter(Boolean),
+      advice: facAdvice(sim, f, s).map((a) => ({ title: a.title, text: a.text })),
+    })),
+    note: '予測はいまの需要・物価・金利・為替から計算したもので、結果は保証されません',
+  };
+}
+
 /** 最近のニュース（新しい順）。query は題名・本文・関係する企業名の一致 */
 export function getRecentNews(g: Game, o: { days?: number; limit?: number; query?: string; minImportance?: number } = {}) {
   const days = Math.max(1, Math.min(60, o.days ?? 10)), lim = Math.max(1, Math.min(20, o.limit ?? 6));
@@ -442,6 +465,7 @@ export const TOOL_DEFS: ToolDef[] = [
   T('getCountryEconomy', '1つの国・地域の成長率・物価・金利・失業率・為替などを返す', { country: { type: 'string', description: 'ISOコードまたは国名（例：US、ドイツ）' } }, ['country']),
   T('getBusinessStatus', 'プレイヤーが経営する会社の売上・利益・人件費・固定費・現金・借入・上場状況・株主構成', { firmId: { type: 'string', description: '会社のid（省略ですべて）' } }),
   T('analyzeBusiness', '会社の診断と次の一手（優先度・理由・効果・リスク）、上場条件の達成状況', { firmId: { type: 'string', description: '会社のid（省略で最初の1社）' } }),
+  T('getFacilities', '会社の施設（工場・倉庫・店舗・研究所など）の稼働率・損益・回収状況と、新しい施設の費用・回収期間・リスクの試算', { firmId: { type: 'string', description: '会社のid（省略で最初の1社）' } }),
   T('getRecentNews', '最近の経済ニュース（株価への影響の見込みつき）', { days: { type: 'number', description: '何日前まで（既定10）' }, query: { type: 'string', description: '題名・企業名での絞り込み' } }),
   T('getTransactionHistory', '過去の売買・入出金の履歴と、投資・娯楽の成績の集計', { limit: { type: 'number', description: '件数（既定12）' } }),
   T('getCurrentScreen', 'プレイヤーがいま開いている画面と、その画面に出ている対象（銘柄・会社・国）'),
@@ -472,6 +496,7 @@ export function callTool(g: Game, name: string, args: Record<string, unknown> = 
     case 'getCountryEconomy': return getCountryEconomy(g, s('country')) ?? { error: 'その国・地域は見つかりません' };
     case 'getBusinessStatus': return getBusinessStatus(g, args.firmId ? s('firmId') : undefined);
     case 'analyzeBusiness': return analyzeBusiness(g, args.firmId ? s('firmId') : undefined) ?? { error: '経営中の会社がありません' };
+    case 'getFacilities': return getFacilities(g, args.firmId ? s('firmId') : undefined) ?? { error: '経営中の会社がありません' };
     case 'getRecentNews': return getRecentNews(g, { days: n('days'), query: args.query ? s('query') : undefined });
     case 'getTransactionHistory': return getTransactionHistory(g, { limit: n('limit') });
     case 'getCurrentScreen': return getCurrentScreen(g, env.route);

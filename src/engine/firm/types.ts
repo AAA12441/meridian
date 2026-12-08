@@ -84,6 +84,46 @@ export interface Segment {
   rev30: number; op30: number;
   /** 拠点あたりの売上の倍率（買収した会社の事業規模を合わせる） */
   k?: number;
+  /** v26：施設（種類・規模を選んで建てたもの）。古いセーブにはない */
+  fac?: Facility[];
+}
+
+/** v26：施設1つ。建設時に決まった値（能力・人員・寿命など）を保存し、データ定義を変えても既存の施設は変わらない */
+export interface Facility {
+  id: number;
+  /** 施設の種類（facdata.ts の id）・規模（0小 1中 2大）・技術水準（0標準 1最新鋭）・建設地（国内の都市名か国の id） */
+  def: string; size: 0 | 1 | 2; tech: 0 | 1; loc: string;
+  /** 建設中・稼働中・休止中 */
+  st: 'build' | 'run' | 'idle';
+  start: number;
+  /** 完成（稼働開始）の日。稼働後は立ち上がりの起点 */
+  done: number;
+  /** 取得原価：土地（減価償却しない）・建物（設計・開業準備を含む）・設備 */
+  land: number; bld: number; eq: number;
+  /** 帳簿価額（建物・設備） */
+  bldBook: number; eqBook: number;
+  /** 取得時の地価の水準（売却額の計算） */
+  li: number;
+  /** 設備の状態 0〜100（老朽化。低いと能力が落ち、維持費が増える） */
+  cond: number;
+  /** 能力（拠点何個分）・必要人員・維持費（拠点の固定費の何個分）・立ち上がりの日数・耐用年数（建物・設備）・地域の需要と賃金の倍率 */
+  cap: number; staff: number; fixU: number; ramp: number; lifeB: number; lifeE: number; locDem: number; locWage: number;
+  /** 売上総利益率の調整・能力あたりの売上の倍率 */
+  gmAdj: number; revK: number;
+  /** 効率化の効果（粗利率・売上・人員の削減・効果の及ぶ規模）と、品質の目標の上乗せ */
+  eff?: { gm: number; rev: number; cut: number; cov: number };
+  q?: number;
+  /** 累計：投資額・売上・営業利益（減価償却後）・回収額（営業利益＋減価償却） */
+  spent: number; cumRev: number; cumOp: number; cumCf: number;
+  /** 直近30日の売上・営業利益と稼働率 */
+  rev30: number; op30: number; util: number;
+  /** 投資を決めたときの見込み（月間の売上・営業利益・回収年数・初期投資） */
+  plan: { rev: number; op: number; pay: number; total: number };
+  /** 増設の工事（完成すると規模が上がる）・改修の完了日 */
+  up?: { size: 0 | 1 | 2; done: number; cost: number; from?: number };
+  /** 改修の開始日（進み具合の表示用） */
+  renoFrom?: number;
+  reno?: number;
 }
 
 export interface Manager {

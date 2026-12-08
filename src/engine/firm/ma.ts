@@ -1,6 +1,7 @@
 // M&A（企業買収・合併・事業売却・会社分割）と持株会社・子会社（v14）。
 // 原則：買収の代金は買い手の会社の現金・借入・新株（株式交換）から出し、売り手（株主）に払う。お金や株が無から増えないこと。
 import type { Company } from '../types';
+import { segFacBook } from './facrun';
 import { FIRM_IND, indForCompany } from './industries';
 import { MONTH, TAX_RATE, YEAR, assetsOf, clamp, debtOf, emptyPeriod, equityOf, issueMath, loanTerms, metrics, ownership, steadyMargin } from './model';
 import { blankFirm, holder, newSeg, type FirmSim, type Res } from './sim';
@@ -281,8 +282,10 @@ export function sellSegment(sim: FirmSim, f: Firm, segId: number): Res {
   const units = f.segs.reduce((a, x) => a + x.units, 0) || 1;
   const share = s.units / units;
   const price = segValue(sim, f, segId) * (0.8 + sim.rnd() * 0.3);
-  const book = f.ppe * share;
-  f.ppe -= book; f.ppeGross *= 1 - share;
+  const legacyBook = f.ppe * share;
+  f.ppe -= legacyBook; f.ppeGross *= 1 - share;
+  // v26：事業の施設も一緒に売る（帳簿価額を売却損益の計算に含める）
+  const book = legacyBook + segFacBook(s);
   const empOut = Math.round(f.emp * share);
   f.emp -= empOut; f.empTarget = Math.max(0, f.empTarget - empOut);
   f.segs = f.segs.filter((x) => x !== s);
@@ -311,7 +314,7 @@ export function spinOff(sim: FirmSim, f: Firm, segId: number, name: string, cash
   sub.cash = cash; f.cash -= cash;
   sub.quality = f.quality; sub.brand = f.brand; sub.gov = f.gov; sub.comp = f.comp; sub.trust = f.trust; sub.morale = f.morale;
   sub.shares = 1e6;
-  const book = ppe + cash;
+  const book = ppe + cash + segFacBook(s); // v26：施設は事業と一緒に新会社へ移る
   sub.paidIn = book;
   sub.holders.push({ ...holder(sim, 'parent', f.name, sub.shares, 'control', book, day), firm: f.id, board: true });
   f.invest += book;
@@ -340,7 +343,7 @@ export function mergeSub(sim: FirmSim, parent: Firm, sub: Firm): Res {
   const cost = sub.holders.filter((h) => h.kind === 'parent' && h.firm === parent.id).reduce((a, h) => a + h.cost, 0);
   parent.invest = Math.max(0, parent.invest - cost);
   parent.retained += equityOf({ ...sub, intang: 0 }) * 0 ;
-  for (const s of sub.segs) { const same = parent.segs.find((x) => x.ind === s.ind && (x.cty ?? '') === (s.cty ?? '')); if (same) { const tot = same.units + s.units; same.k = tot > 0 ? ((same.k ?? 1) * same.units + (s.k ?? 1) * s.units) / tot : 1; same.units = tot; same.rev30 += s.rev30; same.op30 += s.op30; same.building.push(...s.building); } else parent.segs.push(s); }
+  for (const s of sub.segs) { const same = parent.segs.find((x) => x.ind === s.ind && (x.cty ?? '') === (s.cty ?? '')); if (same) { const tot = same.units + s.units; same.k = tot > 0 ? ((same.k ?? 1) * same.units + (s.k ?? 1) * s.units) / tot : 1; same.units = tot; same.rev30 += s.rev30; same.op30 += s.op30; same.building.push(...s.building); if (s.fac?.length) (same.fac ??= []).push(...s.fac); } else parent.segs.push(s); }
   parent.emp += sub.emp; parent.empTarget += sub.empTarget;
   // 子会社の子会社は親会社の直接の子会社になる
   for (const g of sim.active()) for (const h of g.holders) if (h.kind === 'parent' && h.firm === sub.id) { h.firm = parent.id; h.name = parent.name; }
