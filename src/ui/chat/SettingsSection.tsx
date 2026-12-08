@@ -6,7 +6,6 @@ import { Modal, Toggle } from '../components/common';
 import { game, hrefOf, rev, toast } from '../store';
 import { DEFAULT_EXT_MODEL, ENGINE_NAME, EXT_MODELS, LOCAL_SIZE, NO_GPU_MSG, getApiKey, loadLocal, localState, setApiKey, unloadLocal, webgpuOk, type EngineId } from './engines';
 import { chatCfg, clearChat, msgs, setChatCfg } from './store';
-import { McpSettings } from './McpSettings';
 
 function Row({ title, desc, children }: { title: string; desc?: string; children: any }) {
   return (
@@ -102,9 +101,6 @@ export function ChatSettingsSection() {
                 <div class="small sub">自分で用意した中継サーバー（キーをサーバー側で持つ方式）を使うときだけ、そのURLを入れます。その場合、上のキーは空でかまいません。</div>
                 <div class="row wrap" style={{ gap: 8 }}><button class="btn sm ghost" onClick={() => setChatCfg({ engine: 'builtin', extOk: false })}>データの送信の許可を取り消す</button></div>
               </div>
-            )}
-            {c.engine === 'external' && c.extOk && (
-              <McpSettings />
             )}
             <div class="small sub" style={{ marginTop: 6 }}>いま使うエンジン：{ENGINE_NAME[c.engine]}。ブラウザ内AI・外部AIが使えないときは、自動で内蔵型が答えます（ゲームは止まりません）。</div>
           </div>

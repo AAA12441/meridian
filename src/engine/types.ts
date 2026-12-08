@@ -218,21 +218,6 @@ export interface ChatSettings {
   extBase?: string;
   /** ブラウザ内AIのモデルのダウンロードを許可したか */
   localOk?: boolean;
-  /** v26.3：外部AIが使うMCPサーバー（URL・名前だけ。認証トークンは端末内の別の場所に保存） */
-  mcp?: McpServerCfg[];
-  /** MCPサーバーに、AIが選んだ問い合わせ（質問の内容を含むことがある）を送ることを許可したか */
-  mcpOk?: boolean;
-}
-/** 外部AI（Claude API）の MCP コネクタで使うサーバー */
-export interface McpServerCfg {
-  id: string;
-  /** 画面に出す名前 */
-  label: string;
-  /** https の URL */
-  url: string;
-  on: boolean;
-  /** 使う道具の名前（カンマ区切り。空ならすべて） */
-  tools?: string;
 }
 export const DEFAULT_CHAT: ChatSettings = { on: true, dock: true, auto: true, level: 'normal', detail: 'normal', engine: 'builtin', keep: true };
 

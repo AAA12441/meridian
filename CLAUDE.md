@@ -56,7 +56,6 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - 回答からお金・会社を動かさない。出せるのはボタン（`ChatAction`）だけで、実行は `ui/chat/Panel.tsx` の確認ダイアログが既存の処理を呼ぶ（売買の処理を新しく書かない・二重に実行しない）
 - 将来の株価を断定しない・利益を保証しない・カジノの勝ち方を出さない・存在しない銘柄を作らない。範囲外の質問は「答えられない」
 - 外部AIへの送信は `settings.chat.extOk` が true のときだけ。キーや許可がなければ通信せずに内蔵型が答える
-- MCPサーバー（v26.3）は外部AIのときだけ、`extOk` と `mcpOk` の両方が true で、登録してオンにしたサーバーだけ（`ui/chat/mcp.ts` の `buildMcp`）。認証トークンは端末だけ。MCPの道具でゲームを操作させない。確認 `npx vitest run tests/chat_mcp.test.ts`
 - 確認：`npx vitest run tests/advisor_chat.test.ts`、ブラウザ `npx vite preview --port 4173 & node scripts/e2e_chat.mjs http://localhost:4173/`
 
 ## 重要な判断・自動一時停止を変えるとき（v16）

@@ -189,11 +189,3 @@ html[data-theme='light'] { --ac-c1: #2f6fdc; --ac-c2: #a87515; --ac-c3: #12876a;
   .ac-cardrow.multi { grid-auto-columns: minmax(200px, 84%); }
 }
 @media (max-width: 900px) and (orientation: landscape) { :root { --ac-w: min(70vw, 440px); } }
-
-/* v26.3 MCPサーバーの設定 */
-.ac-set-box ul.ac-mcp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.ac-mcp-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--panel); }
-.ac-mcp-m { display: grid; flex: 1; min-width: 0; }
-.ac-mcp-m > span { overflow-wrap: anywhere; }
-.ac-mcp-add { display: grid; gap: 6px; }
-.ac-mcp-add .ac-set-in { width: 100%; }
