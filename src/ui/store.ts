@@ -211,6 +211,9 @@ function onEvent(e: GameEvent) {
 }
 
 // ===== ゲームループ =====
+/** 重要な確認の画面（拠点の建設など）を開いている間はゲームの時間を止める（開いている数。閉じたら減らす） */
+export const timeHold = signal(0);
+export function holdTime(): () => void { timeHold.value++; let done = false; return () => { if (!done) { done = true; timeHold.value = Math.max(0, timeHold.value - 1); } }; }
 let timer: ReturnType<typeof setInterval> | null = null;
 export const BASE_INTERVAL = 1500;
 export function startLoop() {
@@ -219,7 +222,7 @@ export function startLoop() {
   const sp = settings.value.speed;
   if (sp === 0) { timer = null; return; }
   // 進行中に予約された後処理（マイクロタスク）も進行として扱うため、フラグはマイクロタスクで戻す
-  timer = setInterval(() => { if (startPicker.value) return; stepping = true; try { game.step(); } finally { queueMicrotask(() => { stepping = false; }); } }, BASE_INTERVAL / sp);
+  timer = setInterval(() => { if (startPicker.value || timeHold.value > 0) return; stepping = true; try { game.step(); } finally { queueMicrotask(() => { stepping = false; }); } }, BASE_INTERVAL / sp);
 }
 
 export function setSettings(patch: Partial<Settings>) {

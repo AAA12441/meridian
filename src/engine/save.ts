@@ -149,8 +149,24 @@ export function migrate(d: any, from: number): GameState {
   d.startCash ??= 1_000_000;
   // v21：重要な判断（s.dq。未対応の判断カード・同じ出来事の間隔・判断の記録）。無ければ空の状態を追加する
   d.dq ??= { v: 1, seq: 1, q: [], cool: {}, log: [] };
+  // v26.1：v26.0 の「施設」（s.firm.firms[].segs[].fac）は廃止した。帳簿価額（土地＋建物＋設備）を会社の現金に戻して取り除く（純資産は変わらない）
+  if (from < 30) dropFacilities(d);
   d.version = SAVE_VERSION;
   return d as GameState;
+}
+/** v26.0 の施設を取り除き、帳簿価額を会社の現金に戻す（何度呼んでも同じ結果） */
+export function dropFacilities(d: any): number {
+  let back = 0;
+  for (const f of d?.firm?.firms ?? []) {
+    for (const s of f.segs ?? []) {
+      if (!Array.isArray(s.fac)) { delete s.fac; continue; }
+      for (const x of s.fac) back += (Number(x.land) || 0) + (Number(x.bldBook) || 0) + (Number(x.eqBook) || 0);
+      const add = s.fac.reduce((a: number, x: any) => a + (Number(x.land) || 0) + (Number(x.bldBook) || 0) + (Number(x.eqBook) || 0), 0);
+      f.cash = (Number(f.cash) || 0) + add;
+      delete s.fac;
+    }
+  }
+  return back;
 }
 
 export function validate(d: any): d is GameState {

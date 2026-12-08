@@ -22,6 +22,7 @@ import { AdviceBox } from '../../components/Advice';
 import { allStockRows } from '../../../engine/lco/view';
 import { flagEmoji } from '../../../engine/wx/world/registry';
 import { AssistMini, AssistPanel, Q } from './Assist';
+import { UnitBuild } from './UnitBuild';
 import { Bar, F, FirmMark, KV, ListChip, ManInput, Sec, StageChip, act, ask, pc, tn, yo } from './parts';
 
 const TABS = [
@@ -264,11 +265,14 @@ function BizTab({ f }: { f: Firm }) {
   const [reg, setReg] = useState<Region | ''>('');
   const [spin, setSpin] = useState('');
   const conv = convLinked(f.ind);
+  const [buildSeg, setBuildSeg] = useState<number | null>(null);
+  const bs = buildSeg === null ? undefined : f.segs.find((x) => x.id === buildSeg);
   return (
     <div class="fm-grid">
+      {bs && <UnitBuild f={f} s={bs} onClose={() => setBuildSeg(null)} />}
       {f.segs.map((s) => {
         const d = FIRM_IND[s.ind];
-        const cost = d.unitCost * game.s.conv.priceLevel * (s.cty ? 1.2 : 1);
+        const cost = d.id === 'holding' || convLinked(d.id) ? 0 : sim.unitCost(s);
         return (
           <Sec title={<>{d.name}{s.cty && <span class="tag">海外：{COUNTRY_MAP[s.cty as keyof typeof COUNTRY_MAP]?.name ?? WORLD_MAP[s.cty]?.name ?? s.cty}{s.mode ? `・${ENTRY_MAP[s.mode].name}` : ''}</span>}</>}>
             <KV rows={[
@@ -282,7 +286,7 @@ function BizTab({ f }: { f: Firm }) {
             <Building f={f} s={s} />
             {convLinked(d.id) ? <p class="small"><a href={hrefOf('/conv/stores')}>コンビニ店舗一覧・本部</a>で会社の資金を使って出店・閉店します。</p> : d.id === 'holding' ? <p class="small sub">持株会社は子会社からの経営指導料と配当で運営します。</p> : (
               <div class="row fm-btns">
-                <button class="btn sm gold" disabled={dis(f) || f.cash < cost} onClick={() => act(() => sim.buildUnit(f, s))}><Plus />{d.unit}を建設</button>
+                <button class="btn sm gold" disabled={dis(f)} onClick={() => setBuildSeg(s.id)} data-build-unit><Plus />{d.unit}を建設（{yo(cost)}）</button>
                 <button class="btn sm" disabled={dis(f) || s.units <= 0} onClick={() => ask(`${d.unit}を1つ閉鎖しますか？設備は帳簿価額の35%で売却されます。`, () => act(() => sim.closeUnit(f, s)))}><Minus />1つ閉鎖</button>
                 {f.segs.length > 1 && <button class="btn sm" disabled={dis(f)} onClick={() => ask(`${d.name}事業を他社に売却しますか？`, () => act(() => sellSegment(sim, f, s.id)))}>事業を売却</button>}
                 {f.segs.length > 1 && <button class="btn sm danger" disabled={dis(f)} onClick={() => ask(`${d.name}事業から撤退しますか？拠点を閉鎖します。`, () => act(() => sim.exitSegment(f, s.id)))}><LogOut />撤退</button>}

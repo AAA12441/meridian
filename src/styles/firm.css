@@ -253,3 +253,25 @@
   .as-card-f { padding-left: 10px; }
   .as-diag-h { grid-template-columns: 8.2em 1fr 30px; }
 }
+
+/* ===== 拠点の建設の見積もり・確認（v26.1） ===== */
+.ub { display: grid; gap: 10px; }
+.ub h4 { margin: 4px 0 0; font-size: var(--fs-m); }
+.ub p { margin: 0; }
+.ub-total { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 10px; border-radius: var(--r-1); background: var(--down-dim); }
+.ub-total b { font-size: var(--fs-xl); color: var(--down); }
+.ub-stack { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--panel-3); }
+.ub-stack i { display: block; height: 100%; }
+.ub-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ub-parts li { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: center; font-size: var(--fs-s); }
+.ub-parts li > i { width: 10px; height: 10px; border-radius: 2px; }
+.ub-t { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
+.ub-t th, .ub-t td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
+.ub-t th:first-child { text-align: left; font-weight: 600; }
+.ub-t thead th { color: var(--sub); font-size: var(--fs-xs); font-weight: 600; }
+.ub-scen tr.on th, .ub-scen tr.on td { background: var(--panel-2); }
+.tag.warn { background: var(--warn-dim); color: var(--warn); }
+.ub-why { margin: 0; padding-left: 18px; }
+.ub-block svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+.ub-foot { justify-content: flex-end; position: sticky; bottom: -1px; background: var(--panel); padding: 8px 0 2px; border-top: 1px solid var(--line); }
+@media (max-width: 560px) { .ub-foot .btn { flex: 1; min-height: 44px; } }

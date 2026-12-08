@@ -227,11 +227,13 @@ export class FirmSim implements Extension {
   // ===================== 事業の操作 =====================
   /** 拠点の立ち上げ日数：設備の大きさで決まる。人が中心の事業（サービス・IT）は短い */
   buildDays(d: (typeof FIRM_INDS)[number]) { const k = d.group === 'tech' && d.unitCost < 10e8 ? 0.45 : d.group === 'service' ? 0.7 : 1; return Math.round(clamp((15 + Math.log10(Math.max(1e6, d.unitCost) / 1e6) * 40) * k, 10, 360)); }
+  /** 拠点1つの建設費（実際に払う額。見積もり unitQuote も同じ値を使う） */
+  unitCost(s: Segment): number { return Math.round(FIRM_IND[s.ind].unitCost * this.h.ctx().cpi * (s.cty ? 1.2 : 1)); }
   buildUnit(f: Firm, s: Segment, quiet = false): Res {
     const d = FIRM_IND[s.ind];
     if (convLinked(d.id)) return ng('コンビニの店舗は「店舗一覧・本部」から出店します');
     if (d.id === 'holding') return ng('持株会社は自分では事業を行いません');
-    const cost = Math.round(d.unitCost * this.h.ctx().cpi * (s.cty ? 1.2 : 1));
+    const cost = this.unitCost(s);
     if (f.cash < cost) return ng(`建設費 ${(cost / 1e4).toLocaleString('ja-JP', { maximumFractionDigits: 0 })}万円 が会社の現金を超えています`);
     f.cash -= cost; f.ppe += cost; f.ppeGross += cost; f.today.capex += cost;
     s.building.push({ done: this.day + this.buildDays(d), cost });
