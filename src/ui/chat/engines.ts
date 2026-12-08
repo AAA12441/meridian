@@ -11,6 +11,7 @@ import type { ChatAction, ChatBlock, ChatReply, ChatReq } from '../../engine/adv
 import { TOOL_DEFS, callTool, resolveStock } from '../../engine/advisor/tools';
 import { game } from '../store';
 import { ALL_ITEMS } from '../nav';
+import { MCP_BETA, MCP_RULES, buildMcp } from './mcp';
 
 export type EngineId = 'builtin' | 'local' | 'external';
 export interface EngineOut extends ChatReply { engine: EngineId; fell?: string }
@@ -100,7 +101,12 @@ async function external(req: ChatReq, cfg: ChatSettings, history: Turn[], signal
   const client = new AnthropicSdk({ apiKey: key || 'unused', ...(base ? { baseURL: base } : {}), dangerouslyAllowBrowser: true, maxRetries: 2, timeout: 120_000 });
   const level = req.level === 'beginner' ? '初心者向けに、用語を言い換えて説明する。' : req.level === 'expert' ? '経験者向けに、指標を省かずに答える。' : '';
   const detail = req.detail === 'short' ? '回答は3〜4文に収める。' : req.detail === 'long' ? '根拠を省かずに詳しく答える。' : '回答は要点を先に、全体で10文程度まで。';
-  const tools = TOOL_DEFS.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema })) as Anthropic.Beta.BetaTool[];
+  const mcp = buildMcp(cfg);
+  const tools = [
+    ...TOOL_DEFS.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema })),
+    ...(mcp?.toolsets ?? []),
+  ] as Anthropic.Beta.BetaToolUnion[];
+  const mcpUsed: string[] = [];
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
   for (const h of history) messages.push({ role: h.role === 'user' ? 'user' : 'assistant', content: h.text.slice(0, 600) });
   messages.push({ role: 'user', content: req.text });
@@ -112,14 +118,16 @@ async function external(req: ChatReq, cfg: ChatSettings, history: Turn[], signal
     onStatus(i === 0 ? '外部AIに問い合わせています' : '外部AIが回答をまとめています');
     const res = await client.beta.messages.create({
       model: cfg.extModel || DEFAULT_EXT_MODEL, max_tokens: 16000,
-      system: [{ type: 'text', text: `${RULES}\n${level}${detail}`, cache_control: { type: 'ephemeral' } }],
+      system: [{ type: 'text', text: `${RULES}${mcp ? MCP_RULES : ''}\n${level}${detail}`, cache_control: { type: 'ephemeral' } }],
       output_config: { effort: 'medium' },
       // 安全上の理由で回答を止められたとき、別のモデルで答え直す（APIの標準の仕組み）
-      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      betas: ['server-side-fallback-2026-07-01', ...(mcp ? [MCP_BETA] : [])], fallbacks: 'default',
+      ...(mcp ? { mcp_servers: mcp.servers } : {}),
       tools, messages,
     }, { signal });
     if (res.stop_reason === 'refusal') return { ...builtin(req), engine: 'builtin', fell: '外部AIがこの質問への回答を控えたため、内蔵型で答えました。' };
     text = res.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text').map((b) => b.text).join('\n').trim() || text;
+    for (const b of res.content) if (b.type === 'mcp_tool_use') { const u = `${mcp?.label[b.server_name] ?? b.server_name}の「${b.name}」`; if (!mcpUsed.includes(u)) mcpUsed.push(u); }
     if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
     const uses = res.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
     if (res.stop_reason !== 'tool_use' || !uses.length) break;
@@ -137,12 +145,13 @@ async function external(req: ChatReq, cfg: ChatSettings, history: Turn[], signal
     messages.push({ role: 'user', content: results });
   }
   if (!text) throw new Error('外部AIから回答が返りませんでした');
-  return { blocks: [...textToBlocks(text), { t: 'note', text: '外部AIの回答です。ゲーム内のデータを参照していますが、内容に誤りが含まれることがあります。' }], actions, chips: [], topic: 'ext', mem: { ...(req.mem ?? { turns: 0 }), route: req.route, turns: (req.mem?.turns ?? 0) + 1 }, engine: 'external' };
+  return { blocks: [...textToBlocks(text), ...(mcpUsed.length ? [{ t: 'note' as const, text: `MCPサーバーの道具を使いました：${mcpUsed.slice(0, 6).join('、')}。外部のサービスの情報で、ゲーム内のデータではありません。` }] : []), { t: 'note', text: '外部AIの回答です。ゲーム内のデータを参照していますが、内容に誤りが含まれることがあります。' }], actions, chips: [], topic: 'ext', mem: { ...(req.mem ?? { turns: 0 }), route: req.route, turns: (req.mem?.turns ?? 0) + 1 }, engine: 'external' };
 }
 async function extError(e: unknown): Promise<string> {
   const { default: A } = await import('@anthropic-ai/sdk');
   if (e instanceof A.AuthenticationError) return 'APIキーが正しくありません';
   if (e instanceof A.PermissionDeniedError) return 'このAPIキーでは利用できません';
+  if (e instanceof A.BadRequestError && /mcp/i.test(e.message)) return 'MCPサーバーに接続できませんでした（URL・認証トークン・サーバーの状態を確かめてください）';
   if (e instanceof A.NotFoundError) return '指定したモデルまたは接続先が見つかりません';
   if (e instanceof A.RateLimitError) return '利用の上限に達しました。しばらくしてからもう一度お試しください';
   if (e instanceof A.APIConnectionError) return '通信できませんでした（オフライン、または接続先に届きません）';

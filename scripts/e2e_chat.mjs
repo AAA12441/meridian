@@ -176,6 +176,25 @@ for (const [W, H] of [[390, 844], [1280, 900]]) {
   tx = await lastAi().innerText();
   check(`${t} キーがない外部AIは内蔵型に切り替えて答える（外部へ通信しない）`, tx.includes('内蔵型で答えました') && tx.includes('株価') && reqs.length === 0, reqs.join(','));
   await pg.locator('.ac-handle').click(); await pg.waitForTimeout(320);
+  // v26.3 MCPサーバー：外部AIの設定の中に出る。オンにするときに許可を確かめる。https だけ。トークンは設定に入らない
+  check(`${t} MCPサーバーの設定が出る`, (await pg.locator('[data-mcp]').count()) === 1);
+  const mcpBox = pg.locator('[data-mcp]');
+  await mcpBox.locator('.row', { hasText: 'MCPサーバーを使う' }).locator('input').click({ force: true }); await pg.waitForTimeout(250);
+  check(`${t} MCPをオンにすると許可を確かめる`, (await pg.locator('.modal').innerText()).includes('MCPサーバーを使いますか'));
+  await pg.locator('[data-mcp-ok]').click(); await pg.waitForTimeout(250);
+  await mcpBox.locator('[data-mcp-url]').fill('http://example.com/mcp'); await pg.waitForTimeout(150);
+  check(`${t} http のURLは登録できない`, (await mcpBox.locator('[data-mcp-err]').count()) === 1 && await mcpBox.locator('[data-mcp-add]').isDisabled());
+  await mcpBox.locator('input[aria-label="MCPサーバーの名前"]').fill('ニュース検索');
+  await mcpBox.locator('[data-mcp-url]').fill('https://mcp.example.com/mcp');
+  await mcpBox.locator('input[aria-label="認証トークン"]').fill('secret-token-123');
+  await mcpBox.locator('[data-mcp-add]').click(); await pg.waitForTimeout(250);
+  const st = await pg.evaluate(() => localStorage.getItem('kabu-casino:settings') || '');
+  check(`${t} MCPサーバーを登録できる`, (await mcpBox.locator('[data-mcp-item]').count()) === 1 && JSON.parse(st).chat?.mcpOk === true);
+  check(`${t} 認証トークンは設定・セーブに入らない`, !st.includes('secret-token-123') && !(await pg.evaluate(() => Object.keys(localStorage).filter((k) => !k.startsWith('meridian.chat.mcpTok')).some((k) => (localStorage.getItem(k) || '').includes('secret-token-123')))));
+  check(`${t} MCPの設定が横にはみ出さない`, await noOverflow());
+  if (SHOTS) { await mcpBox.scrollIntoViewIfNeeded(); await pg.screenshot({ path: `${SHOTS}/chat_mcp_${W}.png` }); }
+  await mcpBox.locator('[data-mcp-del]').click(); await pg.waitForTimeout(200);
+  check(`${t} MCPサーバーを削除できる（トークンも消える）`, (await mcpBox.locator('[data-mcp-item]').count()) === 0 && !(await pg.evaluate(() => (localStorage.getItem('meridian.chat.mcpTok') || '').includes('secret'))));
   // アドバイザーをオフ
   await pg.locator('#chat-settings .set-row', { hasText: 'AIアドバイザーを使う' }).locator('input').click({ force: true }); await pg.waitForTimeout(250);
   check(`${t} アドバイザーをオフにするとハンドルもパネルも出ない`, (await pg.locator('.ac-handle').count()) === 0 && (await pg.locator('.ac-panel').count()) === 0);
