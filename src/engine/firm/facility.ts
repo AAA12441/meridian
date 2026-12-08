@@ -343,6 +343,7 @@ export function facQuote(sim: FirmSim, f: Firm, s: Segment, o: QuoteOpts): Quote
     { name: '物価（インフレ）', value: `${pc(ix.cpi)}`, delta: dOf({ cpi: 1 }), note: `開始時からの物価の上昇。いまの物価上昇率は年${ix.infl.toFixed(1)}%` },
     { name: '規模', value: `${SIZE_K.cost[size]}倍`, delta: dOf({ size: 1 }), note: `中規模を1とした費用。能力は${SIZE_K.cap[size]}倍（大きいほど能力あたりは安い）` },
     { name: '技術水準', value: tech ? '最新鋭' : '標準', delta: dOf({ tech: 1 }), note: tech ? `設備費が${pc(TECH_K.eq - 1)}高いが、能力・効果が上がり寿命が延びる` : '標準的な設備' },
+    { name: '金利（借入で賄う場合）', value: `年${borrow.rate.toFixed(2)}%`, delta: Math.round(borrow.buildInterest), note: `全額を借りたときの建設期間中の利息の目安（政策金利 ${ctx.rate.toFixed(2)}%）。初期投資の合計には含めない。完成後は年 約${man(borrow.interestYr)}` },
   ];
 
   // ---- リスク
