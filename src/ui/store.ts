@@ -422,4 +422,4 @@ export const nextRank = () => RANKS[game.s.rankIndex + 1];
 export { saveTimer, hasCloud };
 
 // 動作確認用（URLに ?debug を付けた時のみ）
-if (typeof location !== 'undefined' && location.search.includes('debug')) { Object.defineProperty(window, '__game', { get: () => game }); Object.defineProperty(window, '__rev', { get: () => rev.value }); Object.defineProperty(window, '__ready', { get: () => ready.value }); }
+if (typeof location !== 'undefined' && location.search.includes('debug')) { Object.defineProperty(window, '__game', { get: () => game }); Object.defineProperty(window, '__rev', { get: () => rev.value }); Object.defineProperty(window, '__ready', { get: () => ready.value }); Object.defineProperty(window, '__toast', { value: toast }); }

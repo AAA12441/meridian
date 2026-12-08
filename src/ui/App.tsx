@@ -278,15 +278,52 @@ function Toasts() {
           : (t.sub || go) && <div class="toast-foot">{t.sub && <span class="s">{t.sub}</span>}{go}</div>;
         const body = <><div class="toast-t">{t.level === 'urgent' && <span class="toast-lv">緊急</span>}{t.mine && <span class="toast-mine">保有銘柄</span>}{t.text}</div>{foot}</>;
         // 銘柄に関係する通知はタップでその銘柄の詳細へ
-        return t.go ? (
-          <a class={cls('toast toast-link', t.tone, t.mine && 'mine', t.level && `lv-${t.level}`)} key={t.id} href={hrefOf(t.go)} aria-label={`${t.text}（${t.goLabel}）`}
-            onClick={(e) => { e.preventDefault(); dismissToast(t.id); navigate(t.go!); }}>
-            {body}
-          </a>
-        ) : <div class={cls('toast', t.tone, t.mine && 'mine', t.level && `lv-${t.level}`)} key={t.id}>{body}</div>;
+        return <SwipeToast key={t.id} t={t} body={body} />;
       })}
     </div>
   );
+}
+
+/** 通知を左にスライドすると消す（v26.3）。少し動かしただけなら元に戻し、タップとして扱う */
+const SWIPE_OUT = 64;
+function SwipeToast({ t, body }: { t: (typeof toasts.value)[number]; body: preact.ComponentChildren }) {
+  const ref = useRef<HTMLElement>(null);
+  const st = useRef<{ x: number; y: number; dx: number; on: boolean; moved: boolean; id: number } | null>(null);
+  const moved = useRef(false);
+  const set = (dx: number, anim: boolean) => {
+    const el = ref.current; if (!el) return;
+    el.style.transition = anim ? 'transform 0.18s ease-out, opacity 0.18s ease-out' : 'none';
+    el.style.transform = dx ? `translateX(${dx}px)` : '';
+    el.style.opacity = dx < 0 ? String(Math.max(0.2, 1 + dx / 260)) : '';
+  };
+  const down = (e: PointerEvent) => { if (e.button && e.button !== 0) return; st.current = { x: e.clientX, y: e.clientY, dx: 0, on: false, moved: false, id: e.pointerId }; moved.current = false; };
+  const move = (e: PointerEvent) => {
+    const s = st.current; if (!s || s.id !== e.pointerId) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (!s.on) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx)) { st.current = null; return; } // 縦の動きはスクロールに任せる
+      s.on = true; moved.current = true;
+      try { ref.current?.setPointerCapture(e.pointerId); } catch { /* noop */ }
+    }
+    s.dx = dx < 0 ? dx : dx / 4; // 右へはほとんど動かない
+    set(s.dx, false);
+  };
+  const up = (e: PointerEvent) => {
+    const s = st.current; st.current = null; if (!s || s.id !== e.pointerId || !s.on) return;
+    if (s.dx <= -SWIPE_OUT) { set(-(ref.current?.offsetWidth ?? 400) - 40, true); setTimeout(() => dismissToast(t.id), 170); }
+    else set(0, true);
+  };
+  const cancel = () => { if (st.current?.on) set(0, true); st.current = null; };
+  const common = { ref: ref as never, onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: cancel, 'data-swipe': '' };
+  const klass = cls('toast toast-swipe', t.go && 'toast-link', t.tone, t.mine && 'mine', t.level && `lv-${t.level}`);
+  // 銘柄に関係する通知はタップでその銘柄の詳細へ（スライドした直後のタップは無視）
+  return t.go ? (
+    <a class={klass} {...common} href={hrefOf(t.go)} aria-label={`${t.text}（${t.goLabel}）。左にスライドで消す`} draggable={false}
+      onClick={(e) => { e.preventDefault(); if (moved.current) { moved.current = false; return; } dismissToast(t.id); navigate(t.go!); }}>
+      {body}
+    </a>
+  ) : <div class={klass} {...common}>{body}</div>;
 }
 
 function RankUp() {

@@ -997,6 +997,8 @@ html, body { overscroll-behavior-y: none; }
 /* 通知の入れ物は透明な領域なので、タップを下の画面へ通す（通知そのものは押せる） */
 .toasts { pointer-events: none; }
 .toasts > * { pointer-events: auto; }
+/* v26.3 左にスライドして消す（縦のスクロールはそのまま） */
+.toast-swipe { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; will-change: transform; }
 
 /* スマホのメニュー：iPhoneでも中だけがスクロールし、下部タブの「メニュー」でいつでも閉じられるようにする */
 @media (max-width: 900px) {
