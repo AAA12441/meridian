@@ -4,7 +4,7 @@ import { MessagesSquare } from 'lucide-preact';
 import { NOTICE_KINDS } from '../../engine/advisor/defs';
 import { Modal, Toggle } from '../components/common';
 import { game, hrefOf, rev, toast } from '../store';
-import { DEFAULT_EXT_MODEL, ENGINE_NAME, EXT_MODELS, LOCAL_SIZE, getApiKey, loadLocal, localState, setApiKey, unloadLocal, webgpuOk, type EngineId } from './engines';
+import { DEFAULT_EXT_MODEL, ENGINE_NAME, EXT_MODELS, LOCAL_SIZE, NO_GPU_MSG, getApiKey, loadLocal, localState, setApiKey, unloadLocal, webgpuOk, type EngineId } from './engines';
 import { chatCfg, clearChat, msgs, setChatCfg } from './store';
 
 function Row({ title, desc, children }: { title: string; desc?: string; children: any }) {
@@ -75,6 +75,7 @@ export function ChatSettingsSection() {
                 </ul>
                 <div class="row wrap" style={{ gap: 8 }}>
                   <button class="btn sm" disabled={!webgpuOk() || localState.v === 'loading' || localState.v === 'ready'} onClick={() => { void loadLocal().catch(() => undefined); }}>いま読み込む</button>
+                  {localState.v === 'error' && localState.msg === NO_GPU_MSG && <button class="btn sm" data-reload-page onClick={() => location.reload()}>ページを再読み込み（セーブは保たれます）</button>}
                   <button class="btn sm ghost" onClick={() => { unloadLocal(); setChatCfg({ engine: 'builtin', localOk: false }); }}>使うのをやめる</button>
                 </div>
               </div>

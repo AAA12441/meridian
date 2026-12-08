@@ -49,4 +49,16 @@ describe('ブラウザ内AIの読み込み直し', async () => {
     expect(out.engine).toBe('builtin');
     expect(out.fell).toContain('bad request');
   });
+
+  it('読み込み直しでGPUが見つからないときは、日本語で再読み込みを案内する', async () => {
+    let made = 0;
+    E.setLocalFactoryForTest(async () => { made++; if (made > 1) throw new Error('Unable to find a compatible GPU. This issue might be because your computer doesn\'t have a GPU'); return { eng: mk(9).eng as never, id: 'fake' }; });
+    const out = await E.runEngine(req, cfg, [], new AbortController().signal, () => undefined);
+    expect(made).toBe(2);
+    expect(out.engine).toBe('builtin');
+    expect(out.fell).toContain('再読み込み');
+    expect(out.fell).not.toContain('Unable');
+    expect(E.localState.v).toBe('error');
+    expect(E.localState.msg).toBe(E.NO_GPU_MSG);
+  });
 });

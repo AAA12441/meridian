@@ -182,8 +182,18 @@ export function loadLocal(onStatus?: (s: string) => void): Promise<LocalEngine> 
     const { eng, id } = await createLocal((s) => { setLocal('loading', s); onStatus?.(s); });
     localEngine = eng; setLocal('ready', id);
     return eng;
-  })().catch((e) => { localLoading = null; setLocal('error', (e as Error)?.message || '読み込みに失敗しました'); throw e; });
+  })().catch((e) => { localLoading = null; setLocal('error', localErrMsg(e)); throw e; });
   return localLoading;
+}
+/** GPU が見つからない（iPhone では、一度モデルが回収された後、ページを読み込み直すまでGPUを使えないことがある） */
+export const isNoGpu = (e: unknown) => /compatible GPU|requestAdapter|no adapter|adapter.*null|WebGPU is not/i.test(String((e as Error)?.message ?? e));
+export const NO_GPU_MSG = 'いまはこの端末のGPUを使えません。ページを再読み込みすると使えることがあります（iPhone・iPad では、モデルがメモリから外れた後に起きやすい）';
+/** ブラウザ内AIのエラーを画面に出す文にする（英語の長い文をそのまま出さない） */
+export function localErrMsg(e: unknown): string {
+  if (isNoGpu(e)) return NO_GPU_MSG;
+  if (isLostEngine(e)) return '端末のメモリが足りず、モデルを保てませんでした。ほかのアプリやタブを閉じてから「いま読み込む」を押してください';
+  const m = String((e as Error)?.message ?? e ?? '');
+  return m && m.length <= 80 && !/[A-Za-z]{4,}.*[A-Za-z]{4,}.*[A-Za-z]{4,}/.test(m) ? m : '読み込みに失敗しました';
 }
 /** GPU のメモリが端末に回収された（アプリを裏に回した・メモリ不足など）ときのエラーか。iPhone の Safari で起きやすい */
 export const isLostEngine = (e: unknown) => /disposed|device (was )?lost|devicelost|destroyed|GPUDevice|instance reference|out of memory|memory/i.test(String((e as Error)?.message ?? e));
@@ -220,7 +230,7 @@ async function local(req: ChatReq, history: Turn[], signal: AbortSignal, onStatu
       if (signal.aborted) throw stopped();
       onStatus('ブラウザ内AIが文章を作っています');
       try { r = await ask(); }
-      catch (e2) { if (isLostEngine(e2)) dropLocal('端末のメモリが足りず、モデルを保てませんでした。ほかのアプリやタブを閉じてから「いま読み込む」を押してください'); throw e2; }
+      catch (e2) { if (isLostEngine(e2)) dropLocal(localErrMsg(e2)); throw e2; }
     }
     if (signal.aborted) throw stopped();
     const text = (r.choices[0]?.message.content ?? '').trim();
@@ -251,7 +261,7 @@ export async function runEngine(req: ChatReq, cfg: ChatSettings, history: Turn[]
     try { return await local(req, history, signal, onStatus); }
     catch (e) {
       if (signal.aborted || (e as Error)?.name === 'AbortError') throw stopped();
-      return { ...builtin(req), engine: 'builtin', fell: isLostEngine(e) ? '端末のメモリが足りず、ブラウザ内AIを使えませんでした（ほかのアプリやタブを閉じると使えることがあります）。内蔵型で答えました。' : `ブラウザ内AIを利用できませんでした（${(e as Error)?.message || '読み込みに失敗'}）。内蔵型で答えました。` };
+      return { ...builtin(req), engine: 'builtin', fell: isNoGpu(e) ? `ブラウザ内AIを使えませんでした。${NO_GPU_MSG}。内蔵型で答えました。` : isLostEngine(e) ? '端末のメモリが足りず、ブラウザ内AIを使えませんでした（ほかのアプリやタブを閉じると使えることがあります）。内蔵型で答えました。' : `ブラウザ内AIを利用できませんでした（${localErrMsg(e)}）。内蔵型で答えました。` };
     }
   }
   return { ...builtin(req), engine: 'builtin' };
