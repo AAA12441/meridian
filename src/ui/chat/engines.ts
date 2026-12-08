@@ -161,6 +161,17 @@ export const localState: { v: LocalState; msg: string; listeners: Set<() => void
 const setLocal = (v: LocalState, msg = '') => { localState.v = v; localState.msg = msg; localState.listeners.forEach((f) => f()); };
 export const webgpuOk = () => typeof navigator !== 'undefined' && 'gpu' in navigator;
 
+/** WebLLM でモデルを作る（試験では差し替える） */
+let createLocal = async (status: (s: string) => void): Promise<{ eng: LocalEngine; id: string }> => {
+  const mod = await import(/* @vite-ignore */ LOCAL_URL);
+  const list: { model_id: string }[] = mod.prebuiltAppConfig?.model_list ?? [];
+  const id = LOCAL_MODELS.find((m) => list.some((x) => x.model_id === m)) ?? list.find((x) => /(1B|1\.5B|0\.5B).*Instruct/i.test(x.model_id))?.model_id;
+  if (!id) throw new Error('使えるモデルが見つかりません');
+  const eng: LocalEngine = await mod.CreateMLCEngine(id, { initProgressCallback: (p: { progress?: number }) => status(`モデルを読み込み中 ${Math.round((p.progress ?? 0) * 100)}%`) });
+  return { eng, id };
+};
+/** 試験用：モデルの作り方を差し替える */
+export function setLocalFactoryForTest(f: typeof createLocal) { createLocal = f; localEngine = null; localLoading = null; }
 /** モデルを読み込む（初回はダウンロード）。プレイヤーが許可したときだけ呼ぶ */
 export function loadLocal(onStatus?: (s: string) => void): Promise<LocalEngine> {
   if (localEngine) return Promise.resolve(localEngine);
@@ -168,36 +179,49 @@ export function loadLocal(onStatus?: (s: string) => void): Promise<LocalEngine> 
   if (!webgpuOk()) { setLocal('unsupported', 'このブラウザは WebGPU に対応していません'); return Promise.reject(new Error('このブラウザは WebGPU に対応していません')); }
   setLocal('loading', '準備中');
   localLoading = (async () => {
-    const mod = await import(/* @vite-ignore */ LOCAL_URL);
-    const list: { model_id: string }[] = mod.prebuiltAppConfig?.model_list ?? [];
-    const id = LOCAL_MODELS.find((m) => list.some((x) => x.model_id === m)) ?? list.find((x) => /(1B|1\.5B|0\.5B).*Instruct/i.test(x.model_id))?.model_id;
-    if (!id) throw new Error('使えるモデルが見つかりません');
-    const eng: LocalEngine = await mod.CreateMLCEngine(id, { initProgressCallback: (p: { progress?: number }) => { const s = `モデルを読み込み中 ${Math.round((p.progress ?? 0) * 100)}%`; setLocal('loading', s); onStatus?.(s); } });
+    const { eng, id } = await createLocal((s) => { setLocal('loading', s); onStatus?.(s); });
     localEngine = eng; setLocal('ready', id);
     return eng;
   })().catch((e) => { localLoading = null; setLocal('error', (e as Error)?.message || '読み込みに失敗しました'); throw e; });
   return localLoading;
 }
+/** GPU のメモリが端末に回収された（アプリを裏に回した・メモリ不足など）ときのエラーか。iPhone の Safari で起きやすい */
+export const isLostEngine = (e: unknown) => /disposed|device (was )?lost|devicelost|destroyed|GPUDevice|instance reference|out of memory|memory/i.test(String((e as Error)?.message ?? e));
+/** 使えなくなったエンジンを手放す（次に使うときに読み込み直す。モデルのファイルは端末に残っているので再ダウンロードはしない） */
+export function dropLocal(msg = '') { const e = localEngine; localEngine = null; localLoading = null; if (e) void Promise.resolve().then(() => e.unload()).catch(() => undefined); setLocal(msg ? 'error' : 'idle', msg); }
 /** モデルをメモリから外す（エンジンを切り替えたとき） */
 export function unloadLocal() { const e = localEngine; localEngine = null; localLoading = null; if (e) void e.unload().catch(() => undefined); if (localState.v !== 'unsupported') setLocal('idle'); }
 
 async function local(req: ChatReq, history: Turn[], signal: AbortSignal, onStatus: (s: string) => void): Promise<EngineOut> {
   // 事実は内蔵型が集める。ブラウザ内AIは、その資料の範囲で文章を作るだけ（小さなモデルに数字を作らせない）
   const base = builtin(req);
-  const eng = await loadLocal(onStatus);
+  let eng = await loadLocal(onStatus);
   if (signal.aborted) throw stopped();
   onStatus('ブラウザ内AIが文章を作っています');
   const facts = blocksToText(base.blocks, 1800);
   const sys = base.unknown
     ? 'あなたは経済・金融・経営の一般的な質問に答える日本語のアシスタントです。3〜5文で、分かりやすく答えてください。分からないことは「分かりません」と答え、作り話をしないでください。現実の投資を勧めないでください。'
     : 'あなたは経済ゲームのアドバイザーです。下の「資料」に書かれていることだけを使って、質問に日本語で3〜5文で答えてください。資料にない数字・銘柄・出来事を足してはいけません。将来を断定せず、利益を保証しないでください。';
-  const onAbort = () => eng.interruptGenerate();
+  const onAbort = () => { try { eng.interruptGenerate(); } catch { /* 手放したエンジン */ } };
   signal.addEventListener('abort', onAbort);
+  const ask = () => eng.chat.completions.create({
+    messages: [{ role: 'system', content: sys }, ...history.slice(-2).map((h) => ({ role: h.role === 'user' ? 'user' : 'assistant', content: h.text.slice(0, 200) })), { role: 'user', content: base.unknown ? req.text : `資料：\n${facts}\n\n質問：${req.text}` }],
+    temperature: 0.3, max_tokens: 400,
+  });
   try {
-    const r = await eng.chat.completions.create({
-      messages: [{ role: 'system', content: sys }, ...history.slice(-2).map((h) => ({ role: h.role === 'user' ? 'user' : 'assistant', content: h.text.slice(0, 200) })), { role: 'user', content: base.unknown ? req.text : `資料：\n${facts}\n\n質問：${req.text}` }],
-      temperature: 0.3, max_tokens: 400,
-    });
+    let r: Awaited<ReturnType<typeof ask>>;
+    try { r = await ask(); }
+    catch (e) {
+      // 端末がGPUのメモリを回収してモデルが使えなくなった：1回だけ読み込み直して答え直す
+      if (signal.aborted || !isLostEngine(e)) throw e;
+      dropLocal();
+      onStatus('ブラウザ内AIを読み込み直しています');
+      eng = await loadLocal(onStatus);
+      if (signal.aborted) throw stopped();
+      onStatus('ブラウザ内AIが文章を作っています');
+      try { r = await ask(); }
+      catch (e2) { if (isLostEngine(e2)) dropLocal('端末のメモリが足りず、モデルを保てませんでした。ほかのアプリやタブを閉じてから「いま読み込む」を押してください'); throw e2; }
+    }
     if (signal.aborted) throw stopped();
     const text = (r.choices[0]?.message.content ?? '').trim();
     if (!text) return { ...base, engine: 'builtin', fell: 'ブラウザ内AIから回答が返らなかったため、内蔵型で答えました。' };
@@ -227,7 +251,7 @@ export async function runEngine(req: ChatReq, cfg: ChatSettings, history: Turn[]
     try { return await local(req, history, signal, onStatus); }
     catch (e) {
       if (signal.aborted || (e as Error)?.name === 'AbortError') throw stopped();
-      return { ...builtin(req), engine: 'builtin', fell: `ブラウザ内AIを利用できませんでした（${(e as Error)?.message || '読み込みに失敗'}）。内蔵型で答えました。` };
+      return { ...builtin(req), engine: 'builtin', fell: isLostEngine(e) ? '端末のメモリが足りず、ブラウザ内AIを使えませんでした（ほかのアプリやタブを閉じると使えることがあります）。内蔵型で答えました。' : `ブラウザ内AIを利用できませんでした（${(e as Error)?.message || '読み込みに失敗'}）。内蔵型で答えました。` };
     }
   }
   return { ...builtin(req), engine: 'builtin' };

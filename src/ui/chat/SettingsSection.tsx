@@ -70,6 +70,7 @@ export function ChatSettingsSection() {
                 <ul>
                   <li>ダウンロード：{LOCAL_SIZE}。Wi‑Fi での利用を勧めます</li>
                   <li>WebGPU に対応したブラウザが必要です：{webgpuOk() ? 'この端末は対応しています' : 'この端末・ブラウザは対応していません（内蔵型で答えます）'}</li>
+                  <li>iPhone・iPad はメモリが少ないため、アプリを切り替えたりしばらく使わなかったりすると、モデルがメモリから外れることがあります。そのときは次の質問で自動で読み込み直します（ダウンロードはしません）</li>
                   <li>状態：{localState.v === 'ready' ? `読み込み済み（${localState.msg}）` : localState.v === 'loading' ? localState.msg : localState.v === 'error' ? `読み込めませんでした（${localState.msg}）。内蔵型で答えます` : localState.v === 'unsupported' ? localState.msg : 'まだ読み込んでいません（最初の質問のときに読み込みます）'}</li>
                 </ul>
                 <div class="row wrap" style={{ gap: 8 }}>
