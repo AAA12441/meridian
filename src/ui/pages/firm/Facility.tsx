@@ -94,7 +94,7 @@ function FacCard({ f, s, r }: { f: Firm; s: Segment; r: FacRow }) {
           const q = renoQuote(sim, f, x);
           return <button class="btn sm" disabled={dis(f) || f.cash < q.cost} onClick={() => ask(`${r.name}を改修しますか？\n費用 ${yo(q.cost)}・工期 約${q.days}日（工事中は能力が6割）。\n設備の状態が ${Math.round(x.cond)} → 100 に戻り、維持費が下がります。`, () => act(() => renovateFacility(sim, f, s, x.id), '改修を始めました'))}><Wrench />改修 {yo(q.cost)}</button>;
         })()}
-        {x.st === 'run' && !x.up && x.reno === undefined && <button class="btn sm" disabled={dis(f)} onClick={() => ask(`${r.name}を休止（閉鎖）しますか？\n維持費は15%に減り、従業員は不要になります。設備の帳簿価額の半分（${yo(x.eqBook * 0.5)}）を減損として特別損失にします（現金は減りません）。\n再開には ${yo(reopenCost(x))} かかります。`, () => act(() => idleFacility(sim, f, s, x.id), '施設を閉鎖（休止）しました'))}><Pause />閉鎖（休止）</button>}
+        {x.st === 'run' && !x.up && x.reno === undefined && <button class="btn sm" disabled={dis(f)} onClick={() => ask(`${r.name}を休止（閉鎖）しますか？\n維持費は15%に減り、従業員は不要になります。設備の帳簿価額の半分（${yo(x.eqBook * 0.5)}）を減損として特別損失にします（現金は減りません）。\n再開には ${yo(reopenCost(x))} かかります。`, () => act(() => idleFacility(sim, f, s, x.id), '施設を休止しました'))}><Pause />休止</button>}
         {x.st === 'idle' && <button class="btn sm" disabled={dis(f) || f.cash < reopenCost(x)} onClick={() => ask(`${r.name}の稼働を再開しますか？費用 ${yo(reopenCost(x))}。`, () => act(() => reopenFacility(sim, f, s, x.id), '稼働を再開しました'))}><Play />再開 {yo(reopenCost(x))}</button>}
         {(() => {
           const sp = salePrice(sim, f, x);
@@ -233,7 +233,7 @@ function QuoteView({ q, f }: { q: Quote; f: Firm }) {
       {q.risk.reasons.length > 0 && <ul class="small fac-reasons">{q.risk.reasons.map((r) => <li>{r}</li>)}</ul>}
       <p class="small sub">{q.shortfall.text}</p>
       <details class="fac-more">
-        <summary>建設費が変わる要因（世界経済・地域・規模・技術・金利）</summary>
+        <summary>建設費が変わる要因（世界経済・地域・規模・技術）</summary>
         <table class="fac-tbl"><thead><tr><th>要因</th><th>いま</th><th>費用への影響</th></tr></thead>
           <tbody>{q.factors.map((x) => <tr><th>{x.name}<small class="sub">{x.note}</small></th><td class="num">{x.value}</td><td class={cls('num', x.delta > 0 ? 'down' : x.delta < 0 ? 'up' : '')}>{yo(x.delta, true)}</td></tr>)}</tbody>
         </table>
