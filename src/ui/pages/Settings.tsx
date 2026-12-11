@@ -67,8 +67,11 @@ export function SettingsPage() {
         <section class="panel span-12">
           <div class="panel-head"><h2><SlidersHorizontal />表示と通知</h2></div>
           <div class="panel-body">
-            <Row title="画面のテーマ" desc="ライト（基本）・ダーク・端末の設定に合わせる。カジノ・宝くじ・競馬は暗い配色のままです">
-              <div class="seg speed-seg">{([['light', 'ライト'], ['dark', 'ダーク'], ['auto', '端末に合わせる']] as const).map(([k, l]) => <button class={(s.theme ?? 'light') === k ? 'on' : ''} aria-pressed={(s.theme ?? 'light') === k} onClick={() => setSettings({ theme: k })}>{l}</button>)}</div>
+            <Row title="画面のデザイン" desc="クラシック（従来の画面）と、紺と金のプレミアム（新しい画面）を切り替えます。ゲームの進行・セーブデータは変わりません">
+              <div class="seg speed-seg">{([['classic', 'クラシック'], ['premium', 'プレミアム（新）']] as const).map(([k, l]) => <button class={(s.ui ?? 'classic') === k ? 'on' : ''} aria-pressed={(s.ui ?? 'classic') === k} onClick={() => setSettings({ ui: k })}>{l}</button>)}</div>
+            </Row>
+            <Row title="画面のテーマ" desc={s.ui === 'premium' ? 'プレミアムのデザインは暗い配色だけです。ライト・ダークを選ぶにはクラシックに切り替えてください' : 'ライト（基本）・ダーク・端末の設定に合わせる。カジノ・宝くじ・競馬は暗い配色のままです'}>
+              <div class="seg speed-seg">{([['light', 'ライト'], ['dark', 'ダーク'], ['auto', '端末に合わせる']] as const).map(([k, l]) => <button class={(s.theme ?? 'light') === k ? 'on' : ''} aria-pressed={(s.theme ?? 'light') === k} disabled={s.ui === 'premium'} onClick={() => setSettings({ theme: k })}>{l}</button>)}</div>
             </Row>
             <Row title="画面に出す通知" desc="出さない通知も「通知」の一覧に残ります">
               <div class="seg speed-seg">{([['urgent', '緊急だけ'], ['important', '重要以上'], ['all', 'すべて']] as const).map(([k, l]) => <button class={(s.popups ?? 'important') === k ? 'on' : ''} aria-pressed={(s.popups ?? 'important') === k} onClick={() => setSettings({ popups: k })}>{l}</button>)}</div>

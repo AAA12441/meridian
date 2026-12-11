@@ -2,7 +2,8 @@
 import { convLinked } from '../../../engine/features';
 import { useState } from 'preact/hooks';
 import { Building2, Plus, Rocket, Store, Handshake, Archive, Wallet, AlertTriangle } from 'lucide-preact';
-import { game, rev, navigate, hrefOf } from '../../store';
+import { game, rev, navigate, hrefOf, uiNow } from '../../store';
+import { PmFirmHero } from '../../premium/Pages';
 import { cls, dayLabel } from '../../format';
 import { Empty } from '../../components/common';
 import '../../../styles/firm.css';
@@ -37,6 +38,7 @@ function FirmHome() {
         </div>
         <a class="btn gold lg" href={hrefOf('/firm/new')}><Plus />会社を設立する</a>
       </header>
+      {uiNow.value === 'premium' && <PmFirmHero />}
       <div class="kpis fm-kpis">
         <div class="kpi"><div class="label">自分の会社の株式（非上場分の評価額）</div><div class="value">{yo(sim.assets())}</div></div>
         <div class="kpi"><div class="label">これまでの出資額</div><div class="value">{yo(pers.invested)}</div></div>

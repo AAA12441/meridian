@@ -6,7 +6,8 @@ import { LEVEL_NAME } from '../notify';
 import { metrics } from '../../engine/firm/model';
 import { opProfit } from '../../engine/conv/sim';
 import { Donut, Modal, Toggle } from '../components/common';
-import { setSettings } from '../store';
+import { setSettings, uiNow } from '../store';
+import { PremiumHomeTop } from '../premium/Home';
 import { AdvisorCard } from './advisor';
 import { Activity, AlertTriangle, ArrowRight, Briefcase, CalendarClock, ChevronLeft, ChevronRight, CandlestickChart, Dices, Gauge, Gift, Globe, Landmark, ListChecks, Newspaper, Receipt, Rocket, Sparkles, Store as StoreIcon, TrendingUp, Wallet, Building, Ticket, Flag } from 'lucide-preact';
 import { CYCLES, SECTOR_MAP, START_CASH } from '../../engine/data';
@@ -686,7 +687,7 @@ export function Dashboard() {
         <button class="btn sm ghost" onClick={() => setEdit(true)}><SlidersHorizontal />表示を編集</button>
       </div>
       <div class="grid g-12">
-        <Summary />
+        {uiNow.value === 'premium' ? <PremiumHomeTop /> : <Summary />}
         <Guide />
         {shown.map((c) => <div class={c.wide ? 'span-12' : 'span-6'}>{c.el()}</div>)}
       </div>

@@ -35,6 +35,7 @@ export function MorePage() {
   const key = q.trim();
   const hits = key ? ALL_ITEMS.filter((it) => (it.label + (it.desc ?? '') + it.group).includes(key)) : [];
   const th = settings.value.theme ?? 'light';
+  const ui = settings.value.ui ?? 'classic';
   const secLabel = (id: string) => SECTIONS.find((x) => x.id === id)?.label ?? '';
   return (
     <div class="stack more">
@@ -61,11 +62,14 @@ export function MorePage() {
             <TileGrid label="ほかの分類" items={NAV_GROUPS.filter((g) => g.section !== 'more').map((g) => ({ id: g.id, icon: g.items[0].icon, label: g.label, value: secLabel(g.section), go: g.items[0].path }))} />
           </section>
           <section class="panel">
-            <div class="panel-head"><h2>画面のテーマ</h2><span class="row" style={{ gap: 6 }}><span class="small sub">サウンド</span><MuteButton /></span></div>
+            <div class="panel-head"><h2>画面のデザインとテーマ</h2><span class="row" style={{ gap: 6 }}><span class="small sub">サウンド</span><MuteButton /></span></div>
             <div class="panel-body">
-              <div class="seg more-theme" role="group" aria-label="画面のテーマ">
-                {([['light', 'ライト', Sun], ['dark', 'ダーク', Moon], ['auto', '端末に合わせる', SunMoon]] as const).map(([k, l, I]) => <button class={cls(th === k && 'on')} aria-pressed={th === k} onClick={() => setSettings({ theme: k })}><I />{l}</button>)}
+              <div class="seg more-theme" role="group" aria-label="画面のデザイン" style={{ marginBottom: 8 }}>
+                {([['classic', 'クラシック'], ['premium', 'プレミアム（新）']] as const).map(([k, l]) => <button class={cls(ui === k && 'on')} aria-pressed={ui === k} onClick={() => setSettings({ ui: k })}>{l}</button>)}
               </div>
+              {ui === 'classic' && <div class="seg more-theme" role="group" aria-label="画面のテーマ">
+                {([['light', 'ライト', Sun], ['dark', 'ダーク', Moon], ['auto', '端末に合わせる', SunMoon]] as const).map(([k, l, I]) => <button class={cls(th === k && 'on')} aria-pressed={th === k} onClick={() => setSettings({ theme: k })}><I />{l}</button>)}
+              </div>}
             </div>
           </section>
         </>

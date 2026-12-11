@@ -3,7 +3,8 @@ import { yieldNow } from '../../engine/dividends';
 import { play as playSfx } from '../../audio/sounds';
 import { SECTOR_MAP, SECTORS } from '../../engine/data';
 import { dayChange } from '../../engine/market';
-import { game, hrefOf, navigate, rev, toast } from '../store';
+import { game, hrefOf, navigate, rev, toast, uiNow } from '../store';
+import { PmPortfolioHero } from '../premium/Pages';
 import { Donut, Empty, Logo, SECTOR_COLORS } from '../components/common';
 import { cls, pct, pctPlain, px, qty, shortYen, signedYen, tone, yen } from '../format';
 
@@ -31,6 +32,7 @@ export function Portfolio() {
   return (
     <div class="stack">
       <div class="page-head"><div><h1>ポートフォリオ</h1><p>保有株式 {rows.length}銘柄・未約定の注文 {s.orders.length}件</p></div></div>
+      {uiNow.value === 'premium' && <PmPortfolioHero />}
       <div class="kpis">
         <div class="kpi"><div class="label">株式評価額</div><div class="value">{yen(stock)}</div><div class="delta sub">総資産の{total ? pctPlain(stock / total) : '0%'}</div></div>
         <div class="kpi"><div class="label">含み損益</div><div class={cls('value', tone(unreal))}>{signedYen(unreal)}</div></div>

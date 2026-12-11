@@ -66,7 +66,8 @@ import { ALL_ITEMS, NAV_GROUPS, SECTIONS, activeItem, itemsOf, parentOf, section
 import { MorePage } from './pages/More';
 import { InboxPage } from './pages/Inbox';
 import { HelpPage } from './pages/Help';
-import { backable, homeAlerts, inboxUnread, themeNow } from './store';
+import { backable, homeAlerts, inboxUnread, themeNow, uiNow } from './store';
+import { PremiumHeader, PremiumNav, Crest } from './premium/Chrome';
 
 function BrandMark() {
   return (
@@ -90,7 +91,7 @@ function Sidebar() {
   return (
     <nav class="side" aria-label="メインメニュー">
       <a class="brand" href={hrefOf('/')}>
-        <BrandMark />
+        {uiNow.value === 'premium' ? <Crest size={36} /> : <BrandMark />}
         <div><div class="brand-name">MERIDIAN</div><div class="brand-sub">経済シミュレーション</div></div>
       </a>
       {NAV_GROUPS.map((g) => {
@@ -452,13 +453,13 @@ export function App() {
   const [Dev, setDev] = useState<null | (() => preact.JSX.Element)>(null);
   useEffect(() => { if (import.meta.env.DEV) import('./debug/DevPanel').then((m) => setDev(() => m.DevPanel)); }, []);
   return (
-    <div class="app">
+    <div class={cls('app', uiNow.value === 'premium' && 'pm-app')}>
       <Sidebar />
       <div class="main">
-        <TopBar />
-        <main class={cls('content', darkScene(route.value) && 'scene-dark', (route.value === '/casino' || route.value.startsWith('/casino/')) && 'scene-casino')} id="main" key={themeNow.value}><BackBar /><Page /></main>
+        {uiNow.value === 'premium' ? <PremiumHeader controls={<><MuteButton /><SpeedControl /></>} speed={speedState} /> : <TopBar />}
+        <main class={cls('content', uiNow.value === 'premium' && 'pm-content', darkScene(route.value) && 'scene-dark', (route.value === '/casino' || route.value.startsWith('/casino/')) && 'scene-casino')} id="main" key={themeNow.value}><BackBar /><Page /></main>
       </div>
-      <BottomNav />
+      {uiNow.value === 'premium' ? <PremiumNav sub={<SubNav />} /> : <BottomNav />}
       <Toasts />
       <ChatDock />
       <DecisionHost />
