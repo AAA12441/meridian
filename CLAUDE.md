@@ -34,6 +34,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
   - `ui/actions.ts`：ホームの「対応が必要な事項」（緊急／重要／一般）。`ui/notify.ts`：通知の分類・まとめ・通知一覧
   - `ui/components/Decision.tsx`：判断の画面（中央のポップアップ・結果・判断待ちの帯）。`ui/components/Tiles.tsx`：タイル型メニュー（ロック・件数・並べ替え）。いまは「その他」（`pages/More.tsx`）だけで使う（ホームはタイルにしない）
   - `ui/components/Advice.tsx`：画面ごとのアドバイザーの提案（公開情報だけ。根拠・メリット・リスク・確からしさを必ず出す）
+  - 画面のデザインは2種類（v26.3）：クラシック（従来）とプレミアム（紺と金。`ui/premium/`・`styles/premium.css`・`html[data-ui='premium']`）。切り替えは端末の設定 `settings.ui`（セーブには入らない）
   - 見た目は `docs/DESIGN_SYSTEM.md`。色は CSS 変数だけを使う（ライトが標準、ダークも同じ変数で動く）。カジノ・宝くじ・競馬は `.scene-dark`。金額は `format.ts` の `yen`／`shortYen`／`signedYen`（「¥」を使わない）
 - `tests/`：Vitest。`wx_harness.ts` は世界経済の長期試験用
 

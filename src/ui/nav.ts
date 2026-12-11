@@ -149,3 +149,19 @@ export function titleOf(cur: string): string {
   const it = ALL_ITEMS.find((x) => x.path === activeItem(ALL_ITEMS, cur));
   return it?.label ?? 'ホーム';
 }
+
+// ===== プレミアムのデザイン（v26.3）の下部タブ：ホーム／市場／ポートフォリオ／事業／メニュー =====
+export type PremiumTab = 'home' | 'market' | 'portfolio' | 'biz' | 'menu';
+export const PREMIUM_TABS: { id: PremiumTab; label: string; path: string }[] = [
+  { id: 'home', label: 'ホーム', path: '/' },
+  { id: 'market', label: '市場', path: '/market' },
+  { id: 'portfolio', label: 'ポートフォリオ', path: '/portfolio' },
+  { id: 'biz', label: '事業', path: '/firm' },
+  { id: 'menu', label: 'メニュー', path: '/more' },
+];
+/** 画面がプレミアムの下部タブのどれに属するか（保有資産・取引履歴・配当はポートフォリオ、ほかの投資と世界は市場） */
+export function premiumTabOf(cur: string): PremiumTab {
+  if (under(cur, ['/portfolio', '/history', '/dividend'])) return 'portfolio';
+  const sec = sectionOf(cur);
+  return sec === 'home' ? 'home' : sec === 'invest' || sec === 'world' ? 'market' : sec === 'biz' ? 'biz' : 'menu';
+}

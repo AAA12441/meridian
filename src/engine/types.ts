@@ -231,6 +231,8 @@ export interface Settings {
   favorites: string[];
   /** 画面のテーマ（v15）：light＝明るい（基本）、dark＝暗い、auto＝端末の設定に合わせる */
   theme?: 'light' | 'dark' | 'auto';
+  /** 画面のデザイン（v26.3）：classic＝従来の画面、premium＝紺と金の新しい画面（暗い配色に固定）。セーブデータには入らない端末の設定 */
+  ui?: 'classic' | 'premium';
   /** 画面に出す通知（v15）：all＝すべて、important＝重要以上、urgent＝緊急だけ（ほかは通知の一覧にだけ残る） */
   popups?: 'all' | 'important' | 'urgent';
   /** ホームに出すカードの順番と非表示（v15） */

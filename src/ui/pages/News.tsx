@@ -18,13 +18,13 @@ import { newsImpact } from '../../engine/newsImpact';
 import { EconomyPanel } from './Dashboard';
 import { cls, dayLabel } from '../format';
 
-const KIND: Record<NewsItem['kind'], string> = { macro: '経済', sector: '業界', company: '企業', earnings: '決算', forecast: '予想', indicator: '指標', world: '国際' };
+export const KIND: Record<NewsItem['kind'], string> = { macro: '経済', sector: '業界', company: '企業', earnings: '決算', forecast: '予想', indicator: '指標', world: '国際' };
 export const CAT_NAME: Record<NewsCat, string> = {
   world: '世界経済', policy: '金融政策', stocks: '株式市場', fx: '為替', commodity: '商品市場', earnings: '企業決算', tech: 'テクノロジー',
   realestate: '不動産', retail: '小売', trade: '国際貿易', govt: '国家政策', crisis: '経済危機',
 };
 const TONE_LABEL = { pos: 'プラス', neg: 'マイナス', neu: '中立' } as const;
-const ago = (d: number, today: number) => (today - d <= 0 ? '本日' : `${today - d}日前`);
+export const ago = (d: number, today: number) => (today - d <= 0 ? '本日' : `${today - d}日前`);
 
 /** 指標の「市場予想／結果／差」 */
 function DataLine({ d }: { d: NonNullable<NewsItem['data']> }) {

@@ -232,21 +232,26 @@ export function setSettings(patch: Partial<Settings>) {
   if (patch.speed !== undefined && patch.speed !== prev.speed) startLoop();
   sfx.setVolume(settings.value.muted ? 0 : settings.value.volume);
   applyMotionClass();
-  if (patch.theme !== undefined) applyTheme();
+  if (patch.theme !== undefined || patch.ui !== undefined) applyTheme();
   if (patch.pause !== undefined) refreshDecisions();
 }
 
 /** テーマ（ライト・ダーク・端末に合わせる）を画面に反映する */
 let mqDark: MediaQueryList | null = null;
 export const themeNow = signal<'light' | 'dark'>('light');
+/** 画面のデザイン（v26.3）：premium は紺と金の新しい画面。暗い配色に固定する */
+export const uiNow = signal<'classic' | 'premium'>('classic');
 export function applyTheme() {
-  const pref = settings.value.theme ?? 'light';
+  const ui = settings.value.ui === 'premium' ? 'premium' : 'classic';
+  const pref = ui === 'premium' ? 'dark' : settings.value.theme ?? 'light';
   try { mqDark ??= matchMedia('(prefers-color-scheme: dark)'); } catch { /* 古いブラウザ */ }
   const t = pref === 'auto' ? (mqDark?.matches ? 'dark' : 'light') : pref;
   document.documentElement.dataset.theme = t;
+  document.documentElement.dataset.ui = ui;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', t === 'dark' ? '#080c14' : '#f5f7fa');
+  if (meta) meta.setAttribute('content', ui === 'premium' ? '#050b18' : t === 'dark' ? '#080c14' : '#f5f7fa');
   themeNow.value = t;
+  uiNow.value = ui;
 }
 
 export function applyMotionClass() {
