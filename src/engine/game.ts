@@ -31,6 +31,7 @@ import { LotterySim } from './lottery';
 import { RacingSim } from './racing';
 import { FundSim, type FundHost } from './funds/sim';
 import { CareerSim, type CareerHost } from './career/sim';
+import { SoloSim } from './solo';
 import { AdvisorSim } from './advisor/sim';
 import { FirmSim, type FirmHost } from './firm/sim';
 import { metrics as metricsOf, type Ctx as FirmCtx } from './firm/model';
@@ -51,7 +52,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 30;
+export const SAVE_VERSION = 31;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -138,6 +139,8 @@ export class Game implements ConvHost {
   funds!: FundSim;
   /** 仕事・キャリア・学習 */
   career!: CareerSim;
+  /** v31：小さな個人事業 */
+  solo!: SoloSim;
   /** パーソナルアドバイザー（助言・通知。売買などは実行しない） */
   advisor!: AdvisorSim;
   /** 起業・企業経営・株式上場（v14） */
@@ -272,6 +275,8 @@ export class Game implements ConvHost {
     this.advisor = new AdvisorSim(this, this.host);
     // 起業・企業経営（v14。旧セーブには空の状態だけを追加する）
     this.firm = new FirmSim(this.firmHost());
+    // 小さな個人事業（v31。旧セーブには空の状態だけを追加する。乱数は独自）
+    this.solo = new SoloSim(this.host);
     // 資産の内訳の推移（v11）：旧セーブは今日から記録を始める
     this.s.assetMix ??= [];
     // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
@@ -677,7 +682,7 @@ export class Game implements ConvHost {
     const funds = (this.funds ? this.funds.assets() : 0) + etfAssets(this.s);
     const estate = this.estate ? this.estate.assets() : 0;
     const other = s.reservedCash + (this.lottery ? this.lottery.assets() : 0) + (this.racing ? this.racing.assets() : 0) + (this.career ? this.career.assets() : 0);
-    const firm = this.firm ? this.firm.assets() : 0;
+    const firm = (this.firm ? this.firm.assets() : 0) + (this.solo ? this.solo.assets() : 0);
     return { t, c: R(s.cash), s: R(this.stockValue()), f: R(funds), b: R(this.bondValue() + this.goldValue()), k: R(this.convPersonal() + firm), e: R(estate), o: R(other), d: R(this.liabilities()) };
   }
   /** 資産の合計（負債を引く前） */
@@ -691,6 +696,7 @@ export class Game implements ConvHost {
     if (this.career) x.push(this.career);
     if (this.advisor) x.push(this.advisor);
     if (this.firm) x.push(this.firm);
+    if (this.solo) x.push(this.solo);
     return x;
   }
   extCalendar(from: number, to: number): CalEvent[] { return this.exts().flatMap((x) => x.calendar(from, to)); }

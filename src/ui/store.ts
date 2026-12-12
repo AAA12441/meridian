@@ -8,7 +8,8 @@ import { connectCloud } from './cloud';
 import type { Difficulty, Settings } from '../engine/types';
 import { sfx } from './sfx';
 import { SCENARIOS } from '../engine/wx/scenarios';
-import { START_CASH, START_OPTIONS } from '../engine/data';
+import { START_CASH, START_OPTIONS, TICKS_PER_DAY } from '../engine/data';
+import { DAYS_PER_MONTH } from '../engine/calendar';
 import { classify, pushNote, shouldPopup, type Level } from './notify';
 import { actionItems, alertCount } from './actions';
 import type { Decision } from '../engine/decide';
@@ -112,7 +113,7 @@ let stepDrawTimer: ReturnType<typeof setTimeout> | null = null;
 /** 時間の進行で描き直す最短間隔（ms）。16倍速では1ティック約94msごとに画面全体を描き直すと遅い端末で追いつかないため */
 const STEP_DRAW_GAP = 280;
 function bump() {
-  if (stepping && settings.value.speed >= 5) {
+  if (stepping && (settings.value.speed >= 5 || skipProgress.value !== null)) {
     if (raf || stepDrawTimer) return;
     const wait = STEP_DRAW_GAP - (performance.now() - lastStepDraw);
     if (wait > 0) { stepDrawTimer = setTimeout(() => { stepDrawTimer = null; bump(); }, wait); return; }
@@ -223,6 +224,37 @@ export function startLoop() {
   if (sp === 0) { timer = null; return; }
   // 進行中に予約された後処理（マイクロタスク）も進行として扱うため、フラグはマイクロタスクで戻す
   timer = setInterval(() => { if (startPicker.value || timeHold.value > 0) return; stepping = true; try { game.step(); } finally { queueMicrotask(() => { stepping = false; }); } }, BASE_INTERVAL / sp);
+}
+
+/** 「翌月まで進める」の実行中か（進めた割合 0〜1。null は実行していない） */
+export const skipProgress = signal<number | null>(null);
+let skipCancel = false;
+/** 次の月の1日まで時間をまとめて進める（v26.3）。判断待ち・確認の画面・別のタブでの操作では止まる。もう一度呼ぶと中止 */
+export function skipToNextMonth() {
+  if (skipProgress.value !== null) { skipCancel = true; return; }
+  if (tabInactive.value || startPicker.value) return;
+  const g = game;
+  const startTick = g.s.tick;
+  const target = (Math.floor(g.day / DAYS_PER_MONTH) + 1) * DAYS_PER_MONTH * TICKS_PER_DAY;
+  skipCancel = false;
+  skipProgress.value = 0;
+  const finish = () => { skipProgress.value = null; skipCancel = false; bump(); };
+  const chunk = () => {
+    if (game !== g || skipCancel || tabInactive.value || timeHold.value > 0 || startPicker.value) { finish(); return; }
+    const t0 = performance.now();
+    stepping = true;
+    try {
+      while (g.s.tick < target && performance.now() - t0 < 30) {
+        const before = g.s.tick;
+        g.step();
+        if (g.s.tick === before) { skipCancel = true; break; } // 判断待ちで止まった
+      }
+    } finally { queueMicrotask(() => { stepping = false; }); }
+    if (skipCancel || g.s.tick >= target) { finish(); return; }
+    skipProgress.value = (g.s.tick - startTick) / Math.max(1, target - startTick);
+    setTimeout(chunk, 0);
+  };
+  setTimeout(chunk, 0);
 }
 
 export function setSettings(patch: Partial<Settings>) {

@@ -8,6 +8,7 @@ import { AREAS, STORE_TYPES } from '../src/engine/conv/data';
 import { CLASSICS, spinClassic } from '../src/casino/classic';
 import { startIpo } from '../src/engine/firm/ipo';
 import { ensureCPlay, setLimit } from '../src/engine/casinoPlay';
+import { SOLO_DEFS } from '../src/engine/solo';
 
 export function rngOf(seed: number) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
@@ -50,8 +51,8 @@ export function act(g: Game, r: () => number, log: Op[]) {
     const ok = res && typeof res === 'object' && 'ok' in o ? (o.ok || o.error || o.msg || 'ng') : String(res);
     log.push({ day, op, ok: ok as boolean | string });
   };
-  // v24：20〜25 は新しい操作（EXT=0 のとき従来の20種類だけ）
-  const k = Math.floor(r() * (EXTENDED ? 26 : 20));
+  // v24：20〜25 は新しい操作、v31：26 は個人事業（EXT=0 のとき従来の20種類だけ）
+  const k = Math.floor(r() * (EXTENDED ? 27 : 20));
   const cos = g.s.companies.filter((c) => c.delistDay === undefined);
   switch (k) {
     case 0: case 1: { const c = pick(cos); if (c) rec(`buy ${c.id}`, g.marketOrder(c.id, 'buy', Math.max(1, Math.floor(r() * 5)) * 100)); break; }
@@ -109,6 +110,7 @@ export function act(g: Game, r: () => number, log: Op[]) {
     }
     case 24: { const m = pick(CLASSICS)!; const lb = pick([10, 50, 200, 1000])!; if (g.casinoDebit(lb * 5)) { const res = spinClassic(m, lb, g.casinoRng); const id = g.casinoPending(`classic:${m.name}`, lb * 5, res.payout, 'test'); if (r() < 0.9) g.casinoResolve(id); log.push({ day, op: `classic ${lb * 5}->${res.payout}`, ok: true }); } break; }
     case 25: { if (r() < 0.2) { setLimit(ensureCPlay(g.s), g.day, { dayBet: r() < 0.5 ? 0 : 50_000, dayLoss: r() < 0.5 ? 0 : 20_000, sessionMin: 0 }); log.push({ day, op: 'casino limit', ok: true }); } break; }
+    case 26: { const d = pick(SOLO_DEFS)!; if (r() < 0.15) rec(`solo- ${d.id}`, g.solo.sell(d.id)); else rec(`solo+ ${d.id}`, g.solo.invest(d.id)); break; }
     case 19: { for (const f of g.firm.active()) { for (const d of [...f.decisions]) g.firm.resolve(f, d.id, Math.floor(r() * d.options.length)); for (const a of [...f.approvals]) g.firm.approve(f, a.id, r() < 0.5); } if (r() < 0.02) { const f = pick(g.firm.active()); if (f) rec(`firm liquidate ${f.id}`, g.firm.liquidate(f)); } break; }
   }
 }

@@ -252,7 +252,7 @@ export interface Settings {
 }
 
 /** 時間の速さ（0＝一時停止）。1倍速で1ティック1.5秒 */
-export const SPEEDS = [1, 2, 5, 10] as const;
+export const SPEEDS = [1, 2, 5, 10, 20] as const;
 export type GameSpeed = 0 | (typeof SPEEDS)[number];
 
 export interface AssetPoint { t: number; v: number }
@@ -286,6 +286,8 @@ export interface GameState {
   advisor?: import('./advisor/types').AdvisorState;
   /** 起業・企業経営・株式上場（v14・セーブ v20） */
   firm?: import('./firm/types').FirmState;
+  /** v31：小さな個人事業（旧セーブは SoloSim が空の状態を追加する） */
+  solo?: import('./solo').SoloState;
   gold?: import('./gold').GoldState;
   /** 特定口座（源泉徴収あり）の年間損益と源泉徴収額 */
   tax?: { year: number; gain: number; withheld: number; on: boolean; paidTotal: number; history: { year: number; gain: number; tax: number }[] };

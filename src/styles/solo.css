@@ -1,0 +1,22 @@
+/* 小さな個人事業（v26.3）。色は CSS 変数だけを使う */
+.so-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.so-sum > div { display: grid; gap: 2px; }
+.so-sum b { font-size: 17px; }
+.so-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+.so-card { display: grid; gap: 8px; padding: 14px; align-content: start; }
+.so-card.on { border-color: var(--gold); }
+.so-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.so-head b { font-size: 15px; }
+.so-lv { font-size: 12px; color: var(--sub); white-space: nowrap; }
+.so-card.on .so-lv { color: var(--gold); font-weight: 700; }
+.so-desc { margin: 0; min-height: 2.6em; }
+.so-bars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+.so-bars i { height: 6px; border-radius: 3px; background: var(--line); }
+.so-bars i.on { background: var(--gold); }
+.so-dl { display: grid; gap: 4px; margin: 0; }
+.so-dl > div { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.so-dl dt { color: var(--sub); }
+.so-dl dd { margin: 0; }
+.so-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
+.so-actions .btn { min-height: 44px; }
+.so-actions .btn.buy { flex: 1 1 auto; }

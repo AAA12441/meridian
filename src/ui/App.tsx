@@ -8,7 +8,7 @@ import {
 import { RANKS } from '../engine/data';
 import { SPEEDS, type GameSpeed } from '../engine/types';
 import { CYCLES } from '../engine/data';
-import { decisionsBlocking } from './store';
+import { decisionsBlocking, skipProgress, skipToNextMonth } from './store';
 import { startCasinoSession } from './casinoSession';
 import { game, rev, route, navigate, hrefOf, settings, setSettings, toasts, dismissToast, rankUp, bankrupt, newGame, tabInactive } from './store';
 import { CountUp, Modal, isMobile } from './components/common';
@@ -61,7 +61,8 @@ import { DividendApp } from './pages/dividend';
 import { ImpactLine } from './components/NewsImpact';
 import { CareerApp, LearnApp } from './pages/career';
 import { FirmApp } from './pages/firm';
-import { Factory, ChevronLeft } from 'lucide-preact';
+import { Solo } from './pages/Solo';
+import { Factory, ChevronLeft, SkipForward } from 'lucide-preact';
 import { ALL_ITEMS, NAV_GROUPS, SECTIONS, activeItem, itemsOf, parentOf, sectionOf, titleOf, type NavItem, type SectionId } from './nav';
 import { MorePage } from './pages/More';
 import { InboxPage } from './pages/Inbox';
@@ -182,18 +183,25 @@ function TopBar() {
 
 const speedLabel = (v: number) => `${v}x`;
 
-/** 時間の速さ（停止・1・2・5・10倍）。上部バーに常に表示する。判断待ちのときは「判断待ち」を示し、ボタンで止めた状態とは区別する */
+/** 時間の速さ（停止・1・2・5・10・20倍）と「翌月まで進める」。上部バーに常に表示する。判断待ちのときは「判断待ち」を示し、ボタンで止めた状態とは区別する */
 function SpeedControl() {
   rev.value;
   const sp = settings.value.speed;
   const held = decisionsBlocking.value.length > 0;
   const pick = (v: GameSpeed) => { setSettings({ speed: v }); };
   const btn = (v: GameSpeed) => (
-    <button class={cls(sp === v && 'on', held && v !== 0 && sp === v && 'held')} onClick={() => pick(v)} aria-pressed={sp === v} aria-label={v === 0 ? '一時停止' : `${v}倍速`} title={v === 0 ? '一時停止' : v === 1 ? '通常の速さ（1日 約12秒）' : `${v}倍速（1日 約${+(12 / v).toFixed(1)}秒）`}>
+    <button class={cls(sp === v && 'on', held && v !== 0 && sp === v && 'held', v === 20 && 'x20')} onClick={() => pick(v)} aria-pressed={sp === v} aria-label={v === 0 ? '一時停止' : `${v}倍速`} title={v === 0 ? '一時停止' : v === 1 ? '通常の速さ（1日 約12秒）' : `${v}倍速（1日 約${+(12 / v).toFixed(1)}秒）`}>
       {v === 0 ? <Pause /> : v === 1 ? <Play /> : speedLabel(v)}
     </button>
   );
-  return <div class={cls('speed', held && 'is-held')} role="group" aria-label={`時間の速さ（いま${held ? '判断待ちで停止中' : sp === 0 ? '停止中' : `${sp}倍速`}）`}>{btn(0)}{SPEEDS.map(btn)}</div>;
+  const sk = skipProgress.value;
+  const skip = (
+    <button class={cls('skip', sk !== null && 'on')} disabled={held && sk === null} onClick={() => skipToNextMonth()} aria-pressed={sk !== null}
+      aria-label={sk !== null ? `翌月まで進めています（${Math.round(sk * 100)}%）。押すと中止` : '翌月の1日まで進める'} title={held ? '判断待ちのため進められません' : sk !== null ? '押すと中止します' : '翌月の1日まで時間をまとめて進めます（判断待ちの出来事が起きたら止まります）'}>
+      {sk !== null ? `${Math.round(sk * 100)}%` : <><SkipForward /><span class="lbl">翌月</span></>}
+    </button>
+  );
+  return <div class={cls('speed', held && 'is-held')} role="group" aria-label={`時間の速さ（いま${held ? '判断待ちで停止中' : sp === 0 ? '停止中' : `${sp}倍速`}）`}>{btn(0)}{SPEEDS.map(btn)}{skip}</div>;
 }
 
 /** 現在の速さの表示（判断待ち・停止中・n倍速） */
@@ -397,6 +405,7 @@ function Page() {
   if (parts[0] === 'advisor') return <AdvisorApp path={r} />;
   if (parts[0] === 'learn') return <LearnApp path={r} />;
   if (parts[0] === 'firm') return <FirmApp path={r} />;
+  if (r === '/solo') return <Solo />;
   switch (r) {
     case '/': return <Dashboard />;
     case '/market': return <Market />;

@@ -99,7 +99,7 @@ export function SettingsPage() {
             <Row title="低負荷モード" desc="カジノの演出（カウンター・当選ラインの順番表示・コイン・ホイールの描画）を簡略にして、電池と処理を節約します"><Toggle checked={!!s.lowPower} onChange={(v) => setSettings({ lowPower: v })} label="低負荷モード" /></Row>
             <Row title="触覚フィードバック" desc="チップを置く・リールが止まる・当たりのときに軽く振動します（対応する端末・ブラウザだけ。iPhone は Safari の対応状況によって効かないことがあります）"><Toggle checked={s.haptics !== false} onChange={(v) => setSettings({ haptics: v })} label="触覚フィードバック" /></Row>
             <Row title="点滅を抑える" desc="価格のフラッシュ表示や当選時の点滅・コイン演出を止めます"><Toggle checked={s.noFlash} onChange={(v) => setSettings({ noFlash: v })} label="点滅を抑える" /></Row>
-            <Row title="時間の速さ" desc="1倍速で1.5秒ごとに市場が動きます（1日＝12秒）。10倍速なら1日1.2秒">
+            <Row title="時間の速さ" desc="1倍速で1.5秒ごとに市場が動きます（1日＝12秒）。10倍速なら1日1.2秒、20倍速なら0.6秒。上部の「翌月」で次の月の1日までまとめて進められます">
               <div class="seg speed-seg">
                 {([0, ...SPEEDS] as const).map((v) => <button class={s.speed === v ? 'on' : ''} onClick={() => setSettings({ speed: v })} aria-pressed={s.speed === v}>{v === 0 ? '停止' : `${v}倍`}</button>)}
               </div>

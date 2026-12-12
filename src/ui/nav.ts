@@ -37,6 +37,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/history', label: '取引履歴・投資成績', icon: History, desc: '入出金・売買・損益' },
   ] },
   { id: 'biz', section: 'biz', label: 'ビジネス', items: [
+    { path: '/solo', label: '個人事業', icon: StoreIcon, desc: '少ない元手で始める小さな商売' },
     { path: '/firm', label: '企業一覧', icon: Factory, desc: '経営中の会社と対応が必要な問題' },
     { path: '/firm/new', label: '新規起業', icon: Rocket, desc: '業種・資本金・資金調達を決めて設立' },
   ] },
@@ -100,7 +101,7 @@ const under = (cur: string, ps: string[]) => ps.some((p) => cur === p || cur.sta
 export function sectionOf(cur: string): SectionId {
   if (cur === '/' || under(cur, ['/advisor', '/inbox'])) return 'home';
   if (under(cur, ['/market', '/stock', '/stocks', '/lstock', '/portfolio', '/funds', '/fund', '/etf', '/dividend', '/estate', '/bonds', '/sectors', '/history'])) return 'invest';
-  if (under(cur, ['/firm', '/conv'])) return 'biz';
+  if (under(cur, ['/firm', '/conv', '/solo'])) return 'biz';
   if (under(cur, ['/world', '/news', '/calendar'])) return 'world';
   return 'more';
 }
