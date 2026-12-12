@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import { game, hrefOf, navigate } from '../../store';
 import { Empty, isMobile } from '../../components/common';
 import { cls, yen } from '../../format';
+import { horsePortrait } from '../../casinoArt';
 import { CLASS_INFO, COATS, COURSES, GOING_NAME, GROWTH_NAME, SEX_NAME, STAT_NAME, STYLE_NAME, SURF_NAME } from '../../../engine/racing/data';
 import { classLevel, distApt, grade, overall, statsOf } from '../../../engine/racing/horses';
 import { l3Label, timeLabel, type Horse } from '../../../engine/racing';
@@ -25,6 +26,7 @@ export function HorsePage({ id }: { id: number }) {
   return (
     <div class="stack">
       <header class="rc-horse-head">
+        {horsePortrait(h.coat) && <img class="rc-portrait" src={horsePortrait(h.coat)} alt="" />}
         <Silk silk={h.silk} f={ne?.f ?? 1} size={54} />
         <div class="grow">
           <div class="rc-kicker">{h.foreign ? `海外招待馬（${h.foreign}）` : R.stableName(h.st)}</div>

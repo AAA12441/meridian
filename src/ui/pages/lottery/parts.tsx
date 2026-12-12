@@ -5,6 +5,7 @@ import { LOTTERY_MAP, TICK_CLOCK, DRAW_TICK, CLOSE_TICK, fmtGroup, fmtNumber, ty
 import { dayLabel, gameDate } from '../../format';
 import { game, hrefOf, settings } from '../../store';
 import { cls } from '../../format';
+import { art } from '../../casinoArt';
 
 /** 金額を「7億円」「1億5,000万円」「3,000円」の形で */
 export function jpYen(v: number): string {
@@ -122,7 +123,11 @@ export function CodeTicket({ id, n, day, code, tierName, highlight, small }: { i
 
 // ===== スクラッチの絵柄 =====
 const SYM_COLORS = ['#e0a400', '#2aa6d9', '#d9822b', '#2f9e55', '#f0b400', '#ec6f9a', '#c49a2c', '#d84a5a'];
+const SC_ART = ['crown', 'diamond', 'bell', 'clover', 'star', 'sakura', 'coin', 'heart'];
 export function ScratchSymbol({ s, size = 56 }: { s: number; size?: number }) {
+  // v26.6：絵柄の画像（金のメダル）
+  const img = size >= 40 ? art(`sc_${SC_ART[s]}`) : undefined; // 小さい表示は見分けやすい図形のまま
+  if (img) return <img src={img} width={size} height={size} alt="" aria-hidden="true" draggable={false} style={{ objectFit: 'contain' }} />;
   const c = SYM_COLORS[s] ?? '#888';
   const shapes = [
     // 王冠

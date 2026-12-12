@@ -12,6 +12,7 @@ import { cls, signedYen, tone, yen, short } from '../format';
 import { sfx } from '../sfx';
 import { haptic } from '../haptics';
 import { useRolling } from './Jackpot';
+import { slotArt } from '../casinoArt';
 
 export const CHIPS = [100, 500, 1000, 5000, 10000, 50000, 100000, 1000000, 5000000, 10000000];
 const CHIP_COLORS: Record<number, string> = {
@@ -139,6 +140,17 @@ const ICONS: Record<string, Partial<Record<Sym, any>>> = {
 
 export function SlotSymbol({ t, s }: { t: ThemeDef; s: Sym }) {
   const pal = t.palette;
+  const img = slotArt(t.id, s);
+  if (img) {
+    // v26.6：機種ごとの絵柄（画像）。ワイルド・スキャッター・ボーナスは文字を重ねる
+    const tag = s === 'W' ? 'WILD' : s === 'S' ? 'SCATTER' : s === 'B' ? 'BONUS' : '';
+    return (
+      <span class={cls('symbol', 'symbol-img', tag && 'tagged')} role="img" aria-label={t.symbolNames[s]}>
+        <img src={img} alt="" draggable={false} />
+        {tag && <b style={{ color: pal.glow, borderColor: pal.accent }}>{tag}</b>}
+      </span>
+    );
+  }
   if (s === 'W') {
     return (
       <svg class="symbol" viewBox="0 0 100 100" aria-label="ワイルド">

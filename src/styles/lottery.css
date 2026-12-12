@@ -56,6 +56,7 @@
 /* トップのくじカード */
 .lt-grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .lt-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px 14px 12px; border-radius: 12px; background: linear-gradient(160deg, #fff, var(--c)); color: var(--lt-ink); border: 2px solid var(--a); box-shadow: 0 4px 0 color-mix(in srgb, var(--a) 70%, #000), 0 8px 20px rgba(0, 0, 0, 0.3); transition: transform 0.12s; overflow: hidden; }
+.lt-card-art { display: block; width: calc(100% + 28px); margin: -14px -14px 4px; aspect-ratio: 4 / 1; object-fit: cover; border-bottom: 2px solid var(--a); }
 .lt-card::after { content: ''; position: absolute; right: -30px; top: -30px; width: 90px; height: 90px; border-radius: 50%; border: 10px solid var(--a); opacity: 0.1; }
 .lt-card:hover { transform: translateY(-2px); }
 .lt-card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }

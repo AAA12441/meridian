@@ -8,17 +8,23 @@ import { game, rev, settings, toast } from '../store';
 import { CasinoHeader, ChipTray, GameHistory, TableSelect, casinoBet, useTable } from '../components/casino';
 import { Toggle } from '../components/common';
 import { cls, signedYen, yen } from '../format';
+import { art } from '../casinoArt';
 import { sfx } from '../sfx';
 import { play as playSfx } from '../../audio/sounds';
 
 export function PlayingCard({ c, hidden }: { c: Card; hidden?: boolean }) {
-  if (hidden) return <div class="pcard back" aria-label="伏せられたカード" />;
+  if (hidden) {
+    const b = art('back_red');
+    return <div class={cls('pcard back', b && 'img')} style={b ? { backgroundImage: `url(${b})` } : undefined} aria-label="伏せられたカード" />;
+  }
   const red = c.s === 1 || c.s === 2;
   const label = `${RANK_LABEL[c.r]}${SUITS[c.s]}`;
+  // v26.6：絵札（J・Q・K）は人物の絵
+  const face = c.r >= 11 ? art(`face_${'JQK'[c.r - 11]}${'SHDC'[c.s]}`) : undefined;
   return (
-    <div class={cls('pcard', red && 'red')} aria-label={label}>
+    <div class={cls('pcard', red && 'red', face && 'face')} aria-label={label}>
       <div class="corner">{RANK_LABEL[c.r]}<br />{SUITS[c.s]}</div>
-      <div class="big">{SUITS[c.s]}</div>
+      {face ? <img class="face-art" src={face} alt="" draggable={false} /> : <div class="big">{SUITS[c.s]}</div>}
       <div class="corner b">{RANK_LABEL[c.r]}<br />{SUITS[c.s]}</div>
     </div>
   );

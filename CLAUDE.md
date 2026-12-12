@@ -31,6 +31,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - `src/engine/firm/`：起業・企業経営・株式上場（v14。`FirmSim` は Extension。独自の乱数 `s.firm.rs`）。会社の現金 `Firm.cash` と個人の現金は別。上場した会社は株式市場の銘柄（`Company.pf`）になり、プレイヤーの持分は `s.holdings` が正。設計は `docs/FIRM_SYSTEM.md`
 - `src/engine/decide.ts`：重要な判断と自動一時停止（v16）。判断カードは既存の一覧（会社の判断・承認・提案・株主の要求・内定・アドバイザー）から毎回作るものと、`s.dq.q` に保存するもの（資金不足・急落・破綻・世界的な危機・昇進・人員削減など。`detectDaily` が乱数なしで点検）。`Game.pausePolicy` が止めるカードがある間は `Game.step()` が何もしない。選択は `Game.decide(key, choice)`（既存の処理を呼ぶだけ・二重に処理しない）。設計は `docs/DECISIONS.md`
 - `src/casino/`：カジノの抽選と配当（純関数）
+- `src/assets/casino/`：娯楽の画像素材（v26.6。Codex で生成したシートを `scripts/casino_assets.py <元のフォルダ>` で切り分けた WebP。元のシートは `/mnt/project-files/casino/src/` に置き、リポジトリには入れない。指示文は `/mnt/project-files/casino/codex_casino_prompt.md`）。読み込みは `ui/casinoArt.ts` の `art(名前)`（無ければ従来の図に戻る）。絵は見た目だけで、抽選・配当に関わらない。使っていない素材は単一HTMLが重くなるので出力しない
 - `src/audio/`：Web Audio による実行時合成の BGM・効果音
 - `src/ui/`：画面。ルートはハッシュ（`'/a/b'` ⇔ `'#a-b'`、セグメント内に `-` を使わない）
   - `ui/nav.ts`：画面の分類（ホーム／投資／ビジネス／世界／その他）・下部ナビ・サイドバー・戻る先の唯一の定義。画面を足したらここに1行
