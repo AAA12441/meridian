@@ -218,6 +218,8 @@ export interface ChatSettings {
   extBase?: string;
   /** ブラウザ内AIのモデルのダウンロードを許可したか */
   localOk?: boolean;
+  /** ブラウザ内AIのモデルの大きさ（v26.4.2）：auto＝端末に合わせる（スマホは軽量）、light＝軽量、std＝標準 */
+  localModel?: 'auto' | 'light' | 'std';
 }
 export const DEFAULT_CHAT: ChatSettings = { on: true, dock: true, auto: true, level: 'normal', detail: 'normal', engine: 'builtin', keep: true };
 
