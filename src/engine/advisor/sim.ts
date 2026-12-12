@@ -22,7 +22,7 @@ export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string
 const ok = <T extends object>(x?: T) => ({ ok: true, ...(x ?? {}) }) as { ok: true } & T;
 const ng = (error: string): { ok: false; error: string } => ({ ok: false, error });
 const DAYS_MONTH = 20;
-import { PERSONAS } from './defs';
+import { PERSONAS, AI_ADVISOR } from './defs';
 const PERSONAS_IDS = PERSONAS.map((p) => p.id);
 export const MAX_NOTICES = 60, MAX_LOG = 60, MAX_GOALS = 8;
 /** 無料でも届く通知（基本的なリスクの警告と自分で設定したもの） */
@@ -73,10 +73,54 @@ export class AdvisorSim implements Extension {
   }
   setPersona(id: PersonaId): Result {
     if (!PERSONA_MAP[id]) return ng('アドバイザーが見つかりません');
+    // 人の担当を選んだら、AIの担当は終わる（支払い済みの期間は残るので、期間内に戻せば追加の支払いはない）
+    if (this.st.ai?.on) this.st.ai.on = false;
     this.st.persona = id; this.st.ctx = undefined; this.cache = null;
     this.h.changed();
     return ok();
   }
+  // ===== AIアドバイザー（担当のAI枠・v26.4.4） =====
+  /** AIが担当か */
+  get aiOn(): boolean { return !!this.st.ai?.on; }
+  /** AIアドバイザーの月額（賃金の水準に連動。100円単位） */
+  aiFee(): number { return Math.round(AI_ADVISOR.fee * this.g.career.wageIdx() / 100) * 100; }
+  /** AIを担当にする。支払い済みの期間がなければ1か月分をその場で払う */
+  hireAi(): Result {
+    const st = this.st;
+    if (st.ai?.on) return ng('すでにAIアドバイザーが担当です');
+    const paid = !!st.ai && this.day < st.ai.paidUntil;
+    let paidUntil = st.ai?.paidUntil ?? 0;
+    if (!paid) {
+      const fee = this.aiFee();
+      if (!this.h.pay(fee, 'advisor', `${AI_ADVISOR.name}の契約料`)) return ng(`現金が足りません（契約料 ${fee.toLocaleString('ja-JP')}円）`);
+      st.fees += fee;
+      paidUntil = this.day + DAYS_MONTH;
+    }
+    st.ai = { on: true, paidUntil, since: this.day, prev: st.persona };
+    st.persona = AI_ADVISOR.basis; st.ctx = undefined;
+    this.cache = null;
+    this.h.changed();
+    return ok();
+  }
+  /** AIの担当をやめて、契約前の担当に戻す（支払い済みの期間の返金はない） */
+  endAi(): Result {
+    const st = this.st;
+    if (!st.ai?.on) return ng('AIアドバイザーは担当ではありません');
+    st.ai.on = false;
+    st.persona = PERSONA_MAP[st.ai.prev] ? st.ai.prev : 'balance'; st.ctx = undefined;
+    this.cache = null;
+    this.h.changed();
+    return ok();
+  }
+  private renewAi(day: number) {
+    const ai = this.st.ai;
+    if (!ai?.on || day < ai.paidUntil) return;
+    const fee = this.aiFee();
+    if (this.h.pay(fee, 'advisor', `${AI_ADVISOR.name}の契約料`)) { this.st.fees += fee; ai.paidUntil = day + DAYS_MONTH; return; }
+    this.endAi();
+    this.push('contract', 2, 'AIアドバイザーの契約を終えました', `現金が足りず、${AI_ADVISOR.name}の契約料（${fee.toLocaleString('ja-JP')}円）を支払えませんでした。担当は契約前のアドバイザーに戻しました。`, '/advisor/contract', 'contract-ai', 1, true);
+  }
+
   /** 契約料の更新（月に1回）。払えないときは無料に戻す */
   private renew(day: number) {
     const st = this.st;
@@ -386,6 +430,7 @@ export class AdvisorSim implements Extension {
     if (day <= st.lastDay) return;
     st.lastDay = day;
     this.renew(day);
+    this.renewAi(day);
     this.scan(day);
     this.cache = null;
   }

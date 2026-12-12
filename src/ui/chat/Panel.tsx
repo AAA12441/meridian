@@ -3,16 +3,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ArrowUp, ChevronRight, RotateCcw, Settings as Cog, Square, Trash2, TriangleAlert, X } from 'lucide-preact';
 import type { ChatAction } from '../../engine/advisor/chat/types';
-import { PERSONA_MAP, TIER_MAP } from '../../engine/advisor/defs';
+import { TIER_MAP } from '../../engine/advisor/defs';
 import { isOpen } from '../../engine/advisor/trade';
 import { FUND_MAP, type FundId } from '../../engine/funds/defs';
-import { Face } from '../pages/advisor/shared';
+import { WhoFace, who } from '../pages/advisor/shared';
 import { Modal, Stepper, isMobile } from '../components/common';
 import { game, navigate, rev, route, tabInactive, toast } from '../store';
 import { cls, signedYen, yen } from '../format';
 import { screenHelp } from '../../engine/advisor/kb';
 import { Blocks } from './Blocks';
-import { ENGINE_NAME } from './engines';
+import { ENGINE_NAME, aiAllowed } from './engines';
 import { busy, cancel, chatCfg, clearChat, closeChat, msgs, patchMsg, retry, send, status, type ChatMsg } from './store';
 
 type Pending = { msg: number; idx: number; a: Exclude<ChatAction, { k: 'nav' } | { k: 'ask' }> };
@@ -164,7 +164,7 @@ function Bubble({ m, last, onAct, go }: { m: ChatMsg; last: boolean; onAct: (m: 
 
 export function Panel() {
   const list = msgs.value, cfg = chatCfg(), cur = route.value;
-  const st = game.advisor.st, P = PERSONA_MAP[st.persona];
+  const P = who();
   const [text, setText] = useState('');
   const [pending, setPending] = useState<Pending | null>(null);
   const [askClear, setAskClear] = useState(false);
@@ -206,8 +206,8 @@ export function Panel() {
   return (
     <aside class="ac-panel" ref={root} aria-label="AIアドバイザーとのチャット">
       <header class="ac-head">
-        <Face id={st.persona} size={34} />
-        <div class="ac-who"><b>{P.name}</b><small>{ENGINE_NAME[cfg.engine]}・{help.title}を表示中</small></div>
+        <WhoFace size={34} />
+        <div class="ac-who"><b>{P.name}</b><small>{ENGINE_NAME[aiAllowed() ? cfg.engine : 'builtin']}・{help.title}を表示中</small></div>
         <button type="button" class="icon-btn" aria-label="チャットの設定を開く" title="設定" onClick={() => go('/settings')}><Cog /></button>
         <button type="button" class="icon-btn" aria-label="会話の履歴を消す" title="履歴を消す" disabled={!list.length} onClick={() => setAskClear(true)}><Trash2 /></button>
         <button type="button" class="icon-btn" aria-label="チャットを閉じる" title="閉じる" onClick={closeChat}><X /></button>

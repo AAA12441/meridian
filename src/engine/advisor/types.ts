@@ -67,6 +67,8 @@ export interface AdvisorState {
   /** v25：自動アドバイスの頻度（low＝重要なものだけ・間隔を長く、high＝参考も含めて間隔を短く）。項目がなければ normal */
   freq?: 'low' | 'normal' | 'high';
   /** 自動運用（v18）。オンのあいだ、担当アドバイザーの売買提案を1日1回の点検のときに推奨どおり注文する。初期値はオフ */
+  /** v26.4.4：AIアドバイザーの契約（担当のAI枠）。on のあいだ担当はAI（分析の重みは総合バランス型）。prev は契約前の担当 */
+  ai?: { on: boolean; paidUntil: number; since: number; prev: PersonaId };
   auto?: { on: boolean; /** 買い1回の上限（純資産に対する%） */ cap: number; since: number; /** 自動で実行した注文の数 */ n: number };
   /** 売買提案・実行の記録・成績（v17） */
   tp?: TradeState;

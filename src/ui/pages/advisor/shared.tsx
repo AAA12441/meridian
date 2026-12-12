@@ -2,8 +2,10 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { ArrowLeftRight, Bell, FileText, History, LineChart, ListChecks, Lock, MessagesSquare, ShieldCheck, Target, Trophy, UserCog } from 'lucide-preact';
 import type { Answer, PersonaId, TierId } from '../../../engine/advisor/types';
-import { PERSONA_MAP, PERSONAS, TIER_MAP } from '../../../engine/advisor/defs';
+import { AI_ADVISOR, PERSONA_MAP, PERSONAS, TIER_MAP } from '../../../engine/advisor/defs';
 import { game, hrefOf, navigate } from '../../store';
+import { openChat, send } from '../../chat/store';
+import { Sparkles } from 'lucide-preact';
 import { cls } from '../../format';
 
 export const AV_TABS = [
@@ -38,6 +40,46 @@ export function AvTabs({ cur }: { cur: string }) {
 }
 
 /** 担当者の肖像（コードで描く。写真・実在の人物は使わない） */
+/** v26.4.4：AIアドバイザーの顔（人の肖像と区別できる図柄） */
+export function AiFace({ size = 44 }: { size?: number }) {
+  return (
+    <svg class="av-face" width={size} height={size} viewBox="0 0 48 48" role="img" aria-label={`${AI_ADVISOR.name}のアイコン`}>
+      <circle cx="24" cy="24" r="23.2" fill="hsl(222 34% 16%)" stroke="#d1a954" stroke-width="1" />
+      <rect x="12" y="14" width="24" height="20" rx="6" fill="none" stroke="#9fc3ff" stroke-width="2" />
+      <circle cx="19.500" cy="23" r="2.400" fill="#9fc3ff" />
+      <circle cx="28.500" cy="23" r="2.400" fill="#9fc3ff" />
+      <path d="M19 29.500h10" stroke="#d1a954" stroke-width="2" stroke-linecap="round" />
+      <path d="M24 14V9.500" stroke="#9fc3ff" stroke-width="2" stroke-linecap="round" /><circle cx="24" cy="8.500" r="1.800" fill="#d1a954" />
+    </svg>
+  );
+}
+/** v26.4.4：AIが担当のとき、その場の内容をAIに説明してもらうボタン（押したときだけAIが動く）。質問は内蔵の分析が答えられるものにして、数字はゲームのデータから出す */
+export function AiExplain({ q, label = 'AIで説明' }: { q: string; label?: string }) {
+  if (!game.advisor.aiOn) return null;
+  return <button type="button" class="btn sm" data-ai-explain onClick={() => { openChat(); void send(q); }}><Sparkles />{label}</button>;
+}
+/** 優先行動・通知の種類から、AIに聞く質問を選ぶ */
+export function aiQuestion(kind: string): string {
+  const m: Record<string, string> = {
+    invest: 'ポートフォリオを評価して', diversify: 'ポートフォリオを評価して', concentration: 'ポートフォリオを評価して', holdfall: 'なぜ保有株が下落している？', crash: 'なぜ保有株が下落している？', swing: 'なぜ保有株が下落している？',
+    career: '給料を上げるには？', jobloss: '給料を上げるには？', jobready: '転職したほうがいい？', debt: '借金を先に返済するべき？',
+    macro: '今の世界経済はどんな状況？', recession: '今後景気後退が起きる可能性は？', rate: '金利が上がるとどうなる？',
+    firm: 'なぜ会社が赤字なの？', goal: '総資産1億円を目指すには？', divcut: '配当とは？', divpay: '配当とは？', earnings: 'おすすめの株は？',
+    casino: 'カジノ・宝くじ・競馬とは？', income: '効率的にお金を稼ぐには？',
+  };
+  return m[kind] ?? '今一番優先すべきことは？';
+}
+/** いまの担当の顔（AIが担当ならAIの図柄） */
+export function WhoFace({ size = 44 }: { size?: number }) {
+  return game.advisor.aiOn ? <AiFace size={size} /> : <Face id={game.advisor.st.persona} size={size} />;
+}
+/** いまの担当の表示名・肩書き */
+export function who(): { name: string; title: string; field: string; motto: string } {
+  if (game.advisor.aiOn) return AI_ADVISOR;
+  const P = PERSONA_MAP[game.advisor.st.persona];
+  return { name: P.name, title: P.title, field: P.field, motto: P.motto };
+}
+
 export function Face({ id, size = 44 }: { id: PersonaId; size?: number }) {
   const p = PERSONA_MAP[id], k = PERSONAS.findIndex((x) => x.id === id);
   const skin = ['#e8c9a8', '#dab894', '#f0d6ba', '#cfa77f'][k % 4];

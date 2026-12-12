@@ -4,23 +4,43 @@ import { signal } from '@preact/signals';
 import { ArrowRight, Check, Send, Trash2 } from 'lucide-preact';
 import { Empty, Modal, Toggle, isMobile } from '../../components/common';
 import type { Answer, GoalKind, PersonaId, TierId } from '../../../engine/advisor/types';
-import { GOAL_KINDS, NOTICE_KINDS, PERSONAS, PERSONA_MAP, TIERS, TIER_MAP, tierRank } from '../../../engine/advisor/defs';
+import { AI_ADVISOR, GOAL_KINDS, NOTICE_KINDS, PERSONAS, PERSONA_MAP, TIERS, TIER_MAP, tierRank } from '../../../engine/advisor/defs';
 import { SUGGEST } from '../../../engine/advisor/intent';
 import { BASE_RET, OPT_ADD, PES_SUB, PROJ_MARKS, defaultInput, project } from '../../../engine/advisor/project';
 import { JOB_DEFS } from '../../../engine/career/jobs';
 import { game, navigate, rev, toast } from '../../store';
 import { cls, dayLabel, pctPlain, shortYen, yen } from '../../format';
 import { sfx } from '../../sfx';
-import { chatCfg, openChat } from '../../chat/store';
-import { AnswerView, Face, LockNote, RankTag } from './shared';
+import { chatCfg, openChat, send, setChatCfg } from '../../chat/store';
+import { ENGINE_NAME, LOCAL_TIERS, localSizeOf, webgpuOk } from '../../chat/engines';
+import { AiExplain, AiFace, AnswerView, Face, LockNote, RankTag, aiQuestion } from './shared';
 
 type Msg = { me: string } | { a: Answer };
 /** 画面を開いているあいだの会話（保存されるのは質問と結論の履歴だけ） */
 const thread = signal<Msg[]>([]);
 
+/** v26.4.4：AIが担当のときの相談（常駐のAIチャットで答える） */
+function AiChat() {
+  const c = chatCfg();
+  useEffect(() => { if (!isMobile.value) openChat(); }, []);
+  const ask = (q: string) => { sfx.play('click'); openChat(); void send(q); };
+  return (
+    <section class="panel av-chat">
+      <div class="panel-head"><h2><AiFace size={24} />{AI_ADVISOR.name}に相談</h2><RankTag tier={game.advisor.st.tier} /></div>
+      <div style={{ padding: 16, display: 'grid', gap: 10, lineHeight: 1.8 }}>
+        <p style={{ margin: 0 }}>AIアドバイザーは、画面の右端から開くチャットで答えます。どの画面からでも、開いている画面や直前の会話をふまえて相談できます。</p>
+        <p class="small sub" style={{ margin: 0 }}>使うAI：{ENGINE_NAME[c.engine]}{c.engine === 'builtin' && '（設定の「AIエンジン」でブラウザ内AIか外部AIを選ぶと、AIが文章で答えます）'}</p>
+        <div><button class="btn gold" onClick={() => { sfx.play('click'); openChat(); }}><Send />AIチャットを開く</button></div>
+        <div class="av-sug" role="group" aria-label="おすすめの質問">{SUGGEST.map((s) => <button class="chip" onClick={() => ask(s.q)}>{s.q}</button>)}</div>
+      </div>
+    </section>
+  );
+}
+
 export function Chat() {
   rev.value; // 状態が変わったら描き直す
   const adv = game.advisor;
+  if (adv.aiOn) return <AiChat />;
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
   const first = useRef(true);
@@ -71,6 +91,7 @@ export function Notices() {
               <h3>{n.title}</h3><p>{n.body}</p>
               <div class="meta"><span>{dayLabel(n.d)}</span><span>{n.sev === 3 ? '重要' : n.sev === 2 ? '注意' : '参考'}・{NOTICE_KINDS.find((k) => k.id === n.kind)?.name}</span>
                 {n.route && <button class="btn sm" onClick={() => { adv.markRead(n.id); navigate(n.route!); }}>確認する<ArrowRight /></button>}
+                <AiExplain q={aiQuestion(n.kind)} />
                 {!n.read && <button class="btn sm ghost" onClick={() => adv.markRead(n.id)}>既読にする</button>}
               </div>
             </div>
@@ -206,6 +227,18 @@ export function Contract() {
     setAsk(null);
   };
   const pick = (id: PersonaId) => { const r = adv.setPersona(id); if (r.ok) { sfx.play('click'); toast(`担当を${PERSONA_MAP[id].name}に変更しました`, 'neu'); } };
+  // v26.4.4：担当のAI枠
+  const [aiAsk, setAiAsk] = useState<null | 'hire' | 'engine'>(null);
+  const aiFee = adv.aiFee(), aiPaid = !!st.ai && game.day < st.ai.paidUntil;
+  const hireAi = () => {
+    const r = adv.hireAi();
+    if (!r.ok) { toast(r.error, 'neg'); setAiAsk(null); return; }
+    sfx.play('click'); toast(`担当を${AI_ADVISOR.name}に変更しました`, 'gold');
+    // AIの種類がまだ「内蔵型」なら、使うAIを選んでもらう
+    setAiAsk(chatCfg().engine === 'builtin' ? 'engine' : null);
+  };
+  const endAi = () => { const r = adv.endAi(); if (r.ok) { sfx.play('click'); toast(`担当を${PERSONA_MAP[adv.st.persona].name}に戻しました`, 'neu'); } };
+  const tier = LOCAL_TIERS[localSizeOf(chatCfg())];
   return (
     <div class="grid g-12">
       <section class="panel span-12">
@@ -232,15 +265,46 @@ export function Contract() {
         <div class="panel-head"><h2>担当アドバイザー</h2><span class="tiny sub">変更は無料。数字と事実は誰が担当でも同じで、優先順位と勧め方が変わります</span></div>
         <div style={{ padding: 14 }}>
           <div class="av-people">
+            <div class={cls('av-person', 'av-ai', st.ai?.on && 'cur')} data-ai-advisor>
+              <AiFace size={52} />
+              <span><b>{AI_ADVISOR.name}</b>{st.ai?.on && <span class="av-rank" style={{ marginLeft: 8 }}>担当中</span>}<br /><span class="t">{AI_ADVISOR.title}・{AI_ADVISOR.field}・<b>{yen(aiFee)}</b>／月</span><p>「{AI_ADVISOR.motto}」<br />{AI_ADVISOR.style}</p>
+                {st.ai?.on
+                  ? <span class="row wrap" style={{ gap: 6 }}><span class="tiny sub">次の更新：{dayLabel(st.ai.paidUntil)}</span><button class="btn sm ghost" onClick={endAi}>担当をやめる</button></span>
+                  : <button class="btn sm gold" disabled={!aiPaid && game.s.cash < aiFee} onClick={() => (aiPaid ? hireAi() : setAiAsk('hire'))}>{aiPaid ? '担当に戻す（支払い済み）' : game.s.cash < aiFee ? '現金が足りません' : 'AIと契約する'}</button>}
+              </span>
+            </div>
             {PERSONAS.map((p) => (
-              <button class={cls('av-person', p.id === st.persona && 'cur')} onClick={() => pick(p.id)} aria-pressed={p.id === st.persona}>
+              <button class={cls('av-person', !st.ai?.on && p.id === st.persona && 'cur')} onClick={() => pick(p.id)} aria-pressed={!st.ai?.on && p.id === st.persona}>
                 <Face id={p.id} size={52} />
-                <span><b>{p.name}</b>{p.id === st.persona && <span class="av-rank" style={{ marginLeft: 8 }}>担当中</span>}<br /><span class="t">{p.title}・{p.field}</span><p>「{p.motto}」<br />{p.style}</p></span>
+                <span><b>{p.name}</b>{!st.ai?.on && p.id === st.persona && <span class="av-rank" style={{ marginLeft: 8 }}>担当中</span>}<br /><span class="t">{p.title}・{p.field}</span><p>「{p.motto}」<br />{p.style}</p></span>
               </button>
             ))}
           </div>
         </div>
       </section>
+      {aiAsk === 'hire' && (
+        <Modal title={`${AI_ADVISOR.name}と契約しますか？`} onClose={() => setAiAsk(null)}>
+          <p style={{ lineHeight: 1.8 }}>いま <b>{yen(aiFee)}</b>（1か月分）を現金から支払い、担当をAIにします。以後は月に1回、同じ額を自動で支払います（賃金の水準に連動）。契約ランクとは別の料金です。</p>
+          <ul class="small" style={{ lineHeight: 1.8, paddingLeft: '1.2em' }}>
+            <li>アドバイザーの「チャット相談」がAIチャットになり、通知・優先行動・ニュース解説に「AIで説明」ボタンが付きます</li>
+            <li>数字と分析は内蔵の分析と同じです。優先順位は総合バランス型の考え方で決めます</li>
+            <li>担当を人に戻すといつでも終えられます（支払い済みの期間の返金はありません）。支払えない月は契約前の担当に戻ります</li>
+          </ul>
+          <p class="tiny sub">使える現金：{yen(game.s.cash)}</p>
+          <div class="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}><button class="btn" onClick={() => setAiAsk(null)}>やめる</button><button class="btn gold" onClick={hireAi}>契約する</button></div>
+        </Modal>
+      )}
+      {aiAsk === 'engine' && (
+        <Modal title="AIの種類を選んでください" onClose={() => setAiAsk(null)}>
+          <p style={{ lineHeight: 1.8 }}>いまは「内蔵型」（決まった文章）で答える設定です。AIに文章で答えさせるには、どちらかを選んでください。あとから設定で変えられます。</p>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <button class="btn gold" disabled={!webgpuOk()} onClick={() => { setChatCfg({ engine: 'local', localOk: true }); setAiAsk(null); toast('ブラウザ内AIを使います（最初の質問のときにモデルを読み込みます）', 'gold'); }}>ブラウザ内AI（この端末で動く・無料・{tier.size}のダウンロード）</button>
+            {!webgpuOk() && <span class="tiny sub">この端末・ブラウザは WebGPU に対応していないため、ブラウザ内AIは使えません</span>}
+            <button class="btn" onClick={() => { setAiAsk(null); navigate('/settings'); }}>外部AI（自分のAPIキー）を設定する</button>
+            <button class="btn ghost" onClick={() => setAiAsk(null)}>あとで決める</button>
+          </div>
+        </Modal>
+      )}
       {ask && (
         <Modal title={`${TIER_MAP[ask].name}と契約しますか？`} onClose={() => setAsk(null)}>
           <p style={{ lineHeight: 1.8 }}>いま <b>{yen(adv.monthlyFee(ask))}</b>（1か月分）を現金から支払います。以後は月に1回、同じ額を自動で支払います。いつでも下のランクに戻せます。</p>
