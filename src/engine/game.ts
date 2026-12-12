@@ -50,9 +50,12 @@ import { addForeignCompanies, makeForeignListing, tagCompanies } from './wx/seed
 import { applyScenario } from './wx/scenarios';
 import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
+import { BankSim } from './bank/sim';
+import type { NpcBank } from './bank/types';
+import { noticeBankDefault, noticeBankFail, noticeBankRisk } from './decide';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 32;
+export const SAVE_VERSION = 33;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -145,6 +148,8 @@ export class Game implements ConvHost {
   advisor!: AdvisorSim;
   /** 起業・企業経営・株式上場（v14） */
   firm!: FirmSim;
+  /** v27：銀行・金融システム（預金・ローン・信用スコア・NPC 銀行） */
+  bank!: BankSim;
   /** 追加システムから本体を操作する窓口 */
   host!: ExtHost;
   /** v16：重要な判断の仕組みを使う（画面から有効にする。試験・長期シミュレーションでは従来どおり） */
@@ -280,6 +285,8 @@ export class Game implements ConvHost {
     this.solo = new SoloSim(this.host);
     // v26.4：スキルの恩恵（営業・マーケティング・接客で利益が最大+8%）
     this.solo.skillMult = () => this.career.soloMult();
+    // v27：銀行・金融システム（旧セーブには銀行と空の口座だけを追加する。乱数は独自）
+    this.bank = new BankSim(this, this.host);
     // 資産の内訳の推移（v11）：旧セーブは今日から記録を始める
     this.s.assetMix ??= [];
     // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
@@ -687,7 +694,7 @@ export class Game implements ConvHost {
     const estate = this.estate ? this.estate.assets() : 0;
     const other = s.reservedCash + (this.lottery ? this.lottery.assets() : 0) + (this.racing ? this.racing.assets() : 0) + (this.career ? this.career.assets() : 0);
     const firm = (this.firm ? this.firm.assets() : 0) + (this.solo ? this.solo.assets() : 0);
-    return { t, c: R(s.cash), s: R(this.stockValue()), f: R(funds), b: R(this.bondValue() + this.goldValue()), k: R(this.convPersonal() + firm), e: R(estate), o: R(other), d: R(this.liabilities()) };
+    return { t, c: R(s.cash + (this.bank ? this.bank.assets() : 0)), s: R(this.stockValue()), f: R(funds), b: R(this.bondValue() + this.goldValue()), k: R(this.convPersonal() + firm), e: R(estate), o: R(other), d: R(this.liabilities()) };
   }
   /** 資産の合計（負債を引く前） */
   grossAssets(): number { return this.s.cash + this.s.reservedCash + this.stockValue() + etfAssets(this.s) + this.bondValue() + this.goldValue() + this.convPersonal() + this.exts().reduce((a, x) => a + x.assets(), 0); }
@@ -701,6 +708,7 @@ export class Game implements ConvHost {
     if (this.advisor) x.push(this.advisor);
     if (this.firm) x.push(this.firm);
     if (this.solo) x.push(this.solo);
+    if (this.bank) x.push(this.bank);
     return x;
   }
   extCalendar(from: number, to: number): CalEvent[] { return this.exts().flatMap((x) => x.calendar(from, to)); }
@@ -1180,6 +1188,10 @@ export class Game implements ConvHost {
   /** 時間を止めているカード（残っている間は step() が進まない） */
   blocking(): Decision[] { const p = this.pausePolicy; return p ? this.decisions().filter(p) : []; }
   /** 判断を実行する（同じカードを2回選んでも二重に処理しない） */
+  /** v27：取引のある銀行の経営不安・破綻・ローンの債務不履行を判断カードにする */
+  bankAlert(b: NpcBank, mine: number) { noticeBankRisk(this, b, mine); }
+  bankFailed(b: NpcBank, acq: NpcBank, insured: number, paid: number, lost: number) { noticeBankFail(this, b, acq, insured, paid, lost); }
+  bankDefault(loan: string, bank: string, rest: number) { noticeBankDefault(this, loan, bank, rest); }
   decide(key: string, choice: string): Outcome {
     if (!this.guard(`decide:${key}`, 600)) return { ok: false, text: '処理中です', tone: 'neu' };
     return resolveDecision(this, key, choice);
