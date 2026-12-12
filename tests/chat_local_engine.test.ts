@@ -5,7 +5,7 @@ vi.stubGlobal('navigator', { gpu: {}, onLine: true, userAgent: 'Mozilla/5.0 (X11
 const ls = new Map<string, string>();
 vi.stubGlobal('localStorage', { getItem: (k: string) => ls.get(k) ?? null, setItem: (k: string, v: string) => { ls.set(k, v); }, removeItem: (k: string) => { ls.delete(k); } });
 // 画面の store は読み込まない（内蔵型の回答だけ差し替える）
-vi.mock('../src/ui/store', () => ({ game: { advisor: { chat: () => ({ blocks: [{ t: 'text', text: '内蔵型の回答' }] }) } }, saveNow: async () => true }));
+vi.mock('../src/ui/store', () => ({ game: { advisor: { aiOn: true, chat: () => ({ blocks: [{ t: 'text', text: '内蔵型の回答' }] }) } }, saveNow: async () => true }));
 
 const mk = (fail: number) => {
   let calls = 0;

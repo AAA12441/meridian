@@ -113,3 +113,12 @@
 - 2026-12-12 に学習・公開済み：`AAA12441/meridian-lfm2.5-350m-q4f16_1-MLC`（RTX 4070 で約9分・2,546件×2周。Windows では MLC LLM が動かず `convert_np.py` で変換）
 - できたモデルは `engines.ts` の `GAME_MODEL_REPO` に Hugging Face のリポジトリ名を入れると、「軽量」で使う（公式の実行用プログラムをそのまま使う。取れないときは公式の軽量モデル）
 - 確認：`npx vitest run tests/train_data.test.ts`
+
+## 担当のAI枠（AIアドバイザー・v26.4.4）
+
+- 「契約・担当」の担当一覧に AIアドバイザー を1枠。月額は基準 25,000円（`defs.ts` の `AI_ADVISOR.fee`。ほかのランクと同じく賃金指数に連動）。契約ランクとは別の料金
+- 状態は `s.advisor.ai`（`on`・`paidUntil`・`since`・`prev`）。契約 `hireAi`（支払い済みの期間内は無料で戻せる）、終了 `endAi`（契約前の担当に戻す）、人の担当を選ぶと終わる、月1回の更新 `renewAi`（払えないと終了して通知）。旧セーブは項目なし＝契約なし
+- AIが担当のあいだ、分析の重みは総合バランス型（`AI_ADVISOR.basis`）。数字と分析は内蔵と同じ
+- 契約で増えるもの：アドバイザーの「チャット相談」が常駐のAIチャットになる、通知・優先行動・ニュース解説に「AIで説明」（`shared.tsx` の `AiExplain`。押したときだけ、内蔵の分析が答えられる質問をAIチャットに送る）
+- AIチャットのブラウザ内AI・外部AIは、ユーザーの判断で契約なしでも使える（`engines.ts` の `AI_NEEDS_CONTRACT = false`）
+- 確認：`npx vitest run tests/advisor_ai.test.ts`

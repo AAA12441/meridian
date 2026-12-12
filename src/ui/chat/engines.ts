@@ -298,10 +298,17 @@ async function local(req: ChatReq, size: LocalSize, history: Turn[], signal: Abo
 }
 
 // ---------------------------------------------------------------- 入口
+/** v26.4.4：ブラウザ内AI・外部AIを、アドバイザーの担当「AIアドバイザー」の契約中だけに限るか。
+ *  ユーザーの判断で false（AIチャットは契約なしで使える。契約で増えるのはアドバイザー画面の相談・「AIで説明」） */
+export const AI_NEEDS_CONTRACT = false;
+export const aiAllowed = () => !AI_NEEDS_CONTRACT || !!game.advisor.aiOn;
+export const AI_LOCKED_MSG = 'ブラウザ内AI・外部AIは、アドバイザーの担当に「AIアドバイザー」を契約しているときに使えます';
+
 /** 設定されたエンジンで答える。使えない・失敗したときは内蔵型に切り替える（ゲームは止めない） */
 export async function runEngine(req: ChatReq, cfg: ChatSettings, history: Turn[], signal: AbortSignal, onStatus: (s: string) => void): Promise<EngineOut> {
   await tick();
   if (signal.aborted) throw stopped();
+  if (cfg.engine !== 'builtin' && !aiAllowed()) return { ...builtin(req), engine: 'builtin', fell: `${AI_LOCKED_MSG}。内蔵型で答えました。` };
   if (cfg.engine === 'external') {
     if (!cfg.extOk) return { ...builtin(req), engine: 'builtin', fell: '外部AIへのデータ送信が許可されていないため、内蔵型で答えました。' };
     if (!getApiKey() && !(cfg.extBase ?? '').trim()) return { ...builtin(req), engine: 'builtin', fell: '外部AIのAPIキーが設定されていないため、内蔵型で答えました。' };

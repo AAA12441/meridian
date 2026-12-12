@@ -2,10 +2,10 @@
 import '../../../styles/advisor.css';
 import { AlertTriangle, ArrowRight, MessagesSquare, ShieldCheck } from 'lucide-preact';
 import { Donut, Empty, Spark } from '../../components/common';
-import { PERSONA_MAP, TIER_MAP } from '../../../engine/advisor/defs';
+import { TIER_MAP } from '../../../engine/advisor/defs';
 import { game, hrefOf, navigate, rev } from '../../store';
 import { cls, shortYen, pctPlain } from '../../format';
-import { AvTabs, Face, LockNote, RankTag } from './shared';
+import { AiExplain, AvTabs, LockNote, RankTag, WhoFace, aiQuestion, who } from './shared';
 import { Chat, Contract, Goals, Log, Notices, Plan } from './pages';
 import { DoneTab, PerfTab, PropDetail, PropsTab, TradeTab } from './trade';
 
@@ -27,7 +27,7 @@ export function Gauge({ score }: { score: number }) {
 
 function Overview() {
   rev.value;
-  const adv = game.advisor, st = adv.st, o = adv.overview(), sn = o.sn, P = PERSONA_MAP[st.persona];
+  const adv = game.advisor, st = adv.st, o = adv.overview(), sn = o.sn, P = who();
   const rank = adv.rank;
   const slices = [
     { label: '現金', value: Math.max(0, sn.cash + sn.reserved), color: '#8a9ab2' }, { label: '株式', value: sn.stock, color: '#d1a954' }, { label: '投資信託', value: sn.fund, color: '#4f8ef7' },
@@ -41,7 +41,7 @@ function Overview() {
     <div class="grid g-12">
       <section class="panel span-12">
         <div class="av-id">
-          <Face id={st.persona} size={64} />
+          <WhoFace size={64} />
           <div class="who">
             <div class="name">{P.name} <RankTag tier={st.tier} />{adv.autoOn && <a class="av-rank" style={{ marginLeft: 6 }} href={hrefOf('/advisor/trade')}>自動運用中</a>}</div>
             <div class="role">{P.title}・専門：{P.field}</div>
@@ -78,13 +78,13 @@ function Overview() {
       </section>
 
       <section class="panel span-7">
-        <div class="panel-head"><h2>優先行動リスト</h2><span class="tiny sub">{P.title}の優先順位</span></div>
+        <div class="panel-head"><h2>優先行動リスト</h2><span class="tiny sub">{adv.aiOn ? '総合バランス型' : P.title}の優先順位</span></div>
         {o.top.length ? (
           <ol class="av-acts">
             {o.top.map((f) => (
               <li><div>
                 <h3>{f.title}</h3><p>{f.why}</p><p class="fix">{f.fix}</p><p>{f.effect}</p>
-                {f.link && <button class="btn sm" onClick={() => navigate(f.link!.path)}>{f.link.label}<ArrowRight /></button>}
+                <div class="row wrap" style={{ gap: 6 }}>{f.link && <button class="btn sm" onClick={() => navigate(f.link!.path)}>{f.link.label}<ArrowRight /></button>}<AiExplain q={aiQuestion(f.cat)} /></div>
               </div></li>
             ))}
           </ol>
@@ -129,6 +129,7 @@ function Overview() {
         {news ? (
           <div style={{ padding: '12px 16px', display: 'grid', gap: 8 }}>
             <div style={{ fontWeight: 700 }}>{news.head}</div>
+            <div><AiExplain q="今の世界経済はどんな状況？" label="AIでくわしく説明" /></div>
             {news.sections.filter((s) => s.h === 'あなたへの影響').map((s) => <ul style={{ margin: 0, paddingLeft: '1.1em', fontSize: 13.5, lineHeight: 1.7 }}>{s.lines.map((l) => <li>{l}</li>)}</ul>)}
           </div>
         ) : <LockNote need="senior" what="ニュースがあなたに与える影響の解説" />}
@@ -140,12 +141,12 @@ function Overview() {
 /** ダッシュボード用の小さなカード（本日のアドバイス） */
 export function AdvisorCard() {
   rev.value;
-  const adv = game.advisor, o = adv.overview(), P = PERSONA_MAP[adv.st.persona], unread = adv.unread();
+  const adv = game.advisor, o = adv.overview(), P = who(), unread = adv.unread();
   return (
     <section class="panel">
       <div class="panel-head"><h2><ShieldCheck />アドバイザー</h2><a class="link" href={hrefOf(unread ? '/advisor/notices' : '/advisor')}>{unread ? `通知 ${unread}件` : '開く'}<ArrowRight /></a></div>
       <a class="av-card" href={hrefOf('/advisor')} style={{ color: 'inherit', textDecoration: 'none' }}>
-        <Face id={adv.st.persona} size={40} />
+        <WhoFace size={40} />
         <div><div class="t">{P.name}（{TIER_MAP[adv.st.tier].name}）より</div><div class="m">{o.today}</div></div>
         <div class="sc">{o.health.score}<small>健全度</small></div>
       </a>
