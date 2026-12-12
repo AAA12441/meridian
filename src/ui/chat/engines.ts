@@ -143,7 +143,7 @@ async function extError(e: unknown): Promise<string> {
 // 版を固定する（モデルの id が版によって変わるため）
 export const LOCAL_URL = 'https://esm.run/@mlc-ai/web-llm@0.2.89';
 /** ゲーム専用に学習した軽量モデル（scripts/train/ で作り、Hugging Face の公開リポジトリに置く）。空なら公式の軽量モデル */
-export const GAME_MODEL_REPO = '';
+export const GAME_MODEL_REPO = 'AAA12441/meridian-lfm2.5-350m-q4f16_1-MLC';
 export const GAME_MODEL_ID = 'Meridian-LFM2.5-350M-q4f16_1-MLC';
 export type LocalSize = 'light' | 'std';
 export interface LocalTier { name: string; size: string; note: string; ids: [f16: string, f32: string]; ctx: number; facts: number; maxTok: number }

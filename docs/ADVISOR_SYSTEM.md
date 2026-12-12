@@ -110,5 +110,6 @@
 
 - 学習データ `scripts/train/gen_data.ts`（内蔵アドバイザーの回答から「資料＋質問 → 3〜5文」を作る。資料にない数字を含む答えは除く）、学習 `train.py`（LFM2.5-350M に LoRA）、変換 `convert.py`（mlc_llm で q4f16_1。設定とトークナイザーは公式の MLC 版を使い、重みの形が公式と一致することを確かめる）。手順は `scripts/train/README.md`
 - 指示文と資料の形は `ui/chat/localPrompt.ts` の1か所。変えたら学習し直す
+- 2026-12-12 に学習・公開済み：`AAA12441/meridian-lfm2.5-350m-q4f16_1-MLC`（RTX 4070 で約9分・2,546件×2周。Windows では MLC LLM が動かず `convert_np.py` で変換）
 - できたモデルは `engines.ts` の `GAME_MODEL_REPO` に Hugging Face のリポジトリ名を入れると、「軽量」で使う（公式の実行用プログラムをそのまま使う。取れないときは公式の軽量モデル）
 - 確認：`npx vitest run tests/train_data.test.ts`
