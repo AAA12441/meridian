@@ -253,6 +253,8 @@ export interface Settings {
   haptics?: boolean;
   /** v22：低負荷モード（カジノの演出を簡略にし、待機中の描画を止める） */
   lowPower?: boolean;
+  /** v27：銀行の画面の初心者向けの説明・経営のヒント（初期値はオン） */
+  bankTips?: boolean;
 }
 
 /** 時間の速さ（0＝一時停止）。1倍速で1ティック1.5秒 */
@@ -292,6 +294,8 @@ export interface GameState {
   firm?: import('./firm/types').FirmState;
   /** v31：小さな個人事業（旧セーブは SoloSim が空の状態を追加する） */
   solo?: import('./solo').SoloState;
+  /** v33：銀行・金融システム（預金・ローン・信用スコア・NPC 銀行） */
+  bank?: import('./bank/types').BankState;
   gold?: import('./gold').GoldState;
   /** 特定口座（源泉徴収あり）の年間損益と源泉徴収額 */
   tax?: { year: number; gain: number; withheld: number; on: boolean; paidTotal: number; history: { year: number; gain: number; tax: number }[] };
