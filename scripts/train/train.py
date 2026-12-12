@@ -8,6 +8,7 @@ LFM2.5-350M に LoRA で追加学習し、元のモデルに合体して保存�
 RTX 4070（12GB）で約2,700件・2周なら10〜20分の目安。
 """
 import argparse
+import inspect
 import json
 import random
 
@@ -45,13 +46,16 @@ def main():
     print(f"学習 {len(train)}件・確認用 {len(evals)}件")
 
     tok = AutoTokenizer.from_pretrained(BASE)
-    model = AutoModelForCausalLM.from_pretrained(BASE, dtype=torch.bfloat16)
+    # transformers 5 は Hub の高速カーネルを標準で使うが、triton が要り Windows では動かないので切る
+    model = AutoModelForCausalLM.from_pretrained(BASE, dtype=torch.bfloat16, use_kernels=False)
+    # transformers 5 では warmup_ratio が廃止され、割合も warmup_steps（0〜1の小数）で指定する
+    warmup = {"warmup_ratio": 0.05} if "warmup_ratio" in inspect.signature(SFTConfig.__init__).parameters else {"warmup_steps": 0.05}
     cfg = SFTConfig(
         output_dir=f"{a.out}/lora",
         num_train_epochs=a.epochs,
         learning_rate=a.lr,
         lr_scheduler_type="cosine",
-        warmup_ratio=0.05,
+        **warmup,
         per_device_train_batch_size=a.batch,
         per_device_eval_batch_size=a.batch,
         gradient_accumulation_steps=max(1, 16 // a.batch),
@@ -76,7 +80,9 @@ def main():
     # 確認：学習に使っていない質問に答えさせる
     merged.eval()
     for r in evals[:5]:
-        ids = tok.apply_chat_template(r["prompt"], add_generation_prompt=True, return_tensors="pt").to(merged.device)
+        # transformers 5 は辞書で返すので、どちらでも動くよう input_ids を取り出す
+        enc = tok.apply_chat_template(r["prompt"], add_generation_prompt=True, return_tensors="pt", return_dict=True)
+        ids = enc["input_ids"].to(merged.device)
         with torch.no_grad():
             o = merged.generate(ids, max_new_tokens=300, do_sample=False)
         q = r["prompt"][-1]["content"].split("質問：")[-1]

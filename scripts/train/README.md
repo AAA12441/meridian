@@ -25,7 +25,7 @@ $env:TRAIN_DATA="1"; $env:OUT="train/meridian_sft.jsonl"; npx vitest run tests/t
 ## 2. 学習する（GPU）
 
 ```powershell
-py -3.12 -m venv .venv-train
+py -3.12 -m venv .venv-train   # 3.11 でも可（transformers 5・trl 1.x で確認）
 .venv-train\Scripts\activate
 pip install torch --index-url https://download.pytorch.org/whl/cu128
 pip install -r scripts/train/requirements.txt
@@ -50,7 +50,13 @@ python scripts/train/convert.py --merged train/out/merged --out train/out/mlc --
 ```
 
 - 公式の LFM2.5-350M（MLC版）と重みの形が一致するかを確かめてから、公開リポジトリにアップロードします
-- Windows 用の MLC LLM が入らないときは、WSL（Ubuntu）で同じコマンドを実行してください
+- Windows 用の MLC LLM が入らないとき・動かないとき（`SPIRV-Tools.dll` が足りず `RegisterOpAttr` のエラーになる）は、
+  同じ計算を numpy で行う `convert_np.py` を使います。MLC LLM は不要です（`pip install numpy torch safetensors huggingface_hub`）
+
+```powershell
+python scripts/train/convert_np.py --check-base   # 元のモデルを変換して公式とバイト単位で比べる（184/185 が完全一致・1つが丸めで数バイト違う）
+python scripts/train/convert_np.py --merged train/out/merged --out train/out/mlc --repo <HFのユーザー名>/meridian-lfm2.5-350m-q4f16_1-MLC
+```
 - 最後に表示されるリポジトリ名を Claude に伝えると、ゲームの「軽量」モデルがこのモデルに切り替わります
 
 ## しくみ
