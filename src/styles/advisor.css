@@ -228,4 +228,5 @@
 }
 .av-card > div { min-width: 0; }
 .av-person.av-ai { cursor: default; }
+.av-person.av-ai > span { min-width: 0; }
 .av-person.av-ai .btn { margin-top: 8px; }

@@ -68,3 +68,38 @@ describe('AIアドバイザーの契約', () => {
     expect(new Game(s2, new SeededRng([9, 2, 3, 4])).advisor.aiOn).toBe(false);
   });
 });
+
+describe('AIアドバイザーはほかのアドバイザーの全機能を使える（v26.4.5）', () => {
+  test('無料の契約ランクでも、担当のあいだは専属プライベートと同じ機能になり、やめると元に戻る', () => {
+    const g = mk(5_000_000), adv = g.advisor;
+    expect(adv.st.tier).toBe('free');
+    expect(adv.rank).toBe(0);
+    expect(adv.ask('世界経済の見通しは？').locked).toBeTruthy();
+    adv.hireAi();
+    expect(adv.tierEff).toBe('private');
+    expect(adv.rank).toBe(3);
+    expect(adv.st.tier).toBe('free');
+    for (const q of ['世界経済の見通しは？', '将来の資産をシミュレーションして', 'セカンドオピニオンを聞きたい', '総合レポートを出して']) expect(adv.ask(q).locked, q).toBeFalsy();
+    expect(adv.setAuto(true).ok).toBe(true);
+    expect(adv.autoOn).toBe(true);
+    adv.endAi();
+    expect(adv.rank).toBe(0);
+    expect(adv.autoOn).toBe(false);
+  });
+
+  test('分析の方針を10人の考え方から選べ、担当中は優先順位に使う。次の契約でも覚えている', () => {
+    const g = mk(), adv = g.advisor;
+    adv.setPersona('stable');
+    expect(adv.setAiBasis('growth').ok).toBe(false);
+    adv.hireAi();
+    expect(adv.setAiBasis('risk').ok).toBe(true);
+    expect(adv.st.persona).toBe('risk');
+    expect(adv.aiOn).toBe(true);
+    adv.endAi();
+    expect(adv.st.persona).toBe('stable');
+    adv.hireAi();
+    expect(adv.st.persona).toBe('risk');
+    const back = deserialize(serialize(g.s));
+    expect(back.advisor?.ai?.basis).toBe('risk');
+  });
+});

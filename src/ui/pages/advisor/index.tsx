@@ -5,7 +5,7 @@ import { Donut, Empty, Spark } from '../../components/common';
 import { TIER_MAP } from '../../../engine/advisor/defs';
 import { game, hrefOf, navigate, rev } from '../../store';
 import { cls, shortYen, pctPlain } from '../../format';
-import { AiExplain, AvTabs, LockNote, RankTag, WhoFace, aiQuestion, who } from './shared';
+import { AiExplain, AvTabs, CurRankTag, LockNote, WhoFace, aiQuestion, who } from './shared';
 import { Chat, Contract, Goals, Log, Notices, Plan } from './pages';
 import { DoneTab, PerfTab, PropDetail, PropsTab, TradeTab } from './trade';
 
@@ -43,7 +43,7 @@ function Overview() {
         <div class="av-id">
           <WhoFace size={64} />
           <div class="who">
-            <div class="name">{P.name} <RankTag tier={st.tier} />{adv.autoOn && <a class="av-rank" style={{ marginLeft: 6 }} href={hrefOf('/advisor/trade')}>自動運用中</a>}</div>
+            <div class="name">{P.name} <CurRankTag />{adv.autoOn && <a class="av-rank" style={{ marginLeft: 6 }} href={hrefOf('/advisor/trade')}>自動運用中</a>}</div>
             <div class="role">{P.title}・専門：{P.field}</div>
             <div class="motto">「{P.motto}」</div>
           </div>
@@ -147,7 +147,7 @@ export function AdvisorCard() {
       <div class="panel-head"><h2><ShieldCheck />アドバイザー</h2><a class="link" href={hrefOf(unread ? '/advisor/notices' : '/advisor')}>{unread ? `通知 ${unread}件` : '開く'}<ArrowRight /></a></div>
       <a class="av-card" href={hrefOf('/advisor')} style={{ color: 'inherit', textDecoration: 'none' }}>
         <WhoFace size={40} />
-        <div><div class="t">{P.name}（{TIER_MAP[adv.st.tier].name}）より</div><div class="m">{o.today}</div></div>
+        <div><div class="t">{P.name}（{adv.aiOn ? '全機能' : TIER_MAP[adv.st.tier].name}）より</div><div class="m">{o.today}</div></div>
         <div class="sc">{o.health.score}<small>健全度</small></div>
       </a>
     </section>

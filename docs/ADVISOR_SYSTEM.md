@@ -118,7 +118,8 @@
 
 - 「契約・担当」の担当一覧に AIアドバイザー を1枠。月額は基準 25,000円（`defs.ts` の `AI_ADVISOR.fee`。ほかのランクと同じく賃金指数に連動）。契約ランクとは別の料金
 - 状態は `s.advisor.ai`（`on`・`paidUntil`・`since`・`prev`）。契約 `hireAi`（支払い済みの期間内は無料で戻せる）、終了 `endAi`（契約前の担当に戻す）、人の担当を選ぶと終わる、月1回の更新 `renewAi`（払えないと終了して通知）。旧セーブは項目なし＝契約なし
-- AIが担当のあいだ、分析の重みは総合バランス型（`AI_ADVISOR.basis`）。数字と分析は内蔵と同じ
+- v26.4.5（ユーザーの指示）：AIが担当のあいだは、契約ランクに関係なく全機能（専属プライベートと同じ）。`AdvisorSim.tierEff` が `'private'` を返し、`rank`・回答・概要がそれを使う。契約ランク `st.tier` と料金はそのまま（画面の表示は「AI・全機能」）。担当をやめると元のランクの機能に戻る
+- 分析の方針は10人の考え方から選べる（`s.advisor.ai.basis`、`setAiBasis`。初期値は総合バランス型 `AI_ADVISOR.basis`）。担当中は `st.persona` に入れて優先順位・売買提案・自動運用に使う。数字と分析は内蔵と同じ
 - 契約で増えるもの：アドバイザーの「チャット相談」が常駐のAIチャットになる、通知・優先行動・ニュース解説に「AIで説明」（`shared.tsx` の `AiExplain`。押したときだけ、内蔵の分析が答えられる質問をAIチャットに送る）
 - AIチャットのブラウザ内AI・外部AIは、ユーザーの判断で契約なしでも使える（`engines.ts` の `AI_NEEDS_CONTRACT = false`）
 - 確認：`npx vitest run tests/advisor_ai.test.ts`
