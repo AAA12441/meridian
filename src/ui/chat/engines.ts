@@ -11,6 +11,8 @@ import type { ChatAction, ChatBlock, ChatReply, ChatReq } from '../../engine/adv
 import { TOOL_DEFS, callTool, resolveStock } from '../../engine/advisor/tools';
 import { game, saveNow } from '../store';
 import { ALL_ITEMS } from '../nav';
+import { LOCAL_SHAPE, blocksToText, localMessages } from './localPrompt';
+export { blocksToText } from './localPrompt';
 
 export type EngineId = 'builtin' | 'local' | 'external';
 export interface EngineOut extends ChatReply { engine: EngineId; fell?: string }
@@ -34,21 +36,6 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const builtin = (req: ChatReq): ChatReply => game.advisor.chat(req);
 const stopped = () => Object.assign(new Error('中止しました'), { name: 'AbortError' });
 
-/** 回答の部品を、AIに渡す資料用の文字に直す（グラフの点は渡さない） */
-export function blocksToText(blocks: ChatBlock[], max = 2400): string {
-  const out: string[] = [];
-  for (const b of blocks) {
-    if (b.t === 'text' || b.t === 'note') out.push(b.text);
-    else if (b.t === 'list') out.push(`${b.h ? `【${b.h}】\n` : ''}${b.items.map((x) => `・${x}`).join('\n')}`);
-    else if (b.t === 'table') out.push(`${b.h ? `【${b.h}】\n` : ''}${b.cols.join(' | ')}\n${b.rows.map((r) => r.cells.join(' | ')).join('\n')}`);
-    else if (b.t === 'cards') out.push(b.cards.map((c) => `${c.title}：${c.rows.map((r) => `${r[0]} ${r[1]}`).join('、')}`).join('\n'));
-    else if (b.t === 'proscons') out.push(`${b.proLabel ?? '良い点'}：${b.pros.join('／')}\n${b.conLabel ?? '気になる点'}：${b.cons.join('／')}`);
-    else if (b.t === 'risk') out.push(`${b.h ?? 'リスク'}：${b.label}（${b.items.map((i) => `${i.name} ${i.note}`).join('、')}）`);
-    else if (b.t === 'news') out.push(b.items.map((n) => `ニュース（${n.ago}）：${n.title}`).join('\n'));
-    else if (b.t === 'pie') out.push(`${b.h ?? '内訳'}：${b.slices.map((s) => `${s.label} ${Math.round(s.value).toLocaleString('ja-JP')}`).join('、')}`);
-  }
-  return out.join('\n').slice(0, max);
-}
 /** AIの文章を、段落と箇条書きの部品に分ける */
 export function textToBlocks(text: string): ChatBlock[] {
   const blocks: ChatBlock[] = [];
@@ -155,11 +142,14 @@ async function extError(e: unknown): Promise<string> {
 // 1〜1.5B のモデル（約1GB・GPUメモリ1.6GB）はほぼ動かないため、スマホでは約250MBの軽量モデル（LFM2.5-350M。日本語に対応）を使う。
 // 版を固定する（モデルの id が版によって変わるため）
 export const LOCAL_URL = 'https://esm.run/@mlc-ai/web-llm@0.2.89';
+/** ゲーム専用に学習した軽量モデル（scripts/train/ で作り、Hugging Face の公開リポジトリに置く）。空なら公式の軽量モデル */
+export const GAME_MODEL_REPO = '';
+export const GAME_MODEL_ID = 'Meridian-LFM2.5-350M-q4f16_1-MLC';
 export type LocalSize = 'light' | 'std';
 export interface LocalTier { name: string; size: string; note: string; ids: [f16: string, f32: string]; ctx: number; facts: number; maxTok: number }
 export const LOCAL_TIERS: Record<LocalSize, LocalTier> = {
-  light: { name: '軽量（スマホ向け）', size: '約250MB', note: 'iPhone 15 Pro 以降・多くの Android・パソコン。回答の文章はやや単純です', ids: ['LFM2.5-350M-q4f16_1-MLC', 'LFM2.5-350M-q4f32_1-MLC'], ctx: 2048, facts: 1000, maxTok: 300 },
-  std: { name: '標準（パソコン向け）', size: '約1GB', note: 'パソコン・メモリの多いタブレット向け。スマホではページが落ちることがあります', ids: ['Qwen2.5-1.5B-Instruct-q4f16_1-MLC', 'Qwen2.5-1.5B-Instruct-q4f32_1-MLC'], ctx: 4096, facts: 1800, maxTok: 400 },
+  light: { name: '軽量（スマホ向け）', size: '約250MB', note: `iPhone 15 Pro 以降・多くの Android・パソコン。${GAME_MODEL_REPO ? 'このゲーム向けに追加学習したモデルです' : '回答の文章はやや単純です'}`, ids: ['LFM2.5-350M-q4f16_1-MLC', 'LFM2.5-350M-q4f32_1-MLC'], ctx: 2048, facts: LOCAL_SHAPE.light.facts, maxTok: 300 },
+  std: { name: '標準（パソコン向け）', size: '約1GB', note: 'パソコン・メモリの多いタブレット向け。スマホではページが落ちることがあります', ids: ['Qwen2.5-1.5B-Instruct-q4f16_1-MLC', 'Qwen2.5-1.5B-Instruct-q4f32_1-MLC'], ctx: 4096, facts: LOCAL_SHAPE.std.facts, maxTok: 400 },
 };
 /** 画面の表示用：選ばれる大きさの説明 */
 export const LOCAL_SIZE = `${LOCAL_TIERS.light.size}（軽量）／${LOCAL_TIERS.std.size}（標準）`;
@@ -210,11 +200,21 @@ let createLocal = async (size: LocalSize, status: (s: string) => void): Promise<
   const tier = LOCAL_TIERS[size];
   const mod = await import(/* @vite-ignore */ LOCAL_URL);
   const list: { model_id: string }[] = mod.prebuiltAppConfig?.model_list ?? [];
-  const want = (await hasF16()) ? tier.ids : [tier.ids[1]];
+  const f16 = await hasF16();
+  const want = f16 ? tier.ids : [tier.ids[1]];
+  const progress = { initProgressCallback: (p: { progress?: number }) => status(`モデルを読み込み中 ${Math.round((p.progress ?? 0) * 100)}%`) };
+  // 文脈の長さを縮めて、GPUのメモリ（会話の記憶の分）を減らす
+  const chatOpts = { context_window_size: tier.ctx };
+  // ゲーム専用モデル：公式の軽量モデルと同じ実行用プログラムで、重みだけを差し替える。置き場所から取れないときは公式を使う
+  const official = list.find((x) => x.model_id === tier.ids[0]);
+  if (size === 'light' && GAME_MODEL_REPO && f16 && official) {
+    const appConfig = { ...mod.prebuiltAppConfig, model_list: [...list, { ...official, model: `https://huggingface.co/${GAME_MODEL_REPO}`, model_id: GAME_MODEL_ID }] };
+    try { return { eng: await mod.CreateMLCEngine(GAME_MODEL_ID, { ...progress, appConfig }, chatOpts) as LocalEngine, id: GAME_MODEL_ID }; }
+    catch (e) { if (!isLoadFailed(e) && !/404|not found/i.test(String((e as Error)?.message ?? e))) throw e; status('ゲーム専用モデルを取得できないため、標準の軽量モデルを使います'); }
+  }
   const id = want.find((m) => list.some((x) => x.model_id === m));
   if (!id) throw new Error('使えるモデルが見つかりません');
-  // 文脈の長さを縮めて、GPUのメモリ（会話の記憶の分）を減らす
-  const eng: LocalEngine = await mod.CreateMLCEngine(id, { initProgressCallback: (p: { progress?: number }) => status(`モデルを読み込み中 ${Math.round((p.progress ?? 0) * 100)}%`) }, { context_window_size: tier.ctx });
+  const eng: LocalEngine = await mod.CreateMLCEngine(id, progress, chatOpts);
   return { eng, id };
 };
 /** 試験用：モデルの作り方を差し替える */
@@ -266,14 +266,11 @@ async function local(req: ChatReq, size: LocalSize, history: Turn[], signal: Abo
   let eng = await loadLocal(size, onStatus);
   if (signal.aborted) throw stopped();
   onStatus('ブラウザ内AIが文章を作っています');
-  const facts = blocksToText(base.blocks, tier.facts);
-  const sys = base.unknown
-    ? 'あなたは経済・金融・経営の一般的な質問に答える日本語のアシスタントです。3〜5文で、分かりやすく答えてください。分からないことは「分かりません」と答え、作り話をしないでください。現実の投資を勧めないでください。'
-    : 'あなたは経済ゲームのアドバイザーです。下の「資料」に書かれていることだけを使って、質問に日本語で3〜5文で答えてください。資料にない数字・銘柄・出来事を足してはいけません。将来を断定せず、利益を保証しないでください。';
   const onAbort = () => { try { eng.interruptGenerate(); } catch { /* 手放したエンジン */ } };
   signal.addEventListener('abort', onAbort);
+  // 指示文と資料の形は localPrompt.ts（ゲーム専用モデルの学習データと同じ形）
   const ask = () => eng.chat.completions.create({
-    messages: [{ role: 'system', content: sys }, ...history.slice(size === 'light' ? -1 : -2).map((h) => ({ role: h.role === 'user' ? 'user' : 'assistant', content: h.text.slice(0, 200) })), { role: 'user', content: base.unknown ? req.text : `資料：\n${facts}\n\n質問：${req.text}` }],
+    messages: localMessages(base, req.text, history, LOCAL_SHAPE[size]),
     temperature: 0.3, max_tokens: tier.maxTok,
   });
   try {
