@@ -64,7 +64,7 @@ const NAME_RULES: [RegExp, string][] = [
 ];
 
 /** 標準銘柄の細かい業種 → 図柄 */
-const SUB_RULES: Record<string, string> = {
+export const SUB_RULES: Record<string, string> = {
   ai_dev: 'neural', chip_design: 'chip', foundry: 'wafer', semi_equip: 'gear', semi_mat: 'wafer', memory: 'memory', optical: 'beam', network: 'mesh',
   datacenter: 'server', cloud: 'cloud', cyber: 'shield', software: 'code', saas: 'cloud', quantum: 'qubit', robot: 'robot', physical_ai: 'robot', elec_parts: 'component',
   oil: 'drop', natgas: 'flame', coal: 'pickaxe', nuclear: 'atom', uranium: 'atom', solar: 'sun', wind: 'turbine', utility: 'bolt', grid: 'pylon', battery: 'battery', hydrogen: 'molecule',
@@ -97,7 +97,7 @@ const SECTOR_RULES: Record<string, string> = {
   biotech: 'dna', space: 'rocket', startup: 'spark', auto: 'car', industrial: 'gear', consumer: 'cart', materials: 'flask', logistics: 'truck', telecom: 'tower',
 };
 
-function hash(s: string) {
+export function hash(s: string) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return h >>> 0;

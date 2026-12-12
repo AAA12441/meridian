@@ -1,7 +1,7 @@
 // 会社経営の画面の共通部品
 import type { ComponentChildren } from 'preact';
-import { BrandLogo } from '../../components/wx/CompanyLogo';
-import { logoFor } from '../../../engine/logo/classify';
+import { LayerLogo } from '../../components/wx/CompanyLogo';
+import { layerLogo } from '../../../engine/logo/layers';
 import { signal } from '@preact/signals';
 import { Modal } from '../../components/common';
 import { game, rev, toast } from '../../store';
@@ -48,7 +48,7 @@ export function Bar({ v, tone, label }: { v: number; tone?: 'pos' | 'neg' | 'gol
 
 /** 会社のロゴ（業種と名前から自動で決める図柄＋色。実在のロゴは使わない） */
 export function FirmMark({ f, size = 40 }: { f: Pick<Firm, 'name' | 'ind'> & Partial<Pick<Firm, 'id'>>; size?: number }) {
-  return <BrandLogo spec={logoFor({ key: `firm:${f.id ?? f.name}`, name: f.name, firm: f.ind })} size={size} />;
+  return <LayerLogo spec={layerLogo({ key: `firm:${f.id ?? f.name}`, name: f.name, firm: f.ind })} size={size} />;
 }
 
 export function StageChip({ f }: { f: Firm }) {

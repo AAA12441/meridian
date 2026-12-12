@@ -52,3 +52,39 @@ test('同じ会社は必ず同じロゴ。全銘柄に付き、見た目の組�
   const cnt = new Map<string, number>(); for (const s of specs) cnt.set(s.motif, (cnt.get(s.motif) ?? 0) + 1);
   expect(Math.max(...cnt.values())).toBeLessThan(specs.length * 0.1);
 });
+
+// v26.5：レイヤー部品の合成
+import { layerColors, layerLogo, layerViewBox, SCHEME_COUNT } from '../src/engine/logo/layers';
+import { ACCENTS, BASES, OVERLAYS, RINGS, SYMBOLS } from '../src/engine/logo/parts_gen';
+
+test('部品：数がそろい、パスに不正な値がない。84業種すべてに記号がある', () => {
+  expect(BASES.length).toBe(24); expect(OVERLAYS.length).toBe(24); expect(RINGS.length).toBe(24); expect(ACCENTS.length).toBe(24);
+  expect(Object.keys(SYMBOLS).length).toBe(96);
+  for (const d of [...BASES, ...OVERLAYS, ...RINGS, ...ACCENTS, ...Object.values(SYMBOLS)]) { expect(d).toMatch(/^M[MmLlCcZz0-9 -]+$/); expect(d.length).toBeGreaterThan(10); }
+  for (const s of SUBINDS) expect(SYMBOLS[s.id], s.id).toBeTruthy();
+});
+
+test('合成：同じ会社は必ず同じロゴ。業種の記号を使い、同じ業種でも見た目はほとんど重ならない', () => {
+  expect(JSON.stringify(layerLogo({ key: 'ABCD', ind: 'bank' }))).toBe(JSON.stringify(layerLogo({ key: 'ABCD', ind: 'bank' })));
+  expect(layerLogo({ key: 'ABCD', ind: 'bank' }).sym).toBe('megabank');
+  expect(layerLogo({ key: 'X1', sub: 'regional_bank' }).sym).toBe('regional_bank');
+  for (const d of INDUSTRY_DEFS) expect(layerLogo({ key: 'X', ind: d.id }).by, d.id).not.toBe('hash');
+  for (const d of FIRM_INDS) if (d.id !== 'holding') expect(layerLogo({ key: 'X', firm: d.id }).by, d.id).not.toBe('hash');
+  const g = new Game(newState('normal', 2), new SeededRng(2));
+  const specs = [
+    ...g.s.companies.map((c) => layerLogo({ key: c.ticker, name: c.name, ind: c.ind, sector: c.sector })),
+    ...Array.from({ length: INITIAL_COUNT }, (_, i) => { const d = lcoDef(i); return layerLogo({ key: d.ticker, name: d.name, sub: d.sub }); }),
+  ];
+  for (const s of specs) {
+    expect(SYMBOLS[s.sym]).toBeTruthy(); expect(BASES[s.base]).toBeTruthy();
+    expect(s.scheme).toBeLessThan(SCHEME_COUNT);
+    for (const v of Object.values(layerColors(s))) expect(v).not.toMatch(/NaN|undefined/);
+    expect(layerViewBox(s)).toMatch(/^\d+ \d+ \d+ \d+$/);
+  }
+  // 記号・色を除いた部品の組み合わせだけでも、同じ業種の会社はほぼ重ならない
+  const bySym = new Map<string, Set<string>>(); const cnt = new Map<string, number>();
+  for (const s of specs) { const k = `${s.base}|${s.ovl}|${s.acc}|${s.ring}`; if (!bySym.has(s.sym)) bySym.set(s.sym, new Set()); bySym.get(s.sym)!.add(k); cnt.set(s.sym, (cnt.get(s.sym) ?? 0) + 1); }
+  let same = 0; for (const [k, set] of bySym) same += cnt.get(k)! - set.size;
+  expect(same / specs.length).toBeLessThan(0.03);
+  expect(new Set(specs.map((s) => `${s.sym}|${s.base}|${s.ovl}|${s.acc}|${s.ring}|${s.scheme}|${s.hue}`)).size).toBe(specs.length);
+});

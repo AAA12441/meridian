@@ -6,6 +6,10 @@ import { INDUSTRY_DEFS } from '../../../engine/wx';
 import { FRAMES, MOTIF_MAP } from '../../../engine/logo/motifs';
 import { logoColors, logoFor, type LogoSpec2 } from '../../../engine/logo/classify';
 import { lcoDef } from '../../../engine/lco/catalog';
+import { useId } from 'preact/hooks';
+import { layerColors, layerLogo, layerViewBox, type LayerSpec } from '../../../engine/logo/layers';
+import { ACCENTS, BASES, OVERLAYS, RINGS, SYMBOLS } from '../../../engine/logo/parts_gen';
+import type { LogoInput } from '../../../engine/logo/classify';
 import { game } from '../../store';
 
 function hash(s: string) {
@@ -83,19 +87,40 @@ export function BrandLogo({ spec, size = 28, title }: { spec: LogoSpec2; size?: 
   );
 }
 
-/** 会社の情報からロゴの入力を作る（標準銘柄から格上げした会社は細かい業種も使う） */
-export function logoOfCompany(c: Pick<Company, 'ticker' | 'ind'> & Partial<Pick<Company, 'name' | 'sector' | 'lidx' | 'id' | 'pf'>>): LogoSpec2 {
-  // プレイヤーの会社が上場した銘柄は、会社の画面と同じロゴ
-  if (c.pf) { const f = game.firm?.st.firms.find((x) => String(x.id) === String(c.pf)); if (f) return logoFor({ key: `firm:${f.id}`, name: f.name, firm: f.ind }); }
-  return logoFor({ key: c.ticker, name: c.name, ind: c.ind, sector: c.sector, sub: c.lidx !== undefined ? lcoDef(c.lidx).sub : undefined });
+/** v26.5：レイヤー部品を重ねたロゴ（部品は engine/logo/parts_gen.ts、選び方と色は engine/logo/layers.ts） */
+export function LayerLogo({ spec, size = 28, title }: { spec: LayerSpec; size?: number; title?: string }) {
+  const id = 'lgc' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const col = layerColors(spec);
+  const base = BASES[spec.base] ?? BASES[0];
+  return (
+    <svg class="logo co-logo" width={size} height={size} viewBox={layerViewBox(spec)} role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : 'true'}>
+      {spec.ovl >= 0 && <clipPath id={id}><path d={base} clip-rule="evenodd" /></clipPath>}
+      <path d={base} fill={col.base} fill-rule="evenodd" stroke={col.edge} stroke-width={col.edge ? 4 : undefined} />
+      {spec.ovl >= 0 && <path d={OVERLAYS[spec.ovl]} fill={col.ovl} fill-rule="evenodd" clip-path={`url(#${id})`} />}
+      <path d={SYMBOLS[spec.sym] ?? SYMBOLS.gen_01} fill={col.sym} fill-rule="evenodd" />
+      {spec.acc >= 0 && <path d={ACCENTS[spec.acc]} fill={col.acc} fill-rule="evenodd" />}
+      {spec.ring >= 0 && <path d={RINGS[spec.ring]} fill={col.ring} fill-rule="evenodd" />}
+    </svg>
+  );
 }
 
-/** 企業のロゴ：すべての会社を業種の図柄＋色で描く（v20.1。以前の専用ロゴ・頭文字のマークから切り替え） */
+/** 会社の情報からロゴの入力を作る（標準銘柄から格上げした会社は細かい業種も使う） */
+export function logoInputOf(c: Pick<Company, 'ticker' | 'ind'> & Partial<Pick<Company, 'name' | 'sector' | 'lidx' | 'id' | 'pf'>>): LogoInput {
+  // プレイヤーの会社が上場した銘柄は、会社の画面と同じロゴ
+  if (c.pf) { const f = game.firm?.st.firms.find((x) => String(x.id) === String(c.pf)); if (f) return { key: `firm:${f.id}`, name: f.name, firm: f.ind }; }
+  return { key: c.ticker, name: c.name, ind: c.ind, sector: c.sector, sub: c.lidx !== undefined ? lcoDef(c.lidx).sub : undefined };
+}
+export function logoOfCompany(c: Parameters<typeof logoInputOf>[0]): LogoSpec2 { return logoFor(logoInputOf(c)); }
+
+/** 企業のロゴ：すべての会社をレイヤー部品の組み合わせで描く（v26.5。v20.1 の図柄＋枠から切り替え） */
 export function CoLogo({ c, size = 28 }: { c: Pick<Company, 'ticker' | 'hue' | 'shape' | 'ind' | 'cty'> & Partial<Pick<Company, 'name' | 'sector' | 'lidx' | 'id' | 'pf'>>; size?: number }) {
-  return <BrandLogo spec={logoOfCompany(c)} size={size} />;
+  return <LayerLogo spec={layerLogo(logoInputOf(c))} size={size} />;
 }
 
 /** 一覧の行（詳しい銘柄・標準銘柄）のロゴ。標準銘柄を格上げしても同じロゴになる */
+export function rowLogoInput(r: { ticker: string; name: string; ind?: string; sector?: string; i?: number }): LogoInput {
+  return { key: r.ticker, name: r.name, ind: r.ind, sector: r.sector, sub: r.i !== undefined ? lcoDef(r.i).sub : undefined };
+}
 export function RowLogo({ r, size = 28 }: { r: { ticker: string; name: string; ind?: string; sector?: string; i?: number }; size?: number }) {
-  return <BrandLogo spec={logoFor({ key: r.ticker, name: r.name, ind: r.ind, sector: r.sector, sub: r.i !== undefined ? lcoDef(r.i).sub : undefined })} size={size} />;
+  return <LayerLogo spec={layerLogo(rowLogoInput(r))} size={size} />;
 }
