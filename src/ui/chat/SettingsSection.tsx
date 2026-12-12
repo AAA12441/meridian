@@ -4,7 +4,7 @@ import { MessagesSquare } from 'lucide-preact';
 import { NOTICE_KINDS } from '../../engine/advisor/defs';
 import { Modal, Toggle } from '../components/common';
 import { game, hrefOf, rev, toast } from '../store';
-import { DEFAULT_EXT_MODEL, ENGINE_NAME, EXT_MODELS, LOCAL_SIZE, NO_GPU_MSG, getApiKey, loadLocal, localState, setApiKey, unloadLocal, webgpuOk, type EngineId } from './engines';
+import { DEFAULT_EXT_MODEL, ENGINE_NAME, EXT_MODELS, LOCAL_TIERS, NO_GPU_MSG, getApiKey, isMobileDevice, lastCrash, loadLocal, localSizeOf, localState, setApiKey, unloadLocal, webgpuOk, type EngineId } from './engines';
 import { chatCfg, clearChat, msgs, setChatCfg } from './store';
 
 function Row({ title, desc, children }: { title: string; desc?: string; children: any }) {
@@ -22,6 +22,7 @@ const Seg = <T extends string>({ value, opts, onPick, label }: { value: T; opts:
 export function ChatSettingsSection() {
   rev.value;
   const c = chatCfg(), adv = game.advisor, st = adv.st;
+  const size = localSizeOf(c), tier = LOCAL_TIERS[size];
   const [key, setKey] = useState(''), [hasKey, setHasKey] = useState(!!getApiKey());
   const [ask, setAsk] = useState<null | 'external' | 'local' | 'clear'>(null);
   const [, bump] = useState(0);
@@ -68,13 +69,19 @@ export function ChatSettingsSection() {
                 <div><b>ブラウザ内AI</b><span class="ac-set-tag">試験的</span></div>
                 <div>小さな言語モデルをこの端末の中で動かします。数字は内蔵型が集めたゲーム内のデータを使い、文章の言い回しをAIが作ります。会話の内容は外部に送りません（モデルのファイルだけを配布元から取得します）。</div>
                 <ul>
-                  <li>ダウンロード：{LOCAL_SIZE}。Wi‑Fi での利用を勧めます</li>
+                  <li>ダウンロード：{tier.size}（{tier.name}）。Wi‑Fi での利用を勧めます。2回目からは端末に保存したファイルを使います</li>
                   <li>WebGPU に対応したブラウザが必要です：{webgpuOk() ? 'この端末は対応しています' : 'この端末・ブラウザは対応していません（内蔵型で答えます）'}</li>
+                  <li>読み込む前にゲームを保存します。メモリが足りずページが落ちても、進行は消えません。次に開いたときは内蔵型で答えます</li>
                   <li>iPhone・iPad はメモリが少ないため、アプリを切り替えたりしばらく使わなかったりすると、モデルがメモリから外れることがあります。そのときは次の質問で自動で読み込み直します（ダウンロードはしません）</li>
-                  <li>状態：{localState.v === 'ready' ? `読み込み済み（${localState.msg}）` : localState.v === 'loading' ? localState.msg : localState.v === 'error' ? `読み込めませんでした（${localState.msg}）。内蔵型で答えます` : localState.v === 'unsupported' ? localState.msg : 'まだ読み込んでいません（最初の質問のときに読み込みます）'}</li>
+                  <li>状態：{localState.v === 'ready' ? `読み込み済み（${localState.msg}）` : localState.v === 'loading' ? localState.msg : localState.v === 'error' ? (lastCrash ? `${localState.msg}いまは内蔵型で答えます` : `読み込めませんでした（${localState.msg}）。内蔵型で答えます`) : localState.v === 'unsupported' ? localState.msg : 'まだ読み込んでいません（最初の質問のときに読み込みます）'}</li>
                 </ul>
+                <div class="row between wrap" style={{ gap: 8 }}>
+                  <span>モデル</span>
+                  <Seg label="ブラウザ内AIのモデル" value={c.localModel ?? 'auto'} opts={[['auto', `自動（${LOCAL_TIERS[isMobileDevice() ? 'light' : 'std'].name.replace(/（.*）/, '')}）`], ['light', '軽量'], ['std', '標準']] as const} onPick={(v) => { if (localSizeOf({ localModel: v }) !== size) unloadLocal(); setChatCfg({ localModel: v }); }} />
+                </div>
+                <div class="small sub" data-local-tier={size}>{tier.name}：{tier.size}。{tier.note}</div>
                 <div class="row wrap" style={{ gap: 8 }}>
-                  <button class="btn sm" disabled={!webgpuOk() || localState.v === 'loading' || localState.v === 'ready'} onClick={() => { void loadLocal().catch(() => undefined); }}>いま読み込む</button>
+                  <button class="btn sm" data-local-load disabled={!webgpuOk() || localState.v === 'loading' || localState.v === 'ready'} onClick={() => { void loadLocal(size).catch(() => undefined); }}>{lastCrash || localState.v === 'error' ? 'もう一度読み込む' : 'いま読み込む'}</button>
                   {localState.v === 'error' && localState.msg === NO_GPU_MSG && <button class="btn sm" data-reload-page onClick={() => location.reload()}>ページを再読み込み（セーブは保たれます）</button>}
                   <button class="btn sm ghost" onClick={() => { unloadLocal(); setChatCfg({ engine: 'builtin', localOk: false }); }}>使うのをやめる</button>
                 </div>
@@ -125,11 +132,12 @@ export function ChatSettingsSection() {
       {ask === 'local' && (
         <Modal title="ブラウザ内AIのモデルをダウンロードしますか？" onClose={() => setAsk(null)}>
           <div class="ac-confirm">
-            <p>ブラウザ内AIは試験的な機能です。最初に使うとき、言語モデルのファイル（{LOCAL_SIZE}）と実行用のプログラムを、配布元（esm.run・Hugging Face）からダウンロードします。</p>
+            <p>ブラウザ内AIは試験的な機能です。最初に使うとき、言語モデルのファイル（{tier.size}・{tier.name}）と実行用のプログラムを、配布元（esm.run・Hugging Face）からダウンロードします。</p>
             <div class="ac-set-box"><ul>
               <li>通信量が大きいので、Wi‑Fi での利用を勧めます</li>
               <li>WebGPU に対応していない端末では動きません：{webgpuOk() ? 'この端末は対応しています' : 'この端末・ブラウザは対応していません'}</li>
-              <li>メモリの少ない端末（多くの iPhone を含む）では、読み込みに失敗することがあります。そのときは内蔵型が答えます</li>
+              <li>{tier.note}。読み込めないときは内蔵型が答えます</li>
+              <li>読み込む前にゲームを保存するので、ページが落ちても進行は消えません</li>
               <li>会話の内容やゲームのデータは外部に送りません</li>
             </ul></div>
             <div class="ac-cf-btns"><button class="btn" onClick={() => setAsk(null)}>やめる</button><button class="btn gold" onClick={() => { setChatCfg({ engine: 'local', localOk: true }); setAsk(null); }}>許可して使う</button></div>

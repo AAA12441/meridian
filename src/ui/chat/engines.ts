@@ -9,7 +9,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { ChatSettings } from '../../engine/types';
 import type { ChatAction, ChatBlock, ChatReply, ChatReq } from '../../engine/advisor/chat/types';
 import { TOOL_DEFS, callTool, resolveStock } from '../../engine/advisor/tools';
-import { game } from '../store';
+import { game, saveNow } from '../store';
 import { ALL_ITEMS } from '../nav';
 
 export type EngineId = 'builtin' | 'local' | 'external';
@@ -151,38 +151,92 @@ async function extError(e: unknown): Promise<string> {
 }
 
 // ---------------------------------------------------------------- B. ブラウザ内AI（WebLLM・試験的）
-export const LOCAL_URL = 'https://esm.run/@mlc-ai/web-llm';
-export const LOCAL_MODELS = ['Qwen2.5-1.5B-Instruct-q4f16_1-MLC', 'Llama-3.2-1B-Instruct-q4f16_1-MLC'];
-export const LOCAL_SIZE = '約1GB（機種により0.7〜1.6GB）';
+// v26.4.2：iPhone 対応。iPhone のブラウザは1タブ約2GBを超えると、エラーを出さずにページごと落とす。
+// 1〜1.5B のモデル（約1GB・GPUメモリ1.6GB）はほぼ動かないため、スマホでは約250MBの軽量モデル（LFM2.5-350M。日本語に対応）を使う。
+// 版を固定する（モデルの id が版によって変わるため）
+export const LOCAL_URL = 'https://esm.run/@mlc-ai/web-llm@0.2.89';
+export type LocalSize = 'light' | 'std';
+export interface LocalTier { name: string; size: string; note: string; ids: [f16: string, f32: string]; ctx: number; facts: number; maxTok: number }
+export const LOCAL_TIERS: Record<LocalSize, LocalTier> = {
+  light: { name: '軽量（スマホ向け）', size: '約250MB', note: 'iPhone 15 Pro 以降・多くの Android・パソコン。回答の文章はやや単純です', ids: ['LFM2.5-350M-q4f16_1-MLC', 'LFM2.5-350M-q4f32_1-MLC'], ctx: 2048, facts: 1000, maxTok: 300 },
+  std: { name: '標準（パソコン向け）', size: '約1GB', note: 'パソコン・メモリの多いタブレット向け。スマホではページが落ちることがあります', ids: ['Qwen2.5-1.5B-Instruct-q4f16_1-MLC', 'Qwen2.5-1.5B-Instruct-q4f32_1-MLC'], ctx: 4096, facts: 1800, maxTok: 400 },
+};
+/** 画面の表示用：選ばれる大きさの説明 */
+export const LOCAL_SIZE = `${LOCAL_TIERS.light.size}（軽量）／${LOCAL_TIERS.std.size}（標準）`;
+/** スマホ・タブレット・メモリの少ない端末か（iPad は Mac と名乗るので、タッチ操作で見分ける） */
+export function isMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent ?? '';
+  if (/iPhone|iPad|iPod|Android|Mobile/i.test(ua)) return true;
+  if (/Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1) return true;
+  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return typeof mem === 'number' && mem <= 4;
+}
+/** 設定から使うモデルの大きさを決める（自動：スマホは軽量、パソコンは標準） */
+export const localSizeOf = (cfg: Pick<ChatSettings, 'localModel'> | undefined): LocalSize =>
+  cfg?.localModel === 'light' || cfg?.localModel === 'std' ? cfg.localModel : isMobileDevice() ? 'light' : 'std';
+
 interface LocalEngine { chat: { completions: { create(o: object): Promise<{ choices: { message: { content: string | null } }[] }> } }; interruptGenerate(): void; unload(): Promise<void> }
-let localEngine: LocalEngine | null = null, localLoading: Promise<LocalEngine> | null = null;
+let localEngine: LocalEngine | null = null, localLoading: Promise<LocalEngine> | null = null, loadedSize: LocalSize | null = null;
 export type LocalState = 'idle' | 'loading' | 'ready' | 'error' | 'unsupported';
 export const localState: { v: LocalState; msg: string; listeners: Set<() => void> } = { v: 'idle', msg: '', listeners: new Set() };
 const setLocal = (v: LocalState, msg = '') => { localState.v = v; localState.msg = msg; localState.listeners.forEach((f) => f()); };
 export const webgpuOk = () => typeof navigator !== 'undefined' && 'gpu' in navigator;
 
+// ---- ページが落ちたことの記録
+// iPhone はメモリが足りないとページごと落とすので、例外では分からない。読み込み・回答の前に印を付け、終わったら消す。
+// 次に開いたとき印が残っていれば「前回落ちた」と分かるので、自動では読み込まず内蔵型で答える（何度も落ちるのを防ぐ）
+const RISK_AT = 'meridian.chat.localRisk';
+export interface LocalCrash { size: LocalSize; stage: 'load' | 'gen' }
+const readRisk = (): LocalCrash | null => { try { const r = JSON.parse(localStorage.getItem(RISK_AT) ?? 'null'); return r && (r.size === 'light' || r.size === 'std') ? { size: r.size, stage: r.stage === 'gen' ? 'gen' : 'load' } : null; } catch { return null; } };
+const markRisk = (size: LocalSize, stage: LocalCrash['stage']) => { try { localStorage.setItem(RISK_AT, JSON.stringify({ size, stage, t: Date.now() })); } catch { /* noop */ } };
+const clearRisk = () => { try { localStorage.removeItem(RISK_AT); } catch { /* noop */ } };
+/** 前回ページが落ちた記録（このページを開いたときに読み、プレイヤーが「いま読み込む」を押すまで保つ） */
+export let lastCrash: LocalCrash | null = readRisk();
+clearRisk();
+export function crashMsg(c: LocalCrash): string {
+  return `前回、ブラウザ内AIの${c.stage === 'load' ? '読み込み' : '回答'}中にページが落ちました（端末のメモリが足りなかったと思われます）。${c.size === 'std' ? '設定で「軽量（スマホ向け）」を選ぶと動くことがあります。' : 'ほかのアプリやタブを閉じてから、設定の「もう一度読み込む」で試せます。'}`;
+}
+/** 試験用：前回落ちた記録を入れ直す */
+export function setLastCrashForTest(c: LocalCrash | null) { lastCrash = c; }
+if (lastCrash) setLocal('error', crashMsg(lastCrash));
+
+/** GPU が半精度（shader-f16）に対応していれば f16 版、なければ f32 版のモデルを使う */
+async function hasF16(): Promise<boolean> {
+  try { const a = await (navigator as Navigator & { gpu: { requestAdapter(): Promise<{ features: Set<string> } | null> } }).gpu.requestAdapter(); return !!a?.features.has('shader-f16'); } catch { return false; }
+}
 /** WebLLM でモデルを作る（試験では差し替える） */
-let createLocal = async (status: (s: string) => void): Promise<{ eng: LocalEngine; id: string }> => {
+let createLocal = async (size: LocalSize, status: (s: string) => void): Promise<{ eng: LocalEngine; id: string }> => {
+  const tier = LOCAL_TIERS[size];
   const mod = await import(/* @vite-ignore */ LOCAL_URL);
   const list: { model_id: string }[] = mod.prebuiltAppConfig?.model_list ?? [];
-  const id = LOCAL_MODELS.find((m) => list.some((x) => x.model_id === m)) ?? list.find((x) => /(1B|1\.5B|0\.5B).*Instruct/i.test(x.model_id))?.model_id;
+  const want = (await hasF16()) ? tier.ids : [tier.ids[1]];
+  const id = want.find((m) => list.some((x) => x.model_id === m));
   if (!id) throw new Error('使えるモデルが見つかりません');
-  const eng: LocalEngine = await mod.CreateMLCEngine(id, { initProgressCallback: (p: { progress?: number }) => status(`モデルを読み込み中 ${Math.round((p.progress ?? 0) * 100)}%`) });
+  // 文脈の長さを縮めて、GPUのメモリ（会話の記憶の分）を減らす
+  const eng: LocalEngine = await mod.CreateMLCEngine(id, { initProgressCallback: (p: { progress?: number }) => status(`モデルを読み込み中 ${Math.round((p.progress ?? 0) * 100)}%`) }, { context_window_size: tier.ctx });
   return { eng, id };
 };
 /** 試験用：モデルの作り方を差し替える */
-export function setLocalFactoryForTest(f: typeof createLocal) { createLocal = f; localEngine = null; localLoading = null; }
-/** モデルを読み込む（初回はダウンロード）。プレイヤーが許可したときだけ呼ぶ */
-export function loadLocal(onStatus?: (s: string) => void): Promise<LocalEngine> {
-  if (localEngine) return Promise.resolve(localEngine);
-  if (localLoading) return localLoading;
+export function setLocalFactoryForTest(f: typeof createLocal) { createLocal = f; localEngine = null; localLoading = null; loadedSize = null; }
+/** モデルを読み込む（初回はダウンロード）。プレイヤーが許可したときだけ呼ぶ。大きさが変わったら読み込み直す */
+export function loadLocal(size: LocalSize, onStatus?: (s: string) => void): Promise<LocalEngine> {
+  if (localEngine && loadedSize === size) return Promise.resolve(localEngine);
+  if (localLoading && loadedSize === size) return localLoading;
+  if (localEngine || localLoading) unloadLocal();
   if (!webgpuOk()) { setLocal('unsupported', 'このブラウザは WebGPU に対応していません'); return Promise.reject(new Error('このブラウザは WebGPU に対応していません')); }
+  lastCrash = null;
+  loadedSize = size;
   setLocal('loading', '準備中');
   localLoading = (async () => {
-    const { eng, id } = await createLocal((s) => { setLocal('loading', s); onStatus?.(s); });
+    // ページが落ちてもゲームの進行が消えないように、先に保存する
+    await saveNow().catch(() => false);
+    markRisk(size, 'load');
+    const { eng, id } = await createLocal(size, (s) => { setLocal('loading', s); onStatus?.(s); });
+    clearRisk();
     localEngine = eng; setLocal('ready', id);
     return eng;
-  })().catch((e) => { localLoading = null; setLocal('error', localErrMsg(e)); throw e; });
+  })().catch((e) => { clearRisk(); localLoading = null; loadedSize = null; setLocal('error', localErrMsg(e)); throw e; });
   return localLoading;
 }
 /** GPU が見つからない（iPhone では、一度モデルが回収された後、ページを読み込み直すまでGPUを使えないことがある） */
@@ -192,53 +246,58 @@ export const NO_GPU_MSG = 'いまはこの端末のGPUを使えません。ペ�
 export function localErrMsg(e: unknown): string {
   if (isNoGpu(e)) return NO_GPU_MSG;
   if (isLostEngine(e)) return '端末のメモリが足りず、モデルを保てませんでした。ほかのアプリやタブを閉じてから「いま読み込む」を押してください';
+  if (isLoadFailed(e)) return 'モデルのダウンロードに失敗しました（通信が切れたか、端末の空き容量が足りない可能性があります）';
   const m = String((e as Error)?.message ?? e ?? '');
   return m && m.length <= 80 && !/[A-Za-z]{4,}.*[A-Za-z]{4,}.*[A-Za-z]{4,}/.test(m) ? m : '読み込みに失敗しました';
 }
+/** ダウンロード・読み込みの失敗（iPhone の Safari は "TypeError: Load failed" とだけ返す） */
+export const isLoadFailed = (e: unknown) => /load failed|failed to fetch|networkerror|quota/i.test(String((e as Error)?.message ?? e));
 /** GPU のメモリが端末に回収された（アプリを裏に回した・メモリ不足など）ときのエラーか。iPhone の Safari で起きやすい */
 export const isLostEngine = (e: unknown) => /disposed|device (was )?lost|devicelost|destroyed|GPUDevice|instance reference|out of memory|memory/i.test(String((e as Error)?.message ?? e));
 /** 使えなくなったエンジンを手放す（次に使うときに読み込み直す。モデルのファイルは端末に残っているので再ダウンロードはしない） */
-export function dropLocal(msg = '') { const e = localEngine; localEngine = null; localLoading = null; if (e) void Promise.resolve().then(() => e.unload()).catch(() => undefined); setLocal(msg ? 'error' : 'idle', msg); }
+export function dropLocal(msg = '') { const e = localEngine; localEngine = null; localLoading = null; loadedSize = null; if (e) void Promise.resolve().then(() => e.unload()).catch(() => undefined); setLocal(msg ? 'error' : 'idle', msg); }
 /** モデルをメモリから外す（エンジンを切り替えたとき） */
-export function unloadLocal() { const e = localEngine; localEngine = null; localLoading = null; if (e) void e.unload().catch(() => undefined); if (localState.v !== 'unsupported') setLocal('idle'); }
+export function unloadLocal() { const e = localEngine; localEngine = null; localLoading = null; loadedSize = null; if (e) void e.unload().catch(() => undefined); if (localState.v !== 'unsupported') setLocal('idle'); }
 
-async function local(req: ChatReq, history: Turn[], signal: AbortSignal, onStatus: (s: string) => void): Promise<EngineOut> {
+async function local(req: ChatReq, size: LocalSize, history: Turn[], signal: AbortSignal, onStatus: (s: string) => void): Promise<EngineOut> {
   // 事実は内蔵型が集める。ブラウザ内AIは、その資料の範囲で文章を作るだけ（小さなモデルに数字を作らせない）
   const base = builtin(req);
-  let eng = await loadLocal(onStatus);
+  const tier = LOCAL_TIERS[size];
+  let eng = await loadLocal(size, onStatus);
   if (signal.aborted) throw stopped();
   onStatus('ブラウザ内AIが文章を作っています');
-  const facts = blocksToText(base.blocks, 1800);
+  const facts = blocksToText(base.blocks, tier.facts);
   const sys = base.unknown
     ? 'あなたは経済・金融・経営の一般的な質問に答える日本語のアシスタントです。3〜5文で、分かりやすく答えてください。分からないことは「分かりません」と答え、作り話をしないでください。現実の投資を勧めないでください。'
     : 'あなたは経済ゲームのアドバイザーです。下の「資料」に書かれていることだけを使って、質問に日本語で3〜5文で答えてください。資料にない数字・銘柄・出来事を足してはいけません。将来を断定せず、利益を保証しないでください。';
   const onAbort = () => { try { eng.interruptGenerate(); } catch { /* 手放したエンジン */ } };
   signal.addEventListener('abort', onAbort);
   const ask = () => eng.chat.completions.create({
-    messages: [{ role: 'system', content: sys }, ...history.slice(-2).map((h) => ({ role: h.role === 'user' ? 'user' : 'assistant', content: h.text.slice(0, 200) })), { role: 'user', content: base.unknown ? req.text : `資料：\n${facts}\n\n質問：${req.text}` }],
-    temperature: 0.3, max_tokens: 400,
+    messages: [{ role: 'system', content: sys }, ...history.slice(size === 'light' ? -1 : -2).map((h) => ({ role: h.role === 'user' ? 'user' : 'assistant', content: h.text.slice(0, 200) })), { role: 'user', content: base.unknown ? req.text : `資料：\n${facts}\n\n質問：${req.text}` }],
+    temperature: 0.3, max_tokens: tier.maxTok,
   });
   try {
     let r: Awaited<ReturnType<typeof ask>>;
-    try { r = await ask(); }
+    try { markRisk(size, 'gen'); r = await ask(); }
     catch (e) {
       // 端末がGPUのメモリを回収してモデルが使えなくなった：1回だけ読み込み直して答え直す
       if (signal.aborted || !isLostEngine(e)) throw e;
       dropLocal();
       onStatus('ブラウザ内AIを読み込み直しています');
-      eng = await loadLocal(onStatus);
+      eng = await loadLocal(size, onStatus);
       if (signal.aborted) throw stopped();
       onStatus('ブラウザ内AIが文章を作っています');
-      try { r = await ask(); }
+      try { markRisk(size, 'gen'); r = await ask(); }
       catch (e2) { if (isLostEngine(e2)) dropLocal(localErrMsg(e2)); throw e2; }
     }
     if (signal.aborted) throw stopped();
-    const text = (r.choices[0]?.message.content ?? '').trim();
+    // 考える過程（<think>…</think>）を出すモデルもあるので取り除く
+    const text = (r.choices[0]?.message.content ?? '').replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
     if (!text) return { ...base, engine: 'builtin', fell: 'ブラウザ内AIから回答が返らなかったため、内蔵型で答えました。' };
     if (base.unknown) return { ...base, unknown: undefined, blocks: [...textToBlocks(text), { t: 'note', text: 'ブラウザ内AIによる一般的な説明です。ゲーム内の数字にもとづく回答ではなく、誤りを含むことがあります。' }], engine: 'local' };
     // 表・グラフ・注意書きは内蔵型のものをそのまま出す（数字の出どころを保つ）
     return { ...base, blocks: [...textToBlocks(text), ...base.blocks.filter((b) => b.t !== 'text'), { t: 'note', text: '文章はブラウザ内AIが作りました。数字は下の表・グラフ（ゲーム内のデータ）で確かめてください。' }], engine: 'local' };
-  } finally { signal.removeEventListener('abort', onAbort); }
+  } finally { clearRisk(); signal.removeEventListener('abort', onAbort); }
 }
 
 // ---------------------------------------------------------------- 入口
@@ -258,7 +317,9 @@ export async function runEngine(req: ChatReq, cfg: ChatSettings, history: Turn[]
   }
   if (cfg.engine === 'local') {
     if (!cfg.localOk) return { ...builtin(req), engine: 'builtin', fell: 'ブラウザ内AIのモデルのダウンロードが許可されていないため、内蔵型で答えました。' };
-    try { return await local(req, history, signal, onStatus); }
+    // 前回ページが落ちていたら、自動では読み込まない（プレイヤーが設定で「いま読み込む」を押すまで内蔵型）
+    if (lastCrash) return { ...builtin(req), engine: 'builtin', fell: `${crashMsg(lastCrash)}内蔵型で答えました。` };
+    try { return await local(req, localSizeOf(cfg), history, signal, onStatus); }
     catch (e) {
       if (signal.aborted || (e as Error)?.name === 'AbortError') throw stopped();
       return { ...builtin(req), engine: 'builtin', fell: isNoGpu(e) ? `ブラウザ内AIを使えませんでした。${NO_GPU_MSG}。内蔵型で答えました。` : isLostEngine(e) ? '端末のメモリが足りず、ブラウザ内AIを使えませんでした（ほかのアプリやタブを閉じると使えることがあります）。内蔵型で答えました。' : `ブラウザ内AIを利用できませんでした（${localErrMsg(e)}）。内蔵型で答えました。` };
