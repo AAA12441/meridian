@@ -48,7 +48,9 @@ export class AdvisorSim implements Extension {
   get tp(): TradeState { return (this.st.tp ??= newTradeState()); }
   get st(): AdvisorState { return this.h.s.advisor!; }
   get day() { return this.h.day; }
-  get rank() { return tierRank(this.st.tier); }
+  /** 実際に使える機能のランク。AIアドバイザーが担当のあいだは、契約ランクに関係なく最上位（専属プライベート）と同じ（v26.4.5） */
+  get tierEff(): TierId { return this.st.ai?.on ? 'private' : this.st.tier; }
+  get rank() { return tierRank(this.tierEff); }
 
   /** 月額の契約料（賃金の水準に連動。100円単位） */
   monthlyFee(t: TierId = this.st.tier): number { return Math.round(TIER_MAP[t].fee * this.g.career.wageIdx() / 100) * 100; }
@@ -96,9 +98,20 @@ export class AdvisorSim implements Extension {
       st.fees += fee;
       paidUntil = this.day + DAYS_MONTH;
     }
-    st.ai = { on: true, paidUntil, since: this.day, prev: st.persona };
-    st.persona = AI_ADVISOR.basis; st.ctx = undefined;
+    const basis = st.ai?.basis && PERSONA_MAP[st.ai.basis] ? st.ai.basis : AI_ADVISOR.basis;
+    st.ai = { on: true, paidUntil, since: this.day, prev: st.persona, basis };
+    st.persona = basis; st.ctx = undefined;
     this.cache = null;
+    this.h.changed();
+    return ok();
+  }
+  /** AIが担当のあいだ使う分析の方針（10人のどの考え方で優先順位・提案を決めるか）。無料で変えられる */
+  setAiBasis(id: PersonaId): Result {
+    const st = this.st;
+    if (!PERSONA_MAP[id]) return ng('その方針はありません');
+    if (!st.ai) return ng('AIアドバイザーと契約していません');
+    st.ai.basis = id;
+    if (st.ai.on) { st.persona = id; st.ctx = undefined; this.cache = null; }
     this.h.changed();
     return ok();
   }
@@ -137,7 +150,7 @@ export class AdvisorSim implements Extension {
   // ===== 相談 =====
   overview(): Overview {
     const s = this.h.s, st = this.st;
-    const key = `${s.tick}:${s.nextId}:${Math.round(s.cash)}:${st.tier}:${st.persona}:${st.goals.length}`;
+    const key = `${s.tick}:${s.nextId}:${Math.round(s.cash)}:${this.tierEff}:${st.persona}:${st.goals.length}`;
     if (this.cache?.key === key) return this.cache.v;
     const sn = takeSnap(this.g);
     const all = prioritize(findings(sn), st.persona);
@@ -159,7 +172,7 @@ export class AdvisorSim implements Extension {
       if (li !== undefined && (p.intent === 'unknown' || p.intent === 'greet' || p.intent === 'picks' || p.score <= 3)) p = { intent: 'lstock', score: 5, li, cid: `L${li}` };
     }
     const who = persona ?? st.persona;
-    const a = answer(makeCtx(this.g, who, st.tier, st.seq, p));
+    const a = answer(makeCtx(this.g, who, this.tierEff, st.seq, p));
     st.seq++;
     if (p.intent !== 'unknown' && p.intent !== 'greet' && p.intent !== 'help') st.ctx = { intent: p.intent, cid: p.cid };
     st.log.unshift({ d: this.day, q: text, intent: p.intent, persona: who, head: a.head });
@@ -180,7 +193,7 @@ export class AdvisorSim implements Extension {
   }
   /** 指定した意図の回答（おすすめ質問のボタン・画面の部品用。記録には残さない） */
   peek(intent: IntentId, persona?: PersonaId): Answer {
-    return answer(makeCtx(this.g, persona ?? this.st.persona, this.st.tier, this.st.seq, { intent, score: 9 }));
+    return answer(makeCtx(this.g, persona ?? this.st.persona, this.tierEff, this.st.seq, { intent, score: 9 }));
   }
 
   // ===== 目標 =====

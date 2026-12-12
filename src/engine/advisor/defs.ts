@@ -27,8 +27,8 @@ export const tierRank = (t: TierId) => TIER_MAP[t].rank;
 export const AI_ADVISOR = {
   name: 'AIアドバイザー', title: 'AI担当', field: '文章での説明・自由な相談', fee: 25_000,
   motto: 'あなたの数字を、あなたの言葉で',
-  style: 'ブラウザ内AI（この端末で動く）か外部AI（自分のAPIキー）が、ゲームのデータをもとに文章で説明する。数字と分析は内蔵の分析と同じで、優先順位は総合バランス型',
-  /** 分析の重み（担当がAIのあいだ使う方針） */
+  style: 'ブラウザ内AI（この端末で動く）か外部AI（自分のAPIキー）が、ゲームのデータをもとに文章で説明する。数字と分析は内蔵の分析と同じ',
+  /** 分析の方針の初期値（担当がAIのあいだ使う。`setAiBasis` で10人の考え方から選べる） */
   basis: 'balance' as PersonaId,
 };
 

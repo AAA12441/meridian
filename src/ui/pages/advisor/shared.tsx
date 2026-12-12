@@ -107,6 +107,8 @@ export function Face({ id, size = 44 }: { id: PersonaId; size?: number }) {
 }
 
 export function RankTag({ tier }: { tier: TierId }) { return <span class={cls('av-rank', tier === 'free' && 'free')}>{TIER_MAP[tier].name}</span>; }
+/** いま使える機能のランク（AIアドバイザーが担当のあいだは「全機能」） */
+export function CurRankTag() { return game.advisor.aiOn ? <span class="av-rank" title="AIアドバイザーが担当のあいだは、契約ランクに関係なく全機能が使えます">AI・全機能</span> : <RankTag tier={game.advisor.st.tier} />; }
 
 export function LockNote({ need, what }: { need: TierId; what: string }) {
   return <div class="av-lock"><Lock /><span>{what}は「{TIER_MAP[need].name}」以上で利用できます。</span><a href={hrefOf('/advisor/contract')}>契約を見る</a></div>;

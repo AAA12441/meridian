@@ -107,7 +107,7 @@ function fromAnswer(c: Ctx, a: Answer, topic: string): Out {
 function legacy(c: Ctx, intent: IntentId, cid?: string): Out {
   const adv = c.g.advisor, st = adv.st;
   // チャットでは、無料でも基本の分析（一般アドバイザー相当）までは答える。上級・専属の分析は契約が必要
-  const tier: TierId = c.rank < 1 ? 'standard' : st.tier;
+  const tier: TierId = c.rank < 1 ? 'standard' : adv.tierEff;
   const base = classify(c.p.raw, c.g.s.companies);
   return fromAnswer(c, answer(makeCtx(c.g, st.persona, tier, st.seq, { ...base, intent, score: 9, cid: cid ?? base.cid, years: c.p.years !== undefined ? Math.max(1, Math.round(c.p.years)) : base.years })), intent);
 }
@@ -759,7 +759,7 @@ function kbLive(c: Ctx, e: KbEntry): string[] {
   else if (e.id === 'yieldCurve') { const a = g.bondYield(10), b = g.bondYield(2); out.push(`ゲーム内の国債の利回りは 2年 ${b.toFixed(2)}%・10年 ${a.toFixed(2)}% で、${a < b ? '逆転しています（逆イールド）' : '逆転していません'}`); }
   else if (e.id === 'dividend' || e.id === 'yield') { if (sn.div.annual > 0) out.push(`あなたの予想配当は 年${man(sn.div.annual)}（月あたり ${man(sn.div.monthly)}）です`); }
   else if (e.id === 'diversify' || e.id === 'alloc') { if (sn.pos.length) out.push(`あなたの保有は${sn.pos.length}銘柄で、最大の1銘柄が株式・投資信託の${pc(sn.topW, 0)}を占めています`); }
-  else if (e.id === 'advisor') out.push(`いまの契約は「${TIER_MAP[g.advisor.st.tier].name}」、担当は${c.P.name}（${c.P.title}）です`);
+  else if (e.id === 'advisor') out.push(g.advisor.aiOn ? `担当はAIアドバイザーです（全機能。分析の方針は${c.P.title}）。契約ランクは「${TIER_MAP[g.advisor.st.tier].name}」です` : `いまの契約は「${TIER_MAP[g.advisor.st.tier].name}」、担当は${c.P.name}（${c.P.title}）です`);
   else if (e.id === 'rank') out.push(`いまの純資産は ${man(sn.total)} です`);
   return out;
 }

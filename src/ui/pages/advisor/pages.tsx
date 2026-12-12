@@ -13,7 +13,7 @@ import { cls, dayLabel, pctPlain, shortYen, yen } from '../../format';
 import { sfx } from '../../sfx';
 import { chatCfg, openChat, send, setChatCfg } from '../../chat/store';
 import { ENGINE_NAME, LOCAL_TIERS, localSizeOf, webgpuOk } from '../../chat/engines';
-import { AiExplain, AiFace, AnswerView, Face, LockNote, RankTag, aiQuestion } from './shared';
+import { AiExplain, AiFace, AnswerView, CurRankTag, Face, LockNote, aiQuestion } from './shared';
 
 type Msg = { me: string } | { a: Answer };
 /** 画面を開いているあいだの会話（保存されるのは質問と結論の履歴だけ） */
@@ -26,7 +26,7 @@ function AiChat() {
   const ask = (q: string) => { sfx.play('click'); openChat(); void send(q); };
   return (
     <section class="panel av-chat">
-      <div class="panel-head"><h2><AiFace size={24} />{AI_ADVISOR.name}に相談</h2><RankTag tier={game.advisor.st.tier} /></div>
+      <div class="panel-head"><h2><AiFace size={24} />{AI_ADVISOR.name}に相談</h2><CurRankTag /></div>
       <div style={{ padding: 16, display: 'grid', gap: 10, lineHeight: 1.8 }}>
         <p style={{ margin: 0 }}>AIアドバイザーは、画面の右端から開くチャットで答えます。どの画面からでも、開いている画面や直前の会話をふまえて相談できます。</p>
         <p class="small sub" style={{ margin: 0 }}>使うAI：{ENGINE_NAME[c.engine]}{c.engine === 'builtin' && '（設定の「AIエンジン」でブラウザ内AIか外部AIを選ぶと、AIが文章で答えます）'}</p>
@@ -59,7 +59,7 @@ export function Chat() {
   };
   return (
     <section class="panel av-chat">
-      <div class="panel-head"><h2><Face id={adv.st.persona} size={24} />{PERSONA_MAP[adv.st.persona].name}に相談</h2><RankTag tier={adv.st.tier} /></div>
+      <div class="panel-head"><h2><Face id={adv.st.persona} size={24} />{PERSONA_MAP[adv.st.persona].name}に相談</h2><CurRankTag /></div>
       <div class="av-thread" aria-live="polite">
         {thread.value.map((m) => ('me' in m ? <div class="av-me" style={{ scrollMarginTop: 120 }}>{m.me}</div> : <AnswerView a={m.a} onAsk={ask} />))}
         <div ref={end} />
@@ -258,7 +258,7 @@ export function Contract() {
               );
             })}
           </div>
-          <p class="av-fine" style={{ padding: '12px 0 0' }}>契約料は月に1回、現金から支払います（賃金の水準に連動）。ランクを上げるとその場で1か月分を支払い、下げる場合は追加の支払いはありません。支払えないときは無料に戻ります。<br />自動運用（売買提案のタブでオン・オフ）は一般以上で使えます。無料に戻ると自動運用は止まります。<br />上位のランクで増えるのは分析の項目と説明の詳しさです。将来の株価・これから起きる出来事・賭けの結果が分かるようにはなりません。</p>
+          <p class="av-fine" style={{ padding: '12px 0 0' }}>契約料は月に1回、現金から支払います（賃金の水準に連動）。ランクを上げるとその場で1か月分を支払い、下げる場合は追加の支払いはありません。支払えないときは無料に戻ります。<br />自動運用（売買提案のタブでオン・オフ）は一般以上で使えます。無料に戻ると自動運用は止まります。<br />AIアドバイザーが担当のあいだは、どのランクでも全機能が使えます（ランクの契約料は別にかかるので、AIだけで十分なら無料に下げられます）。<br />上位のランクで増えるのは分析の項目と説明の詳しさです。将来の株価・これから起きる出来事・賭けの結果が分かるようにはなりません。</p>
         </div>
       </section>
       <section class="panel span-12">
@@ -268,6 +268,8 @@ export function Contract() {
             <div class={cls('av-person', 'av-ai', st.ai?.on && 'cur')} data-ai-advisor>
               <AiFace size={52} />
               <span><b>{AI_ADVISOR.name}</b>{st.ai?.on && <span class="av-rank" style={{ marginLeft: 8 }}>担当中</span>}<br /><span class="t">{AI_ADVISOR.title}・{AI_ADVISOR.field}・<b>{yen(aiFee)}</b>／月</span><p>「{AI_ADVISOR.motto}」<br />{AI_ADVISOR.style}</p>
+                <span class="tiny" style={{ display: 'block', margin: '6px 0' }}>担当のあいだは<b>契約ランクに関係なく全機能</b>（専属プライベートと同じ：売買提案8件・自動運用・世界経済の分析・長期の試算・総合レポート・目標の行動計画・全員のセカンドオピニオンなど）が使えます。</span>
+                {st.ai && <label class="small" style={{ display: 'grid', gap: 4, margin: '4px 0 8px', minWidth: 0 }}>分析の方針（優先順位と提案の考え方）<select class="input sm" style={{ width: '100%', maxWidth: '100%', minWidth: 0 }} data-ai-basis value={st.ai.basis ?? AI_ADVISOR.basis} onChange={(e) => { const r = adv.setAiBasis(e.currentTarget.value as PersonaId); if (r.ok) { sfx.play('click'); toast(`AIの分析の方針を「${PERSONA_MAP[e.currentTarget.value as PersonaId].title}」にしました`, 'neu'); } }} aria-label="AIの分析の方針">{PERSONAS.map((p) => <option value={p.id}>{p.title}</option>)}</select></label>}
                 {st.ai?.on
                   ? <span class="row wrap" style={{ gap: 6 }}><span class="tiny sub">次の更新：{dayLabel(st.ai.paidUntil)}</span><button class="btn sm ghost" onClick={endAi}>担当をやめる</button></span>
                   : <button class="btn sm gold" disabled={!aiPaid && game.s.cash < aiFee} onClick={() => (aiPaid ? hireAi() : setAiAsk('hire'))}>{aiPaid ? '担当に戻す（支払い済み）' : game.s.cash < aiFee ? '現金が足りません' : 'AIと契約する'}</button>}
@@ -287,7 +289,8 @@ export function Contract() {
           <p style={{ lineHeight: 1.8 }}>いま <b>{yen(aiFee)}</b>（1か月分）を現金から支払い、担当をAIにします。以後は月に1回、同じ額を自動で支払います（賃金の水準に連動）。契約ランクとは別の料金です。</p>
           <ul class="small" style={{ lineHeight: 1.8, paddingLeft: '1.2em' }}>
             <li>アドバイザーの「チャット相談」がAIチャットになり、通知・優先行動・ニュース解説に「AIで説明」ボタンが付きます</li>
-            <li>数字と分析は内蔵の分析と同じです。優先順位は総合バランス型の考え方で決めます</li>
+            <li>担当のあいだは、契約ランクに関係なくすべての機能（専属プライベートアドバイザーと同じ）が使えます。売買提案・自動運用・目標・シミュレーション・レポート・セカンドオピニオンもそのまま使えます</li>
+            <li>数字と分析は内蔵の分析と同じです。優先順位と提案の方針は、10人のアドバイザーの考え方から選べます（初めは総合バランス型）</li>
             <li>担当を人に戻すといつでも終えられます（支払い済みの期間の返金はありません）。支払えない月は契約前の担当に戻ります</li>
           </ul>
           <p class="tiny sub">使える現金：{yen(game.s.cash)}</p>

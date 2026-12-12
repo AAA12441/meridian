@@ -130,7 +130,7 @@ export function getPlayerProfile(g: Game, sn: Snap = takeSnap(g)) {
     cashMonths: sn.fundMonths === null ? null : r1(sn.fundMonths),
     rank: rk.name, nextRank: next ? { name: next.name, need: R(next.min - sn.total) } : null,
     job: sn.job ? { name: sn.job.name, employer: sn.job.employer, monthlyPay: R(sn.job.pay) } : null,
-    advisorTier: TIER_MAP[g.advisor.st.tier].name, startCash: g.s.startCash ?? 1_000_000,
+    advisorTier: g.advisor.aiOn ? `AIアドバイザー（全機能）・契約ランク ${TIER_MAP[g.advisor.st.tier].name}` : TIER_MAP[g.advisor.st.tier].name, startCash: g.s.startCash ?? 1_000_000,
   };
 }
 

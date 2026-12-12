@@ -9,7 +9,7 @@ import { newsImpact } from '../newsImpact';
 import { FUND_DEFS, type FundDef } from '../funds/defs';
 import { periodReturn } from '../funds/analytics';
 import type { Answer, AnsLink, AnsSection, AnsTable, Finding, PersonaId, TierId } from './types';
-import { PERSONAS, PERSONA_MAP, TIER_MAP, tierRank, type PersonaDef } from './defs';
+import { AI_ADVISOR, PERSONAS, PERSONA_MAP, TIER_MAP, tierRank, type PersonaDef } from './defs';
 import { bankRisk, findings, health, man, months, pc, prioritize, spc, yen, type BankRisk, type Health } from './analyze';
 import { clamp, takeSnap, type Snap } from './snapshot';
 import { SUGGEST, type IntentId, type Parsed } from './intent';
@@ -494,9 +494,13 @@ function aSecond(c: Ctx): Answer {
   ], [L('アドバイザーを変更', '/advisor/contract')], ['今何をするべき？', '投資戦略を比較して']);
 }
 function aContract(c: Ctx): Answer {
-  const t = TIER_MAP[c.tier];
+  const adv = c.g.advisor, own = adv.st.tier, t = TIER_MAP[own];
+  if (adv.aiOn) return out(c, `いまの担当は${AI_ADVISOR.name}です（分析の方針：${c.P.title}）。担当のあいだは、契約ランクに関係なく全機能が使えます。`, [
+    sec(H.now, [`AIアドバイザーの契約料：月 ${yen(adv.aiFee())}`, `契約ランク：${t.name}${t.fee > 0 ? `（月 ${yen(adv.monthlyFee(own))}）` : ''}・累計の契約料 ${yen(c.g.s.advisor?.fees ?? 0)}`, `利用できる内容：${TIER_MAP.private.features.join('・')}`]),
+    sec(H.risk, ['機能が増えても、将来の株価や出来事が分かるようになるわけではありません']),
+  ], [L('契約とアドバイザーの変更', '/advisor/contract')], ['今何をするべき？']);
   return out(c, `いまは「${t.name}」（担当：${c.P.name}・${c.P.title}）です。`, [
-    sec(H.now, [t.fee > 0 ? `契約料：月 ${yen(c.g.advisor.monthlyFee(c.tier))}（累計 ${yen(c.g.s.advisor?.fees ?? 0)}）` : '契約料はかかりません', `利用できる内容：${t.features.join('・')}`]),
+    sec(H.now, [t.fee > 0 ? `契約料：月 ${yen(adv.monthlyFee(own))}（累計 ${yen(c.g.s.advisor?.fees ?? 0)}）` : '契約料はかかりません', `利用できる内容：${t.features.join('・')}`]),
     sec(H.risk, ['上位のランクは分析の項目と説明の詳しさが増えます。将来の株価や出来事が分かるようになるわけではありません']),
   ], [L('契約とアドバイザーの変更', '/advisor/contract')], ['今何をするべき？']);
 }
