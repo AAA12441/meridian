@@ -6,6 +6,7 @@ import { inbox, markRead, clearInbox, LEVEL_NAME, type Level } from '../notify';
 import { actionItems, openAction } from '../actions';
 import { cls, dayLabel } from '../format';
 import { Empty } from '../components/common';
+import { NoticeTopics } from '../components/NoticeTopics';
 
 const ICON: Record<Level, any> = { urgent: AlertTriangle, important: Star, normal: Info };
 
@@ -54,6 +55,8 @@ export function InboxPage() {
             {([['urgent', '緊急だけ'], ['important', '重要以上（おすすめ）'], ['all', 'すべて']] as const).map(([k, l]) => <button class={cls(pref === k && 'on')} aria-pressed={pref === k} onClick={() => setSettings({ popups: k })}>{l}</button>)}
           </div>
           <p class="small sub">画面に出さない通知もこの一覧には残ります。短い間に通知が続いたときは「ほか◯件」にまとめて表示します。</p>
+          <div style={{ fontWeight: 600, marginTop: 4 }}>種類ごとに選ぶ</div>
+          <NoticeTopics />
         </div>
       </section>
     </div>

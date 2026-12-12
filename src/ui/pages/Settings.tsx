@@ -12,6 +12,7 @@ import { Modal, Toggle } from '../components/common';
 import { SCENARIOS } from '../../engine/wx/scenarios';
 import { AudioPanel } from '../components/audio';
 import { ChatSettingsSection } from '../chat/SettingsSection';
+import { NoticeTopics } from '../components/NoticeTopics';
 
 function Row({ title, desc, children }: { title: string; desc?: string; children: any }) {
   return (
@@ -73,6 +74,7 @@ export function SettingsPage() {
             <Row title="画面に出す通知" desc="出さない通知も「通知」の一覧に残ります">
               <div class="seg speed-seg">{([['urgent', '緊急だけ'], ['important', '重要以上'], ['all', 'すべて']] as const).map(([k, l]) => <button class={(s.popups ?? 'important') === k ? 'on' : ''} aria-pressed={(s.popups ?? 'important') === k} onClick={() => setSettings({ popups: k })}>{l}</button>)}</div>
             </Row>
+            <div class="set-row"><div style={{ fontWeight: 600 }}>画面に出す通知の種類</div><NoticeTopics /></div>
             <Row title="重要な出来事で時間を止める" desc="止めた出来事は画面の中央に選択肢を表示し、選ぶまで時間が進みません。資産を使う判断を勝手に実行することはありません">
               <div class="seg speed-seg">{([['major', '重大な出来事だけ'], ['all', '重要な出来事すべて']] as const).map(([k, l]) => <button class={pz.level === k ? 'on' : ''} aria-pressed={pz.level === k} onClick={() => setSettings({ pause: { ...pz, level: k } })}>{l}</button>)}</div>
             </Row>
