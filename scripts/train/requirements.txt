@@ -1,0 +1,7 @@
+# 学習（RTX 4070 などの NVIDIA GPU）。PyTorch は README の手順で CUDA 版を先に入れる
+transformers>=4.57
+trl>=0.24
+peft>=0.17
+datasets>=3.0
+accelerate>=1.0
+huggingface_hub>=0.34

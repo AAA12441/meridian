@@ -3,3 +3,8 @@ dist/
 shots/
 *.log
 .DS_Store
+
+# ゲーム専用モデルの学習データ・出力（scripts/train/）
+/train/
+/.venv-train/
+/.venv-mlc/
