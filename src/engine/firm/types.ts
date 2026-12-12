@@ -62,6 +62,9 @@ export interface Loan {
   ext?: boolean;
   start: number;
   orig: number;
+  /** v27：借りた銀行と法人融資の商品（銀行の画面から借りたとき） */
+  bank?: string;
+  prod?: string;
 }
 
 /** 事業セグメント（新規事業・海外事業も1つのセグメント） */

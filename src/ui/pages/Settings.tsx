@@ -82,6 +82,7 @@ export function SettingsPage() {
               <div class="seg speed-seg">{(Object.keys(DCAT_NAME) as DCat[]).map((k) => <button class={pz.cats[k] ? 'on' : ''} aria-pressed={pz.cats[k]} onClick={() => setSettings({ pause: { ...pz, cats: { ...pz.cats, [k]: !pz.cats[k] } } })}>{DCAT_NAME[k]}</button>)}</div>
             </Row>
             <Row title="はじめての案内" desc="ホームに「次にやること」を表示します"><Toggle checked={!s.guideDone} onChange={(v) => setSettings({ guideDone: !v })} label="はじめての案内を表示" /></Row>
+            <Row title="銀行の説明・経営のヒント" desc="銀行の画面に、初心者向けの説明とヒントを表示します"><Toggle checked={s.bankTips !== false} onChange={(v) => setSettings({ bankTips: v })} label="銀行の説明・経営のヒントを表示" /></Row>
           </div>
         </section>
         <ChatSettingsSection />

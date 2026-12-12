@@ -30,6 +30,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/funds/plans', label: '積立投資', icon: Repeat, desc: '毎月の自動積立' },
     { path: '/dividend/stocks', label: '高配当株式', icon: Gem, desc: '利回り・連続増配の銘柄' },
     { path: '/dividend', label: '配当金管理', icon: Coins, desc: '受取予定・実績・目標' },
+    { path: '/bank', label: '銀行', icon: Landmark, desc: '預金・ローン・信用スコア・銀行の比較' },
     { path: '/estate', label: '不動産投資', icon: Building, desc: '物件の売買・ローン・家賃' },
     { path: '/bonds', label: '国債・金', icon: Landmark, desc: '利回りと安全資産' },
     { path: '/funds/compare', label: 'ファンド比較', icon: GitCompare, sub: true },
@@ -101,7 +102,7 @@ const under = (cur: string, ps: string[]) => ps.some((p) => cur === p || cur.sta
 /** 画面がどの分類にあるか */
 export function sectionOf(cur: string): SectionId {
   if (cur === '/' || under(cur, ['/advisor', '/inbox'])) return 'home';
-  if (under(cur, ['/market', '/stock', '/stocks', '/lstock', '/portfolio', '/funds', '/fund', '/etf', '/dividend', '/estate', '/bonds', '/sectors', '/history'])) return 'invest';
+  if (under(cur, ['/market', '/stock', '/stocks', '/lstock', '/portfolio', '/funds', '/fund', '/etf', '/dividend', '/estate', '/bonds', '/sectors', '/history', '/bank'])) return 'invest';
   if (under(cur, ['/firm', '/conv', '/solo'])) return 'biz';
   if (under(cur, ['/world', '/news', '/calendar'])) return 'world';
   return 'more';
@@ -144,6 +145,7 @@ export function parentOf(cur: string): { path: string; label: string } | null {
   if (p[0] === 'learn' && p[1] === 'course') return { path: '/learn/courses', label: '講座一覧' };
   if (p[0] === 'casino' && p[1]) return { path: '/casino', label: 'カジノ' };
   if (p[0] === 'estate' && p[1] === 'p') return { path: '/estate', label: '不動産投資' };
+  if (p[0] === 'bank' && p[1] === 'b') return { path: '/bank/banks', label: '銀行比較' };
   return null;
 }
 

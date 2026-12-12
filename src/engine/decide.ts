@@ -389,6 +389,38 @@ function crisisCard(g: Game, c: Crisis): Decision | null {
     d.go = { path: '/portfolio', label: '保有資産を見る' };
     return d;
   }
+  if (c.kind === 'bankrisk') {
+    const bk = g.bank, b = bk.bank(String(c.data.bank));
+    if (!b || b.status === 'failed' || b.status === 'merged') return null;
+    const yen = bk.yenAt(b.id);
+    const fx = bk.st.dep.filter((x) => x.bank === b.id && x.ccy).reduce((a, x) => a + bk.depValue(x), 0);
+    if (yen + fx <= 0) return null;
+    const safe = bankSafe(g, b.id);
+    d.now = `${b.name}の預金：円 ${yenS(yen)}・外貨 ${yenS(fx)}（自己資本比率 ${b.car.toFixed(1)}%・格付け ${b.rating}）`;
+    d.choices = [
+      { id: 'moveAll', label: safe ? `預金をすべて${safe.name}に移す` : '預金をすべて引き出す', pros: ['破綻したときの損失と手続きを避けられる'], cons: ['定期預金は途中解約になり、利息が普通預金の金利になる', '外貨預金は円に替えるので為替の損益が確定する'] },
+      { id: 'moveOver', label: '保護の上限（1,000万円）を超える分だけ移す', pros: ['定期預金をなるべく続けられる', '円の預金は全額保護の範囲に収まる'], cons: ['外貨預金は保護されない'], disabled: yen <= 10_000_000 && fx <= 0 ? 'すでに保護の範囲内です（外貨預金もありません）' : undefined },
+      { id: 'wait', label: '様子を見る', pros: ['手間も費用もかからない'], cons: ['破綻すると、上限を超えた分と外貨預金の一部を失うおそれ'] },
+    ];
+    d.advice = yen > 10_000_000 || fx > 0 ? '保護の上限を超える預金や外貨預金は、破綻すると一部しか戻りません。超える分だけでも移すのが安全です' : '円の預金は1,000万円まで預金保険で守られます。急いで動く必要は大きくありません';
+    d.go = { path: '/bank/deposit', label: '預金の画面を見る' };
+    return d;
+  }
+  if (c.kind === 'bankfail') {
+    d.choices = [{ id: 'ok', label: '内容を確認した', pros: ['預金は引き継ぎ先でそのまま使える'], cons: [] }, { id: 'see', label: '預金の画面を見る', pros: ['引き継がれた預金とローンを確かめられる'], cons: [], go: '/bank/deposit' }];
+    d.advice = Number(c.data.lost) > 0 ? '今後は1つの銀行の円の預金を1,000万円以内にし、外貨預金は経営の健全な銀行を選ぶと損失を防げます' : '保護の範囲内だったので損失はありません。ローンの返済の条件も変わりません';
+    return d;
+  }
+  if (c.kind === 'bankdef') {
+    d.choices = [
+      { id: 'pay', label: '現金で全額を返す', pros: ['遅延損害金（年14.6%）が止まる', '回収の手続きが終わる'], cons: ['手元の現金が大きく減る'], cost: `現金から ${yenS(Number(c.data.rest))}`, disabled: s.cash < Number(c.data.rest) ? `現金が足りません（現金 ${yenS(s.cash)}）` : undefined },
+      { id: 'sellStock', label: '株式を売って返す', pros: ['延滞を早く終わらせられる'], cons: ['売却のタイミングを選べない'], disabled: g.stockValue() < Number(c.data.rest) * 0.2 ? '売れる株式が足りません' : undefined },
+      { id: 'wait', label: '少しずつ返す', pros: ['資産を売らずに済む'], cons: ['毎月、現金から払える分が回収される', '遅延損害金がつき続ける'] },
+    ];
+    d.advice = '債務不履行の記録は数年残ります。借金は消えないので、返せる資産があれば早く返すほど損失は小さくなります';
+    d.go = { path: '/bank/loan', label: 'ローンの画面を見る' };
+    return d;
+  }
   if (c.kind === 'cashneed') {
     const need = Number(c.data.need);
     const sv = g.stockValue(), fv = g.funds.assets();
@@ -634,6 +666,34 @@ function runCrisis(g: Game, c: Crisis, choice: string): Outcome {
       if (choice === 'buy') { const amt = Math.floor(s.cash * 0.3); const r = g.funds.buy('gac', amt); return r.ok ? ok(`全世界株式インデックスを${yenS(amt)}分買いました`, 'pos') : ng(r.error ?? ''); }
       return ok('保有を続けます。回復を待つ判断です');
     }
+    case 'bankrisk': {
+      const bk = g.bank, id = String(c.data.bank);
+      if (choice === 'wait') return ok('様子を見ます。状況が悪くなったら、またお知らせします', 'neg');
+      const safe = bankSafe(g, id);
+      let moved = 0;
+      const over = choice === 'moveOver';
+      let yenNow = bk.yenAt(id);
+      for (const dep of [...bk.st.dep.filter((x) => x.bank === id)]) {
+        if (over && !dep.ccy && yenNow <= 10_000_000) continue;
+        if (over && !dep.ccy && dep.kind === 'time' && yenNow - dep.bal < 10_000_000) continue;
+        const amt = over && !dep.ccy && dep.kind === 'ordinary' ? Math.min(dep.bal, yenNow - 10_000_000) : undefined;
+        const r = bk.withdraw(dep.id, amt);
+        if (r.ok) { moved += r.yen; if (!dep.ccy) yenNow -= amt ?? dep.bal; }
+      }
+      if (safe && moved >= 10_000) bk.depositOrdinary(safe.id, Math.min(moved, s.cash));
+      return ok(moved > 0 ? `${yenS(moved)}を${safe ? `${safe.name}の普通預金に移しました` : '引き出しました'}` : '移せる預金がありませんでした');
+    }
+    case 'bankfail': return ok('確認しました');
+    case 'bankdef': {
+      const loans = g.bank.st.loans.filter((l) => l.defaulted !== undefined);
+      if (choice === 'sellStock') { const need = loans.reduce((a, l) => a + l.bal, 0); sellUntil(g, need); }
+      if (choice === 'pay' || choice === 'sellStock') {
+        let paid = 0;
+        for (const l of loans) { const q = g.bank.payoffQuote(l.id); if (q && q.total <= s.cash && g.bank.payoff(l.id).ok) paid += q.total; }
+        return paid > 0 ? ok(`${yenS(paid)}を返済しました`, 'pos') : ng('現金が足りず返済できませんでした');
+      }
+      return ok('毎月、払える分が回収されます', 'neg');
+    }
     case 'cashneed': {
       const need = Number(c.data.need);
       if (choice === 'sellStock') { const got = sellUntil(g, need); return ok(`株式を売却して${yenS(got)}を用意しました`); }
@@ -659,6 +719,38 @@ function runCrisis(g: Game, c: Crisis, choice: string): Outcome {
   return ok('');
 }
 
+/** v27：預金を移す先（同じ国の健全な銀行のうち、円の預金が少なく健全度の高い銀行） */
+function bankSafe(g: Game, not: string) {
+  return g.bank.open().filter((b) => b.id !== not && b.cty === 'mizuho' && b.status === 'ok' && g.bank.offers(b.id, 'ordinary')).sort((a, b) => (g.bank.yenAt(a.id) - g.bank.yenAt(b.id)) / 1e7 + (b.health - a.health))[0];
+}
+/** v27：取引のある銀行の経営不安（銀行の処理から呼ぶ） */
+export function noticeBankRisk(g: Game, b: { id: string; name: string; status: string }, mine: number): void {
+  push(g, {
+    kind: 'bankrisk', cat: 'invest', sev: 'major', icon: 'landmark', title: `${b.name}の経営に不安（${b.status === 'run' ? '取り付け騒ぎ' : '経営不安'}）`,
+    why: `取引のある${b.name}の自己資本が不足し、破綻のおそれが出ています`,
+    now: `あなたの預金 約${yenS(mine)}`,
+    impact: '破綻すると、円の預金は1,000万円まで保護されますが、超えた分と外貨預金は一部しか戻りません',
+    choices: [], advice: '', data: { bank: b.id }, until: g.day + 10, dflt: 'wait',
+  }, `bankrisk:${b.id}`, 60);
+}
+export function noticeBankFail(g: Game, b: { id: string; name: string }, acq: { name: string }, insured: number, paid: number, lost: number): void {
+  push(g, {
+    kind: 'bankfail', cat: 'invest', sev: 'major', icon: 'landmark', title: `${b.name}が経営破綻しました`, force: true,
+    why: `${b.name}は自己資本が不足して破綻し、${acq.name}が預金と貸出を引き継ぎました`,
+    now: `保護された預金 ${yenS(insured)}（${acq.name}へ）・支払われた額 ${yenS(paid)}・失った額 ${yenS(lost)}`,
+    impact: lost > 0 ? '保護の上限を超えた預金・外貨預金の一部を失いました。ローンは引き継ぎ先に移り、条件は変わりません' : '預金はすべて保護されました。ローンは引き継ぎ先に移り、条件は変わりません',
+    choices: [], advice: '', data: { bank: b.id, lost: Math.round(lost) }, until: g.day + 10, dflt: 'ok',
+  }, `bankfail:${b.id}`, 1);
+}
+export function noticeBankDefault(g: Game, loan: string, bank: string, rest: number): void {
+  push(g, {
+    kind: 'bankdef', cat: 'invest', sev: 'major', icon: 'alert', title: `${loan}が債務不履行になりました`, force: true,
+    why: `3か月続けて返済が遅れたため、${bank}は残りの全額の返済を求めています`,
+    now: `残り ${yenS(rest)}（遅延損害金 年14.6%）・現金 ${yenS(g.s.cash)}`,
+    impact: '信用スコアが大きく下がり、数年は新しい借入が難しくなります。借金は消えません',
+    choices: [], advice: '', data: { rest: Math.round(rest) }, until: g.day + 10, dflt: 'wait',
+  }, `bankdef:${g.day}`, 1);
+}
 /** キャリアの打診・通知を判断カードにする（Game がキャリアの窓口から呼ぶ） */
 export function askPromotion(g: Game, rank: string, pay: number): void {
   push(g, {
