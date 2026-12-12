@@ -10,7 +10,7 @@ import { sfx } from './sfx';
 import { SCENARIOS } from '../engine/wx/scenarios';
 import { START_CASH, START_OPTIONS, TICKS_PER_DAY } from '../engine/data';
 import { DAYS_PER_MONTH } from '../engine/calendar';
-import { classify, pushNote, shouldPopup, type Level } from './notify';
+import { classify, pushNote, shouldPopup, topicOf, type Level, type NoteTopic } from './notify';
 import { actionItems, alertCount } from './actions';
 import type { Decision } from '../engine/decide';
 import { play } from '../audio/sounds';
@@ -59,10 +59,17 @@ export function toast(text: string, tone: Toast['tone'] = 'neu', sub?: string, m
 }
 /** ゲームからの通知：重要度を決めて一覧に残し、設定に応じて画面にも出す。短い間に続いたときは「ほか◯件」にまとめる */
 let batchN = 0, batchId = 0;
-function notifyGame(text: string, tone: Toast['tone'], o: { sub?: string; mine?: boolean; impact?: NewsImpact | null; go?: { path: string; label: string } | null; level?: Level; always?: boolean } = {}) {
+function notifyGame(text: string, tone: Toast['tone'], o: { sub?: string; mine?: boolean; impact?: NewsImpact | null; go?: { path: string; label: string } | null; level?: Level; always?: boolean; topic?: NoteTopic } = {}) {
   const level = classify(text, tone, o.level ?? (o.mine ? 'important' : undefined));
   const note = pushNote({ day: game.day, level, text, sub: o.sub, tone, go: o.go?.path });
   if (!note && !o.always) return;
+  // 種類ごとに画面に出さない設定（v26.4.1）。緊急の通知と自分の操作の結果は出す。通知の一覧には残る
+  const off = settings.value.popOff;
+  if (off?.length && !o.always && level !== 'urgent') {
+    const own = game.firm?.st.firms.some((f) => text.includes(f.name));
+    const tp = topicOf(text, o.topic ?? (own ? 'firm' : o.mine && !/アドバイザー/.test(text) ? 'stock' : undefined));
+    if (off.includes(tp)) return;
+  }
   const how = o.always ? 'show' : shouldPopup(level, settings.value.popups ?? 'important');
   if (how === 'show') toast(text, tone, o.sub, o.mine, o.impact, o.go, level);
   else if (how === 'batch') {
@@ -195,16 +202,16 @@ function onEvent(e: GameEvent) {
       // 自分の操作の結果はいつも画面に出す
       notifyGame(`${e.ticker} ${e.qty.toLocaleString()}株を${e.side === 'buy' ? '購入' : '売却'}しました`, e.side === 'buy' ? 'neu' : (e.realized ?? 0) >= 0 ? 'pos' : 'neg', {
         sub: `${e.orderType === 'market' ? '成行' : e.orderType === 'limit' ? '指値' : '逆指値'}・約定 ${e.price.toLocaleString(undefined, { maximumFractionDigits: 1 })}円${e.realized !== undefined ? `・確定損益 ${e.realized >= 0 ? '+' : '−'}${Math.abs(Math.round(e.realized)).toLocaleString()}円` : ''}`,
-        level: e.orderType === 'market' ? 'normal' : 'important', always: e.orderType === 'market', go: (() => { const c = game.s.companies.find((x) => x.ticker === e.ticker); return c ? { path: `/stock/${c.id}`, label: '銘柄を見る' } : null; })(),
+        level: e.orderType === 'market' ? 'normal' : 'important', always: e.orderType === 'market', topic: 'trade', go: (() => { const c = game.s.companies.find((x) => x.ticker === e.ticker); return c ? { path: `/stock/${c.id}`, label: '銘柄を見る' } : null; })(),
       });
       break;
-    case 'dividend': notifyGame(`配当金 ${e.amount.toLocaleString()}円 を受け取りました`, 'gold', { level: 'important', go: { path: '/dividend', label: '配当金管理を見る' } }); break;
+    case 'dividend': notifyGame(`配当金 ${e.amount.toLocaleString()}円 を受け取りました`, 'gold', { level: 'important', topic: 'stock', go: { path: '/dividend', label: '配当金管理を見る' } }); break;
     case 'rank': rankUp.value = e.index; break;
-    case 'achievement': notifyGame(`実績を解除：${e.name}`, 'gold', { level: 'important', go: { path: '/achievements', label: '実績を見る' } }); break;
+    case 'achievement': notifyGame(`実績を解除：${e.name}`, 'gold', { level: 'important', topic: 'achieve', go: { path: '/achievements', label: '実績を見る' } }); break;
     case 'news': if (e.importance >= 3) {
       const mine = holdsAny(e.companies);
       const im = e.item ? newsImpact(e.item, (id) => game.company(id)?.ticker) : null;
-      notifyGame(e.title, 'neu', { sub: mine ? '保有銘柄の重要ニュース' : '重要ニュース', mine, impact: im, go: stockLink(e.companies) ?? { path: '/news', label: 'ニュースを見る' }, level: 'important' });
+      notifyGame(e.title, 'neu', { sub: mine ? '保有銘柄の重要ニュース' : '重要ニュース', mine, impact: im, go: stockLink(e.companies) ?? { path: '/news', label: 'ニュースを見る' }, level: 'important', topic: mine ? 'stock' : 'news' });
     } break;
     case 'delist': notifyGame(`${e.name}の上場廃止で ${Math.round(e.loss).toLocaleString()}円 の損失`, 'neg', { mine: true, level: 'urgent' }); break;
     case 'notice': notifyGame(e.text, e.tone ?? 'neu', { mine: !!e.cid && holdsAny([e.cid], true), go: stockLink([e.cid]) ?? guessLink(e.text) }); break;

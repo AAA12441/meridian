@@ -233,6 +233,8 @@ export interface Settings {
   theme?: 'light' | 'dark' | 'auto';
   /** 画面に出す通知（v15）：all＝すべて、important＝重要以上、urgent＝緊急だけ（ほかは通知の一覧にだけ残る） */
   popups?: 'all' | 'important' | 'urgent';
+  /** 画面に出さない通知の種類（v26.4.1。notify.ts の NoteTopic。緊急の通知は種類に関係なく出す。出さない通知も一覧には残る） */
+  popOff?: string[];
   /** ホームに出すカードの順番と非表示（v15） */
   home?: { order: string[]; hidden: string[] };
   /** 初めての人向けの案内を閉じたか（v15） */

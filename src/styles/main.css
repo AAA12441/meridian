@@ -1543,3 +1543,8 @@ html[data-theme='light'] .ts-panel { background: rgba(17, 24, 34, 0.7); }
 .casino-toggles .btn.on { border-color: var(--gold); }
 .casino-toggles { flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 640px) { .casino-toggles .btn { padding: 0 8px; font-size: 11px; min-height: 30px; } .casino-toggles { justify-content: flex-start; } }
+
+/* v26.4.1 画面に出す通知の種類 */
+.note-topics { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.note-topics .chip { padding: 6px 12px; font-size: 12.5px; min-height: 36px; }
+.note-topics .chips { flex-wrap: wrap; overflow: visible; }
