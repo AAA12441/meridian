@@ -8,6 +8,7 @@ import { forwardRef } from 'preact/compat';
 import { WHEEL_ORDER, colorOf } from '../../../casino/roulette';
 import { play as playSfx, ballRoll, type LoopHandle } from '../../../audio/sounds';
 import { DEFLECTORS, R_ROTOR, STEP, planSpin, sampleSpin, type SpinPlan } from './physics';
+import { artImage } from '../../casinoArt';
 
 const TAU = Math.PI * 2;
 export type WheelView = 'top' | 'tilt';
@@ -40,11 +41,18 @@ function drawBowl(R: number, dpr: number, _lite: boolean) {
   const cv = layer(R * 2 * dpr);
   const x = cv.getContext('2d')!;
   x.scale(dpr, dpr); x.translate(R, R);
-  const grad = x.createRadialGradient(0, 0, R * 0.6, 0, 0, R);
-  grad.addColorStop(0, '#2b1a0d'); grad.addColorStop(1, '#5a3a1c');
-  x.fillStyle = grad; x.beginPath(); x.arc(0, 0, R, 0, TAU); x.fill();
-  x.strokeStyle = '#d1a954'; x.lineWidth = 1.5; x.beginPath(); x.arc(0, 0, R - 1, 0, TAU); x.stroke();
-  x.fillStyle = '#120c06'; x.beginPath(); x.arc(0, 0, R * 0.86, 0, TAU); x.fill();
+  const img = artImage('rl_bowl');
+  if (img) {
+    // v26.6：木の外枠は画像（内側は回転盤に隠れる）。溝は少し暗くしてボールを見やすくする
+    x.drawImage(img, -R, -R, R * 2, R * 2);
+    x.fillStyle = 'rgba(10,6,3,.35)'; x.beginPath(); x.arc(0, 0, R * 0.9, 0, TAU); x.fill();
+  } else {
+    const grad = x.createRadialGradient(0, 0, R * 0.6, 0, 0, R);
+    grad.addColorStop(0, '#2b1a0d'); grad.addColorStop(1, '#5a3a1c');
+    x.fillStyle = grad; x.beginPath(); x.arc(0, 0, R, 0, TAU); x.fill();
+    x.strokeStyle = '#d1a954'; x.lineWidth = 1.5; x.beginPath(); x.arc(0, 0, R - 1, 0, TAU); x.stroke();
+    x.fillStyle = '#120c06'; x.beginPath(); x.arc(0, 0, R * 0.86, 0, TAU); x.fill();
+  }
   x.fillStyle = '#b8924a';
   const s = Math.max(3, R * 2 * 0.011);
   for (const a0 of DEFLECTORS) {
@@ -77,6 +85,14 @@ function drawRotor(R: number, dpr: number, _lite: boolean) {
   }
   x.strokeStyle = 'rgba(209,169,84,0.6)'; x.lineWidth = 1;
   x.beginPath(); x.arc(0, 0, r2, 0, TAU); x.stroke();
+  const cone = artImage('rl_rotor');
+  if (cone) {
+    // v26.6：中央のコーンと取っ手は画像（画像のコーンの縁は半径の 0.555）
+    const sz = (r3 / 0.555) * 2;
+    x.save(); x.beginPath(); x.arc(0, 0, r3 - 1, 0, TAU); x.clip();
+    x.drawImage(cone, -sz / 2, -sz / 2, sz, sz); x.restore();
+    return cv;
+  }
   const cg = x.createRadialGradient(-R * 0.08, -R * 0.08, 2, 0, 0, r3);
   cg.addColorStop(0, '#6d4b22'); cg.addColorStop(1, '#2a1a0a');
   x.fillStyle = cg; x.beginPath(); x.arc(0, 0, r3 - 1, 0, TAU); x.fill();
@@ -124,6 +140,8 @@ export const Wheel = forwardRef<WheelHandle, { view: WheelView; lite: boolean }>
     let cache: { key: string; bowl: HTMLCanvasElement; rotor: HTMLCanvasElement; light: HTMLCanvasElement | null } | null = null;
     let fontsReady = false;
     try { document.fonts?.ready.then(() => { fontsReady = true; cache = null; }); } catch { /* noop */ }
+    // v26.6：盤の画像が読み込まれたら描き直す
+    for (const n of ['rl_bowl', 'rl_rotor', 'rl_ball']) artImage(n, () => { cache = null; kick.current(); });
 
     const frame = (now: number) => {
       const s = st.current;
@@ -241,9 +259,13 @@ export const Wheel = forwardRef<WheelHandle, { view: WheelView; lite: boolean }>
           const bx = cx + Math.cos(a) * br;
           const by = cy + Math.sin(a) * br * ky - ballZ * R * (tilt ? 0.12 : 0.02);
           const r = Math.max(4, R * G.ball);
-          const g = ctx.createRadialGradient(bx - 2, by - 2, 1, bx, by, r * 1.12);
-          g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#b9b9b9');
-          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, r, 0, TAU); ctx.fill();
+          const bi = artImage('rl_ball');
+          if (bi) ctx.drawImage(bi, bx - r * 1.15, by - r * 1.15, r * 2.3, r * 2.3);
+          else {
+            const g = ctx.createRadialGradient(bx - 2, by - 2, 1, bx, by, r * 1.12);
+            g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#b9b9b9');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, r, 0, TAU); ctx.fill();
+          }
         }
         s.drawMs += performance.now() - t0;
         s.frames++;

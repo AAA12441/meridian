@@ -14,6 +14,7 @@ import { NumbersPage } from './NumbersPage';
 import { TicketsPage } from './TicketsPage';
 import { ResultsPage } from './ResultsPage';
 import '../../../styles/lottery.css';
+import { art } from '../../casinoArt';
 
 export const LOTTERY_NAV: { path: string; label: string }[] = [
   { path: '/lottery', label: '売り場トップ' },
@@ -24,6 +25,9 @@ export const LOTTERY_NAV: { path: string; label: string }[] = [
   { path: '/lottery/tickets', label: '購入済み・当選確認' },
   { path: '/lottery/results', label: '当選番号・結果' },
 ];
+
+/** v26.6：くじの種類ごとの券の絵（ナンバーズは無し） */
+const tkArt = (id: string) => art(`tk_${id.startsWith('loto') ? 'loto' : id}`);
 
 export function LotteryApp({ path }: { path: string }) {
   rev.value;
@@ -117,6 +121,7 @@ function Top() {
           const carry = d.id === 'loto6' || d.id === 'loto7' ? game.s.lottery!.carry[d.id] : 0;
           return (
             <a class="lt-card" href={hrefOf(routeOf(d))} style={{ ['--c' as any]: d.color, ['--a' as any]: d.accent }}>
+              {tkArt(d.id) && <img class="lt-card-art" src={tkArt(d.id)} alt="" loading="lazy" />}
               <div class="lt-card-top">
                 <span class="lt-card-type">{d.type}</span>
                 {s ? <span class={cls('lt-pill', s.onSale ? 'on' : 'off')}>{s.onSale ? '販売中' : '販売期間外'}</span> : <span class="lt-pill on">いつでも</span>}

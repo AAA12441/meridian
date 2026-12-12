@@ -1,6 +1,8 @@
 // v22：クラシックスロットのシンボル（ゲーム独自の図形。SVG）
 import type { CSym } from '../../casino/classic';
 import { CSYM_NAME } from '../../casino/classic';
+import { art as artUrl } from '../casinoArt';
+import { cls } from '../format';
 
 const G = () => (
   <defs>
@@ -53,6 +55,16 @@ function art(s: CSym) {
 }
 
 export function ClassicSymbol({ s }: { s: CSym }) {
+  const img = s === 'X' ? undefined : artUrl(`cl_${s}`);
+  if (img) {
+    // v26.6：クラシックの絵柄（画像）。ワイルドは文字を重ねる
+    return (
+      <span class={cls('symbol', 'csym', 'symbol-img', s === 'W' && 'tagged')} role="img" aria-label={CSYM_NAME[s]}>
+        <img src={img} alt="" draggable={false} />
+        {s === 'W' && <b>WILD</b>}
+      </span>
+    );
+  }
   return (
     <svg class="symbol csym" viewBox="0 0 100 100" role="img" aria-label={CSYM_NAME[s]}>
       <G />

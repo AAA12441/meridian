@@ -1,6 +1,7 @@
 // 競馬：開催一覧（今日・今週のレース、G1予定、次の発走）
 import { game, hrefOf, navigate } from '../../store';
 import { cls, signedYen, yen } from '../../format';
+import { art } from '../../casinoArt';
 import { BIG_RACES, CLASS_INFO, COURSES, SURF_NAME, isBig } from '../../../engine/racing/data';
 import { bigDayOf, isRaceDay, timeLabel, venueOf, type Race } from '../../../engine/racing';
 import { Frame, Grade, Section, dayLong, dayShort, postClock, raceHref, raceTitle, rs, statusOf, surfDist, untilLabel, wxLabel } from './parts';
@@ -51,7 +52,7 @@ export function RacingHome() {
   const w5 = st.w5.find((w) => w.st === 1);
   return (
     <div class="stack">
-      <header class="rc-hero">
+      <header class="rc-hero" style={art('rc_stand') ? { backgroundImage: `linear-gradient(90deg, rgba(6,24,16,.92) 0%, rgba(6,24,16,.7) 55%, rgba(6,24,16,.35)), url(${art('rc_stand')})` } : undefined}>
         <div class="rc-hero-l">
           <div class="rc-kicker">MERIDIAN RACING</div>
           <h1>競馬 開催一覧</h1>

@@ -1,4 +1,5 @@
 import { cls } from '../../format';
+import { chipArt } from '../../casinoArt';
 
 export const RL_CHIPS = [100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000, 10000000];
 
@@ -40,6 +41,18 @@ export function ChipShape({ v, r = 14, cx = 0, cy = 0, label = true, shadow = tr
   const s = chipStyle(v);
   const txt = chipText(v);
   const side = shade(s.base, -0.45);
+  const img = chipArt(v);
+  if (img) {
+    // v26.6：チップの絵（中央はクリーム色なので、額の文字は濃い色）
+    return (
+      <g transform={`translate(${cx} ${cy})`} class="rl-chip-shape">
+        {shadow && <ellipse cx={r * 0.08} cy={r * 0.3} rx={r * 1.04} ry={r * 0.98} fill="rgba(0,0,0,.42)" />}
+        <circle cy={r * 0.16} r={r * 0.98} fill={side} />
+        <image href={img} x={-r * 1.04} y={-r * 1.04} width={r * 2.08} height={r * 2.08} />
+        {label && <text y={r * 0.2} text-anchor="middle" font-family="Manrope, 'Hiragino Sans', sans-serif" font-size={r * (txt.length > 4 ? 0.4 : txt.length > 3 ? 0.46 : 0.55)} font-weight="800" fill="#2b1d07">{txt}</text>}
+      </g>
+    );
+  }
   return (
     <g transform={`translate(${cx} ${cy})`} class="rl-chip-shape">
       {shadow && <ellipse cx={r * 0.08} cy={r * 0.3} rx={r * 1.04} ry={r * 0.98} fill="rgba(0,0,0,.42)" />}

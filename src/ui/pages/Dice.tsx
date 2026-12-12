@@ -4,6 +4,7 @@ import { game, rev, settings, toast } from '../store';
 import { GAME_LIMITS } from '../../casino/tables';
 import { CasinoHeader, ChipTray, GameHistory, casinoBet } from '../components/casino';
 import { cls, signedYen, yen } from '../format';
+import { art } from '../casinoArt';
 import { sfx } from '../sfx';
 
 export function Dice() {
@@ -54,7 +55,11 @@ export function Dice() {
     <div class="stack">
       <CasinoHeader title="DICE" sub="当選確率と配当を自分で決めるシンプルなゲーム・RTP 約99%" rules={rules} />
       <div class="casino" style={{ padding: 22 }}>
-        <div class={cls('dice-big', last ? (last.win ? 'up' : 'down') : '')} aria-live="polite">{shownRoll === null ? '--.--' : shownRoll.toFixed(2)}</div>
+        <div class="dice-hero">
+          {art('die_tumble_a') && <img class={cls('dice-deco', busy && 'roll')} src={art('die_tumble_a')} alt="" />}
+          <div class={cls('dice-big', last ? (last.win ? 'up' : 'down') : '')} aria-live="polite">{shownRoll === null ? '--.--' : shownRoll.toFixed(2)}</div>
+          {art('die_tumble_b') && <img class={cls('dice-deco', busy && 'roll')} src={art('die_tumble_b')} alt="" />}
+        </div>
         <div class="dice-track" style={{ background: over ? `linear-gradient(90deg, ${lose} ${target}%, ${win} ${target}%)` : `linear-gradient(90deg, ${win} ${target}%, ${lose} ${target}%)` }}>
           {shownRoll !== null && <div class="marker" style={{ left: `${shownRoll}%` }} />}
         </div>

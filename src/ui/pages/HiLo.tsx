@@ -74,7 +74,7 @@ export function HiLo() {
       <div class="casino hilo" style={{ padding: 18 }}>
         <div class="hilo-trail">{ses.trail.slice(-10, -1).map((x) => <span class={cls(x.s === 1 || x.s === 2 ? 'red' : '')}>{RANK_LABEL[x.r]}{SUITS[x.s]}</span>)}</div>
         <div class="hilo-main">
-          <div class="hilo-card">{c ? <PlayingCard c={c} /> : <div class="pcard back" />}</div>
+          <div class="hilo-card">{c ? <PlayingCard c={c} /> : <PlayingCard c={{ r: 1, s: 0 }} hidden />}</div>
           <div class="hilo-info" aria-live="polite">
             {active ? (
               <>

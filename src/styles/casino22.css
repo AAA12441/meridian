@@ -150,3 +150,21 @@
 
 /* ---- 低負荷モード：常時動く装飾を止める ---- */
 .low-power .jp-board *, .low-power .celebrate .rays { animation: none !important; }
+
+/* v26.6：画像の絵柄（スロット・クラシック） */
+.symbol-img { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.symbol-img img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.symbol-img.tagged b {
+  position: absolute; left: 50%; bottom: -2%; transform: translateX(-50%);
+  font: 700 clamp(7px, 1.6vw, 11px)/1.25 Cinzel, serif; letter-spacing: .08em; white-space: nowrap;
+  padding: 0 .45em; border-radius: 4px; border: 1px solid #c9a24f; background: rgba(8, 6, 4, .82); color: #f3d48a;
+}
+.lb-art-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .85; }
+.lb-cab-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 8%; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .45)); }
+.ext-img { width: 100px; height: 58px; object-fit: cover; border-radius: 6px; flex: none; }
+.dice-hero { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.dice-deco { width: 52px; height: 52px; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .5)); }
+.dice-deco.roll { animation: diceRoll .5s linear infinite; }
+.reduce-motion .dice-deco.roll { animation: none; }
+@keyframes diceRoll { to { transform: rotate(360deg); } }
+@media (max-width: 440px) { .dice-deco { width: 36px; height: 36px; } }
