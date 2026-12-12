@@ -33,6 +33,8 @@ export interface Ctx {
   cond?(id: string): import('./abroad').CountryCond | null;
   /** 円安の度合い（基軸通貨の円建て価格の初期比。1より大きいと円安） */
   yenWeak: number;
+  /** v26.4：プレイヤーの経営スキルによる固定費の倍率（社長のときだけ。最大−4%） */
+  skill?: number;
   /** 世界経済イベントの業種別の一時的な効果（売上・原価の倍率） */
   evFx(id: WxInd): { rev: number; cost: number };
 }
@@ -109,6 +111,8 @@ export function shareOf(f: Firm, ctx: Pick<Ctx, 'cpi'>): number {
 export function operateDay(f: Firm, ctx: Ctx, rnd: () => number, gauss: () => number, firmCount: { sameInd: number }) {
   const p = f.today;
   let rev = 0, cogs = 0, fixed = 0;
+  // v26.4：プレイヤーが社長の会社は、経営スキルで固定費が少し下がる（最大−4%）
+  const skm = f.playerCeo ? clamp(ctx.skill ?? 1, 0.96, 1) : 1;
   const need = Math.max(1e-6, needStaff(f));
   const staffRatio = f.emp / need;
   const capRate = Math.pow(clamp(staffRatio, 0.1, 1), 0.8);
@@ -165,7 +169,7 @@ export function operateDay(f: Firm, ctx: Ctx, rnd: () => number, gauss: () => nu
     gm += clamp(segShare * 0.15, 0, 0.03);
     if (ab) gm += ab.gmAdj;
     gm = clamp(gm, 0.02, 0.97);
-    const sf = (d.fixed / YEAR) * (s.units * (s.k ?? 1) + s.building.length * 0.3) * ctx.cpi * (s.cty ? fxm : 1) * (ab ? ab.fixed : 1);
+    const sf = (d.fixed / YEAR) * (s.units * (s.k ?? 1) + s.building.length * 0.3) * ctx.cpi * (s.cty ? fxm : 1) * (ab ? ab.fixed : 1) * skm;
     rev += r; cogs += r * (1 - gm); fixed += sf;
     s.rev30 = s.rev30 * (1 - 1 / MONTH) + r;
     s.op30 = s.op30 * (1 - 1 / MONTH) + r * gm - sf - (d.staff * s.units * d.wage * wageK(ctx)) / YEAR;
@@ -180,7 +184,7 @@ export function operateDay(f: Firm, ctx: Ctx, rnd: () => number, gauss: () => nu
   const intInc = f.cash > 0 ? (f.cash * Math.max(0, ctx.rate - 1)) / 100 / YEAR * 0.5 : 0;
   // 上場維持費（年額。上場していれば毎日按分）
   const listCost = f.listing.status === 'listed' ? listingUpkeep(f) / YEAR : 0;
-  const other = listCost + (f.listing.status === 'prep' ? 0 : 0) + fixedOverhead(f) / YEAR * ctx.cpi;
+  const other = listCost + (f.listing.status === 'prep' ? 0 : 0) + fixedOverhead(f) / YEAR * ctx.cpi * skm;
   // 運転資本：売掛金・在庫は業種の日数に向かって動く
   const d0 = FIRM_IND[f.segs[0]?.ind ?? f.ind];
   const arT = rev * d0.arDays, invT = cogs * d0.invDays;

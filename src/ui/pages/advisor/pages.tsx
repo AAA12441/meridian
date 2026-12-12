@@ -59,7 +59,7 @@ export function Chat() {
 export function Notices() {
   rev.value; // 状態が変わったら描き直す
   const adv = game.advisor, st = adv.st;
-  const freeKinds = ['bankrupt', 'cash', 'casino', 'jobloss', 'goal', 'contract', 'holdfall', 'firm', 'debt', 'divpay', 'unlock'];
+  const freeKinds = ['bankrupt', 'cash', 'casino', 'jobloss', 'goal', 'contract', 'holdfall', 'firm', 'debt', 'divpay', 'unlock', 'road'];
   return (
     <div class="grid g-12">
       <section class="panel span-7">

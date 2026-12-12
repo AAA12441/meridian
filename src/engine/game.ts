@@ -52,7 +52,7 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 31;
+export const SAVE_VERSION = 32;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -269,6 +269,7 @@ export class Game implements ConvHost {
       investAssets: () => g.stockValue() + (g.funds ? g.funds.assets() : 0) + g.bondValue() + g.goldValue(),
       askPromotion: (rank, pay) => { if (!g.decisionsOn) return false; askPromotion(g, rank, pay); return true; },
       onLayoff: (name) => { if (g.decisionsOn) noticeLayoff(g, name); },
+      biz: () => ({ solo: !!g.solo?.st.biz.length, firm: !!g.firm?.active().length, listed: !!g.firm?.active().some((f) => f.listing.status === 'listed') }),
     };
     this.career = new CareerSim(ch);
     // パーソナルアドバイザー（旧セーブには無料契約の初期状態だけを追加する）
@@ -277,6 +278,8 @@ export class Game implements ConvHost {
     this.firm = new FirmSim(this.firmHost());
     // 小さな個人事業（v31。旧セーブには空の状態だけを追加する。乱数は独自）
     this.solo = new SoloSim(this.host);
+    // v26.4：スキルの恩恵（営業・マーケティング・接客で利益が最大+8%）
+    this.solo.skillMult = () => this.career.soloMult();
     // 資産の内訳の推移（v11）：旧セーブは今日から記録を始める
     this.s.assetMix ??= [];
     // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
@@ -406,6 +409,7 @@ export class Game implements ConvHost {
     return {
       day: this.day, gdp: e.gdp, senti: e.sentiment, rate: e.rate, infl: e.inflation, oil: e.oil, state: e.state,
       cpi: s.conv.priceLevel || 1, wage: s.conv.wageLevel || 1, unemp: home?.unemp ?? 3, tourism: home?.tourism ?? 1,
+      skill: this.career ? this.career.firmCostMult() : 1,
       ind: (id) => {
         if (!wx) return { dg: 0, util: 0.9, dm: 0, stage: 'normal' };
         const x = wx.industry(id);

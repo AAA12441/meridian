@@ -18,6 +18,9 @@ import { CERT_DEFS, CERT_MAP, type CertId, type CertDef } from './certs';
 import { COURSE_MAP, type CourseDef } from './courses';
 import { FULL_DAY_HOURS, HOURS_PER_YEAR, MODE_FEE, PROGRAM_MAP, SCHOOL_MAP, type ProgramDef, type StudyMode } from './schools';
 import { CLIENTS, GIG_TYPES, GIG_MAP } from './gigs';
+import { RoadmapSim } from './roadmap_sim';
+import { expFieldsOf } from './roadmap';
+import { convOn } from '../features';
 import type {
   ActiveGig, Application, CareerState, CareerGoal, DayPlan, EmployerRef, EmployerTraits, Employment, Gig, Listing, MonthIncome, Payslip, Schedule,
 } from './types';
@@ -32,6 +35,8 @@ export interface CareerHost extends ExtHost {
   sound(kind: CareerSound): void;
   /** 金融資産（株式・投資信託・国債・金）の評価額 */
   investAssets(): number;
+  /** v26.4：事業の状況（キャリアロードマップの起業の目標の判定） */
+  biz?(): { solo: boolean; firm: boolean; listed: boolean };
   /** v16：昇進の打診をプレイヤーの判断に回す（true を返したら判断待ち。未設定なら従来どおり即時に昇進） */
   askPromotion?(rankName: string, pay: number): boolean;
   /** v16：人員削減の通知（今後の過ごし方をプレイヤーが選ぶ） */
@@ -98,6 +103,7 @@ export function deductions(gross: number): { social: number; tax: number } {
 
 export class CareerSim implements Extension {
   r: SeededRng;
+  road!: RoadmapSim;
   constructor(public h: CareerHost) {
     const s = h.s;
     const wx = wxOf(s);
@@ -109,6 +115,8 @@ export class CareerSim implements Extension {
     st.schoolLog ??= []; st.gigLog ??= []; st.inc ??= []; st.days ??= []; st.goals ??= []; st.log ??= [];
     st.queue ??= []; st.queueNote ??= null;
     this.r = new SeededRng(st.rs);
+    // v26.4：キャリアロードマップ（旧セーブには空の状態だけを追加。乱数は使わない）
+    this.road = new RoadmapSim(this);
     if (!st.listings.length) this.refreshListings(h.day, true);
     if (!st.gigs.length) this.refreshGigs(h.day);
     st.rs = this.r.s;
@@ -344,7 +352,8 @@ export class CareerSim implements Extension {
     for (const c of missingCerts) blocks.push(`必須資格「${CERT_MAP[c].name}」がない`);
     if (j.degree !== undefined && this.degreeLevel() < j.degree) blocks.push(`学歴：${DEGREE_LEVEL_NAME[j.degree]}以上が必要`);
     if (j.spec?.length && !this.st.degrees.some((d) => j.spec!.includes(d.spec))) blocks.push(`専攻：${j.spec.map(specName).join('・')}の学位が必要`);
-    const fields = j.expFields ?? [j.field];
+    // 経営層の職（事業部長・COO・CEO）は、どの分野の実務経験でも数える（v26.4 で修正。以前は「経営」分野だけを数えていた）
+    const fields = expFieldsOf(j);
     const have = this.expYears(fields);
     let expScore = 1;
     if (j.exp) {
@@ -355,7 +364,7 @@ export class CareerSim implements Extension {
       }
     } else if (j.expOrCert) {
       const alt = j.expOrCert.certs.some((c) => this.hasCert(c));
-      const h2 = this.expYears(j.expFields ?? [j.field]);
+      const h2 = this.expYears(expFieldsOf(j));
       if (!alt && h2 < j.expOrCert.years) {
         if (h2 < j.expOrCert.years * 0.5) blocks.push(`実務経験${j.expOrCert.years}年以上、または資格「${j.expOrCert.certs.map((c) => CERT_MAP[c].name).join('／')}」が必要`);
         expScore = h2 / j.expOrCert.years;
@@ -403,7 +412,7 @@ export class CareerSim implements Extension {
   /** 中途入社の役職（経験年数とスキルで決まる。課長まで） */
   startRank(j: JobDef): number {
     const lad = ladderOf(j);
-    const yrs = this.expYears(j.expFields ?? [j.field]);
+    const yrs = this.expYears(expFieldsOf(j));
     const core = this.coreLevel(j);
     let r = 0;
     for (let i = 1; i < Math.min(lad.length, 6); i++) {
@@ -499,6 +508,7 @@ export class CareerSim implements Extension {
       raisedYear: Math.floor(this.day / DAYS_YEAR), promoChecked: this.day, intern: a.listing.intern,
     };
     a.stage = 'accepted';
+    this.road?.onDone('job', j.id, `「${j.name}」に就職`);
     for (const o of st.apps) if (o !== a && ['doc', 'interview', 'offer'].includes(o.stage)) { o.stage = 'withdrawn'; o.note = '他社に入社したため辞退'; }
     const L = st.listings.find((x) => x.id === a.listing.id);
     if (L && --L.openings <= 0) st.listings = st.listings.filter((x) => x !== L);
@@ -596,18 +606,18 @@ export class CareerSim implements Extension {
     return worst;
   }
   courseFee(c: CourseDef): number { return Math.round(c.cost * (1 - this.eduDiscount()) / 100) * 100; }
-  enroll(id: string, opt: { repeat?: boolean; auto?: boolean } = {}): Result {
+  enroll(id: string, opt: { repeat?: boolean; auto?: boolean; road?: boolean } = {}): Result {
     const st = this.st, c = COURSE_MAP[id];
     if (!c) return ng('講座が見つかりません');
     if (st.courses.some((x) => x.id === id)) return ng('受講中です');
     if (st.courses.length >= MAX_COURSES) return ng(`同時に受講できるのは${MAX_COURSES}講座までです`);
     const fee = this.courseFee(c);
-    if (fee > 0 && !this.h.pay(fee, 'edu', `受講料：${c.name}${opt.auto ? '（自動）' : ''}`)) return ng(`受講料 ${yen(fee)} が足りません`);
+    if (fee > 0 && !this.h.pay(fee, 'edu', `受講料：${c.name}${opt.road ? '（ロードマップ・自動）' : opt.auto ? '（自動）' : ''}`)) return ng(`受講料 ${yen(fee)} が足りません`);
     st.totals.edu += fee;
     st.courses.push({ id, h: 0, start: this.day, xp: 0, ...(opt.repeat ? { repeat: true } : {}) });
     // 予約していた講座を手動で始めた場合は予約から外す
     st.queue = (st.queue ?? []).filter((x) => x !== id);
-    this.logEv(`講座「${c.name}」の受講を開始${opt.auto ? '（予約・自動再受講）' : ''}`, 'neu');
+    this.logEv(`講座「${c.name}」の受講を開始${opt.road ? '（キャリアロードマップ）' : opt.auto ? '（予約・自動再受講）' : ''}`, 'neu');
     if (!opt.auto) this.h.sound('enroll');
     this.h.changed();
     return ok();
@@ -702,6 +712,7 @@ export class CareerSim implements Extension {
     st.courses = st.courses.filter((x) => x.id !== e.id);
     st.life.motivation = clamp(st.life.motivation + 6, 0, 100);
     this.logEv(`講座「${c.name}」を修了${first ? '' : '（再受講）'}`, 'pos');
+    this.road?.onDone('course', c.id, c.name);
     this.h.notify(`講座「${c.name}」を修了しました`, 'pos');
     this.h.sound('course');
     // 自動再受講：講座の上限レベルに全スキルが届いたら、もう効果がないので止める
@@ -817,6 +828,7 @@ export class CareerSim implements Extension {
       if (st.sched.template === 'school') this.applyTemplate('balance');
       st.life.motivation = clamp(st.life.motivation + 15, 0, 100);
       this.logEv(`${SCHOOL_MAP[p.school].name}を卒業：${p.grant.name}`, 'gold');
+      this.road?.onDone('school', p.id, `${SCHOOL_MAP[p.school].name}「${p.name}」`);
       this.h.notify(`卒業おめでとう！ ${p.grant.name}を取得`, 'gold');
       this.h.sound('cert');
       st.listings = st.listings.filter((l) => !l.intern);
@@ -896,6 +908,7 @@ export class CareerSim implements Extension {
         st.certs.push({ id: x.id, d, until: c.valid ? d + c.valid * DAYS_YEAR : null });
         st.life.motivation = clamp(st.life.motivation + 10, 0, 100);
         this.logEv(`資格「${c.name}」に合格（${score}点）`, 'gold');
+        this.road?.onDone('cert', x.id, `資格「${c.name}」`);
         this.h.notify(`合格！ 資格「${c.name}」を取得しました（${score}点／合格${c.pass}点）`, 'gold');
         this.h.sound('cert');
       } else {
@@ -1372,16 +1385,26 @@ export class CareerSim implements Extension {
   purchaseMult(): number { return 1 - clamp(((this.level('negotiation') + this.level('inventory')) / 2 - 30) / 50, 0, 1) * 0.03; }
   /** 受講料・学費の割引（交渉：最大10%） */
   eduDiscount(): number { return clamp((this.level('negotiation') - 20) / 60, 0, 1) * 0.1; }
+  /** v26.4：自分の会社の固定費の倍率（経営管理・会計・財務の平均：最大−4%・平均Lv80） */
+  firmCostMult(): number { return 1 - clamp(((this.level('mgmt') + this.level('accounting') + this.level('corpfin')) / 3 - 30) / 50, 0, 1) * 0.04; }
+  /** v26.4：個人事業の利益の倍率（営業・マーケティング・接客の平均：最大+8%・平均Lv75） */
+  soloMult(): number { return 1 + clamp(((this.level('sales') + this.level('marketing') + this.level('service')) / 3 - 25) / 50, 0, 1) * 0.08; }
   perks() {
     const L = (k: SkillId) => this.level(k);
+    const avg = (...ks: SkillId[]) => ks.reduce((a, k) => a + L(k), 0) / ks.length;
+    const conv = convOn();
     return [
+      { id: 'firm', name: '会社経営の効率化', skill: '経営管理・会計・財務', need: 30, on: avg('mgmt', 'accounting', 'corpfin') > 30, effect: `自分の会社の固定費 −${((1 - this.firmCostMult()) * 100).toFixed(1)}%（最大−4%・平均Lv80）`, route: '/firm' },
+      { id: 'solo', name: '個人事業の売り込み', skill: '営業・マーケティング・接客', need: 25, on: avg('sales', 'marketing', 'service') > 25, effect: `個人事業の利益 +${((this.soloMult() - 1) * 100).toFixed(1)}%（最大+8%・平均Lv75）`, route: '/solo' },
+    ...(!conv ? [] : [
       { id: 'logi', name: '配送・仕入れの最適化', skill: '物流管理', need: 30, on: L('logistics') > 30, effect: `コンビニの物流費 −${((1 - this.logiMult()) * 100).toFixed(1)}%（最大−8%・Lv80）`, route: '/conv/inventory' },
       { id: 'mkt', name: '集客施策の改善', skill: 'マーケティング', need: 30, on: L('marketing') > 30, effect: `コンビニの客数 +${((this.trafficMult() - 1) * 100).toFixed(1)}%（最大+3%・Lv80）`, route: '/conv' },
       { id: 'buy', name: '仕入れ条件の交渉', skill: '交渉・在庫管理', need: 30, on: (L('negotiation') + L('inventory')) / 2 > 30, effect: `コンビニの仕入れ原価 −${((1 - this.purchaseMult()) * 100).toFixed(1)}%（最大−3%）`, route: '/conv/products' },
+    ]),
       { id: 'edu', name: '受講料の交渉', skill: '交渉', need: 20, on: L('negotiation') > 20, effect: `講座・学費 −${(this.eduDiscount() * 100).toFixed(1)}%（最大−10%）`, route: '/learn/courses' },
       { id: 'econ', name: '詳細な経済指標の分析', skill: '経済分析', need: 40, on: L('econ') >= 40, effect: '主要国の景気先行指標・失業率・政策金利の比較パネルを解放', route: '/career/perks' },
       { id: 'risk', name: '高度な資産分析', skill: '金融知識', need: 40, on: L('finance') >= 40, effect: '資産の集中度・負債比率・現金比率の分析を解放', route: '/career/perks' },
-      { id: 'acct', name: 'コンビニの経営分析', skill: '会計', need: 40, on: L('accounting') >= 40, effect: '原価率・人件費率・営業利益率（直近20日）の分析を解放', route: '/career/perks' },
+      ...(!conv ? [] : [{ id: 'acct', name: 'コンビニの経営分析', skill: '会計', need: 40, on: L('accounting') >= 40, effect: '原価率・人件費率・営業利益率（直近20日）の分析を解放', route: '/career/perks' }]),
       { id: 'estate', name: '物件の収益分析', skill: '不動産', need: 40, on: L('realestate') >= 40, effect: '保有不動産の家賃・経費の分析パネルを解放', route: '/career/perks' },
       { id: 'labor', name: '求人市場の分析', skill: 'データ分析', need: 35, on: L('data') >= 35, effect: '職種別の需要・平均月給・将来性の一覧を解放', route: '/career/perks' },
       { id: 'autogig', name: '副業の自動受注', skill: 'IT基礎50・プログラミング40', need: 50, on: L('itbasic') >= 50 && L('prog') >= 40, effect: '自動学習がオンのとき、条件に合う副業案件を自動で受注', route: '/career/gigs' },
@@ -1477,6 +1500,8 @@ export class CareerSim implements Extension {
     this.refreshListings(day);
     if (day % 7 === 0 || st.gigs.length < 3) this.refreshGigs(day);
     this.checkGoals(d);
+    // v26.4：キャリアロードマップ（再計算・自動受講・確認・変更案。乱数は使わない）
+    this.road.daily(d);
     st.rs = this.r.s;
   }
   stepTick() {}

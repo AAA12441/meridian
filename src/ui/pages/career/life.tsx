@@ -1,4 +1,5 @@
 // 副業案件・時間と生活・経済的自立・スキル活用（事業への効果と分析パネル）
+import { CONV_ENABLED } from '../../../engine/features';
 import { useState } from 'preact/hooks';
 import { BarChart3, Briefcase, Check, Coffee, Lock, Moon, Rocket, Sunset } from 'lucide-preact';
 import { game, rev, toast, hrefOf } from '../../store';
@@ -206,7 +207,7 @@ export function PerksPage() {
       <div class="grid g-12">
         <Section class="span-6" title="詳細な経済指標の分析（経済分析）">{on('econ') ? <EconPanel /> : <LockedNote skill="経済分析" lv={40} />}</Section>
         <Section class="span-6" title="高度な資産分析（金融知識）">{on('risk') ? <RiskPanel /> : <LockedNote skill="金融知識" lv={40} />}</Section>
-        <Section class="span-6" title="コンビニの経営分析（会計）">{on('acct') ? <AcctPanel /> : <LockedNote skill="会計" lv={40} />}</Section>
+        {CONV_ENABLED && <Section class="span-6" title="コンビニの経営分析（会計）">{on('acct') ? <AcctPanel /> : <LockedNote skill="会計" lv={40} />}</Section>}
         <Section class="span-6" title="物件の収益分析（不動産）">{on('estate') ? <EstatePanel /> : <LockedNote skill="不動産" lv={40} />}</Section>
         <Section class="span-12" title="求人市場の分析（データ分析）">{on('labor') ? <LaborPanel /> : <LockedNote skill="データ分析" lv={35} />}</Section>
       </div>

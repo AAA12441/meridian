@@ -1,7 +1,7 @@
 // 仕事・キャリア（/career）と学習・スキル（/learn）のルーティング。上部タブで移動する
 import { useEffect, useRef } from 'preact/hooks';
 import {
-  Briefcase, Search, Building2, Send, Laptop, Receipt, Clock, Target, History as HistoryIcon, Sparkles,
+  Briefcase, Search, Building2, Send, Laptop, Receipt, Clock, Target, History as HistoryIcon, Sparkles, Route as RouteIcon,
   GraduationCap, Network, BookOpen, PlayCircle, School, Award, ListChecks,
 } from 'lucide-preact';
 import { rev, hrefOf } from '../../store';
@@ -11,10 +11,12 @@ import '../../../styles/career.css';
 import { CareerDashboard, WorkPage, AppsPage, PayPage, HistoryPage } from './work';
 import { JobsPage, ListingPage } from './jobs';
 import { GigsPage, LifePage, FiPage, PerksPage } from './life';
+import { RoadmapPage, RoadPickPage, RoadComparePage } from './roadmap';
 import { SkillsPage, TreePage, CoursesPage, CoursePage, MyStudyPage, SchoolsPage, CertsPage, LearnHistoryPage } from './learn';
 
 export const CAREER_TABS = [
   { path: '/career', label: 'キャリア', icon: Briefcase },
+  { path: '/career/roadmap', label: 'ロードマップ', icon: RouteIcon },
   { path: '/career/jobs', label: '求人検索', icon: Search },
   { path: '/career/work', label: '勤務先', icon: Building2 },
   { path: '/career/apps', label: '転職活動', icon: Send },
@@ -60,6 +62,7 @@ export function CareerApp({ path }: { path: string }) {
   let page;
   switch (p[1]) {
     case undefined: page = <CareerDashboard />; break;
+    case 'roadmap': page = p[2] === 'pick' ? <RoadPickPage /> : p[2] === 'goal' && p[3] ? <RoadComparePage id={p[3]} /> : <RoadmapPage />; break;
     case 'jobs': page = <JobsPage job={p[2]} />; break;
     case 'listing': page = <ListingPage id={Number(p[2])} />; break;
     case 'work': page = <WorkPage />; break;

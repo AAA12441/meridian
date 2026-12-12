@@ -4,6 +4,7 @@ import type { CertId } from './certs';
 import type { DegreeLevel, DegreeSpec, Field } from './jobs';
 import type { SkillId } from './skills';
 import type { StudyMode } from './schools';
+import type { RoadState } from './roadmap_data';
 
 /** 雇用主：上場企業（株式市場の企業 id）または非上場の組織 */
 export interface EmployerRef { kind: 'co' | 'org'; id: string }
@@ -215,4 +216,6 @@ export interface CareerState {
   fiHit?: number;
   totals: { gross: number; net: number; bonus: number; side: number; tax: number; social: number; edu: number; benefit: number; severance: number; living?: number };
   nextId: number;
+  /** v26.4：キャリアロードマップ（旧セーブは CareerSim のコンストラクタで追加） */
+  road?: RoadState;
 }

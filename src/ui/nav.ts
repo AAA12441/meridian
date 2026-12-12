@@ -5,7 +5,7 @@ import {
   Spade, Club, Dice5, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart, Factory,
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
   Coins, Gem, Repeat, GitCompare, MessagesSquare, Globe, Map as MapIcon, ArrowLeftRight, ScrollText, FileBarChart, Rocket, HelpCircle, Bell,
-  Search, Receipt, Laptop, BookOpen, Award, Network, Ship, LayoutGrid, SlidersHorizontal, Shapes, BarChart3,
+  Search, Receipt, Laptop, BookOpen, Award, Network, Ship, LayoutGrid, SlidersHorizontal, Shapes, BarChart3, Route,
 } from 'lucide-preact';
 
 export type SectionId = 'home' | 'invest' | 'biz' | 'world' | 'more';
@@ -58,6 +58,7 @@ export const NAV_GROUPS: NavGroup[] = [
   ] },
   { id: 'life', section: 'more', label: 'キャリア・生活', items: [
     { path: '/career', label: '仕事・キャリア', icon: BriefcaseBusiness, desc: '勤務先・給与・転職' },
+    { path: '/career/roadmap', label: 'キャリアロードマップ', icon: Route, desc: '目標の職業までの講座・資格・転職の道すじ' },
     { path: '/career/jobs', label: '求人検索', icon: Search, sub: true },
     { path: '/career/pay', label: '給与・生活費', icon: Receipt, desc: '給与明細と個人の支出' },
     { path: '/career/gigs', label: '副業案件', icon: Laptop, sub: true },
@@ -139,6 +140,7 @@ export function parentOf(cur: string): { path: string; label: string } | null {
   if (p[0] === 'world' && p[1] === 'n' && p[2]) return { path: '/world/countries', label: '国・地域' };
   if (p[0] === 'world' && (p[1] === 'country' || p[1] === 'industry') && p[2]) return p[1] === 'country' ? { path: '/world', label: '世界経済' } : { path: '/world/industries', label: '業界動向' };
   if (p[0] === 'career' && p[1] === 'listing') return { path: '/career/jobs', label: '求人検索' };
+  if (p[0] === 'career' && p[1] === 'roadmap' && p[2]) return { path: '/career/roadmap', label: 'キャリアロードマップ' };
   if (p[0] === 'learn' && p[1] === 'course') return { path: '/learn/courses', label: '講座一覧' };
   if (p[0] === 'casino' && p[1]) return { path: '/casino', label: 'カジノ' };
   if (p[0] === 'estate' && p[1] === 'p') return { path: '/estate', label: '不動産投資' };

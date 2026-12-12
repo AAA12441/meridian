@@ -97,6 +97,8 @@ export class SoloSim implements Extension {
     this.r = new SeededRng(h.s.solo.rs);
   }
   get st(): SoloState { return this.h.s.solo!; }
+  /** v26.4：スキルによる利益の倍率（Game が営業・マーケティング・接客から設定する。最大+8%） */
+  skillMult: () => number = () => 1;
   private rnd() { const x = this.r.next(); this.st.rs = this.r.s; return x; }
 
   /** 物価の水準（コンビニ終了後も日々の締めで更新されている） */
@@ -104,7 +106,7 @@ export class SoloSim implements Extension {
   /** 景気による利益の倍率 */
   econMult(d: SoloDef): number {
     const e = this.h.s.economy?.sentiment ?? 0;
-    return Math.max(0.5, Math.min(1.4, 1 + d.beta * e * 0.3));
+    return Math.max(0.5, Math.min(1.4, 1 + d.beta * e * 0.3)) * Math.max(1, Math.min(1.08, this.skillMult()));
   }
   owned(id: SoloId): SoloBiz | undefined { return this.st.biz.find((b) => b.id === id); }
 

@@ -26,7 +26,7 @@ import { PERSONAS } from './defs';
 const PERSONAS_IDS = PERSONAS.map((p) => p.id);
 export const MAX_NOTICES = 60, MAX_LOG = 60, MAX_GOALS = 8;
 /** 無料でも届く通知（基本的なリスクの警告と自分で設定したもの） */
-const FREE_NOTICES: NoticeKind[] = ['bankrupt', 'cash', 'casino', 'jobloss', 'goal', 'contract', 'holdfall', 'firm', 'debt', 'divpay', 'unlock'];
+const FREE_NOTICES: NoticeKind[] = ['bankrupt', 'cash', 'casino', 'jobloss', 'goal', 'contract', 'holdfall', 'firm', 'debt', 'divpay', 'unlock', 'road'];
 
 export const newAdvisorState = (day: number): AdvisorState => ({
   v: 1, tier: 'free', persona: 'balance', hired: day, paidUntil: 0, lastDay: day, seq: 0, notices: [], notifyOn: true, mute: {}, marks: {}, goals: [], log: [], fees: 0, prev: {}, nextId: 1,
@@ -272,6 +272,14 @@ export class AdvisorSim implements Extension {
     const perks = g.career.perks().filter((x) => x.on).map((x) => x.id);
     if (!first && prev.perks) for (const x of g.career.perks()) if (x.on && !prev.perks.includes(x.id)) { this.push('unlock', 1, `「${x.name}」が使えるようになりました`, `スキル「${x.skill}」が伸びた効果です：${x.effect}。`, x.route, `perk:${x.id}`, 240); break; }
     prev.perks = perks;
+    // v26.4：キャリアロードマップ。目標は変えず、確認と変更案を知らせるだけ
+    const rd = g.career.road, R = rd?.st;
+    if (R?.goal && !first) {
+      const ask = rd.askText();
+      if (ask && R.ask) this.push('road', 2, `ロードマップ：${ask.title}`, `${ask.body} 確認するまで、この工程には進みません。`, '/career/roadmap', `road:ask:${R.ask.kind}:${R.ask.ref}`, 30);
+      if (R.hold) this.push('road', 2, 'ロードマップの自動受講が止まりました', `${R.hold}。条件が整うと自動で再開します。`, '/career/roadmap', 'road:hold', 20);
+      if (R.prop) this.push('road', 1, R.prop.kind === 'strat' ? 'ロードマップのルートの変更案' : 'キャリアの目標の変更案', `${R.prop.why} 目標は自動では変わりません。`, '/career/roadmap', `road:prop:${R.prop.d}`, 60);
+    }
   }
 
   // ===== 売買提案 =====
