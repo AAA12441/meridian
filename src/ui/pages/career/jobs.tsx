@@ -1,6 +1,6 @@
 // 求人検索・求人詳細（転職サイト風）
 import { useMemo, useState } from 'preact/hooks';
-import { ArrowLeft, BookOpen, Clock, MapPin, Send, Users, Building2 } from 'lucide-preact';
+import { ArrowLeft, BookOpen, Clock, MapPin, Send, Users, Building2, Route as RouteIcon } from 'lucide-preact';
 import { game, rev, toast, navigate, hrefOf } from '../../store';
 import { cls, dayLabel } from '../../format';
 import { Empty, isMobile } from '../../components/common';
@@ -12,6 +12,7 @@ import { CERT_MAP } from '../../../engine/career/certs';
 import { COURSE_DEFS } from '../../../engine/career/courses';
 import type { Listing } from '../../../engine/career/types';
 import { specName } from '../../../engine/career/sim';
+import { expFieldsOf } from '../../../engine/career/roadmap';
 import { ChanceTag, CertBadge, EmployerLogo, NeedChip, Rate, Section, yenFull, yenM } from './parts';
 
 const C = () => game.career;
@@ -122,6 +123,7 @@ function JobSummary({ j }: { j: JobDef }) {
         </div>
         <Requirements j={j} />
         {!ch.ok && <p class="small down" style={{ marginTop: 6 }}>{ch.blocks.join('／')}</p>}
+        {c.st.job?.job !== j.id && <a class="btn block" style={{ marginTop: 10 }} href={hrefOf(`/career/roadmap/goal/job:${j.id}`)}><RouteIcon />この職業までのロードマップ</a>}
       </div>
     </section>
   );
@@ -130,7 +132,7 @@ function JobSummary({ j }: { j: JobDef }) {
 function Requirements({ j, l }: { j: JobDef; l?: Listing }) {
   rev.value;
   const c = C();
-  const fields = j.expFields ?? [j.field];
+  const fields = expFieldsOf(j);
   const ex = c.expYears(fields);
   return (
     <div class="cr-reqs">

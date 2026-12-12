@@ -96,6 +96,7 @@ export const NOTICE_KINDS: { id: NoticeKind; name: string; desc: string }[] = [
   { id: 'debt', name: '返済の負担', desc: '借入の返済が収入に対して重くなったとき' },
   { id: 'divpay', name: '配当金の受け取り', desc: '配当金を受け取ったとき（使い道の提案）' },
   { id: 'unlock', name: '新しい機能の解放', desc: '会社の成長やスキルで、新しい機能が使えるようになったとき' },
+  { id: 'road', name: 'キャリアロードマップ', desc: '資格試験・転職の確認、自動受講の停止、ルートの変更案があるとき' },
 ];
 
 export const GOAL_KINDS: { id: GoalKind; name: string; unit: string; presets?: number[] }[] = [

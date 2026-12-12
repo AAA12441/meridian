@@ -1,7 +1,7 @@
 // 「対応が必要な事項」（v15）。ホームのカード・下部ナビのバッジ・通知の一覧が同じ一覧を使う。
 // 緊急（倒産の危機・資金不足・延滞）→ 重要（判断待ち・急落・重大な経済イベント・提案）→ 一般（予定）の順に並べる。
 import { CONV_ENABLED } from '../engine/features';
-import { AlertTriangle, CalendarClock, Gauge, Gift, Globe, Landmark, Receipt, Rocket, Building, Ticket, Flag, Factory, TrendingDown, MessagesSquare, Store, Briefcase, Handshake } from 'lucide-preact';
+import { AlertTriangle, CalendarClock, Gauge, Gift, Globe, Landmark, Receipt, Rocket, Building, Ticket, Flag, Factory, TrendingDown, MessagesSquare, Store, Briefcase, Handshake, Route } from 'lucide-preact';
 import { REASON_NAME } from '../engine/corporate';
 import { dayChange } from '../engine/market';
 import { metrics } from '../engine/firm/model';
@@ -60,6 +60,15 @@ export function actionItems(g: Game): ActionItem[] {
   const big = s.news.filter((n) => n.importance >= 3 && day - n.day <= 2).slice(0, 2);
   for (const n of big) add({ id: `news-${n.id}`, level: 'important', icon: Globe, text: n.title, sub: '重大な経済ニュース・影響を確認しましょう', go: '/news' });
   if (g.wx.w.tension > 0.6) add({ id: 'tension', level: 'normal', icon: Globe, text: '地政学リスクが高まっています', sub: '原油・金・円が動きやすい局面です', go: '/world' });
+
+  // ---- キャリアロードマップ（確認が必要な工程・自動受講の停止・変更案）
+  const rd = g.career?.road;
+  if (rd?.st.goal) {
+    const ask = rd.askText();
+    if (ask) add({ id: `road-ask-${rd.st.ask!.kind}-${rd.st.ask!.ref}`, level: 'important', icon: Route, text: `ロードマップ：${ask.title}`, sub: '確認するまで次へ進みません・タップして確認', go: '/career/roadmap' });
+    if (rd.st.hold) add({ id: 'road-hold', level: 'important', icon: Route, text: 'ロードマップの自動受講が止まっています', sub: rd.st.hold, go: '/career/roadmap' });
+    if (rd.st.prop) add({ id: `road-prop-${rd.st.prop.d}`, level: 'normal', icon: Route, text: 'ロードマップの変更案があります', sub: rd.st.prop.why, go: '/career/roadmap' });
+  }
 
   // ---- アドバイザー（深刻なものだけ）
   try {

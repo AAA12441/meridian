@@ -8,7 +8,9 @@ export type NoticeKind =
   | 'crash' | 'earnings' | 'divcut' | 'swing' | 'cash' | 'jobloss' | 'jobready' | 'recession'
   | 'rate' | 'concentration' | 'casino' | 'goal' | 'bankrupt' | 'contract' | 'proposal' | 'auto'
   // v25：保有株の急落・自分の会社・返済の負担・配当の受け取り・機能の解放
-  | 'holdfall' | 'firm' | 'debt' | 'divpay' | 'unlock';
+  | 'holdfall' | 'firm' | 'debt' | 'divpay' | 'unlock'
+  // v26.4：キャリアロードマップ（確認が必要な工程・自動受講の停止・変更案）
+  | 'road';
 
 export interface AdvNotice {
   id: number;
