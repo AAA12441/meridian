@@ -12,6 +12,9 @@ import { START_CASH, START_OPTIONS, TICKS_PER_DAY } from '../engine/data';
 import { DAYS_PER_MONTH } from '../engine/calendar';
 import { classify, pushNote, shouldPopup, topicOf, type Level, type NoteTopic } from './notify';
 import { actionItems, alertCount } from './actions';
+import { featureOf } from './nav';
+import { recordUse } from './prefs';
+import { inboxUnread } from './notify';
 import type { Decision } from '../engine/decide';
 import { play } from '../audio/sounds';
 export { inbox, inboxUnread } from './notify';
@@ -21,6 +24,10 @@ export const rev = signal(0);          // 状態変化のたびに増える（�
 export const tickRev = signal(0);      // 市場ティックごとに増える
 /** ホームの「対応が必要な事項」のうち緊急・重要の数（下部ナビのバッジ。1.5秒に1回まで計算） */
 export const homeAlerts = signal(0);
+/** v28：機能ごとの対応が必要な件数（ランチャー・ハブのバッジ。homeAlerts と同じ間隔で計算） */
+export const featureBadges = signal<Record<string, { n: number; urgent: boolean }>>({});
+/** v28：横断検索を開いているか（文字は最初に入れる語） */
+export const searchOpen = signal<string | null>(null);
 /** アプリの中で画面を移動したことがあるか（「戻る」で前の画面へ戻れるか） */
 export const backable = signal(false);
 export const settings = signal<Settings>(loadSettings());
@@ -48,7 +55,7 @@ export function currentStore() {
   return list.find((s) => s.id === convStoreId.value) ?? list[0] ?? null;
 }
 
-export interface Toast { id: number; text: string; tone: 'pos' | 'neg' | 'neu' | 'gold'; level?: Level; sub?: string; /** 保有銘柄に関係する通知（文字色を変える） */ mine?: boolean; /** 株価への影響（見込み） */ impact?: NewsImpact; /** タップしたときに開く画面（銘柄ニュースなら銘柄詳細） */ go?: string; goLabel?: string }
+export interface Toast { id: number; text: string; tone: 'pos' | 'neg' | 'neu' | 'gold'; level?: Level; sub?: string; /** 保有銘柄に関係する通知（文字色を変える） */ mine?: boolean; /** 株価への影響（見込み） */ impact?: NewsImpact; /** タップしたときに開く画面（銘柄ニュースなら銘柄詳細） */ go?: string; goLabel?: string; /** v28：取り消しなどのボタン */ act?: { label: string; run: () => void } }
 export const toasts = signal<Toast[]>([]);
 let toastId = 1;
 export function toast(text: string, tone: Toast['tone'] = 'neu', sub?: string, mine?: boolean, impact?: NewsImpact | null, go?: { path: string; label: string } | null, level?: Level) {
@@ -81,6 +88,12 @@ function notifyGame(text: string, tone: Toast['tone'], o: { sub?: string; mine?:
     setTimeout(() => { dismissToast(t.id); if (batchId === t.id) batchN = 0; }, 6000);
   }
 }
+/** v28：操作の結果に「取り消す」などのボタンを付けて出す（6秒） */
+export function toastAct(text: string, act: { label: string; run: () => void }, tone: Toast['tone'] = 'neu') {
+  const t: Toast = { id: toastId++, text, tone, act };
+  toasts.value = [...toasts.value.slice(-2), t];
+  setTimeout(() => dismissToast(t.id), 6000);
+}
 export function dismissToast(id: number) { toasts.value = toasts.value.filter((x) => x.id !== id); }
 /** ニュース・通知に関係する銘柄のうち、詳細画面を開ける最初の1社 */
 function stockLink(ids: (string | undefined)[] | undefined): { path: string; label: string } | null {
@@ -107,7 +120,17 @@ function refreshAlerts(force = false) {
   const now = performance.now();
   if (!force && now - alertsAt < 1500) return;
   alertsAt = now;
-  try { homeAlerts.value = alertCount(actionItems(game)); } catch { /* 計算に失敗してもゲームは続ける */ }
+  try {
+    const items = actionItems(game);
+    homeAlerts.value = alertCount(items);
+    // 対応が必要な事項を、移動先の機能ごとに数える（判断カードはホームに出るので数えない）
+    const fb: Record<string, { n: number; urgent: boolean }> = {};
+    const bump = (path: string | null, urgent: boolean, n = 1) => { if (!path || n <= 0) return; const x = (fb[path] ??= { n: 0, urgent: false }); x.n += n; x.urgent ||= urgent; };
+    for (const a of items) if (!a.go.startsWith('decide:') && a.level !== 'normal') bump(featureOf(a.go), a.level === 'urgent');
+    bump('/advisor', false, game.advisor.unread());
+    bump('/inbox', false, inboxUnread.value);
+    featureBadges.value = fb;
+  } catch { /* 計算に失敗してもゲームは続ける */ }
 }
 
 export let game: Game = new Game(newState('normal'));
@@ -388,6 +411,7 @@ export async function boot() {
     const next = hashToPath(location.hash);
     route.value = next;
     backable.value = true;
+    recordUse(featureOf(next));
     const y = forward ? 0 : scrollMemo.get(next) ?? 0;
     forward = false;
     requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, y)));
@@ -401,6 +425,7 @@ export function navigate(path: string) {
   forward = location.hash.slice(1) !== h;
   try { if (location.hash.slice(1) !== h) location.hash = h; } catch { /* noop */ }
   route.value = path;
+  recordUse(featureOf(path));
 }
 
 export async function newGame(difficulty: Difficulty, scenario?: string, startCash = game?.s.startCash ?? START_CASH) {

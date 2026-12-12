@@ -8,6 +8,7 @@ import { opProfit } from '../../engine/conv/sim';
 import { Donut, Modal, Toggle } from '../components/common';
 import { setSettings } from '../store';
 import { AdvisorCard } from './advisor';
+import { Favorites, RecentFeatures, ModeSwitch } from '../components/Launcher';
 import { Activity, AlertTriangle, ArrowRight, Briefcase, CalendarClock, ChevronLeft, ChevronRight, CandlestickChart, Dices, Gauge, Gift, Globe, Landmark, ListChecks, Newspaper, Receipt, Rocket, Sparkles, Store as StoreIcon, TrendingUp, Wallet, Building, Ticket, Flag } from 'lucide-preact';
 import { CYCLES, SECTOR_MAP, START_CASH } from '../../engine/data';
 import { REASON_NAME } from '../../engine/corporate';
@@ -379,7 +380,7 @@ const HOLD_PAGE = 5;
  * 保有銘柄（評価額の大きい順）。全銘柄を見られるよう、5銘柄ずつのページを横にスワイプして切り替える。
  * 縦のスクロール領域を入れ子にすると、ホームを縦にスクロールしようとした指が一覧に吸われるため、横方向にした。
  */
-function Holdings() {
+export function Holdings() {
   rev.value;
   const g = game;
   const rows = Object.entries(g.s.holdings).map(([id, h]) => ({ c: g.company(id), h })).filter((r) => r.c && r.h.shares > 0)
@@ -438,7 +439,7 @@ function Holdings() {
 }
 
 /** 世界経済のまとめ（世界経済ダッシュボードへの入口） */
-function WorldCard() {
+export function WorldCard() {
   rev.value;
   const wx = game.wx;
   const st = wx.worldStats();
@@ -488,6 +489,10 @@ function Summary() {
   const dDay = total - prevDay;
   const flow = todayFlow();
   const gd = gameDate(g.day);
+  const inv = g.investmentPL();
+  const firms = g.firm ? g.firm.active().filter((f) => g.firm.playerShares(f) > 0 || g.firm.votePct(f) > 0.5) : [];
+  const biz = firms.reduce((a, f) => a + metrics(f).op / 12, 0) + g.solo.dailyEstimate() * 20 + (g.career.st.job ? g.career.monthlyPay() * 0.8 : 0);
+  const bizSub = [firms.length && `会社 ${firms.length}社`, g.solo.st.biz.length && `個人事業 ${g.solo.st.biz.length}件`, g.career.st.job && '給与'].filter(Boolean).join('・') || '事業・仕事はまだありません';
   return (
     <section class="panel home-sum span-12">
       <div class="home-sum-date"><CalendarClock /><span>{gd.year}年目 {gd.month}月{gd.dom}日（{gd.wd}）</span><span class="tag">{CYCLES[s.economy.state].name}</span><span class="sub small">開始から{elapsedLabel(g.day)}</span></div>
@@ -498,8 +503,10 @@ function Summary() {
           <span class={cls('small num', tone(dDay), dDay > 0 ? 'sign-up' : dDay < 0 ? 'sign-down' : '')}>前日比 {signedYen(dDay)}（{pct(prevDay ? dDay / prevDay : 0)}）</span>
         </div>
         <div class="home-sum-kpis">
-          <a href={hrefOf('/history')}><span class="label">使える現金</span><b class="num">{fitYen(s.cash, 1e9)}</b>{s.reservedCash > 0 && <small class="sub">注文で拘束 {shortYen(s.reservedCash)}</small>}</a>
+          <a href={hrefOf('/bank')}><span class="label">使える現金</span><b class="num">{fitYen(s.cash, 1e9)}</b><small class="sub">{s.reservedCash > 0 ? `注文で拘束 ${shortYen(s.reservedCash)}` : `預金 ${shortYen(g.bank.depositTotal())}`}</small></a>
           <a href={hrefOf('/history')}><span class="label">本日の収支</span><b class={cls('num', tone(flow))}>{signedYen(Math.round(flow))}</b><small class="sub">配当・給与・家賃・事業など</small></a>
+          <a href={hrefOf('/hub/invest')}><span class="label">投資の損益</span><b class={cls('num', tone(inv))}>{signedYen(Math.round(inv))}</b><small class="sub">株式 {shortYen(g.stockValue())}・投信 {shortYen(Math.round(g.funds.assets()))}</small></a>
+          <a href={hrefOf('/hub/biz')}><span class="label">事業・給与（月）</span><b class={cls('num', tone(biz))}>{signedYen(Math.round(biz))}</b><small class="sub">{bizSub}</small></a>
         </div>
       </div>
     </section>
@@ -540,8 +547,17 @@ function IncomeTiles() {
 function ActionCenter() {
   rev.value;
   const items = actionItems(game);
-  const top = items.slice(0, 6);
+  // スマホでは上位3件まで（残りは「ほかN件」から通知の一覧へ）
+  const top = items.slice(0, isMobile.value ? 3 : 6);
   const urgent = items.filter((x) => x.level === 'urgent').length, imp = items.filter((x) => x.level === 'important').length;
+  // 何もないときは1行だけ（ホームの上のほうを空けて、ショートカットを指の届く位置に）
+  if (!top.length) return <p class="home-act-none small sub"><ListChecks />いま対応が必要な事項はありません。<a class="link" href={hrefOf('/inbox')}>通知の一覧</a></p>;
+  // 緊急・重要がなく予定だけのときは1行にまとめる（押すと最初の予定へ）
+  if (!urgent && !imp) return (
+    <button class="home-act-none home-act-line small" onClick={() => openAction(items[0].go)}>
+      <ListChecks /><span class="sub">予定 {items.length}件</span><span class="ellipsis">{items[0].text}</span><ChevronRight />
+    </button>
+  );
   return (
     <section class="panel span-12 home-act">
       <div class="panel-head"><h2><ListChecks />対応が必要な事項{urgent + imp > 0 && <span class="tag neg">{urgent ? `緊急 ${urgent}` : ''}{urgent && imp ? '・' : ''}{imp ? `重要 ${imp}` : ''}</span>}</h2><a class="link" href={hrefOf('/inbox')}>すべて・通知<ArrowRight /></a></div>
@@ -558,7 +574,7 @@ function ActionCenter() {
 }
 
 /** 経営中の企業（問題がある会社を先に・問題がなければ簡潔に） */
-function FirmsCard() {
+export function FirmsCard() {
   rev.value;
   const sim = game.firm;
   const fs = sim ? sim.active().filter((f) => !sim.parentOf(f)) : [];
@@ -587,7 +603,7 @@ function FirmsCard() {
 }
 
 /** 重要なニュース（重要度2以上を優先） */
-function ImportantNews() {
+export function ImportantNews() {
   rev.value;
   const s = game.s;
   const items = [...s.news.filter((n) => n.importance >= 2), ...s.news.filter((n) => n.importance < 2)].slice(0, 4);
@@ -622,9 +638,38 @@ function Guide() {
   );
 }
 
+/** おすすめの行動（v28）：いまの状況から、次に役立つ操作を最大3つ。乱数を使わず、公開されている自分の状況だけで決める */
+function RecommendCard() {
+  rev.value;
+  const g = game, s = g.s;
+  const total = Math.max(1, g.totalAssets());
+  const held = Object.values(s.holdings).some((h) => h.shares > 0);
+  const plans = s.funds?.plans?.length ?? 0;
+  const dep = g.bank.depositTotal();
+  const list: { t: string; why: string; go: string; icon: any }[] = [];
+  if (!g.career.st.job && !(g.firm?.active().length)) list.push({ t: '仕事に就いて毎月の収入を作る', why: '給与は信用スコアとローンの審査にも効きます', go: '/career/jobs', icon: Briefcase });
+  if (!held && g.funds.assets() < 1) list.push({ t: '株か投資信託を少額から買う', why: '迷ったら幅広く分散したインデックスから', go: '/funds', icon: CandlestickChart });
+  if (!plans && s.cash > 300_000) list.push({ t: '積立を設定して自動で投資する', why: '毎月決まった額を買い付けます（いつでも止められます）', go: '/funds/plans', icon: TrendingUp });
+  if (s.cash / total > 0.6 && s.cash > 3_000_000 && dep < s.cash * 0.2) list.push({ t: '使わない現金を定期預金に', why: `資産の${Math.round((s.cash / total) * 100)}%が現金です。利息が付きます`, go: '/bank/deposit', icon: Landmark });
+  if (!(g.solo.st.biz.length) && !(g.firm?.st.firms.length) && s.cash > 200_000) list.push({ t: '小さな個人事業を始める', why: '少ない元手で毎日の収入を作れます', go: '/solo', icon: StoreIcon });
+  if (g.day > 40 && !list.length) list.push({ t: '世界経済とニュースを確認する', why: '金利・為替・景気が投資と経営に効きます', go: '/hub/world', icon: Globe });
+  const top = list.slice(0, 3);
+  if (!top.length) return null;
+  return (
+    <section class="panel home-reco">
+      <div class="panel-head"><h2><Sparkles />おすすめの行動</h2><a class="link" href={hrefOf('/advisor')}>アドバイザー<ArrowRight /></a></div>
+      <ul class="act-list">{top.map((x) => (
+        <li><a class="act-item normal" href={hrefOf(x.go)}><x.icon /><span class="act-t"><b>{x.t}</b><small>{x.why}</small></span><ChevronRight /></a></li>
+      ))}</ul>
+    </section>
+  );
+}
+
 /** ホームに並べるカード。プレイヤーが表示・非表示と順番を変えられる */
 const CARDS: { id: string; label: string; wide?: boolean; el: () => preact.JSX.Element | null }[] = [
   { id: 'actions', label: '対応が必要な事項', wide: true, el: () => <ActionCenter /> },
+  { id: 'shortcuts', label: 'ショートカット（お気に入りの機能）', wide: true, el: () => <Favorites title="ショートカット" compact /> },
+  { id: 'reco', label: 'おすすめの行動', el: () => <RecommendCard /> },
   { id: 'income', label: '収入・借入のまとめ', wide: true, el: () => <IncomeTiles /> },
   { id: 'assets', label: '資産推移と資産構成', wide: true, el: () => <Hero compact /> },
   { id: 'firms', label: '経営中の企業', el: () => <FirmsCard /> },
@@ -637,11 +682,18 @@ const CARDS: { id: string; label: string; wide?: boolean; el: () => preact.JSX.E
   { id: 'movers', label: '市場指数と注目銘柄', wide: true, el: () => <Movers /> },
   { id: 'economy', label: '国内の経済状況', el: () => <EconomyPanel /> },
   { id: 'recent', label: '最近の取引', el: () => <RecentActivity limit={7} /> },
+  { id: 'recentf', label: '最近使った機能', wide: true, el: () => <RecentFeatures n={8} /> },
 ];
-const DEFAULT_HIDDEN = ['biz', 'movers', 'economy', 'recent'];
+const DEFAULT_HIDDEN = ['biz', 'movers', 'economy', 'recent', 'sources'];
 function layout() {
   const h = settings.value.home;
-  const order = [...(h?.order ?? []).filter((id) => CARDS.some((c) => c.id === id)), ...CARDS.map((c) => c.id).filter((id) => !(h?.order ?? []).includes(id))];
+  // 保存した並びにない新しいカード（v28 のショートカットなど）は、最初の並びでの位置に差し込む
+  const order = (h?.order ?? []).filter((id) => CARDS.some((c) => c.id === id));
+  CARDS.forEach((c, i) => {
+    if (order.includes(c.id)) return;
+    const prev = CARDS.slice(0, i).reverse().find((x) => order.includes(x.id));
+    order.splice(prev ? order.indexOf(prev.id) + 1 : 0, 0, c.id);
+  });
   return { order, hidden: h?.hidden ?? DEFAULT_HIDDEN };
 }
 
@@ -653,7 +705,8 @@ function EditHome({ onClose }: { onClose: () => void }) {
   const toggle = (id: string) => save(order, hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id]);
   return (
     <Modal title="ホームの表示を編集" onClose={onClose}>
-      <p class="small sub" style={{ marginBottom: 8 }}>表示するカードと順番を選べます。最上部の「純資産・現金・本日の収支」はいつも表示します。</p>
+      <p class="small sub" style={{ marginBottom: 8 }}>表示するカードと順番を選べます。最上部の「純資産・現金・本日の収支」はいつも表示します。ショートカットの中身は、カードの「追加」「並べ替え」か各画面の ☆ で変えられます。</p>
+      <div class="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}><span class="small">表示の詳しさ</span><ModeSwitch /></div>
       <ul class="home-edit">
         {order.map((id, i) => {
           const c = CARDS.find((x) => x.id === id)!;
@@ -688,8 +741,9 @@ export function Dashboard() {
       </div>
       <div class="grid g-12">
         <Summary />
-        <Guide />
-        {shown.map((c) => <div class={c.wide ? 'span-12' : 'span-6'}>{c.el()}</div>)}
+        {/* はじめての案内は、ショートカットの下（ショートカットを隠しているときは最初のカードの下） */}
+        {shown.map((c, i) => <>{<div class={c.wide ? 'span-12' : 'span-6'}>{c.el()}</div>}{(c.id === 'shortcuts' || (i === 0 && !shown.some((x) => x.id === 'shortcuts'))) && <Guide />}</>)}
+        {!shown.length && <Guide />}
       </div>
       {edit && <EditHome onClose={() => setEdit(false)} />}
     </div>

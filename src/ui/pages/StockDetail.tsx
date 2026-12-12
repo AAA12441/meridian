@@ -267,9 +267,6 @@ export function StockDetail({ id }: { id: string }) {
 
   return (
     <div class="stack">
-      <div>
-        <button class="link" onClick={() => history.length > 1 ? history.back() : navigate('/market')}><ArrowLeft />戻る</button>
-      </div>
       <div class="quote-head">
         <CoLogo c={c} size={44} />
         <div>

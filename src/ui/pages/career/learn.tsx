@@ -3,7 +3,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { ArrowDown, ArrowLeft, ArrowUp, Award, BookOpen, CalendarClock, CalendarPlus, Clock, GraduationCap, Lock, Play, Repeat, School, Star, Users, X } from 'lucide-preact';
 import { game, rev, toast, navigate, hrefOf } from '../../store';
 import { cls, dayLabel } from '../../format';
-import { Empty, Toggle, isMobile } from '../../components/common';
+import { Empty, Toggle, isMobile, useKept } from '../../components/common';
 import { sfx } from '../../sfx';
 import { SKILL_CAT_NAME, SKILL_DEFS, SKILL_MAP, TIERS, levelOf, tierOf, xpAt, type SkillCat, type SkillId } from '../../../engine/career/skills';
 import { COURSE_CAT_NAME, COURSE_DEFS, COURSE_MAP, PROVIDER_MAP, PROVIDERS, type CourseCat, type CourseDef } from '../../../engine/career/courses';
@@ -169,11 +169,11 @@ export function CoursesPage({ skill }: { skill?: string }) {
   rev.value;
   const c = C();
   const sk = skill && SKILL_MAP[skill as SkillId] ? (skill as SkillId) : null;
-  const [cat, setCat] = useState<'all' | CourseCat>('all');
-  const [prov, setProv] = useState('all');
-  const [free, setFree] = useState(false);
-  const [q, setQ] = useState('');
-  const [sort, setSort] = useState<'rec' | 'cheap' | 'rating' | 'short'>('rec');
+  const [cat, setCat] = useKept<'all' | CourseCat>('courses.cat', 'all');
+  const [prov, setProv] = useKept('courses.prov', 'all');
+  const [free, setFree] = useKept('courses.free', false);
+  const [q, setQ] = useKept('courses.q', '');
+  const [sort, setSort] = useKept<'rec' | 'cheap' | 'rating' | 'short'>('courses.sort', 'rec');
   const list = useMemo(() => {
     let L = COURSE_DEFS.slice();
     if (sk) L = L.filter((x) => (x.gains[sk] ?? 0) >= 0.2);

@@ -28,9 +28,9 @@ def run(mobile):
         pg.locator('button[aria-label="一時停止"]').first.click()  # 実時間の進行を止めて、時間はテストから進める
         # メニューから仕事・キャリアへ
         if mobile:
-            # v16から下部ナビは分類（ホーム／投資／ビジネス／世界／その他）。キャリアは「その他」のタイルから開く
-            pg.locator('.bottom-nav a', has_text='その他').click(); pg.wait_for_timeout(400)
-            pg.locator('main a', has_text='仕事・キャリア').first.click()
+            # v28から下部ナビは ホーム／投資／仕事／世界／メニュー。キャリアは「仕事」のハブから開く
+            pg.locator('.bottom-nav a', has_text='仕事').click(); pg.wait_for_timeout(400)
+            pg.locator('main a.fcell', has_text='仕事・キャリア').first.click()
         else:
             pg.locator('.side a', has_text='仕事・キャリア').click()
         pg.wait_for_timeout(600)

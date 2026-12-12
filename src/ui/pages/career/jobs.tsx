@@ -3,7 +3,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { ArrowLeft, BookOpen, Clock, MapPin, Send, Users, Building2, Route as RouteIcon } from 'lucide-preact';
 import { game, rev, toast, navigate, hrefOf } from '../../store';
 import { cls, dayLabel } from '../../format';
-import { Empty, isMobile } from '../../components/common';
+import { Empty, isMobile, useKept } from '../../components/common';
 import { CountryLink } from '../../components/wx/util';
 import { sfx } from '../../sfx';
 import { FIELD_NAME, JOB_MAP, DEGREE_LEVEL_NAME, ladderOf, type Field, type JobDef } from '../../../engine/career/jobs';
@@ -27,12 +27,12 @@ function annual(l: Listing) {
 export function JobsPage({ job }: { job?: string }) {
   rev.value;
   const c = C();
-  const [q, setQ] = useState('');
-  const [field, setField] = useState<'all' | Field>('all');
-  const [only, setOnly] = useState(false);
-  const [type, setType] = useState<'all' | 'full' | 'contract' | 'part'>('all');
-  const [loc, setLoc] = useState<'all' | 'home' | 'abroad'>('all');
-  const [sort, setSort] = useState<'pay' | 'chance' | 'new'>('pay');
+  const [q, setQ] = useKept('jobs.q', '');
+  const [field, setField] = useKept<'all' | Field>('jobs.field', 'all');
+  const [only, setOnly] = useKept('jobs.only', false);
+  const [type, setType] = useKept<'all' | 'full' | 'contract' | 'part'>('jobs.type', 'all');
+  const [loc, setLoc] = useKept<'all' | 'home' | 'abroad'>('jobs.loc', 'all');
+  const [sort, setSort] = useKept<'pay' | 'chance' | 'new'>('jobs.sort', 'pay');
   const jf = job && JOB_MAP[job] ? job : null;
   const rows = useMemo(() => {
     let L = c.st.listings.map((l) => ({ l, j: JOB_MAP[l.job], ch: c.check(JOB_MAP[l.job], l), p: c.chance(l) }));

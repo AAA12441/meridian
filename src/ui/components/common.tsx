@@ -171,3 +171,12 @@ export function Stepper({ value, onChange, step = 1, max, label }: { value: numb
     </div>
   );
 }
+
+/** v28：画面を離れて戻ったときも残す状態（検索語・絞り込み・並び順など）。ゲームのセーブには入れない（タブを閉じると消える） */
+const kept = new Map<string, unknown>();
+export function useKept<T>(key: string, init: T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => (kept.has(key) ? (kept.get(key) as T) : init));
+  return [v, (x: T) => { kept.set(key, x); setV(x); }];
+}
+/** 別の画面から、残す状態を先に決めておく（例：国の画面から「この国の銘柄」を開く） */
+export function setKept(key: string, v: unknown) { kept.set(key, v); }
