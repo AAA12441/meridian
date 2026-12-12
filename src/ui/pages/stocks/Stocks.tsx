@@ -6,9 +6,9 @@ import {
 import { game, hrefOf, navigate, rev, settings, toggleFavorite, toast } from '../../store';
 import { cls, pct, pctPlain, px, short, tone, dayLabel } from '../../format';
 import { Empty, Spark } from '../../components/common';
-import { BrandLogo, RowLogo } from '../../components/wx/CompanyLogo';
-import { FRAMES, MOTIFS, MOTIF_MAP } from '../../../engine/logo/motifs';
-import { logoFor } from '../../../engine/logo/classify';
+import { LayerLogo, RowLogo, rowLogoInput } from '../../components/wx/CompanyLogo';
+import { layerLogo, SCHEME_COUNT, type LayerSpec } from '../../../engine/logo/layers';
+import { ACCENTS, BASES, OVERLAYS, RINGS, SYMBOLS } from '../../../engine/logo/parts_gen';
 import { TileGrid, type TileItem } from '../../components/Tiles';
 import { allStockRows, rankRows, RANKINGS, screen, type ScreenCond, type StockRow } from '../../../engine/lco/view';
 import { ARCH_NAME, lcoDef, SUB_MAP, SUBINDS, type Arch } from '../../../engine/lco/catalog';
@@ -353,33 +353,39 @@ export function LStockDetail({ i }: { i: number }) {
   );
 }
 
-/** v20.1：企業ロゴの素材（図柄・枠・塗り方）と、自動判別の結果 */
+/** v26.5：企業ロゴの部品（土台・重ね模様・業種の記号・飾り・外枠）と、会社ごとの組み合わせ */
 export function LogoGallery() {
   rev.value;
   const [q, setQ] = useState('');
   const rows = rowsNow();
   const use = new Map<string, number>();
-  for (const r of rows) { const sp = logoFor({ key: r.ticker, name: r.name, ind: r.ind, sector: r.sector, sub: r.i !== undefined ? lcoDef(r.i).sub : undefined }); use.set(sp.motif, (use.get(sp.motif) ?? 0) + 1); }
+  for (const r of rows) { const sp = layerLogo(rowLogoInput(r)); use.set(sp.sym, (use.get(sp.sym) ?? 0) + 1); }
   const hits = q.trim() ? rankRows(screen(rows, { q }), 'cap', 60) : [];
+  const syms = Object.keys(SYMBOLS);
+  const sample = (sym: string, k: number): LayerSpec => {
+    const n = syms.indexOf(sym) * 3 + k;
+    return { sym, base: (n * 7) % BASES.length, ovl: k === 1 ? -1 : (n * 5) % OVERLAYS.length, acc: k === 2 ? (n * 11) % ACCENTS.length : -1, ring: k === 0 ? (n * 13) % RINGS.length : -1, scheme: (n * 5 + k) % SCHEME_COUNT, hue: (n * 47) % 360, by: 'sub' };
+  };
   return (
     <div class="stack">
-      <Head title="企業ロゴの素材" sub={`図柄${MOTIFS.length}種×枠${FRAMES.length}種×塗り方3種。会社の業種・社名から自動で選び、色と枠は会社ごとに決まります`} />
+      <Head title="企業ロゴの部品" sub={`土台${BASES.length}・重ね模様${OVERLAYS.length}・業種の記号${syms.length}・飾り${ACCENTS.length}・外枠${RINGS.length}を、色の組み合わせ${SCHEME_COUNT}種と色相で重ねます。部品と色は会社ごとに自動で決まります`} />
       <section class="panel"><div class="panel-body">
-        <div class="logo-grid">{MOTIFS.map((m) => (
+        <div class="logo-grid">{syms.map((sym) => (
           <div class="logo-cell">
-            <div class="row" style={{ gap: 4 }}>{(['solid', 'dark', 'light'] as const).map((st, k) => <BrandLogo spec={{ motif: m.id, frame: FRAMES[k].id, style: st, hue: m.hue, by: 'hash' }} size={34} />)}</div>
-            <div class="small">{m.name}</div><div class="tiny sub num">{use.get(m.id) ?? 0}社</div>
+            <div class="row" style={{ gap: 4 }}>{[0, 1, 2].map((k) => <LayerLogo spec={sample(sym, k)} size={34} />)}</div>
+            <div class="small">{symName(sym)}</div><div class="tiny sub num">{use.get(sym) ?? 0}社</div>
           </div>
         ))}</div>
       </div></section>
       <section class="panel"><div class="panel-head"><h2>会社のロゴを確かめる</h2></div><div class="panel-body">
         <div class="search" style={{ width: 'min(320px, 100%)' }}><Search /><input class="input" type="search" placeholder="社名・ティッカー・業種" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} aria-label="会社を探す" /></div>
-        {q.trim() && <ul class="logo-list">{hits.map((r) => { const sp = logoFor({ key: r.ticker, name: r.name, ind: r.ind, sector: r.sector, sub: r.i !== undefined ? lcoDef(r.i).sub : undefined }); return (
-          <li><RowLogo r={r} size={34} /><div><b>{r.name}</b><div class="tiny sub">{r.ticker}・{r.subName}・図柄「{MOTIF_MAP[sp.motif].name}」（{BY_NAME[sp.by]}で判別）</div></div></li>
+        {q.trim() && <ul class="logo-list">{hits.map((r) => { const sp = layerLogo(rowLogoInput(r)); return (
+          <li><RowLogo r={r} size={34} /><div><b>{r.name}</b><div class="tiny sub">{r.ticker}・{r.subName}・記号「{symName(sp.sym)}」（{BY_NAME[sp.by]}で判別）</div></div></li>
         ); })}</ul>}
       </div></section>
       <p class="tiny sub">ロゴはすべてゲーム独自の図形です。新しく上場・起業した会社にも、その時点で自動で付きます（保存はしません）。</p>
     </div>
   );
 }
-const BY_NAME: Record<string, string> = { name: '社名', sub: '細かい業種', firm: '起業の業種', ind: '産業', sector: 'セクター', hash: 'ティッカー' };
+function symName(sym: string) { return SUB_MAP[sym]?.name ?? (sym.startsWith('gen_') ? `汎用${Number(sym.slice(4))}` : sym); }
+const BY_NAME: Record<string, string> = { sub: '細かい業種', motif: '業種・社名', hash: 'ティッカー' };

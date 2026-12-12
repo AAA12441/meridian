@@ -109,6 +109,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - 一覧・スクリーナー・ランキングは `view.ts` の `allStockRows`（詳しい銘柄と同じ形の行）。財務の健全度は1〜5
 - ETF（72本）は `etf.ts`。基準価額＝1口あたりの現金＋Σ株数×株価。分割（`splitLco`・`splitStock`）では組入株数も直す
 - 企業ロゴ（v20.1）：素材は `src/engine/logo/motifs.ts`（図柄・枠）、判別は `classify.ts` の `logoFor`（細かい業種→社名→産業→セクター）。業種を足したら `SUB_RULES`・`IND_RULES`・`FIRM_RULES` にも1行（`tests/logo.test.ts` が全業種の対応を検査）
+- 企業ロゴのレイヤー合成（v26.5）：画面のロゴは `logo/layers.ts` の `layerLogo`（土台・重ね模様・業種の記号・飾り・外枠をハッシュで選び、色は `layerColors` の6通り×色相）と `CompanyLogo.tsx` の `LayerLogo`。部品は `logo/parts_gen.ts`（自動生成。元は `assets/logo_src/sheet01〜08.png`＝Codex で生成した部品シートを透明度だけにしたもの。`python3 scripts/logo_trace.py` で作り直す。要 `pip install potracer scipy`）。業種を足したら記号を `SYMBOLS` に足す（無ければ `logoFor` の図柄から近い業種の記号を使う）
 - 版を上げたら `vite.config.ts` の `APP_VERSION` も変える（画面の「その他」「設定」に出る）
 - 確認：`npx vitest run tests/lco.test.ts`、長期 `LCO_LONG=1 npx vitest run tests/lco_long.test.ts` → `docs/sim/lco_long.json`、ブラウザ `python3 scripts/e2e_stocks.py http://localhost:4173/`
 
