@@ -513,10 +513,11 @@ function IncomeTiles() {
   const firms = g.firm ? g.firm.active().filter((f) => g.firm.playerShares(f) > 0 || g.firm.votePct(f) > 0.5) : [];
   const firmOp = firms.reduce((a, f) => a + metrics(f).op / 12, 0);
   const convOp = s.conv.stores.length && !s.conv.corp ? s.conv.chainHistory.slice(-20).reduce((a, r) => a + opProfit(r), 0) : 0;
+  const solos = g.solo.st.biz.length, soloOp = g.solo.dailyEstimate() * 20;
   const es = g.estate.summary();
   const tiles: { k: string; label: string; v: number; sub: string; go: string; sign?: boolean }[] = [
     { k: 'stock', label: '株式の損益', v: g.investmentPL(), sub: `含み ${signedYen(Math.round(g.unrealized()))}・確定と配当を含む`, go: '/portfolio', sign: true },
-    { k: 'biz', label: '事業の営業利益（月）', v: firmOp + convOp, sub: firms.length || s.conv.stores.length ? `会社 ${firms.length}社・コンビニ ${s.conv.stores.length}店` : 'まだ事業はありません', go: firms.length ? '/firm' : s.conv.stores.length ? '/conv/dashboard' : '/firm/new', sign: true },
+    { k: 'biz', label: '事業の営業利益（月）', v: firmOp + convOp + soloOp, sub: firms.length || s.conv.stores.length || solos ? [firms.length && `会社 ${firms.length}社`, s.conv.stores.length && `コンビニ ${s.conv.stores.length}店`, solos && `個人事業 ${solos}件`].filter(Boolean).join('・') : 'まだ事業はありません（個人事業なら少額から）', go: firms.length ? '/firm' : s.conv.stores.length ? '/conv/dashboard' : '/solo', sign: true },
     { k: 'pay', label: '給与・役員報酬（月）', v: (g.career.st.job ? g.career.monthlyPay() * 0.8 : 0) + monthOf(['exec']), sub: g.career.st.job ? `${g.career.st.job.name ?? '勤務中'}` : '仕事に就いていません', go: '/career' },
     { k: 'div', label: '配当（直近1か月）', v: monthOf(['dividend']), sub: '税引前', go: '/dividend' },
     { k: 'rent', label: '不動産収入（月）', v: es.rentMonthly - es.expenseMonthly, sub: es.count ? `${es.count}件` : '物件はありません', go: '/estate', sign: true },

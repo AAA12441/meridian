@@ -110,6 +110,12 @@ p { margin: 0; }
 .speed button + button { border-left: 1px solid var(--line-2); }
 .speed button.on { background: var(--panel-3); color: var(--text); }
 .speed svg { width: 13px; height: 13px; }
+.speed button.skip { grid-auto-flow: column; gap: 3px; color: var(--text); min-width: 46px; }
+.speed button.skip.on { color: var(--gold); }
+.speed button.skip:disabled { opacity: .45; cursor: not-allowed; }
+/* 狭い画面：「翌月」は図だけにし、20倍速は設定の画面から選ぶ（上部の時計を押しつぶさない） */
+@media (max-width: 560px) { .speed button.skip { min-width: 0; } .speed button.skip .lbl { display: none; } }
+@media (max-width: 440px) { .speed button.x20 { display: none; } }
 .speed-wrap { position: relative; }
 .speed-more { gap: 2px; grid-auto-flow: column; }
 .speed-more svg { width: 11px; height: 11px; }
