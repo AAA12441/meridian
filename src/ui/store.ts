@@ -237,7 +237,7 @@ function onEvent(e: GameEvent) {
       notifyGame(e.title, 'neu', { sub: mine ? '保有銘柄の重要ニュース' : '重要ニュース', mine, impact: im, go: stockLink(e.companies) ?? { path: '/news', label: 'ニュースを見る' }, level: 'important', topic: mine ? 'stock' : 'news' });
     } break;
     case 'delist': notifyGame(`${e.name}の上場廃止で ${Math.round(e.loss).toLocaleString()}円 の損失`, 'neg', { mine: true, level: 'urgent' }); break;
-    case 'notice': notifyGame(e.text, e.tone ?? 'neu', { mine: !!e.cid && holdsAny([e.cid], true), go: stockLink([e.cid]) ?? guessLink(e.text) }); break;
+    case 'notice': notifyGame(e.text, e.tone ?? 'neu', { mine: !!e.cid && holdsAny([e.cid], true), go: (e.go ? { path: e.go, label: '国の政治を見る' } : null) ?? stockLink([e.cid]) ?? guessLink(e.text) }); break;
   }
 }
 

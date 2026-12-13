@@ -4,7 +4,10 @@
 import { linkCurrencies, linkRates } from './world/unions';
 import { EVENT_REACTION } from '../market_stats';
 import { hashGauss } from '../pricemodel';
-import { ensureLite, stepLite, viewAll, recordAnnual, type CountryView, type ExtraComm } from './world/lite';
+import { ensureLite, stepLite, viewAll, recordAnnual, setPolFx, type CountryView, type ExtraComm, type LiteC, type LiteState } from './world/lite';
+import { ensurePol, polDay, DEFAULT_POL_SETTINGS, type PolHost } from '../politics/sim';
+import type { PolState } from '../politics/types';
+import { WORLD, WORLD_MAP, detailOf, isoOf } from './world/registry';
 import { runLiteEvents, type RunHost } from './world/run';
 import { computeTrade, type TradeResult } from './world/trade';
 import { SeededRng, gauss, type Rng } from '../rng';
@@ -112,7 +115,7 @@ export interface WxHost {
   netWorth(): number;
   stockValue(): number;
   estateEquity(): number;
-  notify(text: string, tone: 'pos' | 'neg' | 'neu' | 'gold'): void;
+  notify(text: string, tone: 'pos' | 'neg' | 'neu' | 'gold', go?: string): void;
   /** 株式分割（持ち株・注文・チャートもあわせて調整） */
   split(c: Company, n: number): void;
   /** 海外企業の新規上場 */
@@ -178,6 +181,8 @@ export class WorldEconomy {
     ensureFlow(this.w, this.s.seed ?? 1, day);
     // v18：追加の国・地域（新しいゲーム・旧セーブとも、読み込んだ時点で作る。最初の日を待たずに一覧・地図に出るように）
     ensureLite(this.w, this.s.seed ?? 1, day);
+    // v30：選挙・政党・政治（旧セーブには読み込んだ時点で現実の基準日の初期データから作る）
+    this.pol(day);
     // 金は既存の金市場（円／g）が正。開始直後は基準値をその価格に合わせる（初日に前日比が大きく出ないように）
     const gold = this.comms.gold;
     if (gold && gold.hist.length === 0) {
@@ -253,6 +258,9 @@ export class WorldEconomy {
       const k = this.country(c.cty);
       demand += (k.growth - k.pot) * 0.012 * c.beta + k.gapV * YEAR * 0.004;
     }
+    // v30：政治（施行中の法人税・規制などの法案）による利益率の変化
+    const pf = this.w.pol?.fx;
+    if (pf) { const iso = c.iso ?? (c.cty ? isoOf(c.cty) : 'JP'); const m = pf[iso]?.m; if (m) margin += m * 0.00015; }
     return { demand, margin };
   }
 
@@ -284,7 +292,11 @@ export class WorldEconomy {
     // v18：追加の国・地域の出来事と国際組織（効果は詳細国の受け皿と資源にも届く）
     const lite = ensureLite(w, this.s.seed ?? 1, day);
     this.extraDemand = {};
-    runLiteEvents(w, lite, viewAll(w), day, this.acc, this.liteHost(), this.extraDemand);
+    const views0 = viewAll(w);
+    runLiteEvents(w, lite, views0, day, this.acc, this.liteHost(), this.extraDemand);
+    // v30：選挙・政党・政治（独自の乱数。効果は受け皿と追加の国の効果へ。ショックテスト中は止める）
+    setPolFx(undefined);
+    if (!w.quiet) { const pol = this.pol(day); polDay(w, pol, day, this.polHost(views0, lite)); setPolFx(pol.fx); }
     w.tension = clamp(w.tension * 0.997 + this.acc.tension + gauss(r) * 0.006, 0, 1);
     if (this.acc.gold) this.h.bumpGold(this.acc.gold);
     // 国内（日本）の同期と、世界→国内の影響
@@ -550,6 +562,38 @@ export class WorldEconomy {
   private extraDemand: Partial<Record<ExtraComm, number>> = {};
   private trade: TradeResult | null = null;
   /** プレイヤーが事業・投資をしている国（簡易レベルの国も毎日計算する） */
+  /** v30：政治の状態（なければ作る） */
+  pol(day = this.w.last): PolState {
+    return ensurePol(this.w, this.s.seed ?? 1, day, (iso) => {
+      const v = viewAll(this.w).find((x) => x.iso === iso);
+      return v ? [v.growth, v.infl, v.unemp, v.debt] : [0, 0, 0, 0];
+    });
+  }
+  private polHost(views: CountryView[], lite: LiteState): PolHost {
+    let lmap: Map<string, LiteC> | null = null;
+    const self = this;
+    return {
+      views: () => views,
+      get acc() { return self.acc; },
+      detail: (iso) => { const id = detailOf(iso); return id ? this.country(id) : undefined; },
+      lite: (iso) => (lmap ??= new Map(lite.c.map((x) => [x.iso, x]))).get(iso),
+      partnersOf: (iso) => {
+        const id = detailOf(iso);
+        if (id) return this.country(id).partners.slice(0, 3).map((p) => isoOf(p.id));
+        const reg = WORLD_MAP[iso]?.region;
+        return WORLD.filter((d) => d.region === reg && d.iso !== iso).sort((a, b) => b.gdpUsd - a.gdpUsd).slice(0, 3).map((d) => d.iso);
+      },
+      tension: () => this.w.tension,
+      recentLiteEvents: (iso, since) => lite.ev.filter((e) => e.iso === iso && e.d >= since).map((e) => ({ title: e.title, tone: e.tone, imp: e.imp })),
+      news: (n) => { if (n.importance >= 2) this.news({ cat: 'govt', title: n.title, body: n.body, importance: n.importance, tone: n.tone, isos: n.isos, countries: n.isos.map((i) => detailOf(i)).filter((x): x is CountryId => !!x), inds: n.inds, sectors: n.sectors }); },
+      notice: (text, tone, iso) => this.h.notify(text, tone, `/politics/c/${iso}`),
+      homeShock: (stk, sec) => {
+        for (const co of this.h.companies()) if ((!co.cty || co.cty === HOME) && co.status !== 'delisted') co.pendingShock += stk * co.beta + (sec[co.sector] ?? 0);
+      },
+      settings: () => ({ ...DEFAULT_POL_SETTINGS, ...this.w.pol?.set }),
+      live: (iso, el) => { const p = this.w.pol; if (p) p.live = { iso, el, d: this.w.last, seen: false }; },
+    };
+  }
   activeIsos(): Set<string> { return new Set(this.h.activeCountries?.() ?? []); }
   /** すべての国・地域を同じ形で */
   views(): CountryView[] { return viewAll(this.w); }

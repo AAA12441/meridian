@@ -29,6 +29,8 @@ import { followOns, ipoCandidates, portfolioReview, rankDeals, riskAlerts, score
 import { SEC as VSEC, STAGES as VSTAGES } from '../../vc/data';
 import { fmtOku } from '../../vc/core';
 import type { Venture } from '../../vc/types';
+import { changeImpact, countryInText, exposure, govAgenda, govRisk, pendingLaws, polOf, sectorName } from '../../politics/advice';
+import { EL_KIND, ctyName, govText, leadersOf, nextElection, upcoming, uncLabel } from '../../politics/view';
 import type { ChatAction, ChatBlock, ChatMem, ChatReply, ChatReq, Ref } from './types';
 
 interface Ctx { g: Game; req: ChatReq; p: Parse; sn: Snap; mem: ChatMem; rank: number; P: PersonaDef }
@@ -873,6 +875,83 @@ function ventureTalk(c: Ctx): Out | null {
   ], actions: [nav('ベンチャー投資の市場を見る', '/venture'), xs[0] ? nav(`${xs[0].v.n}を見る`, `/venture/c/${xs[0].v.id}`) : null], chips: ['ベンチャー投資のポートフォリオを分析して', '上場が近いベンチャーは？', '倒産しそうな投資先はある？'] };
 }
 
+const POL_NOTE = '政治の動きはゲーム内のシミュレーション（架空の未来）です。特定の政党や考え方を良い・悪いと評価するものではなく、政策の変化がどの業種の追い風・向かい風になりやすいかの目安です。';
+function politicsTalk(c: Ctx): Out | null {
+  const g = c.g, st = polOf(g);
+  if (!st) return null;
+  const n = c.p.raw.normalize('NFKC');
+  const onC = (c.req.route ?? '').match(/^\/politics\/c\/([A-Z]{2})/);
+  const iso = countryInText(n) ?? (onC ? onC[1] : null);
+  const pc = iso ? st.c[iso] : undefined;
+  const go = (i: string) => nav(`${ctyName(i)}の政治を見る`, `/politics/c/${i}`);
+  // 保有銘柄・自分の会社への影響
+  if (/(保有|持って|ポートフォリオ|自分の会社|自社|私の会社|会社に).{0,20}(影響|関係|リスク)|(影響|リスク).{0,12}(保有|ポートフォリオ|自社)/.test(n)) {
+    const xs = exposure(g).slice(0, 6);
+    if (!xs.length) return { topic: 'politics', blocks: [tx('株も自分の会社の海外拠点もまだないため、政治の影響を受ける資産はありません。', true)], actions: [nav('世界の政治を見る', '/politics')], chips: ['次の主要国の選挙は？'] };
+    return { topic: 'politics', blocks: [
+      tx(`保有銘柄・自社の事業が関係する国は${xs.length}か国です。選挙が近い国・政治の不確実性が高い国・関係する業種の法案を確かめました。`, true),
+      { t: 'table', cols: ['国', '関係する資産', '次の選挙', '不確実性'], rows: xs.map((x) => ({ cells: [x.name, x.names.join('・'), x.next ? `${EL_KIND[x.next.k === 'pres' ? 'pres' : x.next.k === 'up' ? 'up' : 'lo']}・${Math.max(0, x.next.d - g.day)}日後` : 'なし', x.uncL], path: `/politics/c/${x.iso}`, tone: x.unc >= 0.4 ? 'neg' as const : 'neu' as const })) },
+      li('関係する業種の法案', xs.flatMap((x) => x.laws.slice(0, 2).map((l) => `${x.name}：${l.name}（${l.sectors.map((s) => `${sectorName(s.s)}に${s.dir > 0 ? '追い風' : '向かい風'}`).join('・')}）`)).slice(0, 6)),
+      note('選挙の前や連立交渉中は、その国の株価・為替の値動きが大きくなりやすくなります。結果が予想どおりなら反応は小さく、予想外なら大きくなります。' + POL_NOTE),
+    ], actions: [nav('世界の政治を見る', '/politics')], chips: ['次の主要国の選挙は？'] };
+  }
+  // 審議中の法案・業種への影響
+  if (/(法案|審議|議論|検討中|成立しそう|政策)/.test(n) && !/(とは|って何)/.test(n)) {
+    const xs = pendingLaws(st, iso ?? undefined).filter((x) => iso || st.top.indexOf(x.iso) < 15).slice(0, 8);
+    return { topic: 'politics', blocks: [
+      tx(xs.length ? `${iso ? ctyName(iso) : '主要国'}で審議中・施行待ちの法案は${xs.length}件です。` : `${iso ? ctyName(iso) : '主要国'}でいま審議中の法案はありません。`, true),
+      xs.length ? { t: 'table', cols: ['国', '法案', '状況', '影響を受けやすい業種'], rows: xs.map((x) => ({ cells: [ctyName(x.iso), x.name, x.l.st === 'passed' ? `成立・${Math.max(0, x.l.de - g.day)}日後に施行` : `採決 ${Math.max(0, x.l.dv - g.day)}日後ごろ`, x.sectors.map((s) => `${sectorName(s.s)}${s.dir > 0 ? '↑' : '↓'}`).join('・') || '経済全体'], path: `/politics/c/${x.iso}` })) } : null,
+      li('見方', ['法案は議会で可決されて初めて効果が出ます（否決されれば何も変わりません）', '施行までに数か月〜1年以上かかり、効果は数年続きます', '与党が過半数を持たない国・上院でねじれている国では成立しにくくなります']),
+      note(POL_NOTE),
+    ], actions: [iso ? go(iso) : nav('世界の政治を見る', '/politics')], chips: ['政権交代が起きたらどうなる？', '保有銘柄に政治の影響はある？'] };
+  }
+  // 政権交代の影響
+  if (/(政権交代|政権が(変|代)わ|野党が勝|新(しい)?政権|新政府)/.test(n)) {
+    const i = iso ?? st.top[0];
+    const im = changeImpact(st, i), ag = govAgenda(st, i);
+    if (!im) return { topic: 'politics', blocks: [tx(`${ctyName(i)}では競争的な選挙が行われないため、選挙による政権交代は想定していません。指導部の交代や政策の路線の変更で政策が変わることがあります。`, true), note(POL_NOTE)], actions: [go(i)], chips: [] };
+    return { topic: 'politics', blocks: [
+      tx(`${ctyName(i)}でいまの政権（${govText(st.c[i], st.p)}）から最大の野党勢力（${im.opp.ja}）中心の政権に代わった場合、政策は次の方向に動く可能性があります。`, true),
+      li('変わりやすい政策', im.dims),
+      im.sectors.length ? { t: 'table', cols: ['業種', '向き', '理由'], rows: im.sectors.slice(0, 8).map((x) => ({ cells: [sectorName(x.s), x.dir > 0 ? '追い風になりやすい' : '向かい風になりやすい', x.why], tone: x.dir > 0 ? 'pos' as const : 'neg' as const })) } : null,
+      ag && ag.dims.length ? li('いまの政権が進めやすい政策', ag.dims) : null,
+      li('注意', ['政権が変わっても政策はすぐには変わらず、法案が成立・施行されて初めて変わります', '連立政権では各党の妥協で政策が穏やかになります', '中央銀行の金利は政府から独立して決まります']),
+      note(POL_NOTE),
+    ], actions: [go(i)], chips: ['審議中の法案は？', '連立が崩れるリスクは？'] };
+  }
+  // 連立・政権の不安定さ
+  if (/(連立|崩壊|不信任|解散|政権の?安定|政局)/.test(n)) {
+    const isos = iso ? [iso] : st.top.slice(0, 15);
+    const xs = isos.map((i) => ({ i, r: govRisk(st, i) })).filter((x) => x.r).sort((a, b) => b.r!.score - a.r!.score).slice(0, 6);
+    return { topic: 'politics', blocks: [
+      tx(xs.length ? (iso ? `${ctyName(iso)}の政権の不安定さは100点中${xs[0].r!.score}点（目安）です。` : '主要国で政権が不安定になりやすい国を並べました（100点中の目安）。') : '競争的な選挙のない国のため、連立の崩壊は想定していません。', true),
+      xs.length ? { t: 'table', cols: ['国', '目安', '理由'], rows: xs.map((x) => ({ cells: [ctyName(x.i), `${x.r!.score}点`, x.r!.why.join('・') || '大きな不安はない'], path: `/politics/c/${x.i}`, tone: x.r!.score >= 50 ? 'neg' as const : 'neu' as const })) } : null,
+      note('目安は議席・連立の数・政策の距離・支持率・交渉の状況から計算したもので、崩壊を予言するものではありません。' + POL_NOTE),
+    ], actions: [iso ? go(iso) : nav('世界の政治を見る', '/politics')], chips: ['政権交代が起きたらどうなる？'] };
+  }
+  // 特定の国の政治・次の選挙
+  if (pc) {
+    const ld = leadersOf(pc), nx = nextElection(pc), r = govRisk(st, pc.iso);
+    return { topic: 'politics', blocks: [
+      tx(`${ctyName(pc.iso)}の政権は「${govText(pc, st.p)}」です。${pc.comp >= 1 ? `政権支持率はゲーム内の推定で${pc.appr.toFixed(0)}%、政治の不確実性は「${uncLabel(pc.unc)}」です。` : '競争的な選挙は行われていません。'}`, true),
+      { t: 'table', cols: ['項目', '内容'], rows: [
+        { cells: [ld.hosT, ld.hos] }, ...(ld.same ? [] : [{ cells: [ld.hogT, ld.hog] }]),
+        { cells: ['次の選挙', nx ? `${nx.name}（${Math.max(0, nx.d - g.day)}日後）` : 'なし・未定'] },
+        ...(r ? [{ cells: ['政権の不安定さ（目安）', `${r.score}点`], tone: r.score >= 50 ? 'neg' as const : 'neu' as const }] : []),
+      ] },
+      note(POL_NOTE),
+    ], actions: [go(pc.iso)], chips: ['政権交代が起きたらどうなる？', '審議中の法案は？'] };
+  }
+  // 次の選挙（既定）
+  const xs = upcoming(st, g.wx.viewsCached(), 8, true);
+  return { topic: 'politics', blocks: [
+    tx(xs.length ? `近づいている主要国（経済規模の上位20）の選挙は次のとおりです。` : '主要国で予定されている選挙はいまありません。', true),
+    xs.length ? { t: 'table', cols: ['国', '選挙', 'あと', '政権'], rows: xs.map((x) => ({ cells: [x.name, x.next!.name, `${Math.max(0, x.next!.d - g.day)}日`, x.gov], path: `/politics/c/${x.iso}` })) } : null,
+    li('選挙と市場', ['選挙の前は不確実性から値動きが大きくなりやすい', '結果が予想どおりなら反応は小さく、予想外なら大きくなる', '政策の変化は法案の成立・施行を経て、数か月〜数年かけて企業の業績に効く']),
+    note(POL_NOTE),
+  ], actions: [nav('選挙の予定を見る', '/politics/elections')], chips: ['保有銘柄に政治の影響はある？', '連立が崩れるリスクは？'] };
+}
+
 function route(c: Ctx): Out {
   const { p, mem, g } = c, f = p.f, n = p.n;
   if (!n) return { topic: 'help', blocks: [tx('質問を入力してください。', true)], chips: CAN };
@@ -889,6 +968,7 @@ function route(c: Ctx): Out {
   // 用語の説明（「◯◯とは？」）は、対象の名前がなければ知識ベースから
   const kb = searchKb(p.raw, 3);
   if (f.explain && !p.refs.length && kb[0] && kb[0].score >= 2 && !f.deictic) return kbOut(c, kb[0].e, kb.slice(1).filter((h) => h.score >= 2).map((h) => h.e));
+  if (/(選挙|政権|政党|連立|与党|野党|法案|政治|議会|国会|内閣|首相|大統領|総選挙|不信任|政局)/.test(p.raw) && !/(とは|って何|の意味|政策金利|金融政策|中央銀行)/.test(p.raw) || (c.req.route ?? '').startsWith('/politics')) { const o = politicsTalk(c); if (o) return o; }
   if (/(ベンチャー|スタートアップ|未上場|ユニコーン|シリーズ[a-cａ-ｃ]|プレシード|シード(期|段階|投資|ラウンド)|ベンチャーキャピタル|vcファンド|エンジェル投資|資金調達ラウンド)/i.test(p.raw) || (c.req.route ?? '').startsWith('/venture')) { const o = ventureTalk(c); if (o) return o; }
   if (f.dCasino || (scr.kind === 'casino' && (f.should || f.todo || short) && !f.dStock && !f.dFirm && !f.dWorld)) return casinoTalk(c);
   // 将来の株価・相場そのものを聞かれたとき：当てられないことをはっきり伝える

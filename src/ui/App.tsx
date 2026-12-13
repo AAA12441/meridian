@@ -64,6 +64,8 @@ import { FirmApp } from './pages/firm';
 import { Solo } from './pages/Solo';
 import { BankApp } from './pages/bank';
 import { VentureApp } from './pages/venture';
+import { PoliticsApp } from './pages/politics';
+import { ElectionLive } from './pages/politics/live';
 import { Factory, ChevronLeft, SkipForward } from 'lucide-preact';
 import { ALL_ITEMS, NAV_GROUPS, SECTIONS, activeItem, itemsOf, parentOf, sectionOf, titleOf, type NavItem, type SectionId } from './nav';
 import { MorePage } from './pages/More';
@@ -407,6 +409,7 @@ function Page() {
   if (r === '/solo') return <Solo />;
   if (parts[0] === 'bank') return <BankApp path={r} />;
   if (parts[0] === 'venture') return <VentureApp path={r} />;
+  if (parts[0] === 'politics') return <PoliticsApp path={r} />;
   switch (r) {
     case '/': return <Dashboard />;
     case '/market': return <Market />;
@@ -476,6 +479,7 @@ export function App() {
       </div>
       <BottomNav />
       <Toasts />
+      <ElectionLive />
       <ChatDock />
       <SearchHost />
       <DecisionHost />

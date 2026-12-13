@@ -168,6 +168,8 @@ export interface PolicyInst {
   size: number;             // GDP比%（関税は%ポイント）
   target?: CountryId;       // 関税・輸出規制の相手国
   ind?: IndustryId;
+  /** v30：政治の法案から登録したもの（法案の番号。終了時に取り除く） */
+  law?: number;
 }
 
 /** 発生中の世界経済イベント */
@@ -287,4 +289,6 @@ export interface WxState {
   analysts?: Analyst[];
   /** v18：追加の国・地域（177か国・地域の簡易シミュレーション・出来事・国際組織・年次の記録） */
   lite?: import('./world/lite').LiteState;
+  /** v30：選挙・政党・政治（全199か国。独自の乱数） */
+  pol?: import('../politics/types').PolState;
 }

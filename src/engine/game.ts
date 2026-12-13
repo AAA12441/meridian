@@ -60,7 +60,7 @@ import { tagCompany } from './wx/seed';
 import { detailOf } from './wx/world/registry';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 34;
+export const SAVE_VERSION = 35;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -75,7 +75,7 @@ export type GameEvent =
   | { type: 'achievement'; id: string; name: string }
   | { type: 'news'; title: string; importance: number; cat?: import('./wx/types').NewsCat; companies?: string[]; item?: import('./types').NewsItem }
   | { type: 'delist'; name: string; loss: number }
-  | { type: 'notice'; text: string; tone?: 'pos' | 'neg' | 'neu' | 'gold'; /** 関係する企業（保有銘柄の通知を目立たせる） */ cid?: string }
+  | { type: 'notice'; text: string; tone?: 'pos' | 'neg' | 'neu' | 'gold'; /** 関係する企業（保有銘柄の通知を目立たせる） */ cid?: string; /** v30：通知を押したときに開く画面 */ go?: string }
   | { type: 'conv' }
   | { type: 'career'; kind: import('./career/sim').CareerSound };
 
@@ -647,7 +647,7 @@ export class Game implements ConvHost {
       netWorth: () => g.totalAssets(),
       stockValue: () => g.stockValue(),
       estateEquity: () => (g.estate ? g.estate.assets() - g.estate.liabilities() : 0),
-      notify: (text, tone) => g.emit({ type: 'notice', text, tone }),
+      notify: (text, tone, go) => g.emit({ type: 'notice', text, tone, go }),
       split: (c, n) => g.splitStock(c, n),
       listForeign: (cty: CountryId, ind: IndustryId) => { const c = makeForeignListing(g.s, g.wx.rng, cty, ind, g.wx.fx(cty)); if (c) g.reindex(); return c; },
     };
