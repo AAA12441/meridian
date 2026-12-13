@@ -25,6 +25,10 @@ import {
   getLiquidationEstimate, playerFirms, simulateInvestment, type StockInfo,
 } from '../tools';
 import { parse, pickFirm, pickRef, type Parse } from './parse';
+import { followOns, ipoCandidates, portfolioReview, rankDeals, riskAlerts, scoreVenture, valuationCheck, RISK_NAME } from '../../vc/advice';
+import { SEC as VSEC, STAGES as VSTAGES } from '../../vc/data';
+import { fmtOku } from '../../vc/core';
+import type { Venture } from '../../vc/types';
 import type { ChatAction, ChatBlock, ChatMem, ChatReply, ChatReq, Ref } from './types';
 
 interface Ctx { g: Game; req: ChatReq; p: Parse; sn: Snap; mem: ChatMem; rank: number; P: PersonaDef }
@@ -787,6 +791,88 @@ function unknownOut(c: Ctx, lead?: string): Out {
 const GENERIC = /(理由|原因|説明|意味|方法|場合|必要|具体|本当|大丈夫|簡単|結局|一番|最初|最後|今後|今|次|他|何|教|詳|続|良|悪|思|見|聞|知|分|言|考|時|点|中|上|下|高|低|多|少|大|小|買|売|持|出|入|行|来|使|始|変|起|私|僕|自分|的|例|度|回|目|方|事|物|者|気)/g;
 const hasOwnSubject = (n: string) => /[一-龠々ァ-ヶ]/.test(n.replace(GENERIC, ''));
 const STOCK_K: Ref['k'][] = ['stock', 'lstock'];
+// ---------------------------------------------------------------- v29：ベンチャー投資（公開情報と調査の推定値だけを使う）
+function findVenture(g: Game, raw: string): Venture | undefined {
+  const n = raw.normalize('NFKC');
+  return g.vc.active().filter((v) => n.includes(v.n)).sort((a, b) => b.n.length - a.n.length)[0] ?? g.vc.st.cos.filter((v) => n.includes(v.n))[0];
+}
+function ventureOne(c: Ctx, v: Venture): Out {
+  const g = c.g, vc = g.vc, s = scoreVenture(g, v), val = valuationCheck(g, v);
+  const p = vc.posOf(v.id, 'me');
+  const rw = vc.runwayEst(v), rg = vc.revGrowth(v);
+  const last = v.rounds[v.rounds.length - 1];
+  return { topic: 'venture', blocks: [
+    tx(`${v.n}（${vc.countryName(v.iso)}・${VSEC[v.sec].name}・${VSTAGES[v.st].name}）の注目度は${s.score}点、リスクは「${RISK_NAME[s.risk]}」（5段階の${s.risk}）です。${v.status !== 'active' ? 'この会社はすでに出口を迎えています。' : ''}`, true),
+    { t: 'table', h: '公開されている数字', cols: ['項目', '値'], rows: [
+      { cells: ['推定評価額', fmtOku(v.mark)] },
+      { cells: ['直近の調達', last ? `${VSTAGES[last.st].name}・${fmtOku(last.amt)}（投資前 ${fmtOku(last.pre)}）` : 'まだありません'] },
+      { cells: ['年間売上（公表値）', v.rev > 0 ? fmtOku(v.rev) : 'まだほとんどありません'] },
+      { cells: ['売上の伸び（1年）', rg === null ? '—' : `${rg >= 0 ? '+' : ''}${Math.round(rg * 100)}%`], tone: rg !== null && rg < 0 ? 'neg' : 'neu' },
+      { cells: ['資金が尽きるまで（推定）', rw === null ? '—' : `約${rw}か月`], tone: rw !== null && rw <= 3 ? 'neg' : 'neu' },
+      { cells: ['評価額の妥当性', `${val.verdict}（${val.why}）`], tone: val.verdict === '割高' ? 'neg' : val.verdict === '割安' ? 'pos' : 'neu' },
+      ...(p ? [{ cells: ['あなたの保有', `${p.sh.toLocaleString()}株・持株比率${(vc.pct(p) * 100).toFixed(2)}%・推定 ${man(vc.posValue(p))}（投資額 ${man(p.cost)}）`], tone: (vc.posValue(p) >= p.cost ? 'pos' : 'neg') as 'pos' | 'neg' }] : []),
+    ] },
+    li('良い点', s.good.slice(0, 5)), li('気になる点', s.bad.slice(0, 5)),
+    !s.researched ? tx('まだ調査していないため、技術力や経営者の能力などは分かりません。調査すると推定値と隠れたリスクの手がかりが得られます（調査しても将来は確実には分かりません）。') : null,
+    note('ベンチャー投資は多くの会社が失敗し、少数の成功が全体の成績を決めます。資産の一部を多くの会社に分けるのが基本です。' + NO_GUARANTEE),
+  ], actions: [nav('会社の詳細を見る', `/venture/c/${v.id}`), v.r ? nav('出資を検討する', `/venture/c/${v.id}`) : null], chips: ['投資候補のランキングは？', 'ベンチャー投資のポートフォリオを分析して'] };
+}
+function ventureTalk(c: Ctx): Out | null {
+  const g = c.g, vc = g.vc, n = c.p.raw.normalize('NFKC');
+  if (!vc) return null;
+  const route = c.req.route ?? '';
+  const named = findVenture(g, n);
+  const onCo = route.match(/^\/venture\/c\/(v\d+)/);
+  const cur = named ?? (onCo ? vc.co(onCo[1]) : undefined);
+  if (cur && !/(ランキング|一覧|おすすめ|候補|ポートフォリオ)/.test(n)) return ventureOne(c, cur);
+  if (/(上場|ipo)/i.test(n)) {
+    const xs = ipoCandidates(g).slice(0, 8);
+    return { topic: 'venture', blocks: [
+      tx(xs.length ? `上場が近い（または上場が決まった）ベンチャー企業は${xs.length}社です。` : 'いま上場が近いベンチャー企業は見当たりません。', true),
+      xs.length ? { t: 'table', cols: ['会社', '段階', '推定評価額', '上場'], rows: xs.map((v) => ({ cells: [v.n, VSTAGES[v.st].name, fmtOku(v.mark), v.ipoDay !== undefined ? `${v.ipoDay - g.day}日後に決定` : '候補'], path: `/venture/c/${v.id}`, tone: v.ipoDay !== undefined ? 'pos' as const : 'neu' as const })) } : null,
+      note('上場候補は段階と評価額から選んだもので、上場を約束するものではありません。上場の前に保有すると、上場後は保有株に引き継がれ、ロックアップ（90日）の後に売れます。'),
+    ], actions: [nav('上場予定の一覧を見る', '/venture/ipo')], chips: ['投資候補のランキングは？'] };
+  }
+  if (/(ポートフォリオ|保有|持って|分析|成績)/.test(n)) {
+    const r = portfolioReview(g);
+    if (!r.n && !r.realizedCost) return { topic: 'venture', blocks: [tx('まだベンチャー企業に投資していません。', true), li('始め方', ['ベンチャー投資の市場で「募集中」の会社を探します', '気になる会社は調査（費用あり）で技術力や経営者の能力の推定値を確かめます', '1社に大きく賭けず、少額を多くの会社に分けます'])], actions: [nav('ベンチャー投資の市場を見る', '/venture')], chips: ['投資候補のランキングは？'] };
+    return { topic: 'venture', blocks: [
+      tx(`未上場株は${r.n}社、投資額 ${man(r.cost)} に対して推定 ${man(r.value)}（${r.tvpi.toFixed(2)}倍）です。純資産に占める割合は${Math.round(r.share * 100)}%です。`, true),
+      r.realizedCost ? tx(`これまでに回収した額は ${man(r.realized)}（投資額 ${man(r.realizedCost)}・${(r.realized / Math.max(1, r.realizedCost)).toFixed(2)}倍）です。`) : null,
+      r.byStage.length ? { t: 'pie', h: '段階ごとの推定評価額', slices: r.byStage.map((x) => ({ label: VSTAGES[x.st].name, value: Math.round(x.value) })) } : null,
+      li('注意', r.warn), li('改善のヒント', r.tips),
+      note('未上場株の評価額は直近の調達価格からの推定で、売れる価格ではありません。' + NO_GUARANTEE),
+    ], actions: [nav('ポートフォリオを見る', '/venture/pf')], chips: ['倒産しそうな投資先はある？', '追加出資したほうがいい会社は？'] };
+  }
+  if (/(倒産|破綻|危ない|危険|リスク|警告)/.test(n)) {
+    const xs = riskAlerts(g);
+    return { topic: 'venture', blocks: [
+      tx(xs.length ? `注意が必要な投資先が${xs.length}社あります。` : '公開されている情報では、いますぐ危ない投資先は見当たりません。', true),
+      xs.length ? { t: 'table', cols: ['会社', '理由'], rows: xs.map((x) => ({ cells: [x.v.n, x.why], path: `/venture/c/${x.v.id}`, tone: 'neg' as const })) } : null,
+      li('ベンチャー投資の主なリスク', ['資金が尽きて破綻し、全額を失う', '新しい資金調達で持株比率が下がる（希薄化）', '上場・買収まで売れない（シリーズA以降はセカンダリー市場で割り引いて売れる）', '会計不正など、調べないと分からない問題']),
+      note('資金が尽きるまでの月数は公開情報からの推定です（調査すると精度が上がります）。'),
+    ], actions: [nav('ポートフォリオを見る', '/venture/pf')], chips: ['ベンチャー投資のポートフォリオを分析して'] };
+  }
+  if (/(追加|フォローオン|持株比率を(保|維持))/.test(n)) {
+    const xs = followOns(g);
+    return { topic: 'venture', blocks: [
+      tx(xs.length ? `保有中の会社のうち${xs.length}社が資金調達中です。` : 'いま追加出資できる保有中の会社はありません。', true),
+      xs.length ? { t: 'table', cols: ['会社', '注目度', '持分を保つ額'], rows: xs.map((x) => ({ cells: [x.v.n, `${x.s.score}点`, man(x.prorata)], path: `/venture/c/${x.v.id}`, tone: x.s.score >= 60 ? 'pos' as const : x.s.score < 40 ? 'neg' as const : 'neu' as const })) } : null,
+      li('考え方', ['順調な会社（評価額の上昇・売上の伸び）への追加出資は、持分を保つ方法です', '評価額を下げての調達や、悪い出来事が続く会社への追加は慎重に', '追加しなければ持株比率は下がりますが、株数と株式の価値は変わりません']),
+      note(NO_GUARANTEE),
+    ], chips: ['倒産しそうな投資先はある？'] };
+  }
+  // 投資候補のランキング（既定）
+  const xs = rankDeals(g, 8);
+  const cl = vc.climate();
+  return { topic: 'venture', blocks: [
+    tx(`いま資金調達中のベンチャー企業は${vc.openRounds().length}社です。公開情報と調査の結果から注目度の高い順に並べました。資金調達の環境は${cl.fund >= 1.1 ? '良好' : cl.fund <= 0.8 ? '厳しい' : 'ふつう'}です。`, true),
+    { t: 'table', cols: ['会社', '段階', '投資前評価額', '注目度', 'リスク'], rows: xs.map(({ v, s }) => ({ cells: [v.n, VSTAGES[v.r!.st].name, fmtOku(v.r!.pre), `${s.score}点`, `${s.risk}/5`], path: `/venture/c/${v.id}`, tone: s.score >= 65 ? 'pos' as const : 'neu' as const })) },
+    li('見るポイント', ['評価額が続けて上がっているか（調達の記録）', '売上が伸びているか（シリーズA以降）', '業界の勢いと国の環境', '調査で分かる技術力・経営者の能力・隠れたリスク']),
+    note('注目度は公開されている情報からの目安で、成功を約束するものではありません。早い段階ほど失敗が多く、成功したときの倍率は大きくなります。' + NO_GUARANTEE),
+  ], actions: [nav('ベンチャー投資の市場を見る', '/venture'), xs[0] ? nav(`${xs[0].v.n}を見る`, `/venture/c/${xs[0].v.id}`) : null], chips: ['ベンチャー投資のポートフォリオを分析して', '上場が近いベンチャーは？', '倒産しそうな投資先はある？'] };
+}
+
 function route(c: Ctx): Out {
   const { p, mem, g } = c, f = p.f, n = p.n;
   if (!n) return { topic: 'help', blocks: [tx('質問を入力してください。', true)], chips: CAN };
@@ -803,6 +889,7 @@ function route(c: Ctx): Out {
   // 用語の説明（「◯◯とは？」）は、対象の名前がなければ知識ベースから
   const kb = searchKb(p.raw, 3);
   if (f.explain && !p.refs.length && kb[0] && kb[0].score >= 2 && !f.deictic) return kbOut(c, kb[0].e, kb.slice(1).filter((h) => h.score >= 2).map((h) => h.e));
+  if (/(ベンチャー|スタートアップ|未上場|ユニコーン|シリーズ[a-cａ-ｃ]|プレシード|シード(期|段階|投資|ラウンド)|ベンチャーキャピタル|vcファンド|エンジェル投資|資金調達ラウンド)/i.test(p.raw) || (c.req.route ?? '').startsWith('/venture')) { const o = ventureTalk(c); if (o) return o; }
   if (f.dCasino || (scr.kind === 'casino' && (f.should || f.todo || short) && !f.dStock && !f.dFirm && !f.dWorld)) return casinoTalk(c);
   // 将来の株価・相場そのものを聞かれたとき：当てられないことをはっきり伝える
   if (/(明日|あした|来週|来月|来年|今後|これから|将来|\d+(日|週間|か月|ヶ月|年)後).{0,12}(株価|相場|値段|値動き|上が|下が|暴落|急騰)/.test(n) && !/(資産|貯ま|備え|強い|可能性)/.test(n) && !f.why) return noPredict(c, textStocks[0] ?? (f.deictic || f.anaphor || onStock ? pickRef(p, mem, ['stock', 'lstock']) : undefined));

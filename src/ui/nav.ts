@@ -8,7 +8,7 @@ import {
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
   Coins, Gem, Repeat, GitCompare, MessagesSquare, Globe, Map as MapIcon, ArrowLeftRight, ScrollText, FileBarChart, Rocket, HelpCircle, Bell,
   Search, Receipt, Laptop, BookOpen, Award, Network, Ship, LayoutGrid, SlidersHorizontal, Shapes, BarChart3, Route, Star, Sparkles,
-  Gauge, Banknote, Building2, Wallet, CreditCard, Scale, Calculator, Clock, Target, School, Send, Home as HomeIcon,
+  Gauge, Banknote, Building2, Wallet, CreditCard, Scale, Calculator, Clock, Target, School, Send, Home as HomeIcon, Sprout,
 } from 'lucide-preact';
 import { AiMark } from './components/AiMark';
 
@@ -54,6 +54,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/funds/plans', label: '積立投資', icon: Repeat, desc: '毎月の自動積立', tier: 1, keys: '積み立て つみたて 自動 定額 ドルコスト' },
     { path: '/dividend', label: '配当金管理', icon: Coins, desc: '受取予定・実績・目標', keys: '配当 分配金 インカム 不労所得' },
     { path: '/bonds', label: '国債・金', icon: Scale, desc: '利回りと安全資産', keys: '債券 国債 ゴールド 金 安全資産' },
+    { path: '/venture', label: 'ベンチャー投資', icon: Sprout, desc: '未上場企業への出資・IPO・VCファンド', tier: 2, keys: 'ベンチャー スタートアップ 未上場 非上場 VC ベンチャーキャピタル エンジェル シード ユニコーン 出資' },
     { path: '/estate', label: '不動産投資', icon: Building, desc: '物件の売買・ローン・家賃', keys: '不動産 物件 家賃 マンション 土地 住宅ローン' },
     { path: '/history', label: '取引履歴・投資成績', icon: History, desc: '入出金・売買・損益', keys: '履歴 入出金 明細 成績 記録 収支' },
     { path: '/funds/compare', label: 'ファンド比較', icon: GitCompare, sub: true, tier: 3, desc: 'コスト・リターンを並べて比べる', keys: '比較 信託報酬' },
@@ -131,6 +132,12 @@ export const DEEP_LINKS: (NavItem & { parent: string })[] = [
   { path: '/bank/score', label: '信用スコア', parent: '銀行', icon: Gauge, desc: 'スコアと上げ方', keys: 'クレジットスコア 信用 審査' },
   { path: '/bank/banks', label: '銀行比較', parent: '銀行', icon: Landmark, desc: '金利・健全性を比べる', keys: '比較 金利' },
   { path: '/bank/history', label: '銀行の取引履歴', parent: '銀行', icon: History, keys: '入出金' },
+  { path: '/venture/deals', label: '資金調達中の案件', parent: 'ベンチャー投資', icon: Sprout, desc: '出資を募集している未上場企業', keys: 'ベンチャー 案件 シード シリーズA 出資' },
+  { path: '/venture/rank', label: '注目企業ランキング', parent: 'ベンチャー投資', icon: Trophy, keys: 'ベンチャー ユニコーン 評価額' },
+  { path: '/venture/pf', label: 'ベンチャー投資のポートフォリオ', parent: 'ベンチャー投資', icon: Briefcase, keys: '未上場株 持分 希薄化' },
+  { path: '/venture/ipo', label: 'IPO予定のベンチャー企業', parent: 'ベンチャー投資', icon: Rocket, keys: '上場予定 IPO ロックアップ' },
+  { path: '/venture/history', label: 'ベンチャー投資の成功・失敗', parent: 'ベンチャー投資', icon: History, keys: '買収 倒産 実績' },
+  { path: '/venture/vc', label: 'VCファンドの運営', parent: 'ベンチャー投資', icon: Building2, keys: 'ファンド LP 管理報酬 成功報酬 キャリー ベンチャーキャピタル' },
   { path: '/estate/search', label: '物件検索', parent: '不動産', icon: Search, keys: '物件 探す' },
   { path: '/estate/owned', label: '保有物件', parent: '不動産', icon: HomeIcon, keys: '所有' },
   { path: '/estate/loans', label: '不動産ローン', parent: '不動産', icon: CreditCard, keys: '住宅ローン 返済' },
@@ -169,7 +176,7 @@ export function sectionOf(cur: string): SectionId {
   if (cur === '/hub/world') return 'world';
   if (cur === '/bank/corp') return 'biz';
   if (cur === '/bank/cb') return 'world';
-  if (under(cur, ['/market', '/stock', '/stocks', '/lstock', '/portfolio', '/funds', '/fund', '/etf', '/dividend', '/estate', '/bonds', '/sectors', '/history', '/bank'])) return 'invest';
+  if (under(cur, ['/market', '/stock', '/stocks', '/lstock', '/portfolio', '/funds', '/fund', '/etf', '/dividend', '/estate', '/bonds', '/sectors', '/history', '/bank', '/venture'])) return 'invest';
   if (under(cur, ['/firm', '/conv', '/solo', '/career', '/learn'])) return 'biz';
   if (under(cur, ['/world', '/news', '/calendar'])) return 'world';
   return 'more';
@@ -221,6 +228,7 @@ export function parentOf(cur: string): { path: string; label: string } | null {
   if (p[0] === 'casino' && p[1]) return { path: '/casino', label: 'カジノ' };
   if (p[0] === 'estate' && p[1] === 'p') return { path: '/estate', label: '不動産投資' };
   if (p[0] === 'bank' && p[1] === 'b') return { path: '/bank/banks', label: '銀行比較' };
+  if (p[0] === 'venture' && p[1] === 'c') return { path: '/venture/deals', label: '資金調達中の案件' };
   return null;
 }
 

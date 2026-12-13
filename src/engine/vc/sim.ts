@@ -25,7 +25,7 @@ const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 const man = (v: number) => `${Math.round(v / 1e4).toLocaleString('ja-JP')}万円`;
 
 /** 未上場のまま残す会社の数の上限（古い出口の記録から消す） */
-const KEEP_EXITED = 240;
+const KEEP_EXITED = 40;
 /** ロックアップ（上場後に売れない期間） */
 export const LOCKUP_DAYS = 90;
 /** VCファンドを作れる条件 */
@@ -90,9 +90,12 @@ export class VentureSim implements Extension {
     const rate = (e.rate + (us?.rate ?? e.rate)) / 2;
     const cyc = CYCLES[e.state];
     const sent = clamp(e.sentiment, -1, 1);
-    const fund = clamp(1 + sent * 0.25 + dd * 1.2 - (rate - 2.5) * 0.06 - (w?.tension ?? 0.25) * 0.2 + (cyc?.name?.includes('好況') ? 0.08 : 0), 0.35, 1.5);
-    const val = clamp(Math.exp(sent * 0.3 + dd * 0.9 - (rate - 2.5) * 0.05), 0.45, 1.7);
-    const ipo = clamp(0.5 + sent * 0.35 + dd * 2.2 - (rate - 2.5) * 0.04, 0.03, 1);
+    // 株価の下落は「高値からの下げ」を上限つきで使う（長い下げ相場で何年も資金が止まらないように）
+    const ddc = Math.max(dd, -0.35);
+    const rt = clamp(rate - 2.5, -2.5, 4);
+    const fund = clamp(1 + sent * 0.25 + ddc * 0.7 - rt * 0.05 - ((w?.tension ?? 0.25) - 0.25) * 0.3 + (cyc?.name?.includes('好況') ? 0.06 : 0), 0.6, 1.4);
+    const val = clamp(Math.exp(sent * 0.3 + ddc * 0.6 - rt * 0.04), 0.6, 1.6);
+    const ipo = clamp(0.55 + sent * 0.35 + ddc * 1.2 - rt * 0.04, 0.05, 1);
     const heat: Partial<Record<VSec, number>> = {};
     for (const d of SECS) {
       const ind = w?.inds.find((x) => x.id === d.ind);
@@ -249,7 +252,8 @@ export class VentureSim implements Extension {
     const base = r.amt * st.alloc * clamp(1.25 - r.hot * 0.95, 0.25, 1.25) * (0.55 + rep / 100 * 0.9 + staff * 0.08) * (own === 'fund' ? 2 : 1);
     const max = Math.floor(Math.max(prorata, Math.min(base, r.amt * 0.5)) / 1e4) * 1e4;
     const used = own === 'me' ? r.mine : r.fund;
-    const min = Math.min(st.minTicket, Math.max(1e4, prorata));
+    // 最低投資額：既存の株主は持分を保つ額（プロラタ）が最低額より小さければその額から
+    const min = prorata > 0 ? Math.min(st.minTicket, Math.max(1e4, prorata)) : st.minTicket;
     return { min, max, prorata, left: Math.max(0, max - used) };
   }
   /** 申込額に対して受け取れる株数・持株比率の見込み */
@@ -639,7 +643,7 @@ export class VentureSim implements Extension {
     v.a.raise = Math.min(92, v.a.raise + 3);
     v.L += 0.04;
     this.st.rep = clamp(this.st.rep + 0.4, 0, 100);
-    v.ev.unshift({ d: this.day, k: 'support', t: `${f.name}が経営を支援（採用・営業・資金調達の助言）`, tone: 'pos' });
+    v.ev.unshift({ d: this.day, k: 'support', t: `${f.name}が経営を支援（採用・営業・資金調達の助言）`, tone: 'pos' }); if (v.ev.length > 6) v.ev.length = 6;
     this.h.changed();
     return { ok: true };
   }

@@ -105,8 +105,22 @@ export function newVenture(id: string, sec: VSec, c: BirthCtx, day: number, rnd:
   const V = trueVal(v) * clim.val;
   v.post = v.mark = Math.round(V);
   v.pps = V / v.shares;
-  v.vh.push([day, v.mark]);
+  pushVh(v, day);
   return v;
+}
+
+/** 評価額の記録（画面のグラフ用）。百万円単位に丸め、36件を超えたら古い半分を間引く（期間全体を残しつつセーブを小さく） */
+export function pushVh(v: Venture, day: number, max = 36) {
+  const h = v.vh;
+  const val = Math.round(v.mark / 1e6) * 1e6;
+  if (h.length && h[h.length - 1][0] === day) h[h.length - 1][1] = val; else h.push([day, val]);
+  if (h.length > max) { const half = Math.floor(h.length / 2); v.vh = h.filter((_, i) => i >= half || i % 2 === 0); }
+}
+/** 出口を迎えた会社の記録を小さくする（画面に出す分だけ残す） */
+export function slimEnded(v: Venture) {
+  v.rh = [];
+  if (v.ev.length > 6) v.ev.length = 6;
+  while (v.vh.length > 24) { const half = Math.floor(v.vh.length / 2); v.vh = v.vh.filter((_, i) => i >= half || i % 2 === 0); }
 }
 
 // ---------------------------------------------------------------- 表示用の値
@@ -133,7 +147,7 @@ export function monthStep(v: Venture, env: CoreEnv): CoreOut {
   const out: CoreOut = { ev: [] };
   if (v.status !== 'active') return out;
   const rnd = env.rnd, day = env.day, d = SEC[v.sec], cl = env.clim(v);
-  const ev = (k: string, t: string, tone: VEvent['tone']) => { const e = { d: day, k, t, tone }; v.ev.unshift(e); if (v.ev.length > 14) v.ev.length = 14; out.ev.push(e); };
+  const ev = (k: string, t: string, tone: VEvent['tone']) => { const e = { d: day, k, t, tone }; v.ev.unshift(e); if (v.ev.length > 6) v.ev.length = 6; out.ev.push(e); };
   const age = (day - v.born) / MONTH;
   const z = quality(v.a);
 
@@ -167,12 +181,12 @@ export function monthStep(v: Venture, env: CoreEnv): CoreOut {
   v.cash -= v.burn;
   v.rev = revenueOf(v);
   v.emp = employees(v);
-  v.rh.push(v.rev); if (v.rh.length > 24) v.rh.shift();
+  v.rh.push(v.rev); if (v.rh.length > 13) v.rh.shift();
 
   // 上場の予定日
   if (v.ipoDay !== undefined) {
     if (day >= v.ipoDay) { doIpo(v, env, cl); out.exit = true; ev('ipo', '株式市場に上場', 'pos'); }
-    v.mark = markOf(v); v.vh.push([day, v.mark]); if (v.vh.length > 90) v.vh.shift();
+    v.mark = markOf(v); pushVh(v, day);
     return out;
   }
 
@@ -243,7 +257,7 @@ export function monthStep(v: Venture, env: CoreEnv): CoreOut {
   }
 
   v.mark = markOf(v);
-  v.vh.push([day, v.mark]); if (v.vh.length > 90) v.vh.shift();
+  pushVh(v, day);
   return out;
 }
 
@@ -358,7 +372,8 @@ export function exitTo(v: Venture, k: 'ipo' | 'acq' | 'dead' | 'liq', val: numbe
   const pps = w.common;
   v.exit = { d: day, k, val: Math.round(val), pps, by, pp: w.pp };
   v.mark = k === 'dead' ? 0 : Math.round(val);
-  v.vh.push([day, v.mark]);
+  pushVh(v, day);
+  slimEnded(v);
 }
 
 /** 1株あたりの今の推定価値 */

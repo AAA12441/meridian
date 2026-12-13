@@ -27,6 +27,8 @@ import { BASE_RET, OPT_ADD, PES_SUB } from './project';
 import { TIER_MAP } from './defs';
 import { isOpen } from './trade';
 import { searchKb, screenHelp } from './kb';
+import { followOns, ipoCandidates, portfolioReview, rankDeals, riskAlerts, scoreVenture, valuationCheck } from '../vc/advice';
+import { SEC as VSEC, STAGES as VSTAGES } from '../vc/data';
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -468,6 +470,7 @@ export const TOOL_DEFS: ToolDef[] = [
   T('getRealEstate', '保有不動産・家賃・ローン'),
   T('getCasinoStats', 'カジノ・宝くじ・競馬の利用状況と収支（予想や必勝法は返さない）'),
   T('getAdviceRecord', 'アドバイザーの過去の提案の実績（成功率・実現損益・含み損益）'),
+  T('getVentureMarket', 'ベンチャー投資：資金調達中の会社の注目度ランキング・上場候補・資金調達の環境・自分の未上場株の分析と倒産リスクの警告（公開情報と調査の推定値だけ）', { query: { type: 'string', description: '会社名（省略で市場の概要）' } }),
   T('proposeAction', 'プレイヤーに操作を提案する（ボタンを出すだけ。実行はプレイヤーが確認画面で確定したときだけ）', {
     kind: { type: 'string', description: '操作の種類', enum: ['buy', 'sell', 'open'] }, query: { type: 'string', description: 'buy/sell：企業id・ティッカー・社名。open：開く画面のパス（例 /portfolio）' },
     qty: { type: 'number', description: 'buy/sell の株数' }, reason: { type: 'string', description: '提案する理由（短く）' },
@@ -499,6 +502,7 @@ export function callTool(g: Game, name: string, args: Record<string, unknown> = 
     case 'getRealEstate': return getRealEstate(g);
     case 'getCasinoStats': return getCasinoStats(g);
     case 'getAdviceRecord': return getAdviceRecord(g);
+    case 'getVentureMarket': return getVentureMarket(g, args.query ? s('query') : undefined);
     case 'proposeAction': {
       if (s('kind') === 'open') return { ok: true, note: 'ボタンを表示しました' };
       const st = resolveStock(g, s('query'));
@@ -507,4 +511,37 @@ export function callTool(g: Game, name: string, args: Record<string, unknown> = 
     }
     default: return { error: `道具「${name}」はありません` };
   }
+}
+
+// ---------------------------------------------------------------- v29：ベンチャー投資（公開情報と、プレイヤーが調査で得た推定値だけ）
+export function getVentureMarket(g: Game, query?: string) {
+  const vc = g.vc;
+  if (!vc) return { error: 'ベンチャー投資のデータがありません' };
+  const one = (v: import('../vc/types').Venture) => {
+    const sc = scoreVenture(g, v), val = valuationCheck(g, v), p = vc.posOf(v.id, 'me');
+    return {
+      id: v.id, name: v.n, country: vc.countryName(v.iso), sector: VSEC[v.sec].name, stage: VSTAGES[v.st].name, status: v.status, business: v.desc, founded: v.born,
+      estValue: R(v.mark), lastRound: v.rounds.length ? (({ st, kind, pre, amt }) => ({ stage: VSTAGES[st].name, kind, preMoney: R(pre), amount: R(amt) }))(v.rounds[v.rounds.length - 1]) : null,
+      openRound: v.r ? { stage: VSTAGES[v.r.st].name, preMoney: R(v.r.pre), amount: R(v.r.amt), closesInDays: v.r.close - g.day } : null,
+      revenue: R(v.rev), revGrowth1y: vc.revGrowth(v), runwayMonthsEst: vc.runwayEst(v), fame: v.a.fame, researched: vc.research(v.id)?.est ?? null, researchFlags: vc.research(v.id)?.flags ?? [],
+      score: sc.score, risk: sc.risk, good: sc.good, bad: sc.bad, valuation: val, recentEvents: v.ev.slice(0, 5).map((e) => e.t),
+      mine: p ? { shares: p.sh, ownership: r4(vc.pct(p)), cost: R(p.cost), estValue: R(vc.posValue(p)) } : null,
+    };
+  };
+  if (query) {
+    const q = norm(query);
+    const v = vc.st.cos.find((x) => norm(x.n) === q || x.id === query) ?? vc.st.cos.find((x) => norm(x.n).includes(q));
+    return v ? one(v) : { error: 'そのベンチャー企業は見つかりません' };
+  }
+  const cl = vc.climate();
+  const pf = portfolioReview(g);
+  return {
+    climate: { fundingEase: r2(cl.fund), valuationLevel: r2(cl.val), ipoWindow: r2(cl.ipo), sectorHeat: Object.fromEntries(Object.entries(cl.heat).map(([k, x]) => [VSEC[k as keyof typeof VSEC].name, r2(x)])) },
+    topDeals: rankDeals(g, 8).map(({ v, s: sc }) => ({ id: v.id, name: v.n, stage: VSTAGES[v.r!.st].name, preMoney: R(v.r!.pre), score: sc.score, risk: sc.risk })),
+    ipoCandidates: ipoCandidates(g).slice(0, 6).map((v) => ({ id: v.id, name: v.n, stage: VSTAGES[v.st].name, estValue: R(v.mark), ipoInDays: v.ipoDay !== undefined ? v.ipoDay - g.day : null })),
+    portfolio: { companies: pf.n, cost: R(pf.cost), estValue: R(pf.value), multiple: r2(pf.tvpi), shareOfNetWorth: r4(pf.share), warnings: pf.warn, tips: pf.tips },
+    alerts: riskAlerts(g).map((x) => ({ id: x.v.id, name: x.v.n, why: x.why })),
+    followOns: followOns(g).map((x) => ({ id: x.v.id, name: x.v.n, score: x.s.score, proRata: R(x.prorata) })),
+    stats: vc.st.stats,
+  };
 }
