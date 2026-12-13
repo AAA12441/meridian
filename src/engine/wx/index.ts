@@ -586,7 +586,7 @@ export class WorldEconomy {
       tension: () => this.w.tension,
       recentLiteEvents: (iso, since) => lite.ev.filter((e) => e.iso === iso && e.d >= since).map((e) => ({ title: e.title, tone: e.tone, imp: e.imp })),
       news: (n) => { if (n.importance >= 2) this.news({ cat: 'govt', title: n.title, body: n.body, importance: n.importance, tone: n.tone, isos: n.isos, countries: n.isos.map((i) => detailOf(i)).filter((x): x is CountryId => !!x), inds: n.inds, sectors: n.sectors }); },
-      notice: (text, tone, iso) => this.h.notify(text, tone, `/politics/c/${iso}`),
+      notice: (text, tone, iso, path) => this.h.notify(text, tone, path ?? `/politics/c/${iso}`),
       homeShock: (stk, sec) => {
         for (const co of this.h.companies()) if ((!co.cty || co.cty === HOME) && co.status !== 'delisted') co.pendingShock += stk * co.beta + (sec[co.sector] ?? 0);
       },

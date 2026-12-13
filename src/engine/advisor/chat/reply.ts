@@ -30,6 +30,7 @@ import { SEC as VSEC, STAGES as VSTAGES } from '../../vc/data';
 import { fmtOku } from '../../vc/core';
 import type { Venture } from '../../vc/types';
 import { changeImpact, countryInText, exposure, govAgenda, govRisk, pendingLaws, polOf, sectorName } from '../../politics/advice';
+import { leaderBrief, recentLeaderChanges } from '../../politics/people/advice';
 import { EL_KIND, ctyName, govText, leadersOf, nextElection, upcoming, uncLabel } from '../../politics/view';
 import type { ChatAction, ChatBlock, ChatMem, ChatReply, ChatReq, Ref } from './types';
 
@@ -876,6 +877,63 @@ function ventureTalk(c: Ctx): Out | null {
 }
 
 const POL_NOTE = '政治の動きはゲーム内のシミュレーション（架空の未来）です。特定の政党や考え方を良い・悪いと評価するものではなく、政策の変化がどの業種の追い風・向かい風になりやすいかの目安です。';
+const PEOPLE_NOTE = '人物の能力・方針はゲーム内の架空の人物だけの設定です。実在の人物は基準日（2026年12月）時点の公表資料だけで扱い、評価はしません。経済の動きを指導者個人だけの成果・責任とはみなしません。';
+/** 政治家・指導者（v30.1）：指導者の方針・前任との違い・後継の候補・派閥・保有資産への影響 */
+function peopleTalk(c: Ctx, st: NonNullable<ReturnType<typeof polOf>>, iso: string | null): Out | null {
+  if (!st.pp) return null;
+  const g = c.g, n = c.p.raw.normalize('NFKC');
+  const onPerson = /^\/politics\/p\//.test(c.req.route ?? '');
+  if (!onPerson && !/(指導者|後継|派閥|候補|政治家|党首|首相|大統領|総書記|国家主席|書記長|首脳|リーダー|人事)/.test(n)) return null;
+  if (/(政権交代|選挙|法案|審議|連立|解散|不信任)/.test(n) && !/(後継|派閥|候補|政治家|指導者)/.test(n)) return null;
+  const people = (i: string) => nav(`${ctyName(i)}の政治家を見る`, `/politics/c/${i}/people`);
+  // 保有資産・自社に関係する国の指導者の交代
+  if (/(保有|持って|ポートフォリオ|自社|会社|事業)/.test(n)) {
+    const xs = exposure(g);
+    const ch = recentLeaderChanges(st, xs.map((x) => x.iso), 480).slice(0, 8);
+    return { topic: 'politics', blocks: [
+      tx(xs.length ? (ch.length ? `保有銘柄・自社に関係する国で、この2年に指導者が${ch.length}回交代しました。` : '保有銘柄・自社に関係する国では、この2年に指導者の交代はありません。') : '株も海外の事業もまだないため、指導者の交代の影響を受ける資産はありません。', true),
+      ch.length ? { t: 'table', cols: ['国', '役職', '新しい人物', '理由'], rows: ch.map((x) => ({ cells: [ctyName(x.iso), x.title, `${x.name}${x.prev ? `（前任 ${x.prev}）` : ''}`, x.why], path: `/politics/p/${x.id}` })) } : null,
+      li('見方', ['指導者が替わっても、政策は党・派閥・議会・財政の制約の中で少しずつ変わります', '市場は予想（本命の候補）との違いに反応します。本命どおりなら反応は小さめです', '影響は法案の成立・施行を通じて関係する業種の業績に表れます']),
+      note(PEOPLE_NOTE),
+    ], actions: [nav('世界の政治を見る', '/politics')], chips: ['次の選挙は？'] };
+  }
+  const i = iso ?? 'JP';
+  const b = leaderBrief(st, i);
+  if (!b) return null;
+  // 後継の候補
+  if (/(後継|次の|候補|ポスト)/.test(n)) {
+    return { topic: 'politics', blocks: [
+      tx(b.next.length ? `${ctyName(i)}の将来の指導者の候補（ゲーム内の架空の人物）で、評価が高い順です。` : `${ctyName(i)}ではいま目立った候補はいません。必要になったときに党・議会が選びます。`, true),
+      b.next.length ? { t: 'table', cols: ['候補', '政党', '年齢'], rows: b.next.map((x) => ({ cells: [x.name, x.party, x.age !== null ? `${x.age}歳` : '不明'], path: `/politics/p/${x.id}` })) } : null,
+      li('決まり方', ['競争的な選挙の国：党首選挙・総選挙の結果、党内の支持、経験で決まります', '一党支配の国：党大会・指導部の人事で決まり、若手の登用で世代交代が進みます', '評価は党内の支持・国民の支持・経験・派閥の力からのゲーム内の目安です']),
+      note(PEOPLE_NOTE),
+    ], actions: [people(i)], chips: [`${ctyName(i)}の派閥は？`] };
+  }
+  // 派閥
+  if (/派閥/.test(n)) {
+    return { topic: 'politics', blocks: [
+      tx(b.facs.length ? `${ctyName(i)}の政権の中心の政党の派閥（ゲーム内で設定した架空の政策グループ）の勢力です。` : `${ctyName(i)}の政権の中心の政党には、ゲーム内で派閥を設定していません。`, true),
+      b.facs.length ? { t: 'table', cols: ['派閥', '勢力', '1年の変化'], rows: b.facs.map((f) => ({ cells: [f.name, `${f.w}%`, `${f.dw > 0 ? '+' : ''}${f.dw}`], tone: f.dw > 0 ? 'pos' as const : f.dw < 0 ? 'neg' as const : 'neu' as const })) } : null,
+      li('派閥と政策', ['指導者の派閥と勢力の強い派閥の方針が、政府の政策に少しずつ加わります', '対立が強まると分裂・新党の結成につながることがあります']),
+      note(PEOPLE_NOTE),
+    ], actions: [people(i)], chips: [`${ctyName(i)}の後継の候補は？`] };
+  }
+  // 指導者のまとめ（既定）
+  return { topic: 'politics', blocks: [
+    tx(`${ctyName(i)}の${b.title}は${b.name}${b.kind === 'r' ? '（実在の人物・基準日時点）' : b.kind === 'g' ? '（ゲーム内の架空の人物）' : ''}で、在任${b.years}年です。${b.prev ? `前任は${b.prev.name}（${b.prev.why}）。` : ''}`, true),
+    { t: 'table', cols: ['項目', '内容'], rows: [
+      { cells: ['所属', `${b.party ?? '無所属・不明'}${b.faction ? `・${b.faction}` : ''}`] },
+      { cells: ['年齢', b.age !== null ? `${b.age}歳` : '不明'] },
+      { cells: ['政策の傾き（党の基本方針との差）', b.dims.length ? b.dims.join('・') : '党の方針とほぼ同じ'] },
+      ...(b.line ? [{ cells: ['前任との違い', b.line.replace(/^新しい指導者（[^）]*）のもとで/, '')] }] : []),
+    ] },
+    b.sectors.length ? { t: 'table', cols: ['業種', '向き', '理由'], rows: b.sectors.slice(0, 6).map((x) => ({ cells: [sectorName(x.s), x.dir > 0 ? '追い風になりやすい' : '向かい風になりやすい', x.why], tone: x.dir > 0 ? 'pos' as const : 'neg' as const })) } : null,
+    b.next.length ? li('将来の候補', b.next.map((x) => `${x.name}（${x.party}${x.age !== null ? `・${x.age}歳` : ''}）`)) : null,
+    li('チャンスとリスク', ['政策の傾きが追い風の業種は、法案が成立すると業績の伸びが期待できます', '向かい風の業種は規制・税の変更に注意。成立前に結果が出るとは限りません', '指導者の交代が予想外だと、その国の株価・為替が一時的に大きく動くことがあります']),
+    note(PEOPLE_NOTE),
+  ], actions: [nav(`${b.name}のプロフィール`, `/politics/p/${b.id}`), people(i)], chips: [`${ctyName(i)}の後継の候補は？`, '保有銘柄に指導者の交代の影響は？'] };
+}
+
 function politicsTalk(c: Ctx): Out | null {
   const g = c.g, st = polOf(g);
   if (!st) return null;
@@ -884,6 +942,9 @@ function politicsTalk(c: Ctx): Out | null {
   const iso = countryInText(n) ?? (onC ? onC[1] : null);
   const pc = iso ? st.c[iso] : undefined;
   const go = (i: string) => nav(`${ctyName(i)}の政治を見る`, `/politics/c/${i}`);
+  const pid = (c.req.route ?? '').match(/^\/politics\/p\/(\d+)/)?.[1];
+  const o = peopleTalk(c, st, iso ?? (pid ? st.pp?.p[Number(pid)]?.c ?? null : null));
+  if (o) return o;
   // 保有銘柄・自分の会社への影響
   if (/(保有|持って|ポートフォリオ|自分の会社|自社|私の会社|会社に).{0,20}(影響|関係|リスク)|(影響|リスク).{0,12}(保有|ポートフォリオ|自社)/.test(n)) {
     const xs = exposure(g).slice(0, 6);
@@ -931,7 +992,7 @@ function politicsTalk(c: Ctx): Out | null {
   }
   // 特定の国の政治・次の選挙
   if (pc) {
-    const ld = leadersOf(pc), nx = nextElection(pc), r = govRisk(st, pc.iso);
+    const ld = leadersOf(pc, st), nx = nextElection(pc), r = govRisk(st, pc.iso);
     return { topic: 'politics', blocks: [
       tx(`${ctyName(pc.iso)}の政権は「${govText(pc, st.p)}」です。${pc.comp >= 1 ? `政権支持率はゲーム内の推定で${pc.appr.toFixed(0)}%、政治の不確実性は「${uncLabel(pc.unc)}」です。` : '競争的な選挙は行われていません。'}`, true),
       { t: 'table', cols: ['項目', '内容'], rows: [
@@ -968,7 +1029,7 @@ function route(c: Ctx): Out {
   // 用語の説明（「◯◯とは？」）は、対象の名前がなければ知識ベースから
   const kb = searchKb(p.raw, 3);
   if (f.explain && !p.refs.length && kb[0] && kb[0].score >= 2 && !f.deictic) return kbOut(c, kb[0].e, kb.slice(1).filter((h) => h.score >= 2).map((h) => h.e));
-  if (/(選挙|政権|政党|連立|与党|野党|法案|政治|議会|国会|内閣|首相|大統領|総選挙|不信任|政局)/.test(p.raw) && !/(とは|って何|の意味|政策金利|金融政策|中央銀行)/.test(p.raw) || (c.req.route ?? '').startsWith('/politics')) { const o = politicsTalk(c); if (o) return o; }
+  if (/(選挙|政権|政党|連立|与党|野党|法案|政治|議会|国会|内閣|首相|大統領|総選挙|不信任|政局|指導者|後継者|派閥|党首|総書記|国家主席|政治家)/.test(p.raw) && !/(とは|って何|の意味|政策金利|金融政策|中央銀行)/.test(p.raw) || (c.req.route ?? '').startsWith('/politics')) { const o = politicsTalk(c); if (o) return o; }
   if (/(ベンチャー|スタートアップ|未上場|ユニコーン|シリーズ[a-cａ-ｃ]|プレシード|シード(期|段階|投資|ラウンド)|ベンチャーキャピタル|vcファンド|エンジェル投資|資金調達ラウンド)/i.test(p.raw) || (c.req.route ?? '').startsWith('/venture')) { const o = ventureTalk(c); if (o) return o; }
   if (f.dCasino || (scr.kind === 'casino' && (f.should || f.todo || short) && !f.dStock && !f.dFirm && !f.dWorld)) return casinoTalk(c);
   // 将来の株価・相場そのものを聞かれたとき：当てられないことをはっきり伝える

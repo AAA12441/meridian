@@ -83,6 +83,8 @@ export interface ElRec {
   /** 市場の反応（株価・為替の変化 %） */
   mkt?: { stk: number; fx: number; inds: [string, number][] };
   note: string;
+  /** v30.1：各行の候補・党首の人物 id（大統領選挙の候補、議会の選挙の党首。不明は null） */
+  pp?: (number | null)[];
 }
 
 export interface GovRec {
@@ -232,4 +234,6 @@ export interface PolState {
   fx: Record<string, { g: number; inf: number; fx: number; stk: number; m: number }>;
   /** 政治の通知の設定（セーブごと。初期値は主要国だけ・例外の通知はオフ） */
   set?: Partial<import('./sim').PolSettings>;
+  /** v30.1：政治家・指導者・世代交代（なければ ensurePeople が作る） */
+  pp?: import('./people/types').PeopleState;
 }

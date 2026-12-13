@@ -94,7 +94,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/world/commodities', label: '商品市場', icon: Gem, desc: '原油・金・穀物など', keys: '原油 石油 金 穀物 コモディティ 資源' },
     { path: '/world/industries', label: '業界動向', icon: Factory, desc: '産業ごとの景況感', keys: '産業 業界 景況' },
     { path: '/world/rank', label: '世界経済ランキング', icon: Trophy, desc: 'GDP・成長率・人口などの順位', keys: 'ランキング 順位 GDP 人口' },
-    { path: '/politics', label: '政治・選挙', icon: Vote, desc: '各国の政権・議会・選挙・政策', tier: 1, keys: '政治 選挙 政党 議会 国会 政権 内閣 首相 大統領 連立 与党 野党 支持率 法案 政策 解散 総選挙' },
+    { path: '/politics', label: '政治・選挙', icon: Vote, desc: '各国の政権・議会・選挙・政策', tier: 1, keys: '政治 選挙 政党 議会 国会 政権 内閣 首相 大統領 連立 与党 野党 支持率 法案 政策 解散 総選挙 政治家 指導者 後継者 派閥 党首 歴代' },
     { path: '/bank/cb', label: '中央銀行', icon: Landmark, desc: '政策金利と金融政策', keys: '日銀 中銀 政策金利 金融政策 利上げ 利下げ' },
     { path: '/world/trade', label: '国際貿易', icon: Ship, desc: '22品目の輸出国・輸入国・価格', sub: true, tier: 3, keys: '貿易 輸出 輸入 関税' },
     { path: '/world/orgs', label: '経済圏・国際組織', icon: Network, desc: 'G7・EU・ASEAN・OPECなど', sub: true, tier: 3, keys: 'G7 EU ASEAN OPEC 国連 組織' },
@@ -234,6 +234,7 @@ export function parentOf(cur: string): { path: string; label: string } | null {
   if (p[0] === 'bank' && p[1] === 'b') return { path: '/bank/banks', label: '銀行比較' };
   if (p[0] === 'venture' && p[1] === 'c') return { path: '/venture/deals', label: '資金調達中の案件' };
   if (p[0] === 'politics' && p[1] === 'c') return { path: '/politics', label: '政治・選挙' };
+  if (p[0] === 'politics' && p[1] === 'p') return { path: '/politics', label: '政治・選挙' };
   return null;
 }
 
