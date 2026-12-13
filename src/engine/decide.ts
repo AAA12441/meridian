@@ -453,6 +453,7 @@ function crisisCard(g: Game, c: Crisis): Decision | null {
     d.go = { path: '/career', label: 'キャリアの画面を見る' };
     return d;
   }
+  if (c.kind.startsWith('vc')) return vcCardOf(g, c, d);
   if (c.kind === 'indep') {
     if (!g.career.st.job) return null;
     d.choices = [
@@ -684,6 +685,22 @@ function runCrisis(g: Game, c: Crisis, choice: string): Outcome {
       return ok(moved > 0 ? `${yenS(moved)}を${safe ? `${safe.name}の普通預金に移しました` : '引き出しました'}` : '移せる預金がありませんでした');
     }
     case 'bankfail': return ok('確認しました');
+    case 'vcipo': case 'vcexit': case 'vcbig': case 'vcwarn': return ok('確認しました');
+    case 'vcround': {
+      const v = g.vc.co(String(c.data.vid));
+      if (!v?.r) return ok('募集は終わっています');
+      if (choice === 'skip') return ok('今回の追加出資は見送りました');
+      const a = g.vc.allocation(v, 'me');
+      const amt = choice === 'prorata' ? Math.max(a.min, a.prorata) : 0;
+      const r = g.vc.invest(v.id, Math.min(amt, a.left, Math.floor(s.cash / 1e4) * 1e4));
+      return r.ok ? ok(`${v.n}に${yenS(r.amt)}を追加出資しました（締め切りで株数が決まります）`, 'pos') : ng(r.error);
+    }
+    case 'vcbb': {
+      const vid = String(c.data.vid);
+      if (choice === 'accept') { const r = g.vc.acceptBuyback(vid); return r.ok ? ok(`買い戻しに応じ、${yenS(r.got)}を受け取りました`, 'pos') : ng(r.error); }
+      g.vc.declineBuyback(vid);
+      return ok('保有を続けます');
+    }
     case 'bankdef': {
       const loans = g.bank.st.loans.filter((l) => l.defaulted !== undefined);
       if (choice === 'sellStock') { const need = loans.reduce((a, l) => a + l.bal, 0); sellUntil(g, need); }
@@ -773,3 +790,94 @@ export function noticeLayoff(g: Game, company: string): void {
 
 /** 経営段階の名前（UI 用） */
 export const stageName = (i: number) => STAGE_NAME[i] ?? '';
+
+// ---------------------------------------------------------------- v29：ベンチャー投資
+/** ベンチャー投資の出来事を判断カードにする（上場・買収などは画面の中央に出して時間を止める） */
+export function noticeVc(g: Game, kind: 'ipo' | 'exit' | 'round' | 'bb' | 'warn' | 'big', v: import('./vc/types').Venture, data: Record<string, number | string>): void {
+  const vcName = g.vc.stageName(v.st);
+  const base = { cat: 'invest' as DCat, choices: [], advice: '', until: g.day + 10 };
+  if (kind === 'ipo') {
+    const val = Number(data.val), cost = Number(data.cost), m = cost > 0 ? val / cost : 0;
+    push(g, { ...base, kind: 'vcipo', sev: 'major', icon: 'rocket', title: m >= 200 ? `歴史的な成功：${v.n}が上場（投資額の${Math.round(m)}倍）` : `${v.n}が株式市場に上場しました`,
+      why: `${v.n}（${g.vc.countryName(v.iso)}・${vcName}）が上場の審査を通り、公開市場で取引が始まりました`,
+      now: `保有株 ${Number(data.sh).toLocaleString()}株・公募価格での評価 ${yenS(val)}（投資額 ${yenS(cost)}・${m.toFixed(1)}倍）`,
+      impact: `未上場株は上場株として保有株に引き継がれました。${90}日間のロックアップの後に売れます。保有を続けることもできます`,
+      data: { vid: v.id, cid: String(data.cid), m: Math.round(m * 100) / 100 }, dflt: 'ok' }, `vcipo:${v.id}`, 1);
+  } else if (kind === 'exit') {
+    const got = Number(data.got), cost = Number(data.cost), k = String(data.k), m = cost > 0 ? got / cost : 0;
+    const good = k === 'acq' && m >= 1;
+    if (!good && cost < Math.max(500e4, g.totalAssets() * 0.02) && !(k === 'acq' && m >= 3)) { g.emit({ type: 'notice', text: `${v.n}：${k === 'acq' ? '買収' : k === 'liq' ? '清算' : '経営破綻'}。受取 ${yenS(got)}（投資額 ${yenS(cost)}）`, tone: good ? 'gold' : 'neg' }); return; }
+    push(g, { ...base, kind: 'vcexit', sev: 'major', icon: k === 'acq' ? 'coins' : 'alert',
+      title: k === 'acq' ? (m >= 50 ? `大成功：${v.n}が買収され投資額の${Math.round(m)}倍に` : `${v.n}が${v.exit?.by ?? '大手企業'}に買収されました`) : k === 'liq' ? `${v.n}が会社を清算しました` : `${v.n}が経営破綻しました`,
+      why: k === 'acq' ? `${v.exit?.by ?? '大手企業'}が${v.n}を推定評価額 ${yenS(v.exit?.val ?? 0)}で買収しました` : k === 'liq' ? '成長が止まり、資金が残っているうちに会社を解散しました' : '資金が尽き、追加の資金調達もできませんでした',
+      now: `受け取った額 ${yenS(got)}（投資額 ${yenS(cost)}・${m.toFixed(2)}倍）`,
+      impact: k === 'dead' ? '株式は無価値になりました。損失は株式の譲渡益と通算されます' : '代金は現金で受け取りました。利益には株式と同じ税金がかかります',
+      data: { vid: v.id, m: Math.round(m * 100) / 100, k }, dflt: 'ok' }, `vcexit:${v.id}`, 1);
+  } else if (kind === 'round') {
+    if (!v.r) return;
+    push(g, { ...base, kind: 'vcround', sev: 'important', icon: 'coins', title: `${v.n}の追加出資の機会（${g.vc.stageName(v.r.st)}）`,
+      why: `保有中の${v.n}が${v.r.kind === 'down' ? '前回より低い評価額で' : ''}資金調達を始めました。既存の株主は持株比率を保つ分まで優先して出資できます`,
+      now: `投資前評価額 ${yenS(v.r.pre)}（前回の投資後 ${yenS(v.post)}）・調達額 ${yenS(v.r.amt)}・持分を保つ額 ${yenS(Number(data.prorata))}`,
+      impact: '出資しないと新株の発行で持株比率が下がります（株式の価値の総額は変わりません）',
+      data: { vid: v.id }, until: v.r.close, dflt: 'skip' }, `vcround:${v.id}:${v.r.open}`, 1);
+  } else if (kind === 'bb') {
+    push(g, { ...base, kind: 'vcbb', sev: 'important', icon: 'coins', title: `${v.n}から株の買い戻しの提案`,
+      why: `資金に余裕のある${v.n}が、初期の株主から株を買い戻したいと提案しています`,
+      now: `受け取る額 ${yenS(Number(data.got))}（投資額 ${yenS(Number(data.cost))}）`,
+      impact: '応じると保有はなくなり、利益が確定します。上場などでさらに増える可能性は手放します',
+      data: { vid: v.id }, until: v.bb?.until ?? g.day + 20, dflt: 'decline' }, `vcbb:${v.id}`, 60);
+  } else if (kind === 'warn') {
+    push(g, { ...base, kind: 'vcwarn', sev: 'important', icon: 'alert', title: `保有中の${v.n}：${String(data.why)}`,
+      why: `${v.n}（${vcName}）で悪い出来事がありました`,
+      now: `推定評価額 ${yenS(v.mark)}・調達の失敗 ${v.fail}回`,
+      impact: '資金が尽きると経営破綻し、株式が無価値になるおそれがあります。シリーズA以降ならセカンダリー市場で割り引いて売れます',
+      data: { vid: v.id, w: String(data.why) }, dflt: 'ok' }, `vcwarn:${v.id}`, 40);
+  } else if (kind === 'big') {
+    const k = String(data.k);
+    push(g, { ...base, cat: 'world', kind: 'vcbig', sev: 'major', icon: 'rocket', title: k === 'ipo' ? `大型上場：${v.n}（${yenS(Number(data.val))}）` : `大型買収：${v.exit?.by ?? '大手企業'}が${v.n}を${yenS(Number(data.val))}で買収`,
+      why: `${g.vc.countryName(v.iso)}の${v.n}が${k === 'ipo' ? '上場しました' : '買収されました'}。ベンチャー投資の世界で注目の出来事です`,
+      now: `初期の投資家の価値はおよそ${Math.round(v.exit && v.rounds[0] ? v.exit.pps / v.rounds[0].pps : 0)}倍`,
+      impact: '同じ業界のベンチャー企業の評価額と資金調達が上向きやすくなります（業界の勢い）',
+      data: { vid: v.id }, dflt: 'ok' }, `vcbig:${v.id}`, 1);
+  }
+}
+function vcCardOf(g: Game, c: Crisis, d: Decision): Decision | null {
+  const vid = String(c.data.vid);
+  const v = g.vc?.co(vid);
+  const see = { id: 'see', label: '会社の詳細を見る', pros: ['これまでの経緯と評価額を確かめられる'], cons: [], go: `/venture/c/${vid}` };
+  const ok = { id: 'ok', label: '内容を確認した', pros: [], cons: [] };
+  d.go = { path: `/venture/c/${vid}`, label: '会社の詳細を見る' };
+  if (c.kind === 'vcipo') {
+    d.choices = [ok, { id: 'pf', label: '保有株を見る', pros: ['上場後の値動きを確かめられる'], cons: [], go: `/stock/${String(c.data.cid)}` }];
+    d.advice = '上場直後は値動きが大きくなりがちです。ロックアップの後に一部を売って元本を回収し、残りを持ち続ける方法もあります（先のことは誰にも分かりません）';
+    return d;
+  }
+  if (c.kind === 'vcexit') { d.choices = [ok, { ...see, go: '/venture/history', label: '投資の成績を見る' }]; d.advice = Number(c.data.m) >= 1 ? 'ベンチャー投資は少数の成功が全体の成績を決めます。回収した資金の一部を次の有望な会社に分けて投資しましょう' : 'ベンチャー投資では多くの会社が失敗します。1社に集中せず、資産の一部を多くの会社に分けるのが基本です'; return d; }
+  if (c.kind === 'vcbig' || c.kind === 'vcwarn') {
+    d.choices = [ok, see];
+    d.advice = c.kind === 'vcbig' ? '話題の業界は評価額が高くなりやすく、割高な価格で投資してしまう危険もあります' : '悪い出来事が続く会社は資金調達が難しくなります。追加の出資は慎重に判断しましょう';
+    return d;
+  }
+  if (c.kind === 'vcround') {
+    if (!v?.r || g.day >= v.r.close) return null;
+    const a = g.vc.allocation(v, 'me');
+    const amt = Math.max(a.min, a.prorata);
+    d.choices = [
+      { id: 'prorata', label: '持株比率を保つ分だけ出資する', pros: ['持株比率が下がらない', '成功したときの取り分を保てる'], cons: ['現金が減る・未上場株は自由に売れない'], cost: `約${yenS(amt)}`, disabled: amt <= 0 ? '出資できる額がありません' : amt > g.s.cash ? `現金が足りません（現金 ${yenS(g.s.cash)}）` : amt > a.left ? '割当の上限を超えます' : undefined },
+      { id: 'see', label: '詳しく見て金額を決める', pros: ['評価額・推定の資金・調査の結果を確かめてから決められる'], cons: [], go: `/venture/c/${vid}` },
+      { id: 'skip', label: '今回は見送る', pros: ['現金を残せる'], cons: ['新株の発行で持株比率が下がる'] },
+    ];
+    d.advice = v.r.kind === 'down' ? '評価額を下げての調達は事業が計画どおりに進んでいない合図です。追加の出資は慎重に' : '順調な会社への追加出資は持分を保つ方法です。ただし評価額が上がった分、倍率は小さくなります';
+    return d;
+  }
+  if (c.kind === 'vcbb') {
+    if (!v?.bb || g.day > v.bb.until) return null;
+    d.choices = [
+      { id: 'accept', label: '買い戻しに応じる', pros: ['すぐに現金で受け取れる', '未上場株のリスクがなくなる'], cons: ['その後の成長の利益は得られない'] },
+      { id: 'decline', label: '保有を続ける', pros: ['上場・買収でさらに増える可能性を残せる'], cons: ['失敗すると価値が下がる'] },
+    ];
+    d.advice = '投資額の何倍になっているか、資産全体に占める割合が大きすぎないかで判断しましょう';
+    return d;
+  }
+  return d;
+}
