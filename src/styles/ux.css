@@ -195,3 +195,10 @@ html.sheet-open { overflow: hidden; }
 .home-act-line .ellipsis { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-act-line > svg:first-child { color: var(--blue); }
 .home-act-line > svg:last-child { width: 16px; height: 16px; color: var(--mute); }
+
+/* v28.0.1：サブタブ（約46px）を前提に高く上げていた固定の部品を、下部ナビのすぐ上に下ろす */
+@media (max-width: 900px) {
+  html .fm-stepnav { bottom: calc(var(--ux-tab-h) + 8px + env(safe-area-inset-bottom)); }
+  html .dq-bar { bottom: calc(var(--ux-tab-h) + 8px + env(safe-area-inset-bottom)); }
+  html .rl2-chips { bottom: calc(var(--ux-tab-h) + env(safe-area-inset-bottom)); }
+}
