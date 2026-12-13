@@ -11,17 +11,19 @@ import { JOB_DEFS } from '../engine/career/jobs';
 import { COURSE_DEFS } from '../engine/career/courses';
 import { CERT_DEFS } from '../engine/career/certs';
 import { SOLO_DEFS } from '../engine/solo';
+import { nameOf } from '../engine/politics/people/sim';
+import { officeTitle } from '../engine/politics/people/rules';
 
-export type HitKind = 'feature' | 'holding' | 'stock' | 'country' | 'news' | 'firm' | 'solo' | 'job' | 'course' | 'cert' | 'setting';
+export type HitKind = 'feature' | 'holding' | 'stock' | 'country' | 'person' | 'news' | 'firm' | 'solo' | 'job' | 'course' | 'cert' | 'setting';
 export const KIND_LABEL: Record<HitKind, string> = {
-  feature: '機能', holding: '保有資産', stock: '銘柄', country: '国・地域', news: 'ニュース', firm: '自分の会社', solo: '個人事業', job: '職業', course: '講座', cert: '資格', setting: '設定',
+  feature: '機能', holding: '保有資産', stock: '銘柄', country: '国・地域', person: '政治家', news: 'ニュース', firm: '自分の会社', solo: '個人事業', job: '職業', course: '講座', cert: '資格', setting: '設定',
 };
 /** 絞り込みのタブ（すべて・機能・銘柄・国・ニュース・仕事と学習） */
 export const FILTERS: { id: string; label: string; kinds: HitKind[] | null }[] = [
   { id: 'all', label: 'すべて', kinds: null },
   { id: 'feature', label: '機能', kinds: ['feature', 'setting'] },
   { id: 'stock', label: '銘柄・保有', kinds: ['holding', 'stock', 'firm'] },
-  { id: 'country', label: '国', kinds: ['country'] },
+  { id: 'country', label: '国・政治家', kinds: ['country', 'person'] },
   { id: 'news', label: 'ニュース', kinds: ['news'] },
   { id: 'work', label: '仕事・学習', kinds: ['job', 'course', 'cert', 'solo'] },
 ];
@@ -82,6 +84,14 @@ function entries(g: Game): Entry[] {
     }
   } catch { /* 銘柄の一覧を作れないときは機能だけで探す */ }
   for (const d of WORLD) add({ kind: 'country', title: d.name, sub: `首都 ${d.capital}・${d.ccy.name}（${d.ccy.code}）`, path: `/world/n/${d.iso}`, flag: flagEmoji(d.iso), extra: `${d.iso} ${d.ccy.code} ${d.ccy.name} ${d.capital}`, boost: Math.min(3, Math.log10(Math.max(1, d.gdpUsd))) });
+  // 各国の在任の指導者（元首・首脳・党の最高職・中央銀行総裁）。実在の人物は基準日時点の名前、その後はゲーム内の架空の人物
+  const pp = s.wx?.pol?.pp;
+  if (pp) for (const [iso, offs] of Object.entries(pp.o)) for (const [o, of] of Object.entries(offs)) {
+    if (!of || !['hos', 'hog', 'sec', 'cb'].includes(o)) continue;
+    const p = pp.p[of.p];
+    if (!p || p.s === 'u') continue;
+    add({ kind: 'person', title: nameOf(p), sub: `${WORLD.find((d) => d.iso === iso)?.name ?? iso}・${officeTitle(iso, o as 'hos')}`, path: `/politics/p/${p.i}`, flag: flagEmoji(iso), extra: officeTitle(iso, o as 'hos'), boost: o === 'cb' ? 0 : 1 });
+  }
   for (const n of s.news.slice(0, 120)) add({ kind: 'news', title: n.title, sub: `${Math.floor(n.day / 240) + 1}年目 ${Math.floor((n.day % 240) / 20) + 1}月${(n.day % 20) + 1}日${n.importance >= 2 ? '・重要' : ''}`, path: n.companies[0] && g.company(n.companies[0]) ? `/stock/${n.companies[0]}` : '/news', extra: n.body.slice(0, 80), boost: n.importance });
   for (const f of g.firm?.st.firms ?? []) add({ kind: 'firm', title: f.name, sub: f.state === 'active' ? '経営中の会社' : '過去の会社', path: `/firm/${f.id}`, extra: f.desc, boost: f.state === 'active' ? 7 : 0 });
   for (const d of SOLO_DEFS) add({ kind: 'solo', title: d.name, sub: '個人事業', path: '/solo', extra: d.desc, boost: 1 });

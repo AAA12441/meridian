@@ -2,6 +2,7 @@
 import { WORLD_MAP, flagEmoji, REGION_NAME } from '../wx/world/registry';
 import type { CountryView } from '../wx/world/lite';
 import type { SectorId } from '../types';
+import { nameOf } from './people/sim';
 import { DIMS, DIM_IDX, DIM_SECTOR, LAW_MAP, MAJOR_LAWS, AXIS_SHORT } from './dims';
 import { FEAT_NAME, POL_BASE, PRES_SYS_NAME, RULE_NAME, SYS_NAME, instOf, type FeatCode, type SysCode } from './data_inst';
 import { lowerOf, seatsOf } from './coalition';
@@ -106,12 +107,16 @@ export function chamberSummary(pc: PCountry, ch: Chamber) {
 }
 
 /** 政権の顔ぶれの説明（人物はゲーム開始時点の実在の人物のみ。ゲーム内で交代したら名前を出さない） */
-export function leadersOf(pc: PCountry) {
+export function leadersOf(pc: PCountry, st?: PolState) {
   const d = instOf(pc.iso);
-  const hosT = d?.hos ?? '国家元首', hogT = d?.hog === '=' ? hosT : d?.hog ?? '政府首脳';
-  const hos = pc.gov.hosName || (pc.gov.leaders > 0 ? '（ゲーム内で交代）' : '不明');
-  const hog = d?.hog === '=' ? hos : pc.gov.hogName || (pc.gov.leaders > 0 ? '（ゲーム内で交代）' : '不明');
-  return { hosT, hogT, hos, hog, same: d?.hog === '=' };
+  const hosT = d?.hos ?? '国家元首', hogT = d?.hog === '=' || d?.hog === d?.hos ? hosT : d?.hog ?? '政府首脳';
+  const same = d?.hog === '=' || d?.hog === d?.hos;
+  // v30.1：政治家がいれば、いまの在任者の名前（ゲーム内で交代した後も）
+  const offs = st?.pp?.o[pc.iso];
+  const who = (k: 'hos' | 'hog') => { const p = offs?.[k] ? st!.pp!.p[offs[k]!.p] : undefined; return p ? nameOf(p) : null; };
+  const hos = who('hos') ?? (pc.gov.hosName || (pc.gov.leaders > 0 ? '（ゲーム内で交代）' : '不明'));
+  const hog = same ? hos : who('hog') ?? (pc.gov.hogName || (pc.gov.leaders > 0 ? '（ゲーム内で交代）' : '不明'));
+  return { hosT, hogT, hos, hog, same };
 }
 
 /** 支持率の推移（政党 id → 系列）。ゲーム内の推定値 */

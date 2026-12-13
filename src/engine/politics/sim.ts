@@ -14,6 +14,8 @@ import { allocate, majorityOf, type Cand } from './seats';
 import { compatible, formGov, lowerOf, seatsOf } from './coalition';
 import { GOV_KIND_NAME, clamp, colorOf, govLabel, newPol, policyOf, wantOf } from './init';
 import type { Chamber, ElRec, Gov, Law, Party, PCountry, PEv, PolState } from './types';
+import { NO_CTX, ensurePeople, pplBegin, pplCongressChange, pplDay, pplEnd, pplOnCoalitionExit, pplOnCongress, pplOnElection, pplOnGov, pplOnLaw, pplOnLeadership, pplOnMerge, pplOnPartyEnd, pplOnPres, pplOnSplit, pplRng, tiltFor, type PplCtx } from './people/sim';
+import { regimeOf } from './people/rules';
 
 const MONTH = 20, YEAR = 240, WEEK = 5;
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -23,7 +25,7 @@ export type NoteMode = 'major' | 'top10' | 'top15' | 'top20' | 'list' | 'change'
 export interface PolSettings { mode: NoteMode; list: string[]; bigExc: boolean; live: boolean; pause: boolean }
 export const DEFAULT_POL_SETTINGS: PolSettings = { mode: 'major', list: [], bigExc: false, live: false, pause: false };
 /** 通知の種類（小さな出来事は通知せず、各国の履歴にだけ残す） */
-export type NoteKind = 'result' | 'change' | 'dissolve' | 'coalition' | 'collapse' | 'split' | 'policy' | 'law' | 'tariff' | 'stimulus' | 'budget';
+export type NoteKind = 'result' | 'change' | 'dissolve' | 'coalition' | 'collapse' | 'split' | 'policy' | 'law' | 'tariff' | 'stimulus' | 'budget' | 'leader';
 const POLICY_KINDS = new Set<NoteKind>(['policy', 'law', 'tariff', 'stimulus', 'budget']);
 
 export interface PolHost {
@@ -35,7 +37,8 @@ export interface PolHost {
   tension(): number;
   recentLiteEvents(iso: string, since: number): { title: string; tone: string; imp: number }[];
   news(n: { title: string; body: string; importance: 1 | 2 | 3; tone: 'pos' | 'neg' | 'neu'; isos: string[]; inds?: IndustryId[]; sectors?: SectorId[] }): void;
-  notice(text: string, tone: 'pos' | 'neg' | 'neu' | 'gold', iso: string): void;
+  /** path：押したときに開く画面（省略すると国の政治の画面） */
+  notice(text: string, tone: 'pos' | 'neg' | 'neu' | 'gold', iso: string, path?: string): void;
   homeShock(stkLog: number, sectors: Partial<Record<SectorId, number>>): void;
   settings(): PolSettings;
   /** 開票速報（主要国の選挙のとき） */
@@ -46,6 +49,8 @@ export function ensurePol(w: WxState, seed: number, day: number, econ: (iso: str
   if (!w.pol) w.pol = newPol(seed, day, econ);
   const st = w.pol;
   st.fx ??= {}; st.feed ??= []; st.sent ??= {}; st.top ??= [];
+  // v30.1：政治家（旧セーブは読み込んだ日に作る）
+  if (!st.pp) ensurePeople(st, seed, Math.max(day, st.last), econ);
   return st;
 }
 
@@ -77,18 +82,37 @@ export function shouldNotify(st: PolState, set: PolSettings, iso: string, kind: 
     case 'top10': ok = rank >= 0 && rank < 10; break;
     case 'top20': ok = rank >= 0 && rank < 20; break;
     case 'list': ok = set.list.includes(iso); break;
-    case 'change': ok = kind === 'change' && rank >= 0 && rank < 15; break;
+    case 'change': ok = (kind === 'change' || kind === 'leader') && rank >= 0 && rank < 15; break;
     case 'policy': ok = POLICY_KINDS.has(kind) && rank >= 0 && rank < 15; break;
     default: ok = rank >= 0 && rank < 15;
   }
   if (!ok && set.bigExc && big) ok = true;
   return ok;
 }
-function notify(st: PolState, h: PolHost, day: number, iso: string, kind: NoteKind, key: string, text: string, tone: 'pos' | 'neg' | 'neu' | 'gold', big = false) {
+function notify(st: PolState, h: PolHost, day: number, iso: string, kind: NoteKind, key: string, text: string, tone: 'pos' | 'neg' | 'neu' | 'gold', big = false, path?: string) {
   if (!shouldNotify(st, h.settings(), iso, kind, key, big)) return;
   st.sent[key] = day;
-  h.notice(text, tone, iso);
+  h.notice(text, tone, iso, path);
 }
+
+// ========================= 政治家（v30.1）との連携 =========================
+let PCTX: PplCtx | null = null;
+/** 政治家の処理に渡す道具（記録・通知・経済の指標） */
+function makeCtx(st: PolState, h: PolHost, day: number, V: () => Map<string, CountryView>): PplCtx {
+  return {
+    log: (pc, d, k, t, imp, tone) => log(st, pc, d, k, t, imp, tone),
+    notify: (iso, key, text, tone, path, bg) => notify(st, h, day, iso, key.includes(':line:') ? 'policy' : 'leader', key, text, tone, bg, path),
+    news: (iso, title, body, imp) => h.news({ title, body, importance: imp, tone: 'neu', isos: [iso] }),
+    econ: (iso) => { const v = V().get(iso); return v ? [r1(v.growth), r1(v.infl), r1(v.unemp), Math.round(v.stk)] : [0, 0, 0, 0]; },
+    phase: (iso) => V().get(iso)?.phase ?? 'normal',
+    top: (iso) => isTop(st, iso),
+    big: (iso) => big(st, iso),
+    split: (pc, p) => (st.pp ? splitParty(st, pc, p, day, pplRng(st.pp), h) : null),
+    homeShock: (stk) => h.homeShock(stk, {}),
+  };
+}
+const ctxOf = () => PCTX ?? NO_CTX;
+/** 政権が終わった理由（不信任・予算の不成立など。次の政権の発足のときに前の首相の退任の理由にする） */
 const isTop = (st: PolState, iso: string) => { const i = st.top.indexOf(iso); return i >= 0 && i < 15; };
 
 // ========================= 1日の処理 =========================
@@ -100,6 +124,9 @@ export function polDay(w: WxState, st: PolState, day: number, h: PolHost): void 
   const V = () => (views ??= new Map(h.views().map((v) => [v.iso, v])));
   const rel = day - st.start;
   if (rel % MONTH === 0 || !st.top.length) refreshTop(st, V());
+  PCTX = makeCtx(st, h, day, V);
+  if (st.pp) pplBegin(st.pp);
+  try {
   for (const iso of Object.keys(st.c)) {
     const pc = st.c[iso];
     // 選挙（予定の日に1回だけ。セーブ・ロードの後も last で二重に行わない）
@@ -116,6 +143,8 @@ export function polDay(w: WxState, st: PolState, day: number, h: PolHost): void 
     if (pc.congress !== null && day >= pc.congress) congress(st, pc, day, r, h);
   }
   stepLaws(w, st, day, r, h, V);
+  if (st.pp) pplDay(st.pp, st, day, PCTX);
+  } finally { if (st.pp) pplEnd(); PCTX = null; }
   applyEffects(w, st, day, h);
   if (rel % MONTH === 0) for (const k of Object.keys(st.sent)) if (st.sent[k] < day - YEAR * 2) delete st.sent[k];
   st.rs = r.s;
@@ -303,6 +332,7 @@ function stability(st: PolState, pc: PCountry, day: number, r: SeededRng, h: Pol
         pc.unc = clamp(pc.unc + 0.25, 0, 1);
         notify(st, h, day, pc.iso, 'collapse', `${pc.iso}:exit:${id}:${day}`, `${ctyName(pc.iso)}：${p.abbr}が連立政権から離脱`, 'neg');
         if (s < maj) { g.kind = 'minority'; g.support = g.support.filter((x) => x !== id); }
+        if (st.pp) pplOnCoalitionExit(st.pp, st, pc, id, day, ctxOf());
         h.news({ title: `${ctyName(pc.iso)}で連立政権の一角が離脱`, body: `${p.ja}が連立政権から離れ、政権は${s < maj ? '少数与党' : '過半数を維持'}となった（ゲーム内の架空の出来事）。`, importance: isTop(st, pc.iso) ? 2 : 1, tone: 'neg', isos: [pc.iso] });
         break;
       }
@@ -350,6 +380,7 @@ const big = (st: PolState, iso: string) => st.top.indexOf(iso) >= 0 && st.top.in
 /** 政権崩壊：解散できる国は総選挙、できない国は組み直し */
 function collapse(st: PolState, pc: PCountry, day: number, r: SeededRng, h: PolHost, V: Map<string, CountryView>, why: string) {
   const lo = lowerOf(pc);
+  if (st.pp) (st.pp.ew ??= {})[pc.iso] = why;
   endGov(st, pc, day, why, V);
   pc.unc = clamp(pc.unc + 0.35, 0, 1);
   pc.appr = 40;
@@ -381,6 +412,11 @@ function startGov(st: PolState, pc: PCountry, day: number, g: Partial<Gov> & { p
   if (pc.govs.length > (isTop(st, pc.iso) ? 16 : 6)) pc.govs.splice(0, pc.govs.length - (isTop(st, pc.iso) ? 16 : 6));
   pc.pol = blendPolicy(pc.pol, policyOf(pc, st.p, pc.iso), 0.15);
   pc.appr = clamp(pc.appr + 8, 4, 92);
+  if (st.pp) {
+    const endWhy = st.pp?.ew?.[pc.iso] ?? (prevLead && prevLead !== g.parties[0] ? (why.includes('選挙') ? '選挙での敗北' : '政権交代') : '政権の組み替え');
+    if (st.pp?.ew) { delete st.pp.ew[pc.iso]; if (!Object.keys(st.pp.ew).length) delete st.pp.ew; }
+    pplOnGov(st.pp, st, pc, day, changed ? `${why}（政権交代）` : why, endWhy, ctxOf());
+  }
   return changed;
 }
 /** 政権が変わっても、実施中の政策はすぐには変わらない（新しい法案が成立して初めて動く）。方針だけ少し寄せる */
@@ -483,6 +519,7 @@ function runChamberElection(st: PolState, pc: PCountry, ch: Chamber, day: number
   const ps = alivePartiesOf(st, pc.iso);
   if (!ps.length) return;
   const prev = { ...ch.seats };
+  const prevLead0 = pc.gov.parties[0] ?? null;
   const vs = votesOf(st, pc, r);
   const cands: Cand[] = vs.map((x) => ({ id: x.id, v: x.v, geo: st.p[x.id].geo, p: st.p[x.id].p }));
   const part = ch.part ?? 1;
@@ -551,6 +588,7 @@ function runChamberElection(st: PolState, pc: PCountry, ch: Chamber, day: number
     govNote = g ? (own >= maj ? '大統領の与党が多数を確保' : '大統領の与党が多数を失い、ねじれ（分割政府）に') : '';
   }
   el.note = govNote;
+  if (st.pp && ch.k === 'lo' && pc.comp === 2) el.pp = pplOnElection(st.pp, st, pc, day, el.r, el.change ? prevLead0 : null, ctxOf());
   marketReaction(st, pc, el, day, r, h, V);
   pc.exp = null;
   pc.unc = clamp(pc.unc - 0.2 + (govNote.includes('交渉') ? 0.25 : 0), 0.05, 1);
@@ -628,6 +666,7 @@ function runPresElection(st: PolState, pc: PCountry, day: number, r: SeededRng, 
   const lo = lowerOf(pc);
   if (lo && pc.feat.includes('R')) { const own = seatsOf(pc, [win.id]); if (own < majorityOf(lo.n)) el.note += '。議会の多数派とは異なり、ねじれ（分割政府）'; }
   if (pc.feat.includes('S') && changed && lo && !pc.gov.parties.includes(win.id)) el.note += '。首相は議会の多数派から（保革共存）';
+  if (st.pp) el.pp = pplOnPres(st.pp, st, pc, day, el.r, win.id, ctxOf());
   marketReaction(st, pc, el, day, r, h, V);
   pc.exp = null;
   log(st, pc, day, 'election', `大統領選挙：${el.note}`, 3, 'neu');
@@ -739,6 +778,9 @@ function leadership(st: PolState, pc: PCountry, day: number, r: SeededRng, h: Po
   const yrs = (day - pc.gov.since) / YEAR;
   const p = (pc.appr < 28 ? 0.05 : 0) + (yrs > 3 && pc.appr < 40 ? 0.02 : 0) + 0.004;
   if (r.next() >= p) return;
+  // 党首が替わってから1年以内は党首選挙をしない（同じ人が短い間に何度も入れ替わらないように）
+  const cur = st.pp?.pl[lead.id];
+  if (cur && cur.p > 0 && day - cur.d < YEAR) return;
   lead.leaders++;
   lead.coh = clamp(lead.coh - 0.05, 0.05, 1);
   pc.gov.leaders++;
@@ -750,24 +792,27 @@ function leadership(st: PolState, pc: PCountry, day: number, r: SeededRng, h: Po
   log(st, pc, day, 'lead', `${lead.abbr}の党首選挙で新しい党首を選出${isParl(pc) ? '（首相が交代）' : ''}`, 2, 'neu');
   // 新しい党首は党の位置を少し動かす
   lead.p = lead.p.map((x, i) => r1(clamp(x + gauss(r) * (i === 0 ? 0.15 : 0.1), -2, 2))) as Party['p'];
-  if (isParl(pc)) notify(st, h, day, pc.iso, 'change', `${pc.iso}:lead:${day}`, `${ctyName(pc.iso)}：与党の党首選挙で首相が交代`, 'neu');
+  if (st.pp) pplOnLeadership(st.pp, st, pc, lead.id, day, ctxOf());
+  else if (isParl(pc)) notify(st, h, day, pc.iso, 'change', `${pc.iso}:lead:${day}`, `${ctyName(pc.iso)}：与党の党首選挙で首相が交代`, 'neu');
 }
 
 // ========================= 競争的な選挙がない国 =========================
 function congress(st: PolState, pc: PCountry, day: number, r: SeededRng, h: PolHost) {
-  pc.congress = day + (pc.feat.includes('O') ? 5 : 3) * YEAR;
+  pc.congress = day + Math.round((st.pp ? regimeOf(pc.iso, pc.feat).game.cong : pc.feat.includes('O') ? 5 : 3) * YEAR);
   const lead = st.p[pc.gov.parties[0]];
   const x = r.next();
   if (pc.feat.includes('O') && lead) {
     const shift = gauss(r) * 0.25;
     lead.p = [r1(clamp(lead.p[0] + shift, -2, 2)), lead.p[1], r1(clamp(lead.p[2] + gauss(r) * 0.15, -2, 2)), r1(clamp(lead.p[3] + 0.05, 0, 2)), lead.p[4]];
-    const change = x < 0.3;
+    const change = st.pp ? pplCongressChange(st.pp, st, pc, day, x) : x < 0.3;
     if (change) { pc.gov.leaders++; pc.gov.hogName = ''; pc.gov.hosName = ''; }
-    pc.pol = blendPolicy(pc.pol, vecOf(lead.p, lead.id), 0.35);
+    const tl = tiltFor(st, pc.iso);
+    pc.pol = blendPolicy(pc.pol, vecOf(lead.p, lead.id).map((v, i) => v + (tl?.[i] ?? 0)), 0.35);
     log(st, pc, day, 'congress', `${lead.abbr}の党大会。${change ? '指導部が交代し、' : ''}経済政策の路線を${shift > 0.1 ? '市場重視の方向へ' : shift < -0.1 ? '国家主導の方向へ' : 'おおむね維持'}（競争的な選挙は行われない）`, change ? 2 : 1, 'neu');
-    if (change) notify(st, h, day, pc.iso, 'change', `${pc.iso}:cong:${day}`, `${ctyName(pc.iso)}：党大会で指導部が交代`, 'neu');
+    if (st.pp) pplOnCongress(st.pp, st, pc, day, change, ctxOf());
+    else if (change) notify(st, h, day, pc.iso, 'change', `${pc.iso}:cong:${day}`, `${ctyName(pc.iso)}：党大会で指導部が交代`, 'neu');
   } else if (pc.gov.kind === 'monarch') {
-    if (x < 0.06) { pc.gov.hosName = ''; pc.gov.leaders++; log(st, pc, day, 'succession', '君主の代替わり（ゲーム内）', 2, 'neu'); notify(st, h, day, pc.iso, 'change', `${pc.iso}:succ:${day}`, `${ctyName(pc.iso)}：君主の代替わり`, 'neu'); }
+    if (!st.pp && x < 0.06) { pc.gov.hosName = ''; pc.gov.leaders++; log(st, pc, day, 'succession', '君主の代替わり（ゲーム内）', 2, 'neu'); notify(st, h, day, pc.iso, 'change', `${pc.iso}:succ:${day}`, `${ctyName(pc.iso)}：君主の代替わり`, 'neu'); }
     else log(st, pc, day, 'reshuffle', '内閣改造・政策の重点の見直し', 1, 'neu');
     pc.pol = pc.pol.map((v) => Math.round(clamp(v + gauss(r) * 6, -100, 100)));
   } else if (pc.gov.kind === 'junta' || pc.gov.kind === 'transit') {
@@ -881,6 +926,7 @@ export function splitParty(st: PolState, pc: PCountry, p: Party, day: number, r:
   const bigSplit = (lowerOf(pc)?.seats[np.id] ?? 0) >= 10 || np.sup >= 3;
   log(st, pc, day, 'split', `${p.abbr}が分裂し、新党「${np.ja}」が誕生（議員${lowerOf(pc)?.seats[np.id] ?? 0}人が移籍）`, bigSplit ? 2 : 1, 'neg');
   if (h && bigSplit) notify(st, h, day, pc.iso, 'split', `${pc.iso}:split:${p.id}:${day}`, `${ctyName(pc.iso)}：${p.abbr}が分裂`, 'neg');
+  if (st.pp) pplOnSplit(st.pp, st, pc, p, np, day, ctxOf());
   return np;
 }
 
@@ -904,6 +950,7 @@ export function mergeParties(st: PolState, pc: PCountry, a: Party, b: Party, day
   if (g.pres === a.id || g.pres === b.id) g.pres = np.id;
   normalize(alivePartiesOf(st, pc.iso));
   log(st, pc, day, 'merge', `${a.abbr}と${b.abbr}が合併し「${np.ja}」に`, 2, 'neu');
+  if (st.pp) pplOnMerge(st.pp, st, pc, a, b, np, wa, day, ctxOf());
   return np;
 }
 
@@ -919,6 +966,7 @@ function cleanupParties(st: PolState, pc: PCountry, day: number, r: SeededRng) {
       const rest = alivePartiesOf(st, pc.iso);
       if (rest.length) { const t = p.sup / rest.length; for (const q of rest) q.sup += t; normalize(rest); }
       p.sup = 0;
+      if (st.pp) pplOnPartyEnd(st.pp, st, pc, p, null, day);
       log(st, pc, day, 'dissolveP', `${p.ja}が解散（支持の低迷・資金不足）`, 1, 'neu');
     }
   }
@@ -937,6 +985,7 @@ function cleanupParties(st: PolState, pc: PCountry, day: number, r: SeededRng) {
     const rep = (ids: string[]) => { const had = ids.includes(p.id); const out = ids.filter((x) => x !== p.id); if (had && !out.includes(to.id)) out.push(to.id); return out; };
     pc.gov.parties = rep(pc.gov.parties); pc.gov.support = rep(pc.gov.support).filter((x) => !pc.gov.parties.includes(x));
     if (pc.gov.pres === p.id) pc.gov.pres = to.id;
+    if (st.pp) pplOnPartyEnd(st.pp, st, pc, p, to.id, day);
     log(st, pc, day, 'absorb', `${p.abbr}が${to.abbr}に合流`, 1, 'neu');
     break;
   }
@@ -987,7 +1036,9 @@ function proposeLaw(w: WxState, st: PolState, pc: PCountry, day: number, r: Seed
   if (r.next() >= freq) return;
   const pending = st.laws.filter((l) => l.iso === pc.iso && (l.st === 'prop' || l.st === 'debate' || l.st === 'vote' || l.st === 'passed' || l.st === 'active'));
   if (pending.filter((l) => l.st !== 'active').length >= 3) return;
-  const desired = pc.gov.parties.length ? weighted(st, pc.gov.parties) : pc.pol;
+  // 政府の方針＝与党の政策（連立は妥協）＋指導者・派閥・経済担当の大臣の傾き（v30.1）
+  const tl = tiltFor(st, pc.iso);
+  const desired = (pc.gov.parties.length ? weighted(st, pc.gov.parties) : pc.pol).map((v, i) => v + (tl?.[i] ?? 0));
   const v = V.get(pc.iso);
   const ten = w.tension;
   const opts: [LawDef, number, number][] = [];
@@ -1068,6 +1119,7 @@ function stepLaws(w: WxState, st: PolState, day: number, r: SeededRng, h: PolHos
         law.de = day + Math.round(def.lag[0] + r.next() * (def.lag[1] - def.lag[0]));
         law.du = law.de + Math.round(def.years * YEAR * (0.75 + r.next() * 0.5));
         const major = MAJOR_LAWS.has(def.id);
+        if (major && st.pp) pplOnLaw(st.pp, pc, def.id);
         log(st, pc, day, 'passed', `「${def.name}」が成立${law.amend ? '（修正のうえ）' : ''}。${Math.round((law.de - day) / MONTH)}か月後に施行`, major ? 2 : 1, 'neu');
         const kind = def.id === 'tariffUp' || def.id === 'fta' ? 'tariff' : def.id === 'stimulus' ? 'stimulus' : 'law';
         if (major) notify(st, h, day, pc.iso, kind, `${pc.iso}:law:${law.id}`, `${ctyName(pc.iso)}：「${def.name}」が成立`, 'neu', big(st, pc.iso) && (def.id === 'tariffUp' || def.id === 'sanction'));

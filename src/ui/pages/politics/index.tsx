@@ -1,6 +1,6 @@
 // 政治・選挙（v30）：世界の政治・選挙の予定・国の一覧・国の詳細・通知の設定。世界の分類から開く（下部ナビは増やさない）
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { AlertTriangle, ArrowRight, Landmark, Vote } from 'lucide-preact';
 import { game, hrefOf, rev } from '../../store';
 import { cls, dayLabel } from '../../format';
@@ -16,6 +16,9 @@ import { DEFAULT_POL_SETTINGS, type NoteMode, type PolSettings } from '../../../
 import { SECTOR_MAP } from '../../../engine/data';
 import type { Chamber, ElRec, PCountry, Party, PolState } from '../../../engine/politics/types';
 import { Hemicycle, LineChart } from './charts';
+import { LeaderHistory, PeopleTab, PersonPage } from './people';
+import { Avatar } from './Avatar';
+import { ageOf, nameOf } from '../../../engine/politics/people/sim';
 import '../../../styles/politics.css';
 
 export const PL_NAV: { path: string; label: string }[] = [
@@ -194,19 +197,33 @@ function List() {
 }
 
 // ========================= 国の詳細 =========================
-function Country({ iso }: { iso: string }) {
+function Country({ iso, sub }: { iso: string; sub?: string }) {
   rev.value;
   const st = pol();
   const pc = st.c[iso];
   const [tab, setTab] = useKept<string>('pl.c.tab', 'parl');
+  // 通知・検索から人物タブを直接開く（#politics-c-JP-people）
+  useEffect(() => { if (sub && ['parl', 'support', 'policy', 'people', 'history'].includes(sub)) setTab(sub); }, [iso, sub]);
   const [chk, setChk] = useState<'lo' | 'up'>('lo');
   const [party, setParty] = useState<string | null>(null);
   if (!pc) return <Empty>この国・地域の政治の情報はありません</Empty>;
-  const ld = leadersOf(pc);
+  const ld = leadersOf(pc, st);
   const nx = nextElection(pc);
   const def = instOf(iso);
   const ch = pc.ch.find((c) => c.k === chk) ?? pc.ch[0];
-  const tabs: [string, string][] = [['parl', '議会'], ['support', '支持率'], ['policy', '政策・法案'], ['history', '履歴']];
+  const tabs: [string, string][] = [['parl', '議会'], ['support', '支持率'], ['policy', '政策・法案'], ['people', '人物'], ['history', '履歴']];
+  const lp = (id: number | null) => (id !== null && st.pp?.p[id]) || null;
+  const offs = st.pp?.o[iso];
+  const leadK = (k: 'hos' | 'hog' | 'sec', label: string) => {
+    const p = lp(offs?.[k]?.p ?? null);
+    if (!p) return null;
+    return (
+      <a class="pl-kpi pl-kpi-p" href={hrefOf(`/politics/p/${p.i}`)}>
+        <span class="tiny sub">{label}</span>
+        <span class="pl-kpi-pp"><Avatar p={p} age={ageOf(p, st.last)} size={30} /><b class="ellipsis">{nameOf(p)}</b></span>
+      </a>
+    );
+  };
   return (
     <>
       <section class="panel pl-head">
@@ -225,8 +242,9 @@ function Country({ iso }: { iso: string }) {
           {pc.gov.est && <span class="pl-chip">政権の構成は推定</span>}
         </div>
         <div class="pl-lead">
-          <Kpi label={ld.hosT} value={ld.hos} />
-          {!ld.same && <Kpi label={ld.hogT} value={ld.hog} />}
+          {offs?.hos ? leadK('hos', ld.hosT) : <Kpi label={ld.hosT} value={ld.hos} />}
+          {offs?.sec && offs.sec.p !== offs.hos?.p && leadK('sec', '党の最高職')}
+          {offs?.hog ? leadK('hog', ld.hogT) : !ld.same && <Kpi label={ld.hogT} value={ld.hog} />}
           <Kpi label="政権" value={govText(pc, st.p)} />
           {pc.comp >= 1 && <Kpi label="政権支持率（ゲーム内推定）" value={pct(pc.appr)} tone={pc.appr < 30 ? 'down' : pc.appr >= 50 ? 'up' : ''} />}
           <Kpi label="次の選挙" value={nx ? days(nx.d) : pc.comp === 0 ? '競争的な選挙なし' : '未定'} sub={nx ? `${nx.name}・${dayLabel(nx.d)}` : undefined} />
@@ -252,6 +270,7 @@ function Country({ iso }: { iso: string }) {
       )}
       {tab === 'support' && <Support st={st} pc={pc} onParty={setParty} />}
       {tab === 'policy' && <Policy st={st} pc={pc} />}
+      {tab === 'people' && <PeopleTab st={st} pc={pc} />}
       {tab === 'history' && <History st={st} pc={pc} onParty={setParty} />}
       {party && st.p[party] && <PartySheet st={st} pc={pc} p={st.p[party]} onClose={() => setParty(null)} />}
     </>
@@ -386,6 +405,7 @@ function History({ st, pc, onParty }: { st: PolState; pc: PCountry; onParty: (id
   const lin = lineage(st, pc.iso);
   return (
     <>
+      <LeaderHistory st={st} pc={pc} />
       <section class="panel">
         <div class="panel-head"><h2>選挙の結果</h2></div>
         <div class="panel-body pl-list">{els.length ? els.map((e) => <ElLine st={st} e={e} />) : <Empty>ゲーム開始後の選挙はまだありません</Empty>}</div>
@@ -526,7 +546,8 @@ export function PoliticsApp({ path }: { path: string }) {
   if (!game.wx.ready) return <Empty>世界経済の準備中です</Empty>;
   const parts = path.split('/').filter(Boolean);
   let body: ComponentChildren;
-  if (parts[1] === 'c' && parts[2]) body = <Country iso={parts[2]} />;
+  if (parts[1] === 'c' && parts[2]) body = <Country iso={parts[2]} sub={parts[3]} />;
+  else if (parts[1] === 'p' && parts[2]) body = <PersonPage id={Number(parts[2])} />;
   else if (parts[1] === 'elections') body = <Elections />;
   else if (parts[1] === 'list') body = <List />;
   else if (parts[1] === 'settings') body = <Settings />;

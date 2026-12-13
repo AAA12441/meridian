@@ -1,5 +1,6 @@
 // 政治の状態をセーブ用に小さくする（既定値の欄を省く）。読み込み時に元に戻す
 import type { Law, Party, PolState } from './types';
+import { packPeople, unpackPeople } from './people/pack';
 
 const P_DEF: Partial<Record<keyof Party, unknown>> = { founded: 0, bloc: false, geo: 0, leaders: 0, zero: 0, alive: true };
 const L_DEF: Partial<Record<keyof Law, unknown>> = { amend: 0, yes: 0, no: 0, yesUp: null, noUp: null, reg: false };
@@ -31,7 +32,7 @@ export function packPol(st: PolState): unknown {
   });
   const c: Record<string, unknown> = {};
   for (const [iso, x] of Object.entries(st.c)) { const { iso: _i, ...rest } = x; void _i; c[iso] = rest; }
-  return { ...st, pk: 1, p, laws, c };
+  return { ...st, pk: 1, p, laws, c, ...(st.pp ? { pp: packPeople(st.pp) } : {}) };
 }
 
 /** 読み込み時：省いた欄を戻す（古い形式はそのまま） */
@@ -47,4 +48,5 @@ export function unpackPol(d: any): void {
     l.sp ??= [];
   }
   for (const [iso, x] of Object.entries<any>(d.c ?? {})) x.iso = iso;
+  if (d.pp) unpackPeople(d.pp);
 }
