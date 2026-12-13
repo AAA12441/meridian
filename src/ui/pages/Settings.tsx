@@ -13,6 +13,28 @@ import { SCENARIOS } from '../../engine/wx/scenarios';
 import { AudioPanel } from '../components/audio';
 import { ChatSettingsSection } from '../chat/SettingsSection';
 import { NoticeTopics } from '../components/NoticeTopics';
+import { ModeSwitch } from '../components/Launcher';
+import { resetUiPrefs, uiPrefs } from '../prefs';
+import { LayoutGrid } from 'lucide-preact';
+import { cls } from '../format';
+
+/** v28：画面の使い方（表示の詳しさ・お気に入り・使用履歴）。端末に保存し、ゲームのセーブには入れない */
+function UiSection() {
+  const [sure, setSure] = useState(false);
+  const p = uiPrefs.value;
+  return (
+    <section class="panel span-6">
+      <div class="panel-head"><h2><LayoutGrid />メニューとお気に入り</h2></div>
+      <div class="panel-body stack" style={{ gap: 10 }}>
+        <div class="row" style={{ justifyContent: 'space-between' }}><span><b class="small">表示の詳しさ</b><br /><span class="tiny sub">かんたん：説明つき・専門的な機能は折りたたむ／詳細：すべてを一覧</span></span><ModeSwitch /></div>
+        <p class="tiny sub">お気に入り {p.favs.length}件・最近使った機能 {p.recent.length}件。この端末だけに保存します（セーブデータには入りません）。</p>
+        <button class={cls('btn sm', sure && 'sell')} onClick={() => { if (!sure) { setSure(true); setTimeout(() => setSure(false), 4000); return; } resetUiPrefs(); setSure(false); toast('お気に入りと使用履歴を最初の状態に戻しました', 'neu'); }}>
+          {sure ? 'もう一度押すと最初の状態に戻します' : 'お気に入り・使用履歴を最初に戻す'}
+        </button>
+      </div>
+    </section>
+  );
+}
 
 function Row({ title, desc, children }: { title: string; desc?: string; children: any }) {
   return (
@@ -85,6 +107,7 @@ export function SettingsPage() {
             <Row title="銀行の説明・経営のヒント" desc="銀行の画面に、初心者向けの説明とヒントを表示します"><Toggle checked={s.bankTips !== false} onChange={(v) => setSettings({ bankTips: v })} label="銀行の説明・経営のヒントを表示" /></Row>
           </div>
         </section>
+        <UiSection />
         <ChatSettingsSection />
         <section class="panel span-6">
           <div class="panel-head"><h2><Volume2 />サウンド</h2></div>

@@ -10,6 +10,8 @@ import type { Phase } from '../../../engine/wx/types';
 import { REGIONS, REGION_NAME, REGIME_NAME, QUALITY_NAME, DATA_YEAR, DATA_SOURCE, IND_TAG, RES_TAG, RATING_LABEL, flagEmoji, WORLD_MAP, type Region } from '../../../engine/wx/world/registry';
 import { POL_NAME, EXTRA_COMM, ANN_KEYS, type CountryView } from '../../../engine/wx/world/lite';
 import { ORGS, ORG_BASE_YEAR } from '../../../engine/wx/world/orgs';
+import { allStockRows } from '../../../engine/lco/view';
+import { setKept } from '../../components/common';
 import { orgMembers, membershipOf } from '../../../engine/wx/world/run';
 import { GOODS, type Good } from '../../../engine/wx/world/trade';
 import { countryCond, ENTRY_MODES } from '../../../engine/firm/abroad';
@@ -218,9 +220,12 @@ function NStock({ v }: { v: CountryView }) {
 function NCompanies({ v }: { v: CountryView }) {
   const cos = v.detail ? game.s.companies.filter((c) => (c.cty ?? 'mizuho') === v.detail && c.status !== 'delisted').sort((a, b) => b.price * b.shares - a.price * a.shares).slice(0, 15) : [];
   const segs = game.firm.active().flatMap((f) => f.segs.filter((s) => s.cty && (s.cty === v.iso || s.cty === v.detail)).map((s) => ({ f, s })));
+  // v28：この国の銘柄（標準銘柄を含む）へ直接移る
+  const nStocks = allStockRows(game.s, (c) => game.fxOf(c)).filter((r) => r.iso === v.iso).length;
   return (
     <div class="stack">
       {segs.length > 0 && <section class="panel"><div class="panel-head"><h2>あなたの会社の事業</h2></div><ul class="rank-list">{segs.map(({ f, s }) => <li><a href={hrefOf(`/firm/${f.id}/biz`)}>{f.name}</a><span class="tiny sub">{s.units}拠点</span><b class="num">{Math.round(s.rev30 / 1e4).toLocaleString('ja-JP')}万円/月</b></li>)}</ul></section>}
+      {nStocks > 0 && <button class="btn block" onClick={() => { setKept('stocks.cty', v.iso); navigate('/stocks/countries'); }}><Search />この国・地域の銘柄をすべて見る（{nStocks}銘柄）<ArrowRight /></button>}
       {cos.length ? <section class="panel"><div class="panel-head"><h2>上場企業（時価総額順）</h2></div><ul class="rank-list">{cos.map((c) => <li><a href={hrefOf(`/stock/${c.id}`)}>{c.name}</a><span class="tiny sub">{c.ticker}</span><span /></li>)}</ul></section> : <p class="sub small">ゲームで売買できるこの国の企業はありません。</p>}
     </div>
   );

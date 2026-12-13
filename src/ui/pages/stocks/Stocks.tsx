@@ -5,7 +5,7 @@ import {
 } from 'lucide-preact';
 import { game, hrefOf, navigate, rev, settings, toggleFavorite, toast } from '../../store';
 import { cls, pct, pctPlain, px, short, tone, dayLabel } from '../../format';
-import { Empty, Spark } from '../../components/common';
+import { Empty, Spark, useKept } from '../../components/common';
 import { BrandLogo, RowLogo } from '../../components/wx/CompanyLogo';
 import { FRAMES, MOTIFS, MOTIF_MAP } from '../../../engine/logo/motifs';
 import { logoFor } from '../../../engine/logo/classify';
@@ -147,7 +147,7 @@ const fmtV = (k: string, v: number) => (k === 'cap' ? `${short(v)}円` : k === '
 /** ランキング（10種） */
 export function StockRank() {
   rev.value;
-  const [id, setId] = useState('cap');
+  const [id, setId] = useKept('stocks.rank', 'cap');
   const R = RANKINGS.find((x) => x.id === id)!;
   const rows = rankRows(rowsNow(), id, 100);
   return (
@@ -202,7 +202,7 @@ export function StockScreener() {
 /** 業種から探す */
 export function StockInds() {
   rev.value;
-  const [sub, setSub] = useState<string | null>(null);
+  const [sub, setSub] = useKept<string | null>('stocks.ind', null);
   const rows = rowsNow();
   if (sub) {
     const name = SUB_MAP[sub]?.name ?? sub;
@@ -233,7 +233,7 @@ export function StockInds() {
 /** 国・地域から探す */
 export function StockCountries() {
   rev.value;
-  const [iso, setIso] = useState<string | null>(null);
+  const [iso, setIso] = useKept<string | null>('stocks.cty', null);
   const rows = rowsNow();
   if (iso) {
     const list = rankRows(rows.filter((r) => r.iso === iso), 'cap', 10000);

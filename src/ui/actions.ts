@@ -86,6 +86,12 @@ export function actionItems(g: Game): ActionItem[] {
   const rc = g.racing.stats();
   if (rc.open > 0) add({ id: 'race', level: 'normal', icon: Flag, text: '購入済みの馬券が結果待ちです', sub: `合計 ${shortYen(rc.open)}`, go: '/racing/tickets' });
   if (es.listed > 0) add({ id: 'estate-list', level: 'normal', icon: Building, text: `売り出し中の物件 ${es.listed}件`, sub: '買い手を募集しています', go: '/estate/owned' });
+  // v28：手元の現金が生活費1か月分を下回ったら、銀行（預金の引き出し・ローン）へ案内する
+  const living = g.career.livingCost();
+  if (g.day > 5 && s.cash < living) {
+    const dep = g.bank.depositTotal();
+    add({ id: 'cash-low', level: s.cash < 0 ? 'urgent' : 'important', icon: Landmark, text: '手元の現金が少なくなっています', sub: dep > 0 ? `現金 ${shortYen(s.cash)}・預金 ${shortYen(dep)} を引き出せます` : `現金 ${shortYen(s.cash)}・生活費1か月分（${shortYen(living)}）を下回りました。銀行で借りることもできます`, go: dep > 0 ? '/bank/deposit' : '/bank/loan' });
+  }
   if (s.orders.length) add({ id: 'orders', level: 'normal', icon: Receipt, text: `未約定の注文 ${s.orders.length}件`, sub: '指値・逆指値の条件を待っています', go: '/portfolio' });
   const coupon = (s.bonds?.lots ?? []).map((l) => l.nextCoupon - day).filter((d) => d >= 0 && d <= 10).sort((a, b) => a - b)[0];
   if (coupon !== undefined) add({ id: 'coupon', level: 'normal', icon: Landmark, text: '国債の利払い', sub: coupon === 0 ? '本日' : `あと${coupon}日`, go: '/bonds' });

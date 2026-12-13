@@ -66,6 +66,10 @@ import { BankApp } from './pages/bank';
 import { Factory, ChevronLeft, SkipForward } from 'lucide-preact';
 import { ALL_ITEMS, NAV_GROUPS, SECTIONS, activeItem, itemsOf, parentOf, sectionOf, titleOf, type NavItem, type SectionId } from './nav';
 import { MorePage } from './pages/More';
+import { InvestHub, BizHub, WorldHub } from './pages/Hubs';
+import { PageBar, SearchButton, SearchHost, Sheet, lastIn, useSearchKey } from './components/Launcher';
+import { recordUse } from './prefs';
+import { featureOf } from './nav';
 import { InboxPage } from './pages/Inbox';
 import { HelpPage } from './pages/Help';
 import { backable, homeAlerts, inboxUnread, themeNow } from './store';
@@ -95,6 +99,7 @@ function Sidebar() {
         <BrandMark />
         <div><div class="brand-name">MERIDIAN</div><div class="brand-sub">経済シミュレーション</div></div>
       </a>
+      <div class="side-search"><SearchButton big /></div>
       {NAV_GROUPS.map((g) => {
         const main = g.items.filter((it) => !it.sub);
         const sub = g.items.filter((it) => it.sub);
@@ -174,7 +179,8 @@ function TopBar() {
             <span class="cd-d">{gd.dom}日（{gd.wd}）・{CYCLES[s.economy.state].name}</span>
             <span class={cls('cd-sp', speedState().cls)}>{speedState().text}</span>
           </div>
-          <MuteButton />
+          <SearchButton />
+          <span class="tb-mute"><MuteButton /></span>
           <SpeedControl />
         </div>
       </div>
@@ -189,6 +195,7 @@ function SpeedControl() {
   rev.value;
   const sp = settings.value.speed;
   const held = decisionsBlocking.value.length > 0;
+  const [pickOpen, setPickOpen] = useState(false);
   const pick = (v: GameSpeed) => { setSettings({ speed: v }); };
   const btn = (v: GameSpeed) => (
     <button class={cls(sp === v && 'on', held && v !== 0 && sp === v && 'held', v === 20 && 'x20')} onClick={() => pick(v)} aria-pressed={sp === v} aria-label={v === 0 ? '一時停止' : `${v}倍速`} title={v === 0 ? '一時停止' : v === 1 ? '通常の速さ（1日 約12秒）' : `${v}倍速（1日 約${+(12 / v).toFixed(1)}秒）`}>
@@ -202,9 +209,37 @@ function SpeedControl() {
       {sk !== null ? `${Math.round(sk * 100)}%` : <><SkipForward /><span class="lbl">翌月</span></>}
     </button>
   );
-  return <div class={cls('speed', held && 'is-held')} role="group" aria-label={`時間の速さ（いま${held ? '判断待ちで停止中' : sp === 0 ? '停止中' : `${sp}倍速`}）`}>{btn(0)}{SPEEDS.map(btn)}{skip}</div>;
+  const label = `時間の速さ（いま${held ? '判断待ちで停止中' : sp === 0 ? '停止中' : `${sp}倍速`}）`;
+  // スマホ：一時停止・通常・速さの選択（シート）・翌月の4つだけを並べ、押し間違いを防ぐ（v28）
+  if (isMobile.value) return (
+    <>
+      <div class={cls('speed speed-m', held && 'is-held')} role="group" aria-label={label}>
+        {sp === 0
+          ? <button class="on" onClick={() => pick(resumeSpeed)} aria-pressed="true" aria-label={`再開（${resumeSpeed === 1 ? '通常の速さ' : `${resumeSpeed}倍速`}）`} title="再開"><Play /></button>
+          : <button class={cls(held && 'held')} onClick={() => { resumeSpeed = sp; pick(0); }} aria-pressed="false" aria-label="一時停止" title="一時停止"><Pause /></button>}
+        <button class={cls('speed-pick', sp > 1 && 'on')} onClick={() => setPickOpen(true)} aria-haspopup="dialog" aria-label={`速さを選ぶ（いま${sp > 1 ? `${sp}倍速` : sp === 0 ? '停止中' : '通常'}）`}>{sp > 1 ? `${sp}x` : '1x'}<ChevronDown /></button>
+        {skip}
+      </div>
+      {pickOpen && (
+        <Sheet label="時間の速さ" title="時間の速さ" onClose={() => setPickOpen(false)}>
+          <div class="speed-sheet" role="group" aria-label="時間の速さ">
+            {([0, ...SPEEDS] as GameSpeed[]).map((v) => (
+              <button class={cls('speed-opt', sp === v && 'on')} aria-pressed={sp === v} aria-label={v === 0 ? '一時停止' : `${v}倍速`} onClick={() => { if (v > 0) resumeSpeed = v; pick(v); setPickOpen(false); }}>
+                <b>{v === 0 ? '一時停止' : v === 1 ? '通常（1倍）' : `${v}倍速`}</b><small class="sub">{v === 0 ? '時間を止める' : `1日 約${+(12 / v).toFixed(1)}秒`}</small>
+              </button>
+            ))}
+          </div>
+          <button class="btn block" style={{ marginTop: 10 }} disabled={held && sk === null} onClick={() => { setPickOpen(false); skipToNextMonth(); }}><SkipForward />翌月の1日まで進める</button>
+          {held && <p class="small sub" style={{ marginTop: 8 }}>判断待ちの出来事があるため止まっています。ホームの「対応が必要な事項」から選んでください。</p>}
+        </Sheet>
+      )}
+    </>
+  );
+  return <div class={cls('speed', held && 'is-held')} role="group" aria-label={label}>{btn(0)}{SPEEDS.map(btn)}{skip}</div>;
 }
 
+/** スマホの再開ボタンで戻す速さ（止める直前の速さ） */
+let resumeSpeed: GameSpeed = 1;
 /** 現在の速さの表示（判断待ち・停止中・n倍速） */
 function speedState(): { text: string; cls: string } {
   if (decisionsBlocking.value.length) return { text: '判断待ち', cls: 'held' };
@@ -212,68 +247,29 @@ function speedState(): { text: string; cls: string } {
   return sp === 0 ? { text: '停止中', cls: 'stop' } : { text: sp === 1 ? '通常' : `${sp}倍速`, cls: 'run' };
 }
 
-/** 分類ごとに最後に開いた画面（下部ナビをタップしたとき、その分類の続きから開く） */
-const lastIn: Partial<Record<SectionId, string>> = {};
-
-function SubNav() {
-  const cur = route.value;
-  const sec = sectionOf(cur);
-  const items = itemsOf(sec);
-  const act = activeItem(items, cur);
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const nav = ref.current, a = nav?.querySelector<HTMLElement>('a.on');
-    if (nav) nav.scrollLeft = a ? Math.max(0, a.offsetLeft - nav.clientWidth / 2 + a.clientWidth / 2) : 0;
-  }, [cur, sec]);
-  if (sec === 'more' && cur === '/more') return null;
-  return (
-    <nav class="sub-nav" ref={ref} aria-label={`${SECTIONS.find((x) => x.id === sec)!.label}のページ`}>
-      {items.map((it) => <a href={hrefOf(it.path)} class={cls(act === it.path && 'on')} aria-current={act === it.path ? 'page' : undefined}><it.icon />{it.label}</a>)}
-    </nav>
-  );
-}
-
 const SEC_ICON: Record<SectionId, any> = { home: LayoutDashboard, invest: CandlestickChart, biz: Factory, world: Globe, more: Menu };
 
+/** 下部ナビ（v28）：5つの分類。押すとその分類のハブ（機能の一覧）が開く。ハブの「続きから」で前回の画面へ戻れる */
 function BottomNav() {
   const cur = route.value;
   rev.value;
   const sec = sectionOf(cur);
-  useEffect(() => { lastIn[sec] = cur; }, [cur, sec]);
+  useEffect(() => { if (!cur.startsWith('/hub/') && cur !== '/more') lastIn[sec] = cur; }, [cur, sec]);
   const alerts = homeAlerts.value;
   return (
-    <>
-      <SubNav />
-      <nav class="bottom-nav" aria-label="メインメニュー">
-        {SECTIONS.map((it) => {
-          const Icon = SEC_ICON[it.id];
-          const on = sec === it.id;
-          // 同じ分類をもう一度タップすると、その分類の最初の画面へ。別の分類なら前回の続きから
-          const to = on ? it.path : (lastIn[it.id] ?? it.path);
-          return (
-            <a href={hrefOf(to)} class={cls(on && 'on')} aria-current={on ? 'page' : undefined} onClick={(e) => { e.preventDefault(); navigate(to); }}>
-              <span class="bn-ico"><Icon />{it.id === 'home' && alerts > 0 && <span class="bn-badge" aria-label={`対応が必要な事項 ${alerts}件`}>{alerts > 9 ? '9+' : alerts}</span>}</span>{it.label}
-            </a>
-          );
-        })}
-      </nav>
-    </>
+    <nav class="bottom-nav" aria-label="メインメニュー">
+      {SECTIONS.map((it) => {
+        const Icon = SEC_ICON[it.id];
+        const on = sec === it.id;
+        return (
+          <a href={hrefOf(it.path)} class={cls(on && 'on')} aria-current={on ? 'page' : undefined} onClick={(e) => { e.preventDefault(); sfx.play('click'); navigate(it.path); }}>
+            <span class="bn-ico"><Icon />{it.id === 'home' && alerts > 0 && <span class="bn-badge" aria-label={`対応が必要な事項 ${alerts}件`}>{alerts > 9 ? '9+' : alerts}</span>}</span>{it.label}
+          </a>
+        );
+      })}
+    </nav>
   );
 }
-
-/** 詳細画面の上に出す「戻る」と現在地（一覧から入る画面だけ） */
-function BackBar() {
-  const cur = route.value;
-  const par = parentOf(cur);
-  if (!par || cur.startsWith('/stock/')) return null;
-  return (
-    <div class="backbar">
-      <button class="backbar-btn" onClick={() => (backable.value ? history.back() : navigate(par.path))} aria-label={`${par.label}に戻る`}><ChevronLeft />{par.label}</button>
-      <span class="backbar-here" aria-hidden="true">／ {titleOrDetail(cur)}</span>
-    </div>
-  );
-}
-function titleOrDetail(cur: string) { const t = titleOf(cur); return t === parentOf(cur)?.label ? '詳細' : t; }
 
 function Toasts() {
   return (
@@ -285,7 +281,8 @@ function Toasts() {
         const foot = t.impact
           ? <div class="toast-foot"><ImpactLine im={t.impact} compact />{go}</div>
           : (t.sub || go) && <div class="toast-foot">{t.sub && <span class="s">{t.sub}</span>}{go}</div>;
-        const body = <><div class="toast-t">{t.level === 'urgent' && <span class="toast-lv">緊急</span>}{t.mine && <span class="toast-mine">保有銘柄</span>}{t.text}</div>{foot}</>;
+        const actBtn = t.act && <button class="btn sm toast-act" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.preventDefault(); e.stopPropagation(); t.act!.run(); dismissToast(t.id); }}>{t.act.label}</button>;
+        const body = <><div class="toast-t">{t.level === 'urgent' && <span class="toast-lv">緊急</span>}{t.mine && <span class="toast-mine">保有銘柄</span>}{t.text}{actBtn}</div>{foot}</>;
         // 銘柄に関係する通知はタップでその銘柄の詳細へ
         return <SwipeToast key={t.id} t={t} body={body} />;
       })}
@@ -437,6 +434,9 @@ function Page() {
     case '/history': return <HistoryPage />;
     case '/settings': return <SettingsPage />;
     case '/more': return <MorePage />;
+    case '/hub/invest': return <InvestHub />;
+    case '/hub/biz': return <BizHub />;
+    case '/hub/world': return <WorldHub />;
     case '/inbox': return <InboxPage />;
     case '/help': return <HelpPage />;
     case '/conv': return CONV_ENABLED ? <ConvView /> : <ConvClosed />;
@@ -459,6 +459,9 @@ const darkScene = (cur: string) => ['/casino', '/lottery', '/racing'].some((p) =
 export function App() {
   // v22：カジノの連続プレイ時間とカジノで過ごした時間
   useEffect(() => startCasinoSession(), []);
+  useSearchKey();
+  // 最初に開いた画面も「最近使った機能」に入れる
+  useEffect(() => { recordUse(featureOf(route.value)); }, []);
   // v24：開発者専用のデバッグパネル（npm run dev のときだけ読み込む。公開ビルドでは import.meta.env.DEV が false になり、コードごと取り除かれる）
   const [Dev, setDev] = useState<null | (() => preact.JSX.Element)>(null);
   useEffect(() => { if (import.meta.env.DEV) import('./debug/DevPanel').then((m) => setDev(() => m.DevPanel)); }, []);
@@ -467,11 +470,12 @@ export function App() {
       <Sidebar />
       <div class="main">
         <TopBar />
-        <main class={cls('content', darkScene(route.value) && 'scene-dark', (route.value === '/casino' || route.value.startsWith('/casino/')) && 'scene-casino')} id="main" key={themeNow.value}><BackBar /><Page /></main>
+        <main class={cls('content', darkScene(route.value) && 'scene-dark', (route.value === '/casino' || route.value.startsWith('/casino/')) && 'scene-casino')} id="main" key={themeNow.value}><PageBar /><Page /></main>
       </div>
       <BottomNav />
       <Toasts />
       <ChatDock />
+      <SearchHost />
       <DecisionHost />
       <StartPicker />
       {Dev && <Dev />}

@@ -35,9 +35,10 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - `src/assets/casino/`：娯楽の画像素材（v26.6。Codex で生成したシートを `scripts/casino_assets.py <元のフォルダ>` で切り分けた WebP。元のシートは `/mnt/project-files/casino/src/` に置き、リポジトリには入れない。指示文は `/mnt/project-files/casino/codex_casino_prompt.md`）。読み込みは `ui/casinoArt.ts` の `art(名前)`（無ければ従来の図に戻る）。絵は見た目だけで、抽選・配当に関わらない。使っていない素材は単一HTMLが重くなるので出力しない
 - `src/audio/`：Web Audio による実行時合成の BGM・効果音
 - `src/ui/`：画面。ルートはハッシュ（`'/a/b'` ⇔ `'#a-b'`、セグメント内に `-` を使わない）
-  - `ui/nav.ts`：画面の分類（ホーム／投資／ビジネス／世界／その他）・下部ナビ・サイドバー・戻る先の唯一の定義。画面を足したらここに1行
+  - `ui/nav.ts`：画面の分類（v28：ホーム／投資／仕事／世界／メニュー）・下部ナビ・分類ハブ・機能ランチャー・横断検索・サイドバー・戻る先の唯一の定義。画面を足したらここに1行（`tier` 1主要・2ふつう・3専門的、`keys` は検索の別名）。各アプリの中のタブで検索から直接開きたいものは `DEEP_LINKS`
+  - v28 UI/UX（設計と測定は `docs/UX_REDESIGN.md`）：分類ハブ・ページバー・メニュー・横断検索・ボトムシートは `components/Launcher.tsx`、ハブの要点は `pages/Hubs.tsx`、横断検索の索引 `ui/search.ts`（ゲームの状態を読むだけ）、お気に入り・最近使った機能・表示の詳しさは `ui/prefs.ts`（端末の `kabu-casino:ui`。セーブには入れない）。シートは `Sheet`（body 直下に出す）。画面を離れても残す絞り込みは `useKept`。確認 `npx vitest run tests/ui_nav.test.ts`
   - `ui/actions.ts`：ホームの「対応が必要な事項」（緊急／重要／一般）。`ui/notify.ts`：通知の分類・まとめ・通知一覧
-  - `ui/components/Decision.tsx`：判断の画面（中央のポップアップ・結果・判断待ちの帯）。`ui/components/Tiles.tsx`：タイル型メニュー（ロック・件数・並べ替え）。いまは「その他」（`pages/More.tsx`）だけで使う（ホームはタイルにしない）
+  - `ui/components/Decision.tsx`：判断の画面（中央のポップアップ・結果・判断待ちの帯）。`ui/components/Tiles.tsx`：タイル型メニュー（ロック・件数・並べ替え。株式投資のトップなどで使う）。機能の一覧は v28 から `Launcher.tsx` の `FeatureGrid`
   - `ui/components/Advice.tsx`：画面ごとのアドバイザーの提案（公開情報だけ。根拠・メリット・リスク・確からしさを必ず出す）
   - 見た目は `docs/DESIGN_SYSTEM.md`。色は CSS 変数だけを使う（ライトが標準、ダークも同じ変数で動く）。カジノ・宝くじ・競馬は `.scene-dark`。金額は `format.ts` の `yen`／`shortYen`／`signedYen`（「¥」を使わない）
 - `tests/`：Vitest。`wx_harness.ts` は世界経済の長期試験用
