@@ -51,7 +51,7 @@ npx vite preview --port 4173 && python3 scripts/e2e.py   # ブラウザ総合テ
 - **国は実在・企業は架空**（v18でユーザーの指示により変更）：国名・首都・国旗（絵文字）・通貨名は実在のものを使う。企業名・ロゴ・国内の地名は架空のまま。ゲーム内の出来事・ニュース・経済の動きはすべて架空の未来として表示する（開始画面の注意 `SaveSlots.tsx` の `RealNote`）。企業の着想元の対応表は `docs/COMPANY_INSPIRATIONS.md`（開発専用）にだけ書く
 - **現実のお金を扱わない**：入金・出金・換金・決済の機能は作らない
 - **ギャンブルの公平性**：カジノ・宝くじ・競馬の確率と配当を、世界経済・資産・過去の結果・賭け方で変えない。抽選は `casinoRng`。自動ベットは作らない。差し引きで負けたときに勝ちの音を鳴らさない。ニアミスを強調しない
-- **セーブ**：保有していない銘柄の時間足は保存を省く（v25。海外は保存しない、国内は直近80ティック）。3枠（v17。`save.ts` の `setSlot`・`slotInfos`。枠1は従来のキー `main`／`backup`、枠2・3は `main2`／`main3`。クラウド保存は枠1だけ）。開始資金は `s.startCash`（100万・5,000万・3億円。`START_OPTIONS`）。既存のセーブを勝手に初期化しない。企業 id を変えない。移行は「足りない項目を追加する」だけにする（`save.ts` の `migrate`、`Game` のコンストラクタ）。形式を変えたら `SAVE_VERSION` を上げ、`tests/wx_migrate.test.ts` のような移行テストを足す
+- **セーブ**：保有していない銘柄の時間足は保存を省く（v25。海外は保存しない、国内は直近80ティック）。3枠（v17。`save.ts` の `setSlot`・`slotInfos`。枠1は従来のキー `main`／`backup`、枠2・3は `main2`／`main3`。クラウド保存は枠1だけ）。開始資金は `s.startCash`（100万・5,000万・3億円。`START_OPTIONS`）。保存の流れ（v30.1.1）：`saveGame` が localStorage（同期・本体だけ）→ IndexedDB（本体と1分ごとの控え）→ クラウド（待たない）。localStorage が満杯でも IndexedDB には必ず新しいデータを書く。確認 `node scripts/e2e_autosave.mjs http://localhost:4173/`（Safari 相当の容量上限）。既存のセーブを勝手に初期化しない。企業 id を変えない。移行は「足りない項目を追加する」だけにする（`save.ts` の `migrate`、`Game` のコンストラクタ）。形式を変えたら `SAVE_VERSION` を上げ、`tests/wx_migrate.test.ts` のような移行テストを足す
 - **乱数**：世界経済は独自の乱数（`s.wx.rs`）。既存の乱数列を変える変更は、既存テストの期待値を壊すので避ける
 - **未実装を完成済みとして見せない**：準備中の機能はラベルで明示する
 - **共通ウォレット**：現金を動かす処理は必ず取引履歴（`ledger`）に同じ額を記録する（`payCash`／`earnCash`／`ledger`）。コンビニは `bizPay`・`bizSpend`・`bizIncome` が日次でまとめて記録する。`tests/integrity_random.test.ts` が「現金＋注文の拘束金の変化＝履歴の合計」を毎日検査する

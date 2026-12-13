@@ -24,7 +24,7 @@ export const currentSlot = () => slot;
 export function setSlot(n: number) {
   if (!(n >= 1 && n <= SLOT_COUNT)) return;
   slot = n;
-  lastPacked = null; lastCloudPacked = null;
+  lastCloudPacked = null; lastIdbPacked = null;
   try { localStorage.setItem(SLOT_KEY, String(n)); } catch { /* noop */ }
 }
 /** 枠の一覧に出す要約（保存のたびに更新する。本体を展開しなくても一覧を出せるように） */
@@ -226,16 +226,27 @@ async function idbGet(key: string): Promise<string | null> {
   });
 }
 
+/** 書き込みが終わらない環境（iPhone の Safari で IndexedDB が応答しなくなる・容量不足で中断する）でも、保存の処理が止まり続けないように時間を区切る */
+const IDB_TIMEOUT = 8_000;
 async function idbSet(key: string, val: string): Promise<boolean> {
   const db = await openDb();
   if (!db) return lsSet(key, val);
   return new Promise((resolve) => {
+    let done = false;
+    const end = (ok: boolean) => { if (done) return; done = true; clearTimeout(t); resolve(ok); };
+    const t = setTimeout(() => end(false), IDB_TIMEOUT);
     try {
       const tx = db.transaction(STORE, 'readwrite');
       tx.objectStore(STORE).put(val, key);
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(lsSet(key, val));
-    } catch { resolve(lsSet(key, val)); }
+      tx.oncomplete = () => end(true);
+      // 容量不足は error ではなく abort だけが来ることがある
+      tx.onerror = () => end(false);
+      tx.onabort = () => end(false);
+    } catch {
+      // 接続が切れた（iPhone でアプリを切り替えたあとなど）：次の保存で開き直す
+      dbp = null;
+      end(false);
+    }
   });
 }
 
@@ -283,44 +294,86 @@ export function setCloudStore(c: CloudStore | null) { cloud = c; }
 export function hasCloud() { return !!cloud; }
 
 let lastLocal = 0;
-let lastPacked: string | null = null;
+/** 端末内の保存の状態（画面で「保存できていない」と知らせるため） */
+export interface SaveHealth { localOk: boolean; idbOk: boolean | null; at: number; size: number }
+let health: SaveHealth = { localOk: true, idbOk: null, at: 0, size: 0 };
+export const saveHealth = () => health;
+
+/** 状態を保存用の文字列（圧縮済み）にする */
+export function packState(state: GameState): string { return compress(serialize(state)); }
+
+/**
+ * localStorage の空きを作る。v30.1 までは同じセーブを2つ（本体と1つ前のバックアップ）localStorage に置いており、
+ * セーブが大きくなると（長く遊ぶと2MB前後）iPhone の Safari の上限（約5MB＝250万文字）を超えて本体が書けなくなっていた。
+ * バックアップは IndexedDB に置くので、localStorage のバックアップはすべて消してよい
+ */
+function freeLocalSpace() {
+  for (let n = 1; n <= SLOT_COUNT; n++) lsDel(backupKey(n));
+}
 
 /**
  * 同期保存：ブラウザを閉じる直前でも確実に書き込めるよう、圧縮して localStorage に保存する。
- * 直前の正常データは別キーに退避（破損時の復旧用）。
+ * v30.1.1：1つ前のデータ（破損時の復旧用）は localStorage ではなく IndexedDB に置く（saveGame）。
+ * 書けなかったときも、作ったデータは saveGame が IndexedDB に書く（以前は最後に書けた古いデータを書いていた）
  */
-export function saveLocalSync(state: GameState): boolean {
+export function saveLocalSync(state: GameState, packed?: string): boolean {
+  let ok = false;
   try {
-    const packed = compress(serialize(state));
-    const prev = lsGet(mainKey());
-    if (prev && prev !== packed) lsSet(backupKey(), prev);
-    let ok = lsSet(mainKey(), packed);
-    if (!ok) { lsDel(backupKey()); ok = lsSet(mainKey(), packed); } // 容量不足ならバックアップを捨てて再試行
-    if (ok) { lastLocal = Date.now(); lastPacked = packed; }
+    packed ??= packState(state);
+    ok = lsSet(mainKey(), packed);
+    if (!ok) { freeLocalSpace(); ok = lsSet(mainKey(), packed); }
+    if (ok) lastLocal = Date.now();
     lsSet(metaKey(slot), JSON.stringify(metaOf(state)));
-    return ok;
-  } catch { return false; }
+    health = { ...health, localOk: ok, at: Date.now(), size: packed.length };
+  } catch { health = { ...health, localOk: false, at: Date.now() }; }
+  return ok;
 }
 
 let saving = false;
+let idbIdle: Promise<void> = Promise.resolve();
 let lastCloud = 0;
 let lastCloudPacked: string | null = null;
-/** 非同期保存：IndexedDB とクラウドへ。cloudForce でクラウドの間隔制限を無視 */
+let cloudBusy = false;
+let lastIdbPacked: string | null = null;
+let lastBackupAt = 0;
+const CLOUD_TIMEOUT = 30_000;
+/**
+ * 保存：localStorage（同期）→ IndexedDB → クラウド。cloudForce でクラウドの間隔制限を無視。
+ * どこか1か所に書けたら true。v30.1.1：
+ * - IndexedDB に書く途中でも localStorage には毎回書く（以前は前の保存が終わるまで何も保存しなかった）
+ * - クラウドへの保存は待たない（応答がないと、その後の自動保存がすべて止まっていた）
+ */
 export async function saveGame(state: GameState, cloudForce = false): Promise<boolean> {
-  if (saving) return false;
+  let packed: string;
+  try { packed = packState(state); } catch { health = { ...health, localOk: false, at: Date.now() }; return false; }
+  const localOk = saveLocalSync(state, packed);
+  // 枠の切り替え・新しいゲームの前（cloudForce）は、書き込み中の保存が終わるのを待ってから必ず書く
+  if (saving && cloudForce) await idbIdle;
+  if (saving) return localOk;
   saving = true;
+  let idle!: () => void;
+  idbIdle = new Promise<void>((r) => { idle = r; });
+  const n = slot;
+  let idbOk = false;
   try {
-    const ok = saveLocalSync(state);
-    const packed = lastPacked ?? compress(serialize(state));
-    await idbSet(mainKey(), packed);
-    // クラウド保存は枠1だけ（従来の保存先）
-    if (cloud && slot === 1 && packed !== lastCloudPacked && (cloudForce || Date.now() - lastCloud > 20_000)) {
-      lastCloud = Date.now();
-      const done = await cloud.save(packed, savedAtOf(decompressHead(packed)) || Date.now()).catch(() => false);
-      if (done) lastCloudPacked = packed;
+    // 1つ前のデータを1分に1回だけ控えとして残す（破損したときの復旧用）
+    if (lastIdbPacked && lastIdbPacked !== packed && Date.now() - lastBackupAt > 60_000) {
+      if (await idbSet(backupKey(n), lastIdbPacked)) lastBackupAt = Date.now();
     }
-    return ok;
-  } finally { saving = false; }
+    idbOk = await idbSet(mainKey(n), packed);
+    if (idbOk) { lastIdbPacked = packed; if (await openDb()) lsDel(backupKey(n)); } // 控えは IndexedDB にあるので、localStorage の古い控えは消して空きを作る
+    health = { ...health, idbOk, at: Date.now() };
+  } finally { saving = false; idle(); }
+  // クラウド保存は枠1だけ（従来の保存先）。終わるのを待たない
+  if (cloud && n === 1 && !cloudBusy && packed !== lastCloudPacked && (cloudForce || Date.now() - lastCloud > 20_000)) {
+    lastCloud = Date.now();
+    cloudBusy = true;
+    const c = cloud;
+    void Promise.race([c.save(packed, savedAtOf(decompressHead(packed)) || Date.now()).catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), CLOUD_TIMEOUT))])
+      .then((done) => { if (done) lastCloudPacked = packed; })
+      .finally(() => { cloudBusy = false; });
+  }
+  return localOk || idbOk;
 }
 function decompressHead(packed: string) { try { return decompress(packed).slice(0, 200); } catch { return ''; } }
 
@@ -354,17 +407,20 @@ async function idbGetRaw(key: string): Promise<string | null> {
   const db = await openDb();
   if (!db) return null;
   return new Promise((resolve) => {
+    let done = false;
+    const end = (v: string | null) => { if (done) return; done = true; clearTimeout(t); resolve(v); };
+    const t = setTimeout(() => end(null), IDB_TIMEOUT);
     try {
       const tx = db.transaction(STORE, 'readonly');
       const req = tx.objectStore(STORE).get(key);
-      req.onsuccess = () => resolve((req.result as string) ?? null);
-      req.onerror = () => resolve(null);
-    } catch { resolve(null); }
+      req.onsuccess = () => end((req.result as string) ?? null);
+      req.onerror = () => end(null);
+    } catch { dbp = null; end(null); }
   });
 }
 
 export async function clearSave() {
-  lastPacked = null; lastCloudPacked = null;
+  lastCloudPacked = null; lastIdbPacked = null;
   lsDel(metaKey(slot));
   await idbDel(mainKey());
   await idbDel(backupKey());
