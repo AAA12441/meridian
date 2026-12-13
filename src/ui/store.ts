@@ -333,9 +333,12 @@ export async function saveNow() {
   const r = rev.peek();
   if (r === savedRev && Date.now() - savedAt < 60_000) return true;
   const ok = await saveGame(game.s);
-  if (ok) { savedRev = r; savedAt = Date.now(); }
+  if (ok) { savedRev = r; savedAt = Date.now(); saveFails = 0; }
+  // v30.1.1：保存できない状態が続いたら知らせる（以前は何も出さずに失敗し続けていた）
+  else if (++saveFails === 3) toast('ゲームを保存できていません', 'neg', '端末の空き容量が足りない可能性があります。設定の「テキストで書き出す」で控えを取ってください');
   return ok;
 }
+let saveFails = 0;
 
 // ===== 複数タブ：同じセーブを同時に進めない =====
 // 以前は2つのタブがそれぞれ時間を進めて5秒ごとに保存し、後から保存した方が他方の進行（売買・購入など）を上書きしていた。
@@ -400,7 +403,7 @@ export async function boot() {
   // 画面を閉じる・切り替える瞬間は従来どおりすぐ保存する（flushSync）ので、失われるのは最大15秒の進行だけ
   saveTimer = setInterval(saveNow, 15_000);
   // 閉じる・切り替える瞬間は同期で書き込む（非同期の保存は完了しないことがあるため）
-  const flushSync = () => { if (tabInactive.value) return; saveLocalSync(game.s); void saveGame(game.s, true); };
+  const flushSync = () => { if (tabInactive.value) return; void saveGame(game.s, true); }; // saveGame は先に localStorage へ同期で書く
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushSync(); });
   window.addEventListener('pagehide', flushSync);
   window.addEventListener('beforeunload', () => { if (!tabInactive.value) saveLocalSync(game.s); });
@@ -451,7 +454,6 @@ export const startPicker = signal<null | { slot: number; first?: boolean }>(null
 /** 別の枠のデータで遊ぶ（いまの進行を保存してから読み込む） */
 export async function switchSlot(n: number): Promise<boolean> {
   if (n === currentSlot() || tabInactive.value) return false;
-  saveLocalSync(game.s);
   await saveGame(game.s, true);
   setSlot(n);
   const res = await loadGame();
@@ -466,7 +468,7 @@ export async function switchSlot(n: number): Promise<boolean> {
 /** 指定した枠で新しいゲームを始める（その枠の進行は上書きされる） */
 export async function startInSlot(n: number, startCash: number, difficulty: Difficulty = 'normal', scenario?: string) {
   if (tabInactive.value) return;
-  if (n !== currentSlot()) { saveLocalSync(game.s); await saveGame(game.s, true); setSlot(n); }
+  if (n !== currentSlot()) { await saveGame(game.s, true); setSlot(n); }
   slotNow.value = n;
   startPicker.value = null;
   if (!settings.value.realNotice) setSettings({ realNotice: true });
