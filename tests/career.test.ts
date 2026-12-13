@@ -233,7 +233,8 @@ describe('学習', () => {
     const c = g.career;
     hire(g, 'conv_pt');
     c.setSchedule({ auto: false });
-    days(g, 240 * 4);
+    // v29：ベンチャー企業の上場・買収で相場の道筋が変わり、勤め先の人員削減に当たることがある。そのときは同じ職に就き直す
+    for (let i = 0; i < 16; i++) { days(g, 60); if (!c.st.job) { hire(g, 'conv_pt'); c.setSchedule({ auto: false }); } }
     const cap = JOB_MAP.conv_pt.grow.find((x) => x[0] === 'service')![2];
     expect(c.level('service')).toBeGreaterThan(20);
     expect(c.level('service')).toBeLessThanOrEqual(cap);

@@ -52,10 +52,15 @@ import { COUNTRY_MAP } from './wx/countries';
 import { changeCycle } from './news';
 import { BankSim } from './bank/sim';
 import type { NpcBank } from './bank/types';
-import { noticeBankDefault, noticeBankFail, noticeBankRisk } from './decide';
+import { noticeBankDefault, noticeBankFail, noticeBankRisk, noticeVc } from './decide';
+import { VentureSim } from './vc/sim';
+import type { Venture } from './vc/types';
+import { SEC as VC_SEC } from './vc/data';
+import { tagCompany } from './wx/seed';
+import { detailOf } from './wx/world/registry';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 33;
+export const SAVE_VERSION = 34;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -150,6 +155,8 @@ export class Game implements ConvHost {
   firm!: FirmSim;
   /** v27：銀行・金融システム（預金・ローン・信用スコア・NPC 銀行） */
   bank!: BankSim;
+  /** v29：ベンチャー投資・未上場株式 */
+  vc!: VentureSim;
   /** 追加システムから本体を操作する窓口 */
   host!: ExtHost;
   /** v16：重要な判断の仕組みを使う（画面から有効にする。試験・長期シミュレーションでは従来どおり） */
@@ -287,6 +294,8 @@ export class Game implements ConvHost {
     this.solo.skillMult = () => this.career.soloMult();
     // v27：銀行・金融システム（旧セーブには銀行と空の口座だけを追加する。乱数は独自）
     this.bank = new BankSim(this, this.host);
+    // v29：ベンチャー投資（旧セーブには開始前の6年分の会社をつくって追加する。乱数は独自）
+    this.vc = new VentureSim(this, this.host);
     // 資産の内訳の推移（v11）：旧セーブは今日から記録を始める
     this.s.assetMix ??= [];
     // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
@@ -490,6 +499,54 @@ export class Game implements ConvHost {
     this.afterChange();
     return c;
   }
+  /** v29：上場したベンチャー企業を株式市場に加える（国内は国内市場、海外は詳細国の市場。その他の国は米国市場）。
+   *  時価総額が上場時の評価額になるよう、売上高と株数を合わせる。乱数はベンチャーの乱数を使う */
+  listVenture(v: Venture, rnd: () => number): Company | null {
+    const s = this.s;
+    const d = VC_SEC[v.sec];
+    const home = v.iso === 'JP';
+    const cty = home ? undefined : (detailOf(v.iso) ?? 'armelia');
+    const before = home ? marketIndex(s) : 0;
+    const used = new Set(s.companies.map((c) => c.ticker).concat((s.delistedLog ?? []).map((x) => x.ticker), (s.ipos ?? []).map((i) => i.company.ticker)));
+    let ticker = '';
+    for (let k = 0; k < 300; k++) {
+      ticker = home ? String(2000 + Math.floor(rnd() * 7900)) : 'V' + Array.from({ length: 3 }, () => 'ABCDEFGHJKLMNPRSTUVWXYZ'[Math.floor(rnd() * 23)]).join('');
+      if (!used.has(ticker)) break;
+    }
+    const rng = { next: rnd };
+    const price = Math.round((800 + rnd() * 2400) / 10) * 10;
+    const val = v.exit?.val ?? v.post;
+    const margin = Math.max(-0.12, Math.min(0.22, -0.1 + v.a.monet / 100 * 0.3));
+    const growth = Math.max(0.12, Math.min(0.6, 0.15 + (v.L - v.Lr) * 0.1 + 0.2));
+    const c = makeCompany(freshCompanyId(s), d.sector, ticker, v.n, `${v.desc}（${d.name}）。ベンチャー企業から上場。`, price, Math.max(1, v.rev / 1e8), margin, growth, 0, 3, rng, s.economy);
+    // 時価総額＝上場時の評価額になるように売上高と株数を合わせる
+    const k = val / Math.max(1, c.price * c.shares);
+    c.revenue = Math.round(c.revenue * k);
+    c.shares = Math.max(1000, Math.round(c.shares * k / 100) * 100);
+    c.price = c.prevClose = c.dayOpen = c.dayHigh = c.dayLow = price;
+    c.offerPrice = price; c.listedDay = this.day;
+    c.ind = d.ind as IndustryId;
+    if (cty) { c.cty = cty; c.iso = v.iso; }
+    c.cash = Math.round(Math.max(0, v.cash)); c.debt = 0;
+    c.earningsDay = this.day + 30 + Math.floor(rnd() * 20);
+    c.candles = [{ t: dayTime(this.day), o: price, h: price, l: price, c: price, v: 0 }];
+    c.ticks = [];
+    tagCompany(c);
+    c.lastEps = 0;
+    // 初値：上場市場の熱気（公募価格は少し割安に決める）
+    c.pendingShock = Math.max(-0.2, Math.min(0.6, 0.06 + (s.economy.sentiment) * 0.12 + (rnd() - 0.4) * 0.3));
+    s.companies.push(c);
+    this.reindex();
+    if (home) {
+      let cap = 0;
+      for (const x of s.companies) if (x.status !== 'delisted' && isHome(x)) cap += marketCap(x);
+      s.economy.indexBase = (cap / before) * 1000;
+    }
+    pushNews(s, { title: `${v.n}（${c.ticker}）が新規上場、公募価格${price.toLocaleString()}円`, body: `${d.name}のベンチャー企業。時価総額は約${Math.round(val / 1e8).toLocaleString()}億円。`, importance: 2, tone: 'pos', sectors: [c.sector], companies: [c.id], kind: 'company' });
+    return c;
+  }
+  /** v29：ベンチャー投資の判断カード（上場・買収・破綻・追加出資・買い戻し・大型の出来事） */
+  vcCard(kind: 'ipo' | 'exit' | 'round' | 'bb' | 'warn' | 'big', v: Venture, data: Record<string, number | string>) { noticeVc(this, kind, v, data); }
   private etfHost(): EtfHost {
     return { s: this.s, fxOf: (c) => this.fxOf(c), pay: (a, l) => this.payCash(a, 'fund', l), earn: (a, l) => this.earnCash(a, 'fund', l), tax: (gain) => this.applyTax(gain) };
   }
@@ -694,7 +751,7 @@ export class Game implements ConvHost {
     const estate = this.estate ? this.estate.assets() : 0;
     const other = s.reservedCash + (this.lottery ? this.lottery.assets() : 0) + (this.racing ? this.racing.assets() : 0) + (this.career ? this.career.assets() : 0);
     const firm = (this.firm ? this.firm.assets() : 0) + (this.solo ? this.solo.assets() : 0);
-    return { t, c: R(s.cash + (this.bank ? this.bank.assets() : 0)), s: R(this.stockValue()), f: R(funds), b: R(this.bondValue() + this.goldValue()), k: R(this.convPersonal() + firm), e: R(estate), o: R(other), d: R(this.liabilities()) };
+    return { t, c: R(s.cash + (this.bank ? this.bank.assets() : 0)), s: R(this.stockValue() + (this.vc ? this.vc.assets() : 0)), f: R(funds), b: R(this.bondValue() + this.goldValue()), k: R(this.convPersonal() + firm), e: R(estate), o: R(other), d: R(this.liabilities()) };
   }
   /** 資産の合計（負債を引く前） */
   grossAssets(): number { return this.s.cash + this.s.reservedCash + this.stockValue() + etfAssets(this.s) + this.bondValue() + this.goldValue() + this.convPersonal() + this.exts().reduce((a, x) => a + x.assets(), 0); }
@@ -709,6 +766,7 @@ export class Game implements ConvHost {
     if (this.firm) x.push(this.firm);
     if (this.solo) x.push(this.solo);
     if (this.bank) x.push(this.bank);
+    if (this.vc) x.push(this.vc);
     return x;
   }
   extCalendar(from: number, to: number): CalEvent[] { return this.exts().flatMap((x) => x.calendar(from, to)); }
@@ -835,6 +893,11 @@ export class Game implements ConvHost {
     if (!Number.isInteger(qty) || qty <= 0) return '数量を正しく入力してください';
     if (c.pf && this.firm) { const f = this.firm.firm(c.pf); if (f && this.firm.mnpiBlocked(f)) return '自分の会社の重要事実の公表前（決算発表前・買収の手続き中など）は、自社株を売買できません（インサイダー取引の規制）'; }
     const h = this.s.holdings[c.id];
+    // v29：ベンチャーの上場で引き継いだ株はロックアップ期間中は売れない
+    if (side === 'sell' && h && this.vc) {
+      const lock = this.vc.lockedShares(c.id);
+      if (lock > 0 && qty > h.shares - h.reserved - lock + (fromOrder ? qty : 0)) return `上場前から持っている${lock.toLocaleString()}株はロックアップ期間中のため、あと${Math.max(1, (this.s.vc?.lock[c.id]?.until ?? 0) - this.day)}日は売れません`;
+    }
     const oddLot = side === 'sell' && h && qty === h.shares - h.reserved + (fromOrder ? qty : 0) && qty % TRADE_UNIT !== 0;
     if (qty % TRADE_UNIT !== 0 && !oddLot) return `株式は${TRADE_UNIT}株単位（単元株）で売買します`;
     const L = this.limits(c.id);

@@ -296,6 +296,8 @@ export interface GameState {
   solo?: import('./solo').SoloState;
   /** v33：銀行・金融システム（預金・ローン・信用スコア・NPC 銀行） */
   bank?: import('./bank/types').BankState;
+  /** v29：ベンチャー投資・未上場株式（旧セーブには VentureSim が開始前の会社をつくって追加する） */
+  vc?: import('./vc/types').VcState;
   gold?: import('./gold').GoldState;
   /** 特定口座（源泉徴収あり）の年間損益と源泉徴収額 */
   tax?: { year: number; gain: number; withheld: number; on: boolean; paidTotal: number; history: { year: number; gain: number; tax: number }[] };

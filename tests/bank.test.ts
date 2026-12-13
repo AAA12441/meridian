@@ -219,7 +219,7 @@ describe('銀行（v27）', () => {
     const g3 = new Game(deserialize(serialize(g2.s)), new SeededRng(1));
     expect(g3.totalAssets()).toBeCloseTo(ta, 0);
     expect(g3.bank.depositTotal()).toBeCloseTo(3_000_000, 0);
-    expect(SAVE_VERSION).toBe(33);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(33);
   });
 });
 
