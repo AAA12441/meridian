@@ -9,7 +9,7 @@ import type { MacroInputs } from '../model';
 import { YEAR, MONTH, QUARTER, nominalGdp } from '../model';
 import { LITE_DEFS, WORLD_MAP, WORLD, ratingIdx, type WorldDef } from './registry';
 
-export interface LitePol { k: PolKind; until: number; size: number }
+export interface LitePol { k: PolKind; until: number; size: number; law?: number }
 export type PolKind = 'stimulus' | 'austerity' | 'taxcut' | 'taxhike' | 'infra' | 'subsidy' | 'fdi' | 'tariff' | 'exportban' | 'jobs' | 'ease' | 'tighten';
 export const POL_NAME: Record<PolKind, string> = {
   stimulus: '財政出動', austerity: '財政再建', taxcut: '減税', taxhike: '増税', infra: 'インフラ投資', subsidy: '産業補助金', fdi: '外国企業の誘致',
@@ -163,8 +163,13 @@ function lead(d: WorldDef, I: LiteInputs): number {
 }
 
 /** 出来事・政策の効果の合計 */
+/** v30：政治（法案の施行・選挙の反応）の効果。WorldEconomy.day() が stepLite の前に毎日入れ直す（保存しない） */
+let POL_FX: Record<string, { g: number; inf: number; fx: number; stk: number }> = {};
+export function setPolFx(m: Record<string, { g: number; inf: number; fx: number; stk: number }> | undefined) { POL_FX = m ?? {}; }
 function effects(L: LiteState, c: LiteC, day: number): Required<LiteFx> {
   const out = { g: 0, inf: 0, fx: 0, stk: 0, tour: 0, exp: 0, fdi: 0 };
+  const pf = POL_FX[c.iso];
+  if (pf) { out.g += pf.g; out.inf += pf.inf; out.fx += pf.fx; out.stk += pf.stk; }
   for (const e of L.ev) if (e.iso === c.iso && e.until >= day) for (const k of Object.keys(e.fx) as (keyof LiteFx)[]) out[k] += e.fx[k] ?? 0;
   for (const p of c.pol) if (p.until >= day) {
     const s = p.size;

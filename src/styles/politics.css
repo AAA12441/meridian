@@ -1,0 +1,85 @@
+/* 政治・選挙（v30）。iPhone の縦画面を優先。色は CSS 変数だけを使う（政党の色は議席の点・凡例の印だけ） */
+.pl { gap: 12px; }
+.pl-pad { padding: 0 14px 12px; margin: 0; }
+.pl-note { margin: 0; line-height: 1.6; }
+.pl-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 760px) { .pl-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.pl-kpi { display: grid; gap: 1px; padding: 10px; border-radius: var(--r-2); background: var(--panel-2); border: 1px solid var(--line); min-width: 0; align-content: start; }
+.pl-kpi b { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+
+.pl-list { display: grid; list-style: none; margin: 0; padding: 0; }
+.panel-body.pl-list { padding: 2px 14px; }
+.pl-list > * + * { border-top: 1px solid var(--line); }
+.pl-row { display: flex; gap: 10px; align-items: center; padding: 10px 0; color: var(--text); text-decoration: none; min-height: 44px; min-width: 0; }
+.pl-flag { font-size: 24px; line-height: 1; flex: none; width: 30px; text-align: center; }
+.pl-row-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.pl-row-main b { font-size: 14px; }
+.pl-row-right { display: grid; justify-items: end; text-align: right; flex: none; max-width: 42%; }
+.pl-row-right b { font-size: 14px; }
+.pl-ev { display: grid; gap: 2px; padding: 9px 0; }
+.pl-ev .t { line-height: 1.5; }
+
+.pl-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pl-filters .input:first-child { grid-column: 1 / -1; }
+@media (min-width: 760px) { .pl-filters { grid-template-columns: 2fr 1fr 1fr 1fr; } .pl-filters .input:first-child { grid-column: auto; } }
+
+.pl-head { padding: 14px; display: grid; gap: 10px; }
+.pl-head-top { display: flex; gap: 12px; align-items: center; }
+.pl-head-top .pl-flag { font-size: 38px; width: 46px; }
+.pl-name { font-size: 20px; margin: 0; }
+.pl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--sub); white-space: nowrap; }
+.pl-chip.warn { color: var(--warn); border-color: var(--warn); }
+.pl-chip.gold { color: var(--gold); border-color: var(--gold); }
+.pl-lead { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+/* 議会の半円グラフ */
+.pl-hemi { display: grid; gap: 8px; }
+.pl-hemi svg { width: 100%; height: auto; display: block; max-width: 560px; margin: 0 auto; }
+.pl-hemi .maj { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.pl-hemi .vac { fill: none; stroke: var(--line-2); }
+.pl-hemi .dim { opacity: 0.25; }
+.pl-hemi-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; text-align: center; }
+.pl-hemi-sum > div { padding: 8px 4px; border-radius: var(--r-2); background: var(--panel-2); border: 1px solid var(--line); display: grid; gap: 1px; }
+.pl-hemi-sum b { font-size: 18px; }
+.pl-legend { display: grid; gap: 0; list-style: none; margin: 0; padding: 0; }
+.pl-legend li + li { border-top: 1px solid var(--line); }
+.pl-legend button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 0; cursor: pointer; }
+.pl-legend button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.pl-sw { width: 12px; height: 12px; border-radius: 3px; flex: none; border: 1px solid var(--line-2); }
+.pl-legend .nm { flex: 1; min-width: 0; display: grid; }
+.pl-legend .seat { text-align: right; display: grid; justify-items: end; }
+.pl-role { font-size: 10px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--sub); margin-left: 4px; }
+.pl-role.gov { color: var(--up); border-color: var(--up); }
+.pl-role.sup { color: var(--warn); border-color: var(--warn); }
+
+.pl-bar { height: 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; display: flex; }
+.pl-bar i { display: block; height: 100%; }
+
+/* 支持率の推移 */
+.pl-chart svg { width: 100%; height: auto; display: block; }
+.pl-chart .grid { stroke: var(--line); stroke-width: 1; }
+.pl-chart .ax { fill: var(--sub); font-size: 10px; }
+.pl-chart .ln { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.pl-keys { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.pl-keys span { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+
+/* 政策の位置 */
+.pl-axis { display: grid; gap: 3px; }
+.pl-axis-track { position: relative; height: 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); }
+.pl-axis-track i { position: absolute; top: -3px; width: 14px; height: 14px; border-radius: 999px; transform: translateX(-50%); border: 2px solid var(--panel); background: var(--accent); }
+.pl-axis-ends { display: flex; justify-content: space-between; gap: 8px; }
+.pl-pol { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+.pl-pol .v { font-size: 12px; text-align: right; }
+
+.pl-law { display: grid; gap: 3px; padding: 10px 0; }
+.pl-law-top { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+/* 開票速報 */
+.pl-live-banner { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 58px); z-index: 70; width: min(520px, calc(100% - 20px)); display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: var(--r-3); background: var(--panel); border: 1px solid var(--gold); box-shadow: var(--shadow-2, 0 6px 24px rgb(0 0 0 / 0.18)); }
+.pl-live-banner .t { flex: 1; min-width: 0; display: grid; }
+.pl-live { display: grid; gap: 12px; }
+.pl-live-count { display: grid; gap: 4px; }
+.pl-live-big { font-size: 22px; font-weight: 800; line-height: 1.3; }
+.pl-live-mkt { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pl-seg { display: flex; gap: 6px; flex-wrap: wrap; }

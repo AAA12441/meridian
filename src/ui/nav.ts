@@ -8,7 +8,7 @@ import {
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
   Coins, Gem, Repeat, GitCompare, MessagesSquare, Globe, Map as MapIcon, ArrowLeftRight, ScrollText, FileBarChart, Rocket, HelpCircle, Bell,
   Search, Receipt, Laptop, BookOpen, Award, Network, Ship, LayoutGrid, SlidersHorizontal, Shapes, BarChart3, Route, Star, Sparkles,
-  Gauge, Banknote, Building2, Wallet, CreditCard, Scale, Calculator, Clock, Target, School, Send, Home as HomeIcon, Sprout,
+  Gauge, Banknote, Building2, Wallet, CreditCard, Scale, Calculator, Clock, Target, School, Send, Home as HomeIcon, Sprout, Vote,
 } from 'lucide-preact';
 import { AiMark } from './components/AiMark';
 
@@ -94,6 +94,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/world/commodities', label: '商品市場', icon: Gem, desc: '原油・金・穀物など', keys: '原油 石油 金 穀物 コモディティ 資源' },
     { path: '/world/industries', label: '業界動向', icon: Factory, desc: '産業ごとの景況感', keys: '産業 業界 景況' },
     { path: '/world/rank', label: '世界経済ランキング', icon: Trophy, desc: 'GDP・成長率・人口などの順位', keys: 'ランキング 順位 GDP 人口' },
+    { path: '/politics', label: '政治・選挙', icon: Vote, desc: '各国の政権・議会・選挙・政策', tier: 1, keys: '政治 選挙 政党 議会 国会 政権 内閣 首相 大統領 連立 与党 野党 支持率 法案 政策 解散 総選挙' },
     { path: '/bank/cb', label: '中央銀行', icon: Landmark, desc: '政策金利と金融政策', keys: '日銀 中銀 政策金利 金融政策 利上げ 利下げ' },
     { path: '/world/trade', label: '国際貿易', icon: Ship, desc: '22品目の輸出国・輸入国・価格', sub: true, tier: 3, keys: '貿易 輸出 輸入 関税' },
     { path: '/world/orgs', label: '経済圏・国際組織', icon: Network, desc: 'G7・EU・ASEAN・OPECなど', sub: true, tier: 3, keys: 'G7 EU ASEAN OPEC 国連 組織' },
@@ -132,6 +133,9 @@ export const DEEP_LINKS: (NavItem & { parent: string })[] = [
   { path: '/bank/score', label: '信用スコア', parent: '銀行', icon: Gauge, desc: 'スコアと上げ方', keys: 'クレジットスコア 信用 審査' },
   { path: '/bank/banks', label: '銀行比較', parent: '銀行', icon: Landmark, desc: '金利・健全性を比べる', keys: '比較 金利' },
   { path: '/bank/history', label: '銀行の取引履歴', parent: '銀行', icon: History, keys: '入出金' },
+  { path: '/politics/elections', label: '選挙の予定・結果', parent: '政治・選挙', icon: Vote, desc: '各国の選挙の予定と結果', keys: '選挙 総選挙 大統領選挙 開票 投票 予定' },
+  { path: '/politics/list', label: '各国の政治の一覧', parent: '政治・選挙', icon: Vote, desc: '政権・体制・支持率で探す', keys: '政権 体制 民主主義 君主制 一党 軍事政権' },
+  { path: '/politics/settings', label: '政治の通知の設定', parent: '政治・選挙', icon: Vote, keys: '選挙 通知 開票速報' },
   { path: '/venture/deals', label: '資金調達中の案件', parent: 'ベンチャー投資', icon: Sprout, desc: '出資を募集している未上場企業', keys: 'ベンチャー 案件 シード シリーズA 出資' },
   { path: '/venture/rank', label: '注目企業ランキング', parent: 'ベンチャー投資', icon: Trophy, keys: 'ベンチャー ユニコーン 評価額' },
   { path: '/venture/pf', label: 'ベンチャー投資のポートフォリオ', parent: 'ベンチャー投資', icon: Briefcase, keys: '未上場株 持分 希薄化' },
@@ -178,7 +182,7 @@ export function sectionOf(cur: string): SectionId {
   if (cur === '/bank/cb') return 'world';
   if (under(cur, ['/market', '/stock', '/stocks', '/lstock', '/portfolio', '/funds', '/fund', '/etf', '/dividend', '/estate', '/bonds', '/sectors', '/history', '/bank', '/venture'])) return 'invest';
   if (under(cur, ['/firm', '/conv', '/solo', '/career', '/learn'])) return 'biz';
-  if (under(cur, ['/world', '/news', '/calendar'])) return 'world';
+  if (under(cur, ['/world', '/news', '/calendar', '/politics'])) return 'world';
   return 'more';
 }
 
@@ -229,6 +233,7 @@ export function parentOf(cur: string): { path: string; label: string } | null {
   if (p[0] === 'estate' && p[1] === 'p') return { path: '/estate', label: '不動産投資' };
   if (p[0] === 'bank' && p[1] === 'b') return { path: '/bank/banks', label: '銀行比較' };
   if (p[0] === 'venture' && p[1] === 'c') return { path: '/venture/deals', label: '資金調達中の案件' };
+  if (p[0] === 'politics' && p[1] === 'c') return { path: '/politics', label: '政治・選挙' };
   return null;
 }
 
