@@ -10,6 +10,7 @@ import {
   Search, Receipt, Laptop, BookOpen, Award, Network, Ship, LayoutGrid, SlidersHorizontal, Shapes, BarChart3, Route, Star, Sparkles,
   Gauge, Banknote, Building2, Wallet, CreditCard, Scale, Calculator, Clock, Target, School, Send, Home as HomeIcon,
 } from 'lucide-preact';
+import { AiMark } from './components/AiMark';
 
 export type SectionId = 'home' | 'invest' | 'biz' | 'world' | 'more';
 export interface NavItem {
@@ -137,7 +138,7 @@ export const DEEP_LINKS: (NavItem & { parent: string })[] = [
   { path: '/estate/area', label: '地域分析', parent: '不動産', icon: MapIcon, keys: 'エリア 地価' },
   { path: '/funds/income', label: '分配金・履歴', parent: '投資信託', icon: Coins, keys: '分配金' },
   { path: '/dividend/calendar', label: '配当カレンダー', parent: '配当金管理', icon: CalendarDays, keys: '権利落ち 支払日' },
-  { path: '/advisor/chat', label: 'AIチャット', parent: 'アドバイザー', icon: MessagesSquare, keys: 'チャット 質問 AI' },
+  { path: '/advisor/chat', label: 'AIチャット', parent: 'アドバイザー', icon: AiMark, keys: 'チャット 質問 AI' },
   { path: '/advisor/props', label: '売買の提案', parent: 'アドバイザー', icon: Sparkles, keys: '提案 おすすめ' },
   { path: '/advisor/plan', label: '資産運用プラン', parent: 'アドバイザー', icon: Target, keys: 'プラン 目標 配分' },
   { path: '/advisor/contract', label: 'アドバイザー契約', parent: 'アドバイザー', icon: Receipt, keys: '契約 自動運用' },

@@ -14,7 +14,7 @@ html[data-theme='light'] { --ac-c1: #2f6fdc; --ac-c2: #a87515; --ac-c3: #12876a;
 .ac-handle::before { content: ''; position: absolute; inset: -8px -0px -8px -10px; } /* 触れる範囲を広げる（44px以上） */
 .ac-handle:hover, .ac-handle:focus-visible { color: var(--text); background: var(--panel-2); }
 .ac-handle .ac-arrow { width: 14px; height: 14px; }
-.ac-handle .ac-ico { width: 17px; height: 17px; color: var(--accent, var(--gold)); }
+.ac-handle .ac-ico { width: 20px; height: 20px; }
 .ac-root.open .ac-handle { right: var(--ac-w); }
 .ac-badge { position: absolute; left: -7px; top: -7px; min-width: 18px; height: 18px; padding: 0 4px; display: grid; place-items: center; border-radius: 999px; background: var(--down); color: var(--panel); font-size: 11px; font-weight: 700; line-height: 1; }
 

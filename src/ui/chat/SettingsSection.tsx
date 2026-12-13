@@ -1,6 +1,6 @@
 // 設定画面の「AIアドバイザー（チャット）」（v25）
 import { useEffect, useState } from 'preact/hooks';
-import { MessagesSquare } from 'lucide-preact';
+import { AiMark } from '../components/AiMark';
 import { NOTICE_KINDS } from '../../engine/advisor/defs';
 import { Modal, Toggle } from '../components/common';
 import { game, hrefOf, rev, toast } from '../store';
@@ -36,7 +36,7 @@ export function ChatSettingsSection() {
   const muted = NOTICE_KINDS.filter((k) => st.mute[k.id]).length;
   return (
     <section class="panel span-12" id="chat-settings">
-      <div class="panel-head"><h2><MessagesSquare />AIアドバイザー（チャット）</h2></div>
+      <div class="panel-head"><h2><AiMark />AIアドバイザー（チャット）</h2></div>
       <div class="panel-body">
         <Row title="AIアドバイザーを使う" desc="画面の右端から開くチャットで、資産・株式・会社経営・世界経済・ゲームの進め方を相談できます"><Toggle checked={c.on} onChange={(v) => setChatCfg({ on: v })} label="AIアドバイザーを使う" /></Row>
         {c.on && <>
