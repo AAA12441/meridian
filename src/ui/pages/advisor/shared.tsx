@@ -1,11 +1,11 @@
 // パーソナルアドバイザーの画面で共通に使う部品
 import { useEffect, useRef } from 'preact/hooks';
-import { ArrowLeftRight, Bell, FileText, History, LineChart, ListChecks, Lock, MessagesSquare, ShieldCheck, Target, Trophy, UserCog } from 'lucide-preact';
+import { ArrowLeftRight, Bell, FileText, History, LineChart, ListChecks, Lock, ShieldCheck, Target, Trophy, UserCog } from 'lucide-preact';
 import type { Answer, PersonaId, TierId } from '../../../engine/advisor/types';
 import { AI_ADVISOR, PERSONA_MAP, PERSONAS, TIER_MAP } from '../../../engine/advisor/defs';
 import { game, hrefOf, navigate } from '../../store';
 import { openChat, send } from '../../chat/store';
-import { Sparkles } from 'lucide-preact';
+import { AiMark } from '../../components/AiMark';
 import { cls } from '../../format';
 
 export const AV_TABS = [
@@ -14,7 +14,7 @@ export const AV_TABS = [
   { path: '/advisor/done', label: '実行済み取引', icon: ListChecks },
   { path: '/advisor/perf', label: '投資成績', icon: Trophy },
   { path: '/advisor/props', label: '提案履歴', icon: FileText },
-  { path: '/advisor/chat', label: 'チャット相談', icon: MessagesSquare },
+  { path: '/advisor/chat', label: 'チャット相談', icon: AiMark },
   { path: '/advisor/notices', label: '通知', icon: Bell },
   { path: '/advisor/goals', label: '目標', icon: Target },
   { path: '/advisor/plan', label: '将来の試算', icon: LineChart },
@@ -42,21 +42,13 @@ export function AvTabs({ cur }: { cur: string }) {
 /** 担当者の肖像（コードで描く。写真・実在の人物は使わない） */
 /** v26.4.4：AIアドバイザーの顔（人の肖像と区別できる図柄） */
 export function AiFace({ size = 44 }: { size?: number }) {
-  return (
-    <svg class="av-face" width={size} height={size} viewBox="0 0 48 48" role="img" aria-label={`${AI_ADVISOR.name}のアイコン`}>
-      <circle cx="24" cy="24" r="23.2" fill="hsl(222 34% 16%)" stroke="#d1a954" stroke-width="1" />
-      <rect x="12" y="14" width="24" height="20" rx="6" fill="none" stroke="#9fc3ff" stroke-width="2" />
-      <circle cx="19.500" cy="23" r="2.400" fill="#9fc3ff" />
-      <circle cx="28.500" cy="23" r="2.400" fill="#9fc3ff" />
-      <path d="M19 29.500h10" stroke="#d1a954" stroke-width="2" stroke-linecap="round" />
-      <path d="M24 14V9.500" stroke="#9fc3ff" stroke-width="2" stroke-linecap="round" /><circle cx="24" cy="8.500" r="1.800" fill="#d1a954" />
-    </svg>
-  );
+  // v28.1：ユーザーが用意したマーク（AiMark）にした。人の肖像と並んでも区別できる
+  return <AiMark class="av-face ai-face" size={size} title={`${AI_ADVISOR.name}のアイコン`} />;
 }
 /** v26.4.4：AIが担当のとき、その場の内容をAIに説明してもらうボタン（押したときだけAIが動く）。質問は内蔵の分析が答えられるものにして、数字はゲームのデータから出す */
 export function AiExplain({ q, label = 'AIで説明' }: { q: string; label?: string }) {
   if (!game.advisor.aiOn) return null;
-  return <button type="button" class="btn sm" data-ai-explain onClick={() => { openChat(); void send(q); }}><Sparkles />{label}</button>;
+  return <button type="button" class="btn sm" data-ai-explain onClick={() => { openChat(); void send(q); }}><AiMark />{label}</button>;
 }
 /** 優先行動・通知の種類から、AIに聞く質問を選ぶ */
 export function aiQuestion(kind: string): string {
