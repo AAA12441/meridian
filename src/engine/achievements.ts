@@ -54,3 +54,36 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'year-1', name: '一年目', desc: 'ゲーム内で240日を過ごす', check: (s) => s.tick / 8 >= 240 },
   { id: 'comeback', name: '不死鳥', desc: '総資産50万円未満から100万円以上に回復する', check: (s, t) => !!s.achievements['__low'] && t >= 1_000_000 },
 ];
+
+// ===== v31：ライバル・資産家ランキング・人間関係（参加中だけ。旧セーブで参加時にすでに満たしていたものは s.rv.atJoin に記録し、画面で区別する） =====
+const rv = (s: GameState) => (s.rv && s.rv.list.length ? s.rv : null);
+const relCount = (s: GameState, f: (r: NonNullable<GameState['rv']>['list'][number]) => boolean) => (rv(s)?.list.filter(f).length ?? 0);
+const rvA = (s: GameState, k: string) => rv(s)?.ach[k] ?? 0;
+export const RIVAL_ACHIEVEMENTS: Achievement[] = [
+  { id: 'rv-meet', name: 'はじめまして', desc: 'ライバルと初めて面会する', check: (s) => relCount(s, (r) => r.rel.n > 0) >= 1 },
+  { id: 'rv-meet10', name: '顔が広い', desc: '10人のライバルと面識を持つ', check: (s) => relCount(s, (r) => r.rel.n > 0) >= 10 },
+  { id: 'rv-friend', name: '友人', desc: 'ライバルと友人になる（好感度35以上）', check: (s) => relCount(s, (r) => r.rel.like >= 35) >= 1 },
+  { id: 'rv-bestfriend', name: '親友', desc: 'ライバルと親友になる', check: (s) => relCount(s, (r) => r.rel.like >= 70 && r.rel.trust >= 65) >= 1 },
+  { id: 'rv-partner', name: 'ビジネスパートナー', desc: 'ライバルと共同事業・提携を結ぶ', check: (s) => relCount(s, (r) => r.rel.tags.includes('partner')) >= 1 },
+  { id: 'rv-mentor', name: '師弟', desc: 'ライバルと師弟の関係になる', check: (s) => relCount(s, (r) => r.rel.tags.includes('mentor') || r.rel.tags.includes('pupil')) >= 1 },
+  { id: 'rv-nemesis', name: '宿敵', desc: 'ライバルと宿敵の関係になる', check: (s) => relCount(s, (r) => r.rel.tags.includes('nemesis')) >= 1 },
+  { id: 'rv-rank25', name: 'ランキング上位へ', desc: '資産家ランキングで25位以内に入る', check: (s) => !!rv(s) && rv(s)!.me.best > 0 && rv(s)!.me.best <= 25 },
+  { id: 'rv-rank20', name: '注目の資産家', desc: '資産家ランキングで20位以内に入る', check: (s) => !!rv(s) && rv(s)!.me.best > 0 && rv(s)!.me.best <= 20 },
+  { id: 'rv-rank10', name: '十傑', desc: '資産家ランキングで10位以内に入る', check: (s) => !!rv(s) && rv(s)!.me.best > 0 && rv(s)!.me.best <= 10 },
+  { id: 'rv-rank3', name: '表彰台', desc: '資産家ランキングで3位以内に入る', check: (s) => !!rv(s) && rv(s)!.me.best > 0 && rv(s)!.me.best <= 3 },
+  { id: 'rv-top1', name: '世界一の資産家', desc: '資産家ランキングで1位になる', check: (s) => !!rv(s) && rv(s)!.me.best === 1 },
+  { id: 'rv-top1-year', name: '不動の王者', desc: '資産家ランキングの1位を240日続ける', check: (s) => (rv(s)?.me.top1Run ?? 0) >= 240 },
+  { id: 'rv-climb', name: '下克上', desc: '最下位近くから10位以内まで上がる', check: (s) => !!rv(s)?.me.wasLow && (rv(s)?.me.rank ?? 99) <= 10 },
+  { id: 'rv-pass-kanzaki', name: '同期の背中', desc: '資産額で神崎蓮を抜く', check: (s) => rvA(s, 'pass:1') > 0 },
+  { id: 'rv-pass-kurokawa', name: '買収王を超えて', desc: '資産額で黒川修司を抜く', check: (s) => rvA(s, 'pass:6') > 0 },
+  { id: 'rv-pass-shinonome', name: '財閥超え', desc: '資産額で東雲宗一郎を抜く', check: (s) => rvA(s, 'pass:10') > 0 },
+  { id: 'rv-duel', name: '真剣勝負', desc: 'ライバルとの対決に初めて勝つ', check: (s) => rvA(s, 'duelWin') >= 1 },
+  { id: 'rv-duel10', name: '常勝', desc: 'ライバルとの対決に10回勝つ', check: (s) => rvA(s, 'duelWin') >= 10 },
+  { id: 'rv-giant', name: '巨人殺し', desc: '資産が10倍以上の相手に対決で勝つ', check: (s) => !!rv(s)?.titles.some((t) => t.id === 'giant') },
+  { id: 'rv-rescue', name: '救いの手', desc: '困っているライバルを助ける（融資・援助・再建）', check: (s) => rvA(s, 'rescue') + rvA(s, 'aid') >= 1 },
+  { id: 'rv-rescue3', name: '恩人', desc: 'ライバルを3回助ける', check: (s) => rvA(s, 'rescue') + rvA(s, 'aid') >= 3 },
+  { id: 'rv-favor', name: '情けは人のためならず', desc: '助けたライバルから恩返しを受ける', check: (s) => rvA(s, 'favor') >= 1 },
+  { id: 'rv-jv', name: '共同出資', desc: 'ライバルと共同事業を始める', check: (s) => rvA(s, 'jv') >= 1 },
+  { id: 'rv-buyout', name: '買収', desc: 'ライバルの会社を買い取る', check: (s) => rvA(s, 'buyout') >= 1 },
+];
+ACHIEVEMENTS.push(...RIVAL_ACHIEVEMENTS);

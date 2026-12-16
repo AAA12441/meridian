@@ -335,6 +335,8 @@ export interface Offer {
   expires: number;
   /** v16：条件の交渉をした（1回だけ） */
   neg?: number;
+  /** v31：ライバル（s.rv の人物 id）からの提案。受けたときの代金はその人の現金から払う */
+  rv?: string;
 }
 
 export interface FirmState {
