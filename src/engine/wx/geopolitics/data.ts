@@ -23,7 +23,7 @@ export const DOM_NAME: Record<DomLv, string> = { 1: '小規模デモ', 2: '大�
 /** 1か国あたりの年間の直接の発生確率（不満度40〜54のとき）。上の段階は主に悪化から生まれる */
 export const DOM_DIRECT: Record<DomLv, number> = { 1: 0.62, 2: 0.07, 3: 0.045, 4: 0.004, 5: 0.0015, 6: 0 };
 /** 1件の出来事が次の段階へ悪化する確率（出来事の一生を通して。不満度40〜54・政府の対応なしのとき） */
-export const DOM_ESC: Record<DomLv, number> = { 1: 0.05, 2: 0.12, 3: 0.12, 4: 0.22, 5: 0.22, 6: 0 };
+export const DOM_ESC: Record<DomLv, number> = { 1: 0.05, 2: 0.12, 3: 0.12, 4: 0.22, 5: 0.16, 6: 0 };
 /** 期間の目安（日）[最短, 最長] */
 export const DOM_DUR: Record<DomLv, [number, number]> = { 1: [1, 10], 2: [4, 30], 3: [2, 20], 4: [15, 90], 5: [30, 180], 6: [120, 1200] };
 /** 不満度による発生の倍率 */
@@ -78,9 +78,9 @@ export const RESP_FX: Record<RespId, { calm: number; dis: number; appr: number; 
 // ======================= 国際情勢 =======================
 export const INTL_NAME: Record<IntlLv, string> = { 1: '外交問題', 2: '経済制裁', 3: '小規模紛争', 4: '地域紛争', 5: '国家間戦争', 6: '多国間戦争', 7: '世界規模の戦争' };
 /** 世界全体の年間の直接の発生件数（標準）。5以上は悪化からだけ生まれる */
-export const INTL_DIRECT: Record<IntlLv, number> = { 1: 18, 2: 2.8, 3: 1.7, 4: 0.2, 5: 0, 6: 0, 7: 0 };
+export const INTL_DIRECT: Record<IntlLv, number> = { 1: 18, 2: 2.8, 3: 1.7, 4: 0.12, 5: 0, 6: 0, 7: 0 };
 /** 1件が次の段階へ悪化する確率（一生を通して・緊張度が平常のとき）。7への悪化は緊張度が高いときだけ */
-export const INTL_ESC: Record<IntlLv, number> = { 1: 0.06, 2: 0.08, 3: 0.24, 4: 0.18, 5: 0.15, 6: 0.14, 7: 0 };
+export const INTL_ESC: Record<IntlLv, number> = { 1: 0.06, 2: 0.08, 3: 0.13, 4: 0.15, 5: 0.15, 6: 0.14, 7: 0 };
 export const INTL_DUR: Record<IntlLv, [number, number]> = { 1: [5, 40], 2: [20, 480], 3: [5, 60], 4: [20, 240], 5: [60, 720], 6: [120, 1200], 7: [240, 2400] };
 /** 同じ組の再発を防ぐ期間（終了から。日） */
 export const INTL_COOL: Record<IntlLv, number> = { 1: 40, 2: 240, 3: 360, 4: 720, 5: 1440, 6: 2400, 7: 7200 };

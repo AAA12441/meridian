@@ -259,7 +259,11 @@ function stepDom(ctx: Ctx, e: DomEv) {
   const calm = e.resp ? RESP_FX[e.resp].calm : 1;
   const md = meanDur(DOM_DUR[e.lv]);
   const dm = Math.pow(disMult(c.dis), 0.6) / 1; // 不満度が高いほど悪化しやすい
-  const P = DOM_ESC[e.lv] * dm * (1.2 / calm) * set.freq ** 0.5 * (1 + c.ac / 200);
+  // 国家政治危機・内戦への悪化は、政治的に安定した国（制度・所得が高い）ほど起きにくい
+  const vv = ctx.V.get(e.iso);
+  const frag = clamp(Math.pow((100 - (vv?.stab ?? 50)) / 50, 1.5), 0.06, 2);
+  const fk = e.lv === 4 ? Math.sqrt(frag) : e.lv === 5 ? frag : 1;
+  const P = DOM_ESC[e.lv] * dm * (1.2 / calm) * set.freq ** 0.5 * (1 + c.ac / 200) * fk;
   const hz = e.lv < 6 && DOM_ON(set, e.lv + 1) ? 1 - Math.pow(1 - clamp(P, 0, 0.95), STEP / md) : 0;
   // 公表される見込み（目安）。内部の乱数・将来の確定結果ではない
   e.up = Math.round(clamp(P * 100, 0, 95)); e.dn = Math.round(clamp(30 * calm + (day > e.nd ? 30 : 0), 0, 95));
@@ -457,6 +461,10 @@ function stepIntl(ctx: Ctx, e: IntlEv) {
   const nl = (lv + 1) as IntlLv;
   let P = INTL_ESC[lv] * clamp(1 + 1.0 * (ctx.ten - 0.35), 0.6, 1.6) * (1 - e.tk / 130) * Math.sqrt(set.freq);
   if (lv === 6) P = ctx.ten > 0.75 ? 0.14 * Math.sqrt(set.freq) : 0;
+  // 多国間・世界規模の戦争には大きな経済圏が両側に関わる必要がある（小国どうしの対立は広がりにくい）
+  const sideGdp = (xs: string[]) => xs.reduce((a, i) => a + (ctx.V.get(i)?.gdpUsd ?? 0), 0);
+  if (lv === 5) P *= Math.max(sideGdp(e.a), sideGdp(e.b)) >= 800 ? 1 : 0.25;
+  if (lv === 6 && Math.min(sideGdp(e.a), sideGdp(e.b)) < 2000) P = 0;
   if (lv === 2) P *= e.sc >= 3 ? 1.2 : 0.8;
   const hz = lv < 7 && INTL_ON(set, nl) && e.ph !== 'ceasefire' ? 1 - Math.pow(1 - clamp(P, 0, 0.95), STEP / md) : 0;
   if (r.next() < hz) { escalateIntl(ctx, e); return; }

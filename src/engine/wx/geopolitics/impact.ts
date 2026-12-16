@@ -38,6 +38,10 @@ function prodShare(views: GeoView[]): Map<string, Map<string, number>> {
   return m;
 }
 
+/** 経路全体の調整値（長期の比較で決めた。docs/GEOPOLITICS_SYSTEM.md） */
+export const MACRO_CAL = 0.45;
+export const CUT_CAL = 0.5;
+
 export function geoEffects(g: GeoState, day: number, acc: EvAcc, set: GeoSettings, views: GeoView[], extra: (k: string, v: number) => void): GeoDayFx {
   const V = new Map(views.map((v) => [v.iso, v]));
   const worldGdp = views.reduce((a, v) => a + v.gdpUsd, 0) || 1;
@@ -122,8 +126,10 @@ export function geoEffects(g: GeoState, day: number, acc: EvAcc, set: GeoSetting
   const lite: Record<string, LiteGeoFx> = {};
   const m: Record<string, number> = {};
   for (const [iso, s0] of Object.entries(sum)) {
-    const s = { g: clamp(s0.g, -0.03, 0.012), inf: clamp(s0.inf, -0.002, 0.004), stk: clamp(s0.stk, -0.004, 0.004), fx: clamp(s0.fx, -0.002, 0.002), senti: clamp(s0.senti, -0.3, 0.15), stress: clamp(s0.stress, 0, 0.004), hpi: clamp(s0.hpi, -0.002, 0.001) };
-    if (s0.m) m[iso] = Math.round(clamp(s0.m, -0.02, 0.006) * 1e5) / 1e5;
+    // 景気・物価・心理・利益率の経路は MACRO_CAL で全体を縮める（30年の比較で世界の株価・原油が世界情勢なしと大きくずれないように）
+    const C = MACRO_CAL;
+    const s = { g: clamp(s0.g * C, -0.03, 0.012), inf: clamp(s0.inf * C, -0.002, 0.004), stk: clamp(s0.stk, -0.004, 0.004), fx: clamp(s0.fx, -0.002, 0.002), senti: clamp(s0.senti * C, -0.3, 0.15), stress: clamp(s0.stress * C, 0, 0.004), hpi: clamp(s0.hpi * C, -0.002, 0.001) };
+    if (s0.m) m[iso] = Math.round(clamp(s0.m * C, -0.02, 0.006) * 1e5) / 1e5;
     const det = detailOf(iso);
     if (det) {
       const add = (o: Partial<Record<CountryId, number>>, v: number) => { if (v) o[det] = (o[det] ?? 0) + v; };
@@ -144,7 +150,7 @@ export function geoEffects(g: GeoState, day: number, acc: EvAcc, set: GeoSetting
   }
   for (const [k, v] of Object.entries(ind)) acc.ind[k as IndustryId] = (acc.ind[k as IndustryId] ?? 0) + clamp(v, -10, 10);
   for (const [k, v] of Object.entries(cut)) {
-    const x = clamp(v, 0, 20);
+    const x = clamp(v * CUT_CAL, 0, 20);
     if (COMMS.has(k)) acc.comSupply[k as CommodityId] = clamp((acc.comSupply[k as CommodityId] ?? 0) + x, -12, 25);
     else if (EXTRA.has(k)) extra(k, x * 0.02);
   }
