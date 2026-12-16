@@ -1,0 +1,61 @@
+/* 世界情勢（v32）。iPhone の縦画面を優先。状態の色は下の変数だけを使い、地図・印では色に加えて記号と文字を必ず出す */
+:root {
+  --geo-stable: #2fb57d;
+  --geo-tense: #d8b52a;
+  --geo-unrest: #e8833a;
+  --geo-crisis: #e0414f;
+  --geo-intl: #b5303a;
+  --geo-war: #9a5cc6;
+  --geo-rec: #3aa7c9;
+}
+html[data-theme='light'] {
+  --geo-stable: #1f8a5c;
+  --geo-tense: #a88a0e;
+  --geo-unrest: #c4621c;
+  --geo-crisis: #c72a3a;
+  --geo-intl: #8e1c26;
+  --geo-war: #6e3596;
+  --geo-rec: #1f7f9e;
+}
+.geo { gap: 12px; }
+.geo-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.geo-tabs::-webkit-scrollbar { display: none; }
+.geo-tabs .chip { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; text-decoration: none; flex: none; }
+.geo-tabs .chip.on { background: var(--panel-3); color: var(--text); border-color: var(--accent); }
+.geo-cnts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 640px) { .geo-cnts { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.geo-cnt { text-decoration: none; color: var(--sub); opacity: 0.85; }
+.geo-cnt.on { color: var(--text); opacity: 1; border-color: var(--warn); }
+.geo-list { list-style: none; margin: 0; padding: 0 14px; display: grid; }
+.geo-list > * + * { border-top: 1px solid var(--line); }
+.geo-ev > a, .geo-ev { display: flex; gap: 10px; align-items: center; padding: 9px 0; min-height: 44px; color: var(--text); text-decoration: none; min-width: 0; }
+.geo-ev > a { padding: 0; width: 100%; }
+.geo-ev.done { opacity: 0.72; }
+.geo-flags { display: inline-flex; gap: 2px; flex: none; min-width: 28px; }
+.geo-ev-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.geo-ev-t b { font-size: 14px; overflow-wrap: anywhere; }
+.geo-lv { flex: none; font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--sub); white-space: nowrap; }
+.geo-lv.mid { color: var(--warn); border-color: var(--warn); }
+.geo-lv.hi { color: var(--down); border-color: var(--down); font-weight: 700; }
+.geo-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--c); color: var(--c); white-space: nowrap; }
+.geo-tag i { font-style: normal; }
+.geo-tbl { width: 100%; }
+.geo-tbl td, .geo-tbl th { white-space: nowrap; }
+.geo-tbl tr.clickable { cursor: pointer; }
+.panel > .geo-tbl { display: block; overflow-x: auto; }
+.geo-bar { display: block; height: 6px; border-radius: 3px; background: var(--panel-3); overflow: hidden; flex: 1; min-width: 60px; }
+.geo-bar > i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.geo-bar > i.bad { background: var(--down); }
+.geo-meter { display: grid; grid-template-columns: minmax(7.5em, 34%) 1fr 2.5em; gap: 8px; align-items: center; }
+.geo-meter b { text-align: right; }
+.geo-hist { list-style: none; margin: 0; padding: 4px 14px 10px; display: grid; gap: 0; }
+.geo-hist > li { display: grid; gap: 2px; padding: 8px 0; }
+.geo-hist > li + li { border-top: 1px solid var(--line); }
+/* 地図の印 */
+.geo-legend { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 12px; }
+.geo-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.geo-legend i { font-style: normal; color: var(--c); }
+.geo-pin { font-size: 11px; paint-order: stroke; stroke: var(--panel); stroke-width: 2px; pointer-events: none; }
+.geo-cnts .tile.geo-cnt { min-height: 0; padding: 8px 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.geo-cnt .tile-lbl { font-size: 12px; }
+.geo-cnt .tile-val { font-size: 15px; font-weight: 700; }

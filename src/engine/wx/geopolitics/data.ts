@@ -1,5 +1,5 @@
 // 世界情勢（v32）のバランス設定と名前。数値はすべてゲーム用の調整値（現実の統計ではない）。
-// 頻度の目標と検証の結果は docs/GEOPOLITICS_SYSTEM.md と tests/geopolitics_balance.test.ts。
+// 頻度の目標と検証の結果は docs/GEOPOLITICS_SYSTEM.md と tests/geopolitics.test.ts・tests/geopolitics_probe.test.ts。
 import type { DomCause, DomLv, GeoSettings, IntlLv, Outcome, RespId } from './types';
 
 export const YEAR = 240;

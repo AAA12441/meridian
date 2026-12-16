@@ -2,6 +2,7 @@
 // 下部ナビは5つ：ホーム／投資（株・ファンド・銀行・不動産などお金を増やす・管理する）／仕事（会社経営・個人事業・キャリア・学習）／世界（世界経済・ニュース）／メニュー（機能ランチャー）
 // 項目の tier：1＝主要（ハブの最初に出す）、2＝ふつう、3＝専門的（初心者向け表示ではハブで折りたたむ）
 // 画面を足したら、ここの NAV_GROUPS か DEEP_LINKS に1行（keys は検索の別名）
+import { Siren, Ban, Flame, Handshake, Megaphone } from 'lucide-preact';
 import {
   LayoutDashboard, CandlestickChart, Layers, Briefcase, Newspaper, Dices, CircleDot, Cherry, Trophy, History, Settings as Cog,
   Spade, Club, Dice5, Store as StoreIcon, Boxes, Factory,
@@ -95,6 +96,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/world/commodities', label: '商品市場', icon: Gem, desc: '原油・金・穀物など', keys: '原油 石油 金 穀物 コモディティ 資源' },
     { path: '/world/industries', label: '業界動向', icon: Factory, desc: '産業ごとの景況感', keys: '産業 業界 景況' },
     { path: '/world/rank', label: '世界経済ランキング', icon: Trophy, desc: 'GDP・成長率・人口などの順位', keys: 'ランキング 順位 GDP 人口' },
+    { path: '/world/geo', label: '世界情勢', icon: Siren, desc: '社会不安・外交・制裁・紛争・和平と復興（架空の出来事）', tier: 1, keys: '世界情勢 情勢 地政学 紛争 戦争 デモ ストライキ 社会不安 制裁 外交 関係 和平 停戦 復興 政治危機 内戦 緊張' },
     { path: '/politics', label: '政治・選挙', icon: Vote, desc: '各国の政権・議会・選挙・政策', tier: 1, keys: '政治 選挙 政党 議会 国会 政権 内閣 首相 大統領 連立 与党 野党 支持率 法案 政策 解散 総選挙 政治家 指導者 後継者 派閥 党首 歴代' },
     { path: '/bank/cb', label: '中央銀行', icon: Landmark, desc: '政策金利と金融政策', keys: '日銀 中銀 政策金利 金融政策 利上げ 利下げ' },
     { path: '/world/trade', label: '国際貿易', icon: Ship, desc: '22品目の輸出国・輸入国・価格', sub: true, tier: 3, keys: '貿易 輸出 輸入 関税' },
@@ -129,6 +131,12 @@ export const NAV_GROUPS: NavGroup[] = [
 
 /** ハブには出さないが、検索で直接開ける画面（各アプリの中のタブ） */
 export const DEEP_LINKS: (NavItem & { parent: string })[] = [
+  { path: '/world/geo/demo', label: 'デモ・ストライキ', parent: '世界情勢', icon: Megaphone, keys: 'デモ ストライキ 抗議 社会不安' },
+  { path: '/world/geo/sanc', label: '経済制裁', parent: '世界情勢', icon: Ban, keys: '制裁 禁輸 輸出規制 資産凍結' },
+  { path: '/world/geo/conflict', label: '紛争・戦争', parent: '世界情勢', icon: Flame, keys: '紛争 戦争 国際危機' },
+  { path: '/world/geo/peace', label: '和平・復興', parent: '世界情勢', icon: Handshake, keys: '和平 停戦 復興 交渉' },
+  { path: '/world/geo/diplo', label: '外交関係', parent: '世界情勢', icon: Users, keys: '外交 二国間 関係 同盟' },
+  { path: '/world/geo/settings', label: '世界情勢の設定', parent: '世界情勢', icon: Siren, keys: '発生頻度 紛争 設定' },
   { path: '/rivals/near', label: '身近なライバル', parent: 'ライバル', icon: Users, keys: 'ライバル 近い 順位' },
   { path: '/rivals/list', label: 'ライバルの人物一覧', parent: 'ライバル', icon: Users, keys: '人物 資産家 一覧' },
   { path: '/rivals/rel', label: 'ライバルとの人間関係', parent: 'ライバル', icon: Users, keys: '友人 親友 宿敵 協力 関係' },
@@ -242,6 +250,7 @@ export function parentOf(cur: string): { path: string; label: string } | null {
   if (p[0] === 'estate' && p[1] === 'p') return { path: '/estate', label: '不動産投資' };
   if (p[0] === 'bank' && p[1] === 'b') return { path: '/bank/banks', label: '銀行比較' };
   if (p[0] === 'venture' && p[1] === 'c') return { path: '/venture/deals', label: '資金調達中の案件' };
+  if (p[0] === 'world' && p[1] === 'geo' && (p[2] === 'e' || p[2] === 'c') && p[3]) return { path: '/world/geo', label: '世界情勢' };
   if (p[0] === 'politics' && p[1] === 'c') return { path: '/politics', label: '政治・選挙' };
   if (p[0] === 'politics' && p[1] === 'p') return { path: '/politics', label: '政治・選挙' };
   if (p[0] === 'rivals' && p[1] === 'p') return { path: '/rivals', label: 'ライバル' };

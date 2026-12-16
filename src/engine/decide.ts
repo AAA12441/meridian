@@ -5,6 +5,10 @@
 // ・pausePolicy が「止める」と判断したカードが残っている間は Game.step() が進まない（株価・損益・世界経済・新しい出来事・給与のすべて）。
 // ・選択の処理は既存の処理（借入・増資・売買・内定の承諾など）を呼ぶだけ。無からお金を作らない。
 // ・解決したカードは元の一覧から消えるので、同じボタンを2回押しても二重に処理されない。
+import { settingsOf } from './wx/geopolitics/sim';
+import { playerExposure, isoOfCompany } from './wx/geopolitics/exposure';
+import { DOM_NAME, INTL_NAME } from './wx/geopolitics/data';
+import { WORLD_MAP } from './wx/world/registry';
 import { TRADE_UNIT } from './data';
 import type { Game } from './game';
 import { metrics, loanTerms } from './firm/model';
@@ -304,6 +308,30 @@ export function detectDaily(g: Game): void {
     choices: [], advice: '', data: { drop: Math.round(idxDrop * 1000) / 10 }, until: day + 10, dflt: 'hold',
   }, 'world', 90);
 
+  // ---- 世界情勢（v32）：保有資産に大きく関わる国の重大な出来事だけ（小さな出来事・関係の薄い出来事ではカードにしない）
+  const geo = g.wx?.w.geo;
+  if (geo) {
+    const gs = settingsOf(geo);
+    for (const e of geo.ev) {
+      if (e.d1 !== null) continue;
+      const big = e.t === 'i' ? e.lv >= 3 : e.lv >= 5;
+      if (!big) continue;
+      const isos = e.t === 'd' ? [e.iso] : [...e.a, ...e.b];
+      const ex = playerExposure(g.geoExpoHost(), isos);
+      if (ex.amount < 50e4 || ex.share < 0.1) continue;
+      const name = e.t === 'd' ? `${WORLD_MAP[e.iso]?.name ?? e.iso}の${DOM_NAME[e.lv]}` : e.nm;
+      const lvName = e.t === 'd' ? DOM_NAME[e.lv] : INTL_NAME[e.lv];
+      push(g, {
+        kind: 'geo', cat: 'world', sev: gs.pause && ex.share >= 0.2 && (e.t === 'i' ? e.lv >= 4 : e.lv >= 5) ? 'major' : 'important', icon: 'globe',
+        title: `${name}：保有資産への影響に注意`,
+        why: `${lvName}（ゲーム内の架空の出来事）が起きています。当事国に関係する資産が総資産の${(ex.share * 100).toFixed(0)}%あります`,
+        now: `関係する資産 約${yenS(ex.amount)}（株式${ex.stocks}社・投資信託${ex.funds}本・事業${ex.biz}社）・現金 ${yenS(s.cash)}`,
+        impact: '当事国の株価・通貨・資源価格が大きく動くことがあります。和平や沈静化で戻ることもあります',
+        choices: [], advice: '', data: { ev: e.id, iso: isos.join(','), share: Math.round(ex.share * 1000) / 10 }, until: day + 10, dflt: 'hold',
+      }, `geo:${e.id}:${e.lv}`, 400);
+    }
+  }
+
   // ---- 追加資金が必要（延滞）
   const es = g.estate.summary();
   const overdue = Math.max(0, es.liabilities - es.loanBalance) + s.conv.arrears;
@@ -395,6 +423,18 @@ function crisisCard(g: Game, c: Crisis): Decision | null {
     ];
     d.advice = c.kind === 'world' ? '危機の直後は値動きが荒くなります。慌てて全部を売るより、資産の配分を確認して判断しましょう（先のことは誰にも分かりません）' : '短期の急落は回復することも多い一方、下落が続く場合もあります。生活に必要な現金が足りているかを先に確認しましょう';
     d.go = { path: '/portfolio', label: '保有資産を見る' };
+    return d;
+  }
+  if (c.kind === 'geo') {
+    const isos = new Set(String(c.data.iso ?? '').split(','));
+    const rel = (co: import('./types').Company) => isos.has(isoOfCompany(co as never));
+    const sv = Object.entries(s.holdings).reduce((a, [id, h]) => { const co = g.company(id); return co && !co.pf && co.status !== 'delisted' && rel(co) ? a + h.shares * co.price * g.fxOf(co) : a; }, 0);
+    d.choices = [
+      { id: 'hold', label: '保有を続ける（静観）', pros: ['沈静化・和平で戻ったときの利益を逃さない', '手数料がかからない'], cons: ['事態が悪化すると損失が広がる'] },
+      { id: 'trim', label: '当事国の株式を3割売る', pros: ['悪化したときの損失を抑えられる'], cons: ['下がった価格で売ることになりやすい', '回復時の利益が減る'], cost: `受取 約${yenS(sv * 0.3)}（見込み）`, disabled: sv < 5e4 ? '当事国の個別株を保有していません（投資信託・事業は各画面から）' : undefined },
+    ];
+    d.advice = '地政学的な出来事の直後は値動きが荒くなります。当事国への集中度を確認し、分散を考えましょう（先のことは誰にも分かりません）';
+    d.go = { path: `/world/geo/e/${c.data.ev}`, label: '出来事の経過を見る' };
     return d;
   }
   if (c.kind === 'bankrisk') {
@@ -530,11 +570,12 @@ export function collectDecisions(g: Game): Decision[] {
 }
 
 // ============ 選択の処理 ============
-function sellFraction(g: Game, frac: number): number {
+function sellFraction(g: Game, frac: number, only?: (c: import('./types').Company) => boolean): number {
   const before = g.s.cash;
   for (const [id, h] of Object.entries(g.s.holdings)) {
     const c = g.company(id);
     if (!c || c.status === 'delisted' || c.pf || !h.shares) continue;
+    if (only && !only(c)) continue;
     const q = Math.floor(h.shares * frac);
     if (q > 0) g.marketOrder(id, 'sell', q);
   }
@@ -675,6 +716,10 @@ function runCrisis(g: Game, c: Crisis, choice: string): Outcome {
       if (choice === 'trim') { const got = sellFraction(g, 0.3); return ok(`株式の3割を売却し、${yenS(got)}を現金にしました`); }
       if (choice === 'buy') { const amt = Math.floor(s.cash * 0.3); const r = g.funds.buy('gac', amt); return r.ok ? ok(`全世界株式インデックスを${yenS(amt)}分買いました`, 'pos') : ng(r.error ?? ''); }
       return ok('保有を続けます。回復を待つ判断です');
+    }
+    case 'geo': {
+      if (choice === 'trim') { const isos = new Set(String(c.data.iso ?? '').split(',')); const got = sellFraction(g, 0.3, (co) => isos.has(isoOfCompany(co as never))); return got > 0 ? ok(`当事国の株式の3割を売却し、${yenS(got)}を現金にしました`) : ng('売却できる株式がありませんでした'); }
+      return ok('保有を続けます。経過は世界情勢の画面で確認できます');
     }
     case 'bankrisk': {
       const bk = g.bank, id = String(c.data.bank);

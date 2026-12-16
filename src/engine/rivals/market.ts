@@ -6,6 +6,7 @@ import { isHome, liquidity, marketCap, marketIndex } from '../market';
 import type { Company, CycleState, SectorId } from '../types';
 import type { Game } from '../game';
 import type { Factor } from './types';
+import { isoOfCompany } from '../wx/geopolitics/exposure';
 
 export interface Cand {
   cid: string;
@@ -17,6 +18,8 @@ export interface Cand {
   liq: number;
   /** 直近60日の騰落率・高値からの下落率・配当利回り（表示と判断の理由に使う） */
   r60: number; dd: number; dy: number; per: number;
+  /** v32：会社の国で起きている世界情勢の重大な出来事（0〜1。世界情勢の画面に出ている公開の情報） */
+  geo?: number;
 }
 export interface MktView {
   day: number;
@@ -33,6 +36,23 @@ export interface MktView {
   land: Record<string, { land: number; vac: number; name: string }>;
   /** 国内の名目の成長の目安（%） */
   gdp: number;
+  /** v32：世界緊張度（0〜100。世界情勢の画面に出ている値） */
+  tn: number;
+}
+
+/** 世界情勢：国ごとの重大な出来事の強さ（公開の情報だけ。発生中の出来事の規模） */
+function geoHot(g: Game): { tn: number; hot: Record<string, number> } {
+  const geo = g.wx?.ready ? g.wx.w.geo : undefined;
+  const hot: Record<string, number> = {};
+  if (!geo) return { tn: 0, hot };
+  for (const e of geo.ev) {
+    if (e.d1 !== null) continue;
+    if (e.t === 'd') { if (e.lv >= 4) hot[e.iso] = Math.max(hot[e.iso] ?? 0, e.lv >= 5 ? 0.6 : 0.3); continue; }
+    if (e.lv < 3) continue;
+    const k = Math.min(1, 0.25 + (e.lv - 3) * 0.2) * (e.ph === 'ceasefire' ? 0.5 : 1);
+    for (const i of [...e.a, ...e.b]) hot[i] = Math.max(hot[i] ?? 0, k);
+  }
+  return { tn: Math.round(geo.tn * 100), hot };
 }
 
 const PHASE: Record<CycleState, number> = { recovery: 0.6, expansion: 0.8, boom: 1, bubble: 0.6, bust: -0.9, slowdown: -0.2, recession: -0.7, crisis: -1 };
@@ -111,7 +131,8 @@ export function buildView(g: Game): MktView {
     const ord = [...raw].sort((a, b) => a.v[k] - b.v[k]);
     ord.forEach((x, i) => { pr[x.c.id][k] = n > 1 ? i / (n - 1) : 0.5; });
   }
-  const cands: Cand[] = raw.map((x) => ({ cid: x.c.id, sec: x.c.sector, home: isHome(x.c), f: pr[x.c.id], liq: liquidity(x.c), r60: x.r60, dd: x.dd, dy: x.dy, per: x.per }));
+  const gh = geoHot(g);
+  const cands: Cand[] = raw.map((x) => ({ cid: x.c.id, sec: x.c.sector, home: isHome(x.c), f: pr[x.c.id], liq: liquidity(x.c), r60: x.r60, dd: x.dd, dy: x.dy, per: x.per, geo: gh.hot[isoOfCompany(x.c as never)] }));
   const land: MktView['land'] = {};
   for (const r of s.estate?.regions ?? []) {
     const last = r.hist[r.hist.length - 1];
@@ -122,7 +143,7 @@ export function buildView(g: Game): MktView {
   return {
     day, cands, byId: new Map(cands.map((c) => [c.cid, c])), sec20, sec60,
     idxJp: marketIndex(s), idxWd: w?.world.stk ?? 1000,
-    rate: e.rate, cyc, state: e.state, y10, land, gdp: e.gdp,
+    rate: e.rate, cyc, state: e.state, y10, land, gdp: e.gdp, tn: gh.tn,
   };
 }
 
@@ -136,7 +157,7 @@ export function refreshView(g: Game, v: MktView): MktView {
   try { y10 = g.bondYield(10); } catch { /* 旧データ */ }
   // 上場廃止・買収中になった銘柄は候補から外す
   const cands = v.cands.filter((c) => { const x = g.company(c.cid); return !!x && x.status === 'listed' && !x.action; });
-  return { ...v, day: g.day, cands, byId: cands.length === v.cands.length ? v.byId : new Map(cands.map((c) => [c.cid, c])), idxJp: marketIndex(s), idxWd: w?.world.stk ?? v.idxWd, rate: e.rate, cyc: PHASE[e.state] ?? 0, state: e.state, y10, land, gdp: e.gdp };
+  return { ...v, day: g.day, cands, byId: cands.length === v.cands.length ? v.byId : new Map(cands.map((c) => [c.cid, c])), idxJp: marketIndex(s), idxWd: w?.world.stk ?? v.idxWd, rate: e.rate, cyc: PHASE[e.state] ?? 0, state: e.state, y10, land, gdp: e.gdp, tn: geoHot(g).tn };
 }
 
 /** 景気の局面の名前（ニュース・判断の理由に使う） */

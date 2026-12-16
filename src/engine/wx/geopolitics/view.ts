@@ -72,13 +72,13 @@ export function tagOf(g: GeoState | undefined, iso: string): GeoTag {
   return 'stable';
 }
 export const TAG_INFO: Record<GeoTag, { label: string; icon: string; color: string }> = {
-  stable: { label: '安定', icon: '●', color: 'var(--up, #2e9d5b)' },
-  tense: { label: '不満の蓄積', icon: '▲', color: '#d4b106' },
-  unrest: { label: '社会不安', icon: '◆', color: '#e8833a' },
-  crisis: { label: '政治危機', icon: '✖', color: '#d9363e' },
-  intl: { label: '深刻な国際危機', icon: '⚑', color: '#9e1c22' },
-  war: { label: '戦争状態', icon: '✦', color: '#7b3fa0' },
-  rec: { label: '復興中', icon: '↻', color: '#3aa7c9' },
+  stable: { label: '安定', icon: '●', color: 'var(--geo-stable)' },
+  tense: { label: '不満の蓄積', icon: '▲', color: 'var(--geo-tense)' },
+  unrest: { label: '社会不安', icon: '◆', color: 'var(--geo-unrest)' },
+  crisis: { label: '政治危機', icon: '✖', color: 'var(--geo-crisis)' },
+  intl: { label: '深刻な国際危機', icon: '⚑', color: 'var(--geo-intl)' },
+  war: { label: '戦争状態', icon: '✦', color: 'var(--geo-war)' },
+  rec: { label: '復興中', icon: '↻', color: 'var(--geo-rec)' },
 };
 
 export function relBetween(g: GeoState, pol: PolState | undefined, a: string, b: string) {
