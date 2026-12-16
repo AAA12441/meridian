@@ -1,0 +1,328 @@
+{
+ "note": "RIVALS_LONG=1 で作成。シード1は100年、シード2・3は30年。top/median は活動中のライバルの純資産（円）",
+ "runs": [
+  {
+   "seed": 1,
+   "rows": [
+    {
+     "y": 1,
+     "active": 32,
+     "total": 32,
+     "top": 831214863106,
+     "median": 24602699,
+     "neg": 0,
+     "stat": {
+      "born": 2,
+      "bankrupt": 0,
+      "retired": 0,
+      "reborn": 0,
+      "ev": 9
+     },
+     "topName": "東雲 宗一郎",
+     "meRank": 30,
+     "stories": 3,
+     "news": 15,
+     "sizeKB": 112,
+     "msPerDay": 1.11,
+     "secs": 9
+    },
+    {
+     "y": 5,
+     "active": 41,
+     "total": 43,
+     "top": 1166870154219,
+     "median": 34075843,
+     "neg": 0,
+     "stat": {
+      "born": 13,
+      "bankrupt": 0,
+      "retired": 2,
+      "reborn": 0,
+      "ev": 31
+     },
+     "topName": "東雲 理沙",
+     "meRank": 41,
+     "stories": 7,
+     "news": 73,
+     "sizeKB": 174,
+     "msPerDay": 0.84,
+     "secs": 36
+    },
+    {
+     "y": 10,
+     "active": 50,
+     "total": 53,
+     "top": 1947992228591,
+     "median": 52398545,
+     "neg": 0,
+     "stat": {
+      "born": 23,
+      "bankrupt": 0,
+      "retired": 3,
+      "reborn": 0,
+      "ev": 50
+     },
+     "topName": "東雲 理沙",
+     "meRank": 50,
+     "stories": 7,
+     "news": 124,
+     "sizeKB": 225,
+     "msPerDay": 0.87,
+     "secs": 72
+    },
+    {
+     "y": 30,
+     "active": 50,
+     "total": 67,
+     "top": 70767542560314,
+     "median": 121927493,
+     "neg": 0,
+     "stat": {
+      "born": 37,
+      "bankrupt": 9,
+      "retired": 17,
+      "reborn": 9,
+      "ev": 177
+     },
+     "topName": "東雲 理沙",
+     "meRank": 51,
+     "stories": 8,
+     "news": 160,
+     "sizeKB": 288,
+     "msPerDay": 0.94,
+     "secs": 230
+    },
+    {
+     "y": 50,
+     "active": 50,
+     "total": 80,
+     "top": 5157423979955,
+     "median": 195712771,
+     "neg": 0,
+     "stat": {
+      "born": 70,
+      "bankrupt": 21,
+      "retired": 50,
+      "reborn": 20,
+      "ev": 303
+     },
+     "topName": "エリック・ジュニア",
+     "meRank": 51,
+     "stories": 8,
+     "news": 160,
+     "sizeKB": 330,
+     "msPerDay": 1,
+     "secs": 423
+    },
+    {
+     "y": 100,
+     "active": 50,
+     "total": 80,
+     "top": 3583916745526,
+     "median": 1420212203,
+     "neg": 0,
+     "stat": {
+      "born": 148,
+      "bankrupt": 42,
+      "retired": 128,
+      "reborn": 40,
+      "ev": 561
+     },
+     "topName": "寺島 早紀",
+     "meRank": 51,
+     "stories": 8,
+     "news": 160,
+     "sizeKB": 381,
+     "msPerDay": 1.08,
+     "secs": 975
+    }
+   ]
+  },
+  {
+   "seed": 2,
+   "rows": [
+    {
+     "y": 1,
+     "active": 31,
+     "total": 31,
+     "top": 823184520523,
+     "median": 48919409,
+     "neg": 0,
+     "stat": {
+      "born": 1,
+      "bankrupt": 0,
+      "retired": 0,
+      "reborn": 0,
+      "ev": 11
+     },
+     "topName": "東雲 宗一郎",
+     "meRank": 31,
+     "stories": 3,
+     "news": 15,
+     "sizeKB": 108,
+     "msPerDay": 0.91,
+     "secs": 8
+    },
+    {
+     "y": 5,
+     "active": 39,
+     "total": 41,
+     "top": 936984224761,
+     "median": 33622567,
+     "neg": 0,
+     "stat": {
+      "born": 11,
+      "bankrupt": 0,
+      "retired": 2,
+      "reborn": 0,
+      "ev": 40
+     },
+     "topName": "東雲 朔",
+     "meRank": 38,
+     "stories": 6,
+     "news": 57,
+     "sizeKB": 156,
+     "msPerDay": 0.77,
+     "secs": 35
+    },
+    {
+     "y": 10,
+     "active": 49,
+     "total": 52,
+     "top": 2010912976716,
+     "median": 31310580,
+     "neg": 0,
+     "stat": {
+      "born": 22,
+      "bankrupt": 0,
+      "retired": 3,
+      "reborn": 0,
+      "ev": 63
+     },
+     "topName": "東雲 朔",
+     "meRank": 48,
+     "stories": 7,
+     "news": 112,
+     "sizeKB": 211,
+     "msPerDay": 0.79,
+     "secs": 70
+    },
+    {
+     "y": 30,
+     "active": 50,
+     "total": 64,
+     "top": 15569484380608,
+     "median": 72212839,
+     "neg": 0,
+     "stat": {
+      "born": 34,
+      "bankrupt": 7,
+      "retired": 14,
+      "reborn": 6,
+      "ev": 229
+     },
+     "topName": "東雲 朔",
+     "meRank": 51,
+     "stories": 10,
+     "news": 160,
+     "sizeKB": 292,
+     "msPerDay": 0.9,
+     "secs": 225
+    }
+   ]
+  },
+  {
+   "seed": 3,
+   "rows": [
+    {
+     "y": 1,
+     "active": 33,
+     "total": 33,
+     "top": 792459614708,
+     "median": 22015146,
+     "neg": 0,
+     "stat": {
+      "born": 3,
+      "bankrupt": 0,
+      "retired": 0,
+      "reborn": 0,
+      "ev": 9
+     },
+     "topName": "東雲 宗一郎",
+     "meRank": 30,
+     "stories": 3,
+     "news": 15,
+     "sizeKB": 113,
+     "msPerDay": 0.62,
+     "secs": 7
+    },
+    {
+     "y": 5,
+     "active": 41,
+     "total": 42,
+     "top": 1176346707837,
+     "median": 39680961,
+     "neg": 1,
+     "stat": {
+      "born": 12,
+      "bankrupt": 0,
+      "retired": 1,
+      "reborn": 0,
+      "ev": 28
+     },
+     "topName": "東雲 誠一",
+     "meRank": 38,
+     "stories": 5,
+     "news": 53,
+     "sizeKB": 163,
+     "msPerDay": 0.7,
+     "secs": 36
+    },
+    {
+     "y": 10,
+     "active": 48,
+     "total": 51,
+     "top": 1374942304828,
+     "median": 19808831,
+     "neg": 0,
+     "stat": {
+      "born": 21,
+      "bankrupt": 2,
+      "retired": 3,
+      "reborn": 2,
+      "ev": 51
+     },
+     "topName": "東雲 誠一",
+     "meRank": 46,
+     "stories": 7,
+     "news": 92,
+     "sizeKB": 203,
+     "msPerDay": 0.75,
+     "secs": 71
+    },
+    {
+     "y": 30,
+     "active": 50,
+     "total": 66,
+     "top": 2017567214697,
+     "median": 69574681,
+     "neg": 0,
+     "stat": {
+      "born": 36,
+      "bankrupt": 15,
+      "retired": 16,
+      "reborn": 14,
+      "ev": 182
+     },
+     "topName": "御堂 湊",
+     "meRank": 51,
+     "stories": 7,
+     "news": 160,
+     "sizeKB": 279,
+     "msPerDay": 0.98,
+     "secs": 247
+    }
+   ]
+  }
+ ]
+}

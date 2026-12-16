@@ -42,9 +42,9 @@ export function monthBiz(core: RCore, r: Rival, b: RBiz): number {
   const v = core.view();
   const sd = SECTOR_MAP[b.sec];
   const sig = b.kind === 'solo' ? 0.08 : b.kind === 'group' ? 0.025 : 0.05;
-  const mood = (v.sec20[b.sec] ?? 0) * 0.35 + v.cyc * (sd?.cycleBeta ?? 1) * 0.012;
+  const mood = (v.sec20[b.sec] ?? 0) * 0.2 + v.cyc * (sd?.cycleBeta ?? 1) * 0.012;
   const skill = (r.ab.mgmt - 55) / 4000 * core.diffK().skill;
-  const scale = b.kind === 'group' ? 0 : -Math.max(0, Math.log10(Math.max(1, b.rev)) - 9) * 0.004; // 大きくなるほど伸びにくい
+  const scale = -Math.max(0, Math.log10(Math.max(1, b.rev)) - (b.kind === 'group' ? 10 : 9)) * 0.004; // 大きくなるほど伸びにくい（財閥の中核企業も）
   const gm = b.g / 12 + mood + skill + scale + core.gauss() * sig + (b.ally ? 0.002 : 0);
   b.rev = Math.max(0, b.rev * Math.exp(clamp(gm, -0.35, 0.3)));
   // 成長の傾向はゆっくり業種の標準に戻る
@@ -107,8 +107,9 @@ export function closeBiz(core: RCore, r: Rival, b: RBiz, why: string) {
 /** 事業を広げる（本人の現金を会社に入れて、成長の傾向を上げる。採算が悪いと費用倒れになる） */
 export function expandBiz(core: RCore, r: Rival, b: RBiz, amt: number): boolean {
   if (b.st === 'closed' || !rPay(r, amt)) return false;
-  b.cash += amt * 0.4;
-  b.rev += amt * 0.35;
+  // 投資した額がそのまま価値になるわけではない（設備・人の立ち上げに時間がかかる）
+  b.cash += amt * 0.3;
+  b.rev += amt * 0.25;
   b.g = clamp(b.g + amt / Math.max(1, b.rev) * 0.08, -0.2, 0.7);
   b.mg -= 0.01; // 拡大の初期費用
   core.logTrade(r, `${b.nm}に${man(amt)}を投資して事業を拡大`);
