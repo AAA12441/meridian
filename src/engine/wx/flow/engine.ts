@@ -1,3 +1,4 @@
+import { geoReplaces } from '../geopolitics/replaced';
 // 世界経済イベントの発生・連鎖・効果（テンプレート方式）。
 // - 重要度ごとに発生件数を決め、テンプレートを重み付きで選ぶ（重みは世界情勢・景気局面・季節で変わる）
 // - 効果は「毎日の受け皿」に足すだけ。重要度ごとの係数（SEV_SCALE）と、1日あたりの上限（CAP）で、
@@ -81,6 +82,7 @@ export function activity(w: WxState, day: number): number {
 }
 
 function tplWeight(t: Tpl, w: WxState, v: WorldView): number {
+  if (geoReplaces(t.id)) return 0;
   let x = t.w;
   const c = t.when;
   if (!c) return x;

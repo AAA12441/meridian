@@ -291,4 +291,6 @@ export interface WxState {
   lite?: import('./world/lite').LiteState;
   /** v30：選挙・政党・政治（全199か国。独自の乱数） */
   pol?: import('../politics/types').PolState;
+  /** v32：世界情勢（社会不安・外交・制裁・紛争・政権危機・復興） */
+  geo?: import('./geopolitics/types').GeoState;
 }

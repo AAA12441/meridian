@@ -127,6 +127,7 @@ export function polDay(w: WxState, st: PolState, day: number, h: PolHost): void 
   PCTX = makeCtx(st, h, day, V);
   if (st.pp) pplBegin(st.pp);
   try {
+  if (st.gq?.length) { const q = st.gq.splice(0); for (const x of q) geoRequest(st, x, day, r, h, V()); if (!st.gq.length) delete st.gq; }
   for (const iso of Object.keys(st.c)) {
     const pc = st.c[iso];
     // 選挙（予定の日に1回だけ。セーブ・ロードの後も last で二重に行わない）
@@ -174,11 +175,11 @@ function econScore(pc: PCountry, v: CountryView | undefined): number {
 function weekly(st: PolState, pc: PCountry, day: number, r: SeededRng, V: Map<string, CountryView>) {
   const v = V.get(pc.iso);
   const e = econScore(pc, v);
-  pc.mood = clamp(pc.mood + (50 + e - pc.mood) * 0.12, 3, 97);
+  pc.mood = clamp(pc.mood + (50 + e + (pc.gm ?? 0) - pc.mood) * 0.12, 3, 97);
   const yrs = (day - pc.gov.since) / YEAR;
   const honey = Math.max(0, 10 - yrs * 10);
   const fatigue = Math.min(12, yrs * 1.6);
-  const target = 46 + (pc.mood - 50) * 0.6 + honey - fatigue;
+  const target = 46 + (pc.mood - 50) * 0.6 + honey - fatigue + (pc.gx ?? 0);
   pc.appr = clamp(pc.appr + (target - pc.appr) * 0.12 + gauss(r) * 0.8, 4, 92);
   pc.unc = r2(clamp(pc.unc * 0.97 + (pc.talks ? 0.05 : 0) + (pc.gov.kind === 'minority' ? 0.01 : 0), 0.05, 1));
   pc.appr = r1(pc.appr); pc.mood = r1(pc.mood);
@@ -778,6 +779,12 @@ function leadership(st: PolState, pc: PCountry, day: number, r: SeededRng, h: Po
   const yrs = (day - pc.gov.since) / YEAR;
   const p = (pc.appr < 28 ? 0.05 : 0) + (yrs > 3 && pc.appr < 40 ? 0.02 : 0) + 0.004;
   if (r.next() >= p) return;
+  leadChange(st, pc, day, r, h, '');
+}
+/** 与党の党首（議院内閣制では首相）の交代。v32 から世界情勢の政権危機でも使う */
+function leadChange(st: PolState, pc: PCountry, day: number, r: SeededRng, h: PolHost, why: string) {
+  const lead = st.p[pc.gov.parties[0]];
+  if (!lead) return;
   // 党首が替わってから1年以内は党首選挙をしない（同じ人が短い間に何度も入れ替わらないように）
   const cur = st.pp?.pl[lead.id];
   if (cur && cur.p > 0 && day - cur.d < YEAR) return;
@@ -789,7 +796,7 @@ function leadership(st: PolState, pc: PCountry, day: number, r: SeededRng, h: Po
   const el: ElRec = { id: st.nid++, d: day, k: 'lead', r: [[lead.id, 100, 0, 0]], turnout: 0, maj: lead.id, change: false, surprise: 0, note: `${lead.abbr}の党首選挙で新しい党首を選出` };
   pc.els.push(el);
   trimEls(st, pc);
-  log(st, pc, day, 'lead', `${lead.abbr}の党首選挙で新しい党首を選出${isParl(pc) ? '（首相が交代）' : ''}`, 2, 'neu');
+  log(st, pc, day, 'lead', `${why}${lead.abbr}の党首選挙で新しい党首を選出${isParl(pc) ? '（首相が交代）' : ''}`, 2, 'neu');
   // 新しい党首は党の位置を少し動かす
   lead.p = lead.p.map((x, i) => r1(clamp(x + gauss(r) * (i === 0 ? 0.15 : 0.1), -2, 2))) as Party['p'];
   if (st.pp) pplOnLeadership(st.pp, st, pc, lead.id, day, ctxOf());
@@ -1243,6 +1250,83 @@ export function marginOf(st: PolState | undefined, iso: string): number {
 }
 
 export { compatible };
+
+// ========================= v32 世界情勢からの依頼 =========================
+/** 社会不安・国際危機による政権危機と政府の対応。制度に合った形で既存の処理（連立離脱・不信任・崩壊・党首交代・解散・党大会・法案）を使う。
+ *  選挙の前後・連立協議中・暫定政権のときは重ねて起こさない（同じ政権崩壊を重複させない） */
+function geoRequest(st: PolState, q: import('./types').GeoReq, day: number, r: SeededRng, h: PolHost, V: Map<string, CountryView>) {
+  const pc = st.c[q.iso];
+  if (!pc) return;
+  const lo = lowerOf(pc);
+  const nextEl = Math.min(...pc.ch.map((ch) => (ch.next ?? 1e9) - day), (pc.pres?.next ?? 1e9) - day);
+  const busy = !!pc.talks || pc.gov.kind === 'caretaker' || nextEl < 60 || (lo?.snap && (lo.next ?? 0) > day);
+  const parl = isParl(pc);
+  if (q.k === 'law') {
+    const def = q.law ? LAW_MAP[q.law] : undefined;
+    if (!def || busy) return;
+    if (st.laws.some((l) => l.iso === pc.iso && (l.k === def.id || LAW_MAP[l.k]?.dim === def.dim) && l.st !== 'active' && l.st !== 'failed' && l.st !== 'ended')) return;
+    addLaw(st, pc, def, day, 0.6, pc.gov.parties, false);
+    log(st, pc, day, 'law', `${q.why}として「${def.name}」を提出`, 1, 'neu');
+    return;
+  }
+  if (q.k === 'reshuffle' || q.k === 'resign') {
+    log(st, pc, day, 'reshuffle', q.k === 'resign' ? `${q.why}で担当大臣が辞任` : `${q.why}として内閣改造`, 1, 'neu');
+    return;
+  }
+  if (busy) { log(st, pc, day, 'crisis', `${q.why}で政権への批判が強まる（選挙・協議の最中のため政局は動かず）`, 1, 'neg'); return; }
+  if (q.k === 'snap' || q.k === 'early') {
+    if (lo && canDissolve(pc) && lo.next !== null && lo.next - day > MONTH * 3) {
+      lo.next = day + MONTH * 2; lo.snap = true; pc.unc = clamp(pc.unc + 0.2, 0, 1);
+      log(st, pc, day, 'dissolve', `${q.why}を受けて${lo.name}を解散。総選挙へ`, 3, 'neu');
+      notify(st, h, day, pc.iso, 'dissolve', `${pc.iso}:diss:${day}`, `${ctyName(pc.iso)}：${q.why}を受けて議会を解散`, 'neu');
+    }
+    return;
+  }
+  if (q.k === 'realign') {
+    if (parl && pc.gov.parties.length > 1) { const id = pc.gov.parties[pc.gov.parties.length - 1]; geoExit(st, pc, id, day, h, q.why); }
+    return;
+  }
+  // 政権危機：制度ごとの処理
+  pc.unc = clamp(pc.unc + 0.15 + q.sev * 0.2, 0, 1);
+  log(st, pc, day, 'crisis', `${q.why}で政権危機（ゲーム内の架空の出来事）`, 2, 'neg');
+  if (pc.comp >= 1 && parl) {
+    const x = r.next();
+    if (pc.gov.parties.length > 1 && x < 0.35) { geoExit(st, pc, pc.gov.parties[pc.gov.parties.length - 1], day, h, q.why); return; }
+    if (x < 0.35 + q.sev * 0.4) {
+      h.news({ title: `${ctyName(pc.iso)}の政権が${q.why}の責任を取り退陣`, body: `政権は総辞職か解散総選挙を迫られた（ゲーム内の架空の出来事）。`, importance: isTop(st, pc.iso) ? 3 : 1, tone: 'neg', isos: [pc.iso] });
+      notify(st, h, day, pc.iso, 'collapse', `${pc.iso}:geo:${day}`, `${ctyName(pc.iso)}：${q.why}で政権が退陣`, 'neg', big(st, pc.iso));
+      collapse(st, pc, day, r, h, V, q.why);
+      return;
+    }
+    leadChange(st, pc, day, r, h, `${q.why}を受けて`);
+    return;
+  }
+  if (pc.comp >= 1) {
+    // 大統領制：支持率の低下・野党の支持拡大。深刻なら制度上の辞任と継承（同じ政権の中で指導者が交代）
+    pc.appr = clamp(pc.appr - 3 - q.sev * 5, 4, 92);
+    const opp = alivePartiesOf(st, pc.iso).filter((p) => !pc.gov.parties.includes(p.id)).sort((a, b) => b.sup - a.sup)[0];
+    if (opp) opp.base = r2(clamp(opp.base + 1 + q.sev * 3, 0.1, 90));
+    if (q.sev > 0.7 && r.next() < 0.3) leadChange(st, pc, day, r, h, `${q.why}を受けた大統領の辞任により`);
+    return;
+  }
+  // 競争的な選挙がない国：党大会・指導部の見直しを前倒し
+  if (pc.congress !== null) pc.congress = Math.min(pc.congress, day + 20 + Math.round(r.next() * 40));
+  else if (pc.gov.kind === 'junta' || pc.gov.kind === 'monarch' || pc.gov.kind === 'transit') pc.congress = day + 30;
+}
+function geoExit(st: PolState, pc: PCountry, id: string, day: number, h: PolHost, why: string) {
+  const g = pc.gov, p = st.p[id];
+  if (!p || g.parties.length < 2 || g.parties[0] === id) return;
+  const lo = lowerOf(pc);
+  g.parties = g.parties.filter((x) => x !== id);
+  const maj = lo ? majorityOf(lo.n - lo.vac) : 0;
+  const s = seatsOf(pc, g.parties);
+  log(st, pc, day, 'exit', `${p.abbr}が${why}を理由に連立政権から離脱`, 2, 'neg');
+  pc.unc = clamp(pc.unc + 0.25, 0, 1);
+  notify(st, h, day, pc.iso, 'collapse', `${pc.iso}:exit:${id}:${day}`, `${ctyName(pc.iso)}：${p.abbr}が連立政権から離脱`, 'neg');
+  if (s < maj) { g.kind = 'minority'; g.support = g.support.filter((x) => x !== id); }
+  if (st.pp) pplOnCoalitionExit(st.pp, st, pc, id, day, ctxOf());
+  h.news({ title: `${ctyName(pc.iso)}で連立与党の一角が政権から離脱`, body: `${p.ja}が${why}をめぐり連立を離れ、政権は${s < maj ? '少数与党' : '過半数を維持'}となった（ゲーム内の架空の出来事）。`, importance: isTop(st, pc.iso) ? 2 : 1, tone: 'neg', isos: [pc.iso] });
+}
 
 /** 試験用（画面・ゲームからは使わない） */
 export const _internals = { vote, enact, applyEffects, stepLaws, runChamberElection, formed, addLaw };

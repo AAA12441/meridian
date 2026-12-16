@@ -1,3 +1,4 @@
+import { geoLite } from '../geopolitics/replaced';
 // 追加の国・地域の経済シミュレーション（v18。詳細22か国以外の177か国・地域）
 // ・処理レベル：標準（毎日）と簡易（5日ごと。同じ式を5日分まとめて進める）。プレイヤーが事業を持つ国・出来事が起きている国は標準に上げる。
 // ・詳細シミュレーションの世界（成長・物価・米国とユーロ圏の金利・為替・資源価格・世界の株価）を読み、各国の産業・資源・為替制度で反応する。
@@ -184,6 +185,8 @@ function effects(L: LiteState, c: LiteC, day: number): Required<LiteFx> {
     else if (p.k === 'exportban') { out.exp -= 4 * s; out.g -= 0.15 * s; }
     else if (p.k === 'jobs') { out.g += 0.2 * s; }
   }
+  const gf = geoLite(c.iso);
+  if (gf) { out.g += gf.g; out.inf += gf.inf; out.fx += gf.fx; out.stk += gf.stk; out.tour += gf.tour; out.exp += gf.exp; out.fdi += gf.fdi; }
   if (L.sanc[c.iso] && L.sanc[c.iso] >= day) { out.g -= 1.5; out.fx += 12; out.exp -= 12; out.stk -= 8; out.fdi -= 30; }
   return out;
 }
