@@ -64,6 +64,7 @@ import { FirmApp } from './pages/firm';
 import { Solo } from './pages/Solo';
 import { BankApp } from './pages/bank';
 import { VentureApp } from './pages/venture';
+import { RivalsApp } from './pages/rivals';
 import { PoliticsApp } from './pages/politics';
 import { ElectionLive } from './pages/politics/live';
 import { Factory, ChevronLeft, SkipForward } from 'lucide-preact';
@@ -409,6 +410,7 @@ function Page() {
   if (r === '/solo') return <Solo />;
   if (parts[0] === 'bank') return <BankApp path={r} />;
   if (parts[0] === 'venture') return <VentureApp path={r} />;
+  if (parts[0] === 'rivals') return <RivalsApp path={r} />;
   if (parts[0] === 'politics') return <PoliticsApp path={r} />;
   switch (r) {
     case '/': return <Dashboard />;

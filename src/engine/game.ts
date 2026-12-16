@@ -54,13 +54,14 @@ import { BankSim } from './bank/sim';
 import type { NpcBank } from './bank/types';
 import { noticeBankDefault, noticeBankFail, noticeBankRisk, noticeVc } from './decide';
 import { VentureSim } from './vc/sim';
+import { RivalSim } from './rivals/sim';
 import type { Venture } from './vc/types';
 import { SEC as VC_SEC } from './vc/data';
 import { tagCompany } from './wx/seed';
 import { detailOf } from './wx/world/registry';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 36;
+export const SAVE_VERSION = 37;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -157,6 +158,8 @@ export class Game implements ConvHost {
   bank!: BankSim;
   /** v29：ベンチャー投資・未上場株式 */
   vc!: VentureSim;
+  /** v31：ライバルAI・資産家ランキング・人間関係 */
+  rivals!: RivalSim;
   /** 追加システムから本体を操作する窓口 */
   host!: ExtHost;
   /** v16：重要な判断の仕組みを使う（画面から有効にする。試験・長期シミュレーションでは従来どおり） */
@@ -296,6 +299,8 @@ export class Game implements ConvHost {
     this.bank = new BankSim(this, this.host);
     // v29：ベンチャー投資（旧セーブには開始前の6年分の会社をつくって追加する。乱数は独自）
     this.vc = new VentureSim(this, this.host);
+    // v31：ライバルAI（新しいゲームは最初から参加。旧セーブは参加するかを聞くまで止める。乱数は独自）
+    this.rivals = new RivalSim(this, this.host);
     // 資産の内訳の推移（v11）：旧セーブは今日から記録を始める
     this.s.assetMix ??= [];
     // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
@@ -378,6 +383,8 @@ export class Game implements ConvHost {
   private firmHost(): FirmHost {
     const g = this;
     return {
+      rivalPay: (rid, amount) => g.rivals?.rivalPay(rid, amount) ?? false,
+      rivalDone: (rid, kind, f, amount, holder) => g.rivals?.rivalDone(rid, kind, f, amount, holder),
       get s() { return g.s; },
       get day() { return g.day; },
       pay: (amount, cat, label) => g.payCash(amount, cat, label),
@@ -767,6 +774,7 @@ export class Game implements ConvHost {
     if (this.solo) x.push(this.solo);
     if (this.bank) x.push(this.bank);
     if (this.vc) x.push(this.vc);
+    if (this.rivals) x.push(this.rivals);
     return x;
   }
   extCalendar(from: number, to: number): CalEvent[] { return this.exts().flatMap((x) => x.calendar(from, to)); }
@@ -778,6 +786,7 @@ export class Game implements ConvHost {
     this.wx?.onLedger(cat, amount);
     this.funds?.onLedger(cat, amount);
     this.career?.onLedger(cat, amount);
+    this.rivals?.onLedger(cat, amount);
     const L = (s.ledger ??= []);
     L.unshift({ id: s.nextId++, tick: s.tick, day: this.day, cat, label, amount: Math.round(amount), balance: Math.round(s.cash) });
     if (L.length > MAX_LEDGER) L.length = MAX_LEDGER;

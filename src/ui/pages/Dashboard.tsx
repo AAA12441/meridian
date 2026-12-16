@@ -1,4 +1,5 @@
 import { CONV_ENABLED } from '../../engine/features';
+import { RivalDuelCard, RivalMovesCard, RivalRankCard, RivalWatchCard } from './rivals/home';
 import { useRef, useState } from 'preact/hooks';
 import { Check, ChevronDown, ChevronUp, Factory, SlidersHorizontal } from 'lucide-preact';
 import { actionItems, openAction } from '../actions';
@@ -683,6 +684,10 @@ const CARDS: { id: string; label: string; wide?: boolean; el: () => preact.JSX.E
   { id: 'economy', label: '国内の経済状況', el: () => <EconomyPanel /> },
   { id: 'recent', label: '最近の取引', el: () => <RecentActivity limit={7} /> },
   { id: 'recentf', label: '最近使った機能', wide: true, el: () => <RecentFeatures n={8} /> },
+  { id: 'rvrank', label: '資産家ランキング', el: () => <RivalRankCard /> },
+  { id: 'rvmoves', label: 'ライバルの動向', el: () => <RivalMovesCard /> },
+  { id: 'rvwatch', label: '注目の人物（ライバル）', el: () => <RivalWatchCard /> },
+  { id: 'rvduel', label: '現在の対決', el: () => <RivalDuelCard /> },
 ];
 const DEFAULT_HIDDEN = ['biz', 'movers', 'economy', 'recent', 'sources'];
 function layout() {

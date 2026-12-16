@@ -8,7 +8,7 @@ import {
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
   Coins, Gem, Repeat, GitCompare, MessagesSquare, Globe, Map as MapIcon, ArrowLeftRight, ScrollText, FileBarChart, Rocket, HelpCircle, Bell,
   Search, Receipt, Laptop, BookOpen, Award, Network, Ship, LayoutGrid, SlidersHorizontal, Shapes, BarChart3, Route, Star, Sparkles,
-  Gauge, Banknote, Building2, Wallet, CreditCard, Scale, Calculator, Clock, Target, School, Send, Home as HomeIcon, Sprout, Vote,
+  Gauge, Banknote, Building2, Wallet, CreditCard, Scale, Calculator, Clock, Target, School, Send, Home as HomeIcon, Sprout, Vote, Users, Swords,
 } from 'lucide-preact';
 import { AiMark } from './components/AiMark';
 
@@ -31,6 +31,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/', label: 'ホーム', icon: LayoutDashboard, desc: '資産・対応が必要な事項・おすすめ', tier: 1, keys: 'トップ ダッシュボード 総資産 純資産' },
     { path: '/advisor', label: 'アドバイザー', icon: MessagesSquare, desc: '資産管理・売買・経営の助言', tier: 1, keys: '相談 助言 提案 AI チャット アシスタント' },
     { path: '/inbox', label: '通知', icon: Bell, desc: '重要度ごとの通知の一覧', tier: 1, keys: 'お知らせ 受信箱 メッセージ' },
+    { path: '/rivals', label: 'ライバル', icon: Trophy, desc: '資産家ランキング・人間関係・対決', tier: 1, keys: 'ライバル 資産家 ランキング 順位 長者番付 富豪 人物 人間関係 交流 友人 対決 勝負 競争' },
   ] },
   { id: 'stocks', section: 'invest', label: '株式', items: [
     { path: '/stocks/search', label: '銘柄検索', icon: Search, desc: '約780銘柄を名前・ティッカーで探す', tier: 1, keys: '株 銘柄 会社 企業 検索 探す' },
@@ -128,6 +129,14 @@ export const NAV_GROUPS: NavGroup[] = [
 
 /** ハブには出さないが、検索で直接開ける画面（各アプリの中のタブ） */
 export const DEEP_LINKS: (NavItem & { parent: string })[] = [
+  { path: '/rivals/near', label: '身近なライバル', parent: 'ライバル', icon: Users, keys: 'ライバル 近い 順位' },
+  { path: '/rivals/list', label: 'ライバルの人物一覧', parent: 'ライバル', icon: Users, keys: '人物 資産家 一覧' },
+  { path: '/rivals/rel', label: 'ライバルとの人間関係', parent: 'ライバル', icon: Users, keys: '友人 親友 宿敵 協力 関係' },
+  { path: '/rivals/news', label: 'ライバルニュース', parent: 'ライバル', icon: Newspaper, keys: 'ライバル 動向 速報' },
+  { path: '/rivals/chart', label: 'ライバルの資産推移', parent: 'ライバル', icon: BarChart3, keys: '資産 推移 比較 グラフ' },
+  { path: '/rivals/duel', label: 'ライバルとの対決', parent: 'ライバル', icon: Swords, keys: '対決 勝負 チャレンジ 称号 名声' },
+  { path: '/rivals/mine', label: 'ライバルとの取引（持分・貸し借り）', parent: 'ライバル', icon: Wallet, keys: '共同事業 出資 貸付 借入 持分' },
+  { path: '/rivals/settings', label: 'ライバルの設定', parent: 'ライバル', icon: Cog, keys: '難易度 市場への影響 オン オフ' },
   { path: '/bank/deposit', label: '預金', parent: '銀行', icon: Wallet, desc: '普通預金・定期預金', keys: '貯金 定期 預ける 利息' },
   { path: '/bank/loan', label: 'ローン（個人）', parent: '銀行', icon: CreditCard, desc: '借りる・返す・審査', keys: '借入 借金 融資 カードローン 返済 資金不足' },
   { path: '/bank/score', label: '信用スコア', parent: '銀行', icon: Gauge, desc: 'スコアと上げ方', keys: 'クレジットスコア 信用 審査' },
@@ -174,7 +183,7 @@ const under = (cur: string, ps: string[]) => ps.some((p) => cur === p || cur.sta
 
 /** 画面がどの分類にあるか */
 export function sectionOf(cur: string): SectionId {
-  if (cur === '/' || under(cur, ['/advisor', '/inbox'])) return 'home';
+  if (cur === '/' || under(cur, ['/advisor', '/inbox', '/rivals'])) return 'home';
   if (cur === '/hub/invest') return 'invest';
   if (cur === '/hub/biz') return 'biz';
   if (cur === '/hub/world') return 'world';
@@ -235,6 +244,7 @@ export function parentOf(cur: string): { path: string; label: string } | null {
   if (p[0] === 'venture' && p[1] === 'c') return { path: '/venture/deals', label: '資金調達中の案件' };
   if (p[0] === 'politics' && p[1] === 'c') return { path: '/politics', label: '政治・選挙' };
   if (p[0] === 'politics' && p[1] === 'p') return { path: '/politics', label: '政治・選挙' };
+  if (p[0] === 'rivals' && p[1] === 'p') return { path: '/rivals', label: 'ライバル' };
   return null;
 }
 

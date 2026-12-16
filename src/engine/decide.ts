@@ -11,9 +11,9 @@ import { metrics, loanTerms } from './firm/model';
 import { STAGE_NAME } from './firm/types';
 import type { Firm, FirmDecision, Approval, Offer, Demand } from './firm/types';
 
-export type DCat = 'firm' | 'invest' | 'world' | 'career';
+export type DCat = 'firm' | 'invest' | 'world' | 'career' | 'rival';
 export type DSev = 'major' | 'important';
-export const DCAT_NAME: Record<DCat, string> = { firm: '企業経営', invest: '投資・資産', world: '世界経済', career: 'キャリア' };
+export const DCAT_NAME: Record<DCat, string> = { firm: '企業経営', invest: '投資・資産', world: '世界経済', career: 'キャリア', rival: 'ライバル' };
 
 export interface DChoice {
   id: string;
@@ -205,6 +205,13 @@ function demandCard(g: Game, f: Firm, d: Demand): Decision {
 }
 
 // ============ この仕組みが見つける出来事（保存する） ============
+/** v31：ほかの仕組み（ライバル）が判断カードを出す入口。間隔はその仕組みが管理する */
+export function pushCrisis(g: Game, c: Omit<Crisis, 'key' | 'day'>): void {
+  const st = dqOf(g);
+  st.q.push({ ...c, key: `cr:${st.seq++}`, day: g.day });
+  if (st.q.length > 20) st.q.shift();
+}
+
 function push(g: Game, c: Omit<Crisis, 'key' | 'day'>, cool: string, coolDays: number): void {
   const st = dqOf(g);
   if ((st.cool[cool] ?? -1) > g.day) return;
@@ -331,6 +338,7 @@ export function hbankSellQty(g: Game, cid: string): number {
 
 function crisisCard(g: Game, c: Crisis): Decision | null {
   const s = g.s;
+  if (c.kind === 'rv' || c.kind === 'rvs' || c.kind === 'rvjoin') return g.rivals ? g.rivals.cardOf(c) : null;
   const d: Decision = { ...c };
   if (c.kind === 'fcash' || c.kind === 'fwarn') {
     const f = g.firm.firm(String(c.data.fid));
@@ -634,6 +642,7 @@ function runCrisis(g: Game, c: Crisis, choice: string): Outcome {
   const ok = (text: string, tone: Outcome['tone'] = 'neu'): Outcome => ({ ok: true, text, tone });
   const ng = (text: string): Outcome => ({ ok: false, text, tone: 'neg' });
   switch (c.kind) {
+    case 'rv': case 'rvs': case 'rvjoin': return g.rivals ? g.rivals.runCrisis(c, choice) : ok('確認しました');
     case 'fcash': case 'fwarn': {
       const f = g.firm.firm(String(c.data.fid));
       if (!f) return ok('会社はすでにありません');

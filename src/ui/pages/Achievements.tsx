@@ -69,7 +69,7 @@ export function Achievements() {
               return (
                 <div class={cls('ach', on && 'on')}>
                   <div class="ic">{on ? <Medal /> : <Lock />}</div>
-                  <div><h4>{a.name}</h4><p class="small sub">{a.desc}</p>{on && <p class="tiny gold" style={{ marginTop: 2 }}>{Math.floor(s.achievements[a.id] / 8) + 1}日目に達成</p>}</div>
+                  <div><h4>{a.name}</h4><p class="small sub">{a.desc}</p>{on && <p class="tiny gold" style={{ marginTop: 2 }}>{s.rv?.atJoin.includes(a.id) ? 'ランキングへの参加時点で達成済み' : `${Math.floor(s.achievements[a.id] / 8) + 1}日目に達成`}</p>}</div>
                 </div>
               );
             })}

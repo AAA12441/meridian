@@ -248,7 +248,7 @@ export interface Settings {
   /** v18：実在の国名に切り替えたことの注意を見た */
   realNotice?: boolean;
   /** v16：重要な出来事で時間を止める範囲（level：all＝重要以上・major＝重大のみ。cats：止める分類） */
-  pause?: { level: 'all' | 'major'; cats: { firm: boolean; invest: boolean; world: boolean; career: boolean } };
+  pause?: { level: 'all' | 'major'; cats: { firm: boolean; invest: boolean; world: boolean; career: boolean; rival?: boolean } };
   /** v22：触覚フィードバック（対応する端末だけ。初期値はオン） */
   haptics?: boolean;
   /** v22：低負荷モード（カジノの演出を簡略にし、待機中の描画を止める） */
@@ -298,6 +298,8 @@ export interface GameState {
   bank?: import('./bank/types').BankState;
   /** v29：ベンチャー投資・未上場株式（旧セーブには VentureSim が開始前の会社をつくって追加する） */
   vc?: import('./vc/types').VcState;
+  /** v31：ライバルAI・資産家ランキング・人間関係（セーブ v37） */
+  rv?: import('./rivals/types').RivalState;
   gold?: import('./gold').GoldState;
   /** 特定口座（源泉徴収あり）の年間損益と源泉徴収額 */
   tax?: { year: number; gain: number; withheld: number; on: boolean; paidTotal: number; history: { year: number; gain: number; tax: number }[] };

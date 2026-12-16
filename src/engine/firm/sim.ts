@@ -43,6 +43,9 @@ export interface FirmHost {
   split(c: Company, n: number): void;
   /** 世界経済への影響（大企業の雇用・投資・倒産）。翌日の世界経済に足す */
   wxShock(x: { gap?: number; stress?: number; ind?: Partial<Record<string, number>> }): void;
+  /** v31：ライバルからの出資・買収の提案の決済（代金をライバルの現金から払えるか確かめて払う。払えなければ false）と、成立の通知 */
+  rivalPay?(rid: string, amount: number, label: string): boolean;
+  rivalDone?(rid: string, kind: 'invest' | 'buyout', f: Firm, amount: number, holder: string): void;
   /** 既存のコンビニ事業 */
   conv: { stores(): number; book(): number; inventory(): number; loans(): number; arrears(): number; staff(): number; incorporate(firmId: string | null): void };
 }
@@ -1056,15 +1059,27 @@ export class FirmSim implements Extension {
     }
     if (o.kind === 'invest') {
       const amount = Math.round(o.price * f.shares * o.pct / (1 - o.pct));
+      // v31：ライバルからの出資は、その人の現金から払う（足りなければ成立しない）
+      if (o.rv && !(this.h.rivalPay?.(o.rv, amount, `${f.name}への出資`) ?? false)) { this.note(f, `${o.from}は資金を用意できず、出資は成立しませんでした`, 'neg'); return ng(`${o.from}の資金が足りず、出資は成立しませんでした`); }
       const m = issueMath(o.price * f.shares, f.shares, amount);
       f.holders.push(holder(this, 'fund', o.from, m.newShares, 'short', amount, this.day));
       f.shares = m.after; f.cash += amount; f.paidIn += amount; f.today.raised += amount;
       if (f.listing.cid) { const c = this.h.company(f.listing.cid); if (c) c.shares = f.shares; }
-      f.lastRound = { day: this.day, post: m.post, kind: '投資ファンド' };
+      f.lastRound = { day: this.day, post: m.post, kind: o.rv ? 'ライバルの出資' : '投資ファンド' };
       this.note(f, `${o.from}から${(amount / 1e4).toLocaleString('ja-JP', { maximumFractionDigits: 0 })}万円の出資を受けました（希薄化 ${(m.dilution * 100).toFixed(1)}%）`, 'pos');
+      if (o.rv) this.h.rivalDone?.(o.rv, 'invest', f, amount, o.from);
       return ok();
     }
     // 会社の売却（友好的な買収に応じる）：プレイヤーと他の株主に代金が払われ、会社はグループから外れる
+    if (o.rv) {
+      // v31：ライバルによる買収は、買い手が全株式の代金を払えるときだけ成立する
+      const total = Math.round(o.price * f.shares);
+      if (!(this.h.rivalPay?.(o.rv, total, `${f.name}の買収`) ?? false)) return ng(`${o.from}の資金が足りず、買収は成立しませんでした`);
+      const r = this.sellCompany(f, o.price, o.from);
+      if (!r.ok) { this.h.rivalPay?.(o.rv, -total, `${f.name}の買収の取りやめ`); return r; }
+      this.h.rivalDone?.(o.rv, 'buyout', f, total, o.from);
+      return r;
+    }
     return this.sellCompany(f, o.price, o.from);
   }
   /** v16：出資・買収の提案の条件を交渉する（1回だけ）。成功すると価格が上がり、失敗すると相手が手を引く */
@@ -1130,8 +1145,15 @@ export class FirmSim implements Extension {
       }
       p -= 0.05;
     }
+    // v31：ライバルの敵対的TOBは、買付の代金（全株式）を払えないと撤回される
+    if (o.rv) {
+      const win = this.rnd() < p;
+      if (win && !(this.h.rivalPay?.(o.rv, Math.round(o.price * f.shares), `${f.name}のTOB`) ?? false)) { this.note(f, `${o.from}は買付資金を確保できず、TOBを撤回しました`, 'pos'); return ok(); }
+      p = win ? 1 : 0; // 成立したときは代金を払い済み
+    }
     if (this.rnd() < p) {
       // 買収が成立：TOBで過半数を取られ、上場廃止まで進む（保有株は買付価格で現金化）
+      if (o.rv) this.h.rivalDone?.(o.rv, 'buyout', f, Math.round(o.price * f.shares), o.from);
       f.state = 'lost'; f.ended = this.day;
       this.h.tob(c.id, o.price, o.from, 12);
       this.archive(f, `${o.from}による敵対的買収（TOB成立）`);
