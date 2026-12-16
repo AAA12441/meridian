@@ -1,3 +1,4 @@
+import { testFlags } from '../features';
 // 世界経済エンジン（WorldEconomy）：国家・中央銀行・政府・産業・資源・貿易・為替・NPC・イベント・ニュース・経済史を
 // 共通のゲームクロックで動かす。画面描画とは独立。国内（日本）のマクロは既存の国内経済モデルと同期させ、
 // 同じ出来事を二重に計算しないよう、世界→国内への影響はここで一度だけ受け渡す。
@@ -190,7 +191,7 @@ export class WorldEconomy {
     this.pol(day);
     // v32：世界情勢（旧セーブには読み込んだ時点の経済・政治から作る。過去の紛争は作らない）
     this.geo(day);
-    setGeoOn(!this.w.quiet);
+    setGeoOn(!this.w.quiet && !testFlags.geoOff);
     // 金は既存の金市場（円／g）が正。開始直後は基準値をその価格に合わせる（初日に前日比が大きく出ないように）
     const gold = this.comms.gold;
     if (gold && gold.hist.length === 0) {
@@ -279,7 +280,7 @@ export class WorldEconomy {
     const w = this.w, r = this.rng;
     if (day <= w.last) return;
     w.last = day;
-    setGeoOn(!!w.geo && !w.quiet);
+    setGeoOn(!!w.geo && !w.quiet && !testFlags.geoOff);
     this.newsToday = 0;
     const base = emptyAcc();
     this.acc = emptyEvAcc(base);
@@ -310,7 +311,7 @@ export class WorldEconomy {
     if (!w.quiet) { const pol = this.pol(day); polDay(w, pol, day, this.polHost(views0, lite)); setPolFx(pol.fx); }
     // v32：世界情勢（独自の乱数。政治の後に。効果は受け皿・追加の国の効果・資源へ。ショックテスト中は止める）
     setGeoLite(undefined); this.geoFx = undefined;
-    if (!w.quiet) {
+    if (!w.quiet && !testFlags.geoOff) {
       const g = this.geo(day);
       const gv = geoViews(views0);
       geoDay(g, day, this.geoHost(gv, lite));

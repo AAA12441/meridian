@@ -102,6 +102,7 @@ function unpackSeries(o: any, depth = 0): void {
   }
 }
 import { packPol, unpackPol } from './politics/pack';
+import { packGeo, unpackGeo } from './wx/geopolitics/pack';
 
 export function serialize(state: GameState): string {
   // v25：保有・注文していない海外銘柄の時間足（ティック）は保存しない。国内の未保有銘柄は直近10日分だけ（日足はすべて残す）。
@@ -115,6 +116,8 @@ export function serialize(state: GameState): string {
     }
     // v35：政治の状態は既定値の欄を省いて保存する（politics/pack.ts）
     if (k === 'pol' && v && typeof v === 'object' && (v as any).c && (v as any).p && !(v as any).pk) return packPol(v as any);
+    // v38：世界情勢の国の指標は数値の並びで保存する（wx/geopolitics/pack.ts）
+    if (k === 'geo' && v && typeof v === 'object' && (v as any).c && (v as any).ev && !(v as any).pk) return packGeo(v as any);
     return packSeries(k, v);
   });
   const env = { app: 'kabu-casino', version: SAVE_VERSION, savedAt: Date.now(), checksum: checksum(data) };
@@ -125,6 +128,7 @@ export function serialize(state: GameState): string {
 export function migrate(d: any, from: number): GameState {
   unpackSeries(d); // 列形式で保存したチャートを元の形に戻す（旧形式ならそのまま）
   if (d?.wx?.pol) unpackPol(d.wx.pol); // v35：政治の状態の省いた欄を戻す
+  if (d?.wx?.geo) unpackGeo(d.wx.geo); // v38：世界情勢の国の指標を元の形に戻す
   if (from < 2) { d.pendingCasino ??= []; d.jackpotPool ??= 1_000_000; }
   if (from < 3) { d.rouletteHistory ??= []; d.indexHistory ??= []; }
   d.slotFree ??= null;
@@ -141,6 +145,8 @@ export function migrate(d: any, from: number): GameState {
   // v19：コンビニの契約形態・経費の内訳・開業ローン（項目がない店舗は自己物件型Aとして扱い、無い経費は0）、
   // 世界経済のテンプレート方式イベント（s.wx.flow。WorldEconomy.ensure が空の状態を追加）、ニュースの重要度・分類（無ければ種類から推定）。
   // 既存の値は書き換えない
+  // v38：世界情勢（s.wx.geo）は WorldEconomy.ensure で、読み込んだ時点の経済・政治から国の指標を作る。過去の紛争は作らず、
+  //   導入から60日は発生を少なくする。既存の政権・政治の履歴・資産は変えない（ここでは何もしない）
   // v37：ライバルAI・資産家ランキング・人間関係（s.rv）は RivalSim の初期化で、参加の前の状態（活動なし・参加するかを聞く）を追加する。
   //   プレイヤーの資産・取引履歴・実績は変えない。参加した日から活動を始め、過去にさかのぼった計算はしない（ここでは何もしない）
   // v34：ベンチャー投資（s.vc）は VentureSim の初期化で、開始前の6年分の会社と空の保有を追加する（ここでは何もしない）

@@ -105,7 +105,7 @@ export function geoEffects(g: GeoState, day: number, acc: EvAcc, set: GeoSetting
       let n = 0;
       for (const v of views) if (n < 5 && v.region === reg && !tgt.includes(v.iso) && !imp.includes(v.iso)) { S(v.iso).exp += 2 * sk; S(v.iso).g += 0.0004 * sk; n++; }
       addInd(IND_SANCTION, clamp(tgt.reduce((a, i) => a + share(i), 0), 0.03, 1) * sk);
-      if (e.sc >= 3) ten += 0.00003 * e.sc;
+      if (e.sc >= 3) ten += 0.000008 * e.sc;
     }
   }
   // 復興：経済活動の再開〜復興投資〜正常化で需要が出る（人件費・資材価格の上昇もある）
@@ -148,7 +148,7 @@ export function geoEffects(g: GeoState, day: number, acc: EvAcc, set: GeoSetting
     if (COMMS.has(k)) acc.comSupply[k as CommodityId] = clamp((acc.comSupply[k as CommodityId] ?? 0) + x, -12, 25);
     else if (EXTRA.has(k)) extra(k, x * 0.02);
   }
-  acc.tension += clamp(ten, 0, 0.0015);
+  acc.tension += clamp(ten, 0, 0.0006);
   acc.gold += clamp(gold, 0, 0.0004);
   acc.worldSenti += clamp(wSenti, -0.25, 0);
   void day;

@@ -36,14 +36,14 @@ export function settingsOf(g: GeoState): GeoSettings { return { ...DEFAULT_GEO_S
 export function newGeo(seed: number, day: number): GeoState {
   const r = new SeededRng((seed ^ 0x6e0c51) >>> 0);
   for (let i = 0; i < 4; i++) r.next();
-  return { v: 1, rs: r.s, start: day, last: day - 1, nid: 1, c: {}, ev: [], rec: [], rel: {}, hist: [], pulse: {}, stat: { d: day, wk: [] }, cnt: {}, sent: {} };
+  return { v: 1, rs: r.s, tn: 0.3, start: day, last: day - 1, nid: 1, c: {}, ev: [], rec: [], rel: {}, hist: [], pulse: {}, stat: { d: day, wk: [] }, cnt: {}, sent: {} };
 }
 
 /** 旧セーブ・初回：現在の経済・政治から国の指標を作る（過去の紛争は作らない） */
 export function ensureGeo(w: { geo?: GeoState }, seed: number, day: number): GeoState {
   if (!w.geo) w.geo = newGeo(seed, day);
   const g = w.geo;
-  g.ev ??= []; g.rec ??= []; g.rel ??= {}; g.hist ??= []; g.pulse ??= {}; g.cnt ??= {}; g.sent ??= {}; g.stat ??= { d: day, wk: [] };
+  g.tn ??= 0.3; g.ev ??= []; g.rec ??= []; g.rel ??= {}; g.hist ??= []; g.pulse ??= {}; g.cnt ??= {}; g.sent ??= {}; g.stat ??= { d: day, wk: [] };
   return g;
 }
 
@@ -71,7 +71,8 @@ export function geoDay(g: GeoState, day: number, h: GeoHost): void {
   const V = new Map(views.map((v) => [v.iso, v]));
   const pol = h.pol();
   const comp: CompOf = (iso) => pol?.c[iso]?.comp ?? 1;
-  const ctx: Ctx = { g, day, r, set, h, V, pol, comp, ramp: clamp((day - g.start) / GRACE, 0.15, 1), ten: h.tension(), inv: involvement(g) };
+  const ctx: Ctx = { g, day, r, set, h, V, pol, comp, ramp: clamp((day - g.start) / GRACE, 0.15, 1), ten: g.tn, inv: involvement(g) };
+  g.tn = Math.round((g.tn + (geoTension(g, h.tension()) - g.tn) * 0.05) * 1e4) / 1e4;
   const soc: SocCtx = { energyYoY: h.energyYoY(), foodYoY: h.foodYoY(), tension: ctx.ten };
   // 1) 国の指標（足りない国を補い、5日ごとに少しずつ目標へ）
   for (const v of views) {
@@ -95,7 +96,8 @@ export function geoDay(g: GeoState, day: number, h: GeoHost): void {
     const act = new Set<string>();
     for (const e of g.ev) if (e.t === 'i' && e.d1 === null) for (const a of e.a) for (const b of e.b) act.add(pairKey(a, b));
     relaxRels(g, day, act);
-    g.ev = g.ev.filter((e) => e.d1 === null || e.ph === 'easing' || day - e.d1 < 60);
+    g.ev = g.ev.filter((e) => e.d1 === null || e.ph === 'easing' || (e.mx > 1 && day - e.d1 < 30));
+    for (const e of g.ev) if (e.d1 !== null && e.log.length > 6) e.log.splice(1, e.log.length - 6);
     for (const k of Object.keys(g.sent)) if (g.sent[k] < day - YEAR) delete g.sent[k];
     const act2 = g.ev.filter((e) => e.d1 === null);
     g.stat.wk.push([day, act2.filter((e) => e.t === 'd').length, act2.filter((e) => e.t === 'i').length, g.rec.length]);
@@ -105,6 +107,17 @@ export function geoDay(g: GeoState, day: number, h: GeoHost): void {
   // 6) 政治へ渡す押し下げ（政治の週次の処理が読む。積み上げない）
   if (pol) for (const [iso, c] of Object.entries(g.c)) { const pc = pol.c[iso]; if (pc) { pc.gx = c.gx; pc.gm = c.gm; } }
   g.rs = r.s;
+}
+/** 世界情勢の緊張度の目標：既存の世界の緊張度（長期では高止まりしやすいので一部だけ）＋発生中の国際危機 */
+const TNW = [0, 0.01, 0.02, 0.04, 0.07, 0.12, 0.2, 0.35];
+export function geoTension(g: GeoState, wTension: number): number {
+  let x = 0.2 + 0.25 * wTension;
+  for (const e of g.ev) {
+    if (e.t !== 'i') continue;
+    if (e.d1 === null) x += TNW[e.lv] * (e.ph === 'ceasefire' ? 0.4 : 1);
+    else if (e.ph === 'easing') x += 0.005 * e.sc;
+  }
+  return clamp(x, 0, 1);
 }
 const NOINV: Involve = { dom: 0, intl: 0, sanc: 0, war: 0, rec: false };
 const hashN = (iso: string) => iso.charCodeAt(0) * 7 + iso.charCodeAt(1) * 3;
@@ -301,7 +314,7 @@ function startIntl(ctx: Ctx) {
   const { r, set } = ctx;
   for (const lv of [1, 2, 3, 4] as IntlLv[]) {
     if (!INTL_ON(set, lv)) continue;
-    const tm = clamp(1 + (lv === 1 ? 0.8 : lv === 2 ? 1.4 : 2.2) * (ctx.ten - 0.25), 0.4, 2.5);
+    const tm = clamp(1 + (lv === 1 ? 0.6 : lv === 2 ? 0.9 : 1.3) * (ctx.ten - 0.35), 0.5, 1.8);
     const lam = INTL_DIRECT[lv] * set.freq * ctx.ramp * tm;
     if (r.next() >= 1 - Math.exp(-lam / YEAR)) continue;
     openIntl(ctx, lv);
@@ -442,7 +455,7 @@ function stepIntl(ctx: Ctx, e: IntlEv) {
   if (!e.med && lv >= 3 && r.next() < 0.06) { e.med = ['g20', 'imf', 'wto'][Math.floor(r.next() * 3)]; logE(e, day, '国際的な仲介が始まる'); }
   // 悪化（7への悪化は緊張度が高いときだけ。通常状態から突然起きない）
   const nl = (lv + 1) as IntlLv;
-  let P = INTL_ESC[lv] * clamp(1 + 1.8 * (ctx.ten - 0.25), 0.4, 2.2) * (1 - e.tk / 130) * Math.sqrt(set.freq);
+  let P = INTL_ESC[lv] * clamp(1 + 1.0 * (ctx.ten - 0.35), 0.6, 1.6) * (1 - e.tk / 130) * Math.sqrt(set.freq);
   if (lv === 6) P = ctx.ten > 0.75 ? 0.14 * Math.sqrt(set.freq) : 0;
   if (lv === 2) P *= e.sc >= 3 ? 1.2 : 0.8;
   const hz = lv < 7 && INTL_ON(set, nl) && e.ph !== 'ceasefire' ? 1 - Math.pow(1 - clamp(P, 0, 0.95), STEP / md) : 0;
@@ -637,7 +650,7 @@ function pushHist(ctx: Ctx, e: GeoEv) {
   g.hist.push(h);
   // 大きな出来事は永続、小さなものは直近だけ残す
   const small = g.hist.filter((x) => (x.t === 'd' ? x.lv < 5 : x.lv < 4));
-  if (small.length > 80) { const drop = new Set(small.slice(0, small.length - 80)); g.hist = g.hist.filter((x) => !drop.has(x)); }
+  if (small.length > 50) { const drop = new Set(small.slice(0, small.length - 50)); g.hist = g.hist.filter((x) => !drop.has(x)); }
 }
 function notifyOnce(ctx: Ctx, key: string, text: string, tone: 'pos' | 'neg' | 'neu', path: string) {
   if (ctx.g.sent[key]) return;

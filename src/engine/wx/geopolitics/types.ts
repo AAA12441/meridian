@@ -104,6 +104,8 @@ export interface GeoSettings {
 export interface GeoState {
   v: 1;
   rs: [number, number, number, number];
+  /** 世界情勢の緊張度（0〜1。既存の w.tension と発生中の国際危機から。画面の「世界緊張度」） */
+  tn: number;
   start: number; last: number; nid: number;
   c: Record<string, GeoC>;
   ev: GeoEv[];
