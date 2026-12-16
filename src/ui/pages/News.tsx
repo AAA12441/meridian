@@ -96,6 +96,7 @@ export function NewsDetail({ n, onClose }: { n: NewsItem; onClose: () => void })
           {n.cause && <p class="small"><b>原因：</b>{n.cause}</p>}
           <p class="small sub">{n.body}</p>
           {n.parent && <p class="small"><span class="tag">連鎖</span> 「{n.parent}」を受けた動きです。</p>}
+          {n.geo !== undefined && <p class="small"><button class="btn sm" onClick={() => go(`/world/geo/e/${n.geo}`)}>世界情勢で経過を見る</button> <span class="tiny sub">ゲーム内の架空の出来事です</span></p>}
           {n.data && <DataLine d={n.data} />}
         </section>
         <section>
@@ -167,6 +168,7 @@ export function NewsList({ items, compact }: { items: NewsItem[]; compact?: bool
                 <SevMeter sev={sev} tone={n.tone} label={!compact} />
                 <span class={cls('tag', n.cat === 'crisis' ? 'neg' : 'world')}>{n.fcat || n.cat ? FLOW_CAT_NAME[flowCatOf(n)] : KIND[n.kind]}</span>
                 <span>{ago(n.day, day)}</span>
+                {n.geo !== undefined && <a class="news-ind" href={hrefOf(`/world/geo/e/${n.geo}`)}>世界情勢</a>}
                 {n.companies.map((id) => { const c = game.company(id); return c ? <span class="tk" role="link" tabIndex={0} onClick={() => navigate(`/stock/${id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/stock/${id}`)}>{c.ticker}</span> : null; })}
                 {(n.countries ?? []).slice(0, compact ? 1 : 3).map((id) => <a class="news-cty" href={hrefOf(`/world/country/${id}`)}><Flag spec={COUNTRY_MAP[id].flag} size={13} />{COUNTRY_MAP[id].short}</a>)}
                 {n.inds?.length ? n.inds.slice(0, compact ? 1 : 2).map((id) => <a class="news-ind" href={hrefOf(`/world/industry/${id}`)}>{INDUSTRY_MAP[id].name}</a>) : n.sectors.slice(0, compact ? 1 : 2).map((s) => <span>{SECTOR_MAP[s].name}</span>)}

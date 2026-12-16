@@ -138,6 +138,8 @@ export interface PCountry {
   /** 選挙前の不確実性で株価・為替の値動きが大きくなる期間 */
   /** 市場の一時的な反応（日々減衰する） */
   pulse: { stk: number; fx: number; ind: Record<string, number> } | null;
+  /** v32 世界情勢：支持率の目標・生活満足度への押し下げ（社会不安・外交・疲弊。毎日作り直す。積み上げない） */
+  gx?: number; gm?: number;
   /** 最後の選挙の勝者などの集計（画面用の短い説明） */
   note: string;
 }
@@ -236,4 +238,7 @@ export interface PolState {
   set?: Partial<import('./sim').PolSettings>;
   /** v30.1：政治家・指導者・世代交代（なければ ensurePeople が作る） */
   pp?: import('./people/types').PeopleState;
+  /** v32 世界情勢からの依頼（政権危機・政府の対応）。次の日の polDay が制度に合った形で処理する */
+  gq?: GeoReq[];
 }
+export interface GeoReq { iso: string; k: 'crisis' | 'law' | 'reshuffle' | 'resign' | 'snap' | 'early' | 'realign'; law?: string; sev: number; why: string; d: number; ev?: number }

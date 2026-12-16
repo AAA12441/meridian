@@ -16,6 +16,8 @@ import { orgMembers, membershipOf } from '../../../engine/wx/world/run';
 import { GOODS, type Good } from '../../../engine/wx/world/trade';
 import { countryCond, ENTRY_MODES } from '../../../engine/firm/abroad';
 import { INDEX_NAME } from '../../../engine/wx/model';
+import { tagOf, TAG_INFO, relBetween, type GeoTag } from '../../../engine/wx/geopolitics/view';
+import { disLabel, relLabel } from '../../../engine/wx/geopolitics/data';
 import { GEO, GEO_OTHER, GEO_SMALL, GEO_W, GEO_H, GEO_LAT0 } from '../../../engine/wx/world/geo';
 
 const views = (): CountryView[] => game.wx.viewsCached();
@@ -30,7 +32,7 @@ const usdN = (n: number) => `${Math.round(n).toLocaleString('ja-JP')}ドル`;
 const popM = (m: number) => (m >= 100 ? `${(m / 100).toFixed(2)}億人` : m >= 1 ? `${m.toFixed(1)}百万人` : `${Math.round(m * 1000).toLocaleString('ja-JP')}千人`);
 const favs = () => settings.value.favCountries ?? [];
 const toggleFav = (iso: string) => { const f = favs(); setSettings({ favCountries: f.includes(iso) ? f.filter((x) => x !== iso) : [...f, iso] }); };
-const Flg = ({ iso, size = 18 }: { iso: string; size?: number }) => <span class="flag-emoji" role="img" aria-label={`${WORLD_MAP[iso]?.name ?? iso}の国旗`} style={{ fontSize: size }}>{flagEmoji(iso)}</span>;
+export const Flg = ({ iso, size = 18 }: { iso: string; size?: number }) => <span class="flag-emoji" role="img" aria-label={`${WORLD_MAP[iso]?.name ?? iso}の国旗`} style={{ fontSize: size }}>{flagEmoji(iso)}</span>;
 export const nationHref = (iso: string) => `/world/n/${iso}`;
 
 // ===================== 国・地域の一覧（タイル） =====================
@@ -120,7 +122,7 @@ export function NationPage({ iso }: { iso: string }) {
   );
 }
 
-function KTile({ l, v, sub, tone }: { l: string; v: string; sub?: string; tone?: string }) {
+export function KTile({ l, v, sub, tone }: { l: string; v: string; sub?: string; tone?: string }) {
   return <div class="ktile"><span class="tiny sub">{l}</span><b class={cls('num', tone)}>{v}</b>{sub && <span class="tiny sub">{sub}</span>}</div>;
 }
 function NOverview({ v }: { v: CountryView }) {
@@ -417,8 +419,8 @@ export function OrgsPage() {
 }
 
 // ===================== 世界地図（国境つき。Natural Earth の形を簡略化した SVG） =====================
-type MapMode = 'gdp' | 'g' | 'infl' | 'u' | 'pop' | 'stk' | 'phase' | 'mine' | 'ev';
-const MODES: [MapMode, string][] = [['gdp', 'GDP'], ['g', '経済成長率'], ['infl', 'インフレ率'], ['u', '失業率'], ['pop', '人口'], ['stk', '株価の騰落率'], ['phase', '景気'], ['mine', '自社の進出'], ['ev', '出来事']];
+type MapMode = 'gdp' | 'g' | 'infl' | 'u' | 'pop' | 'stk' | 'phase' | 'mine' | 'ev' | 'geoAll' | 'geoDis' | 'geoAppr' | 'geoRel' | 'geoSanc';
+const MODES: [MapMode, string][] = [['gdp', 'GDP'], ['g', '経済成長率'], ['infl', 'インフレ率'], ['u', '失業率'], ['pop', '人口'], ['stk', '株価の騰落率'], ['phase', '景気'], ['mine', '自社の進出'], ['ev', '出来事'], ['geoAll', '世界情勢'], ['geoDis', '国民不満度'], ['geoAppr', '政府支持率'], ['geoRel', '日本との関係'], ['geoSanc', '経済制裁']];
 const PH_COL: Record<string, string> = { recovery: '#6fb4d6', expansion: '#3aa76d', boom: '#1f8a4c', overheat: '#e0a030', bubble: '#d0603a', slowdown: '#b9a35a', recession: '#d07a3a', depression: '#c0392b', crisis: '#8e1b2b' };
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const scale = (x: number, lo: number, hi: number) => clamp01((x - lo) / (hi - lo));
@@ -435,7 +437,12 @@ const LEGEND: Partial<Record<MapMode, { a: string; b: string; grad: string }>> =
   stk: { a: '−25%以下', b: '+35%以上', grad: `linear-gradient(90deg, ${divC(-25, -25, 35)}, ${divC(0, -25, 35)}, ${divC(35, -25, 35)})` },
   infl: { a: '0%', b: '15%以上', grad: `linear-gradient(90deg, ${badC(0)}, ${badC(0.5)}, ${badC(1)})` },
   u: { a: '2%', b: '20%以上', grad: `linear-gradient(90deg, ${badC(0)}, ${badC(0.5)}, ${badC(1)})` },
+  geoDis: { a: '20（低い）', b: '80以上（非常に高い）', grad: `linear-gradient(90deg, ${badC(0)}, ${badC(0.5)}, ${badC(1)})` },
+  geoAppr: { a: '20%以下', b: '70%以上', grad: `linear-gradient(90deg, ${divC(-1, -1, 1)}, ${divC(0, -1, 1)}, ${divC(1, -1, 1)})` },
+  geoRel: { a: '−60以下（敵対）', b: '+60以上（友好）', grad: `linear-gradient(90deg, ${divC(-60, -60, 60)}, ${divC(0, -60, 60)}, ${divC(60, -60, 60)})` },
 };
+/** 地図を開く前に表示モードを選ぶ（世界情勢の画面から） */
+export function presetMapMode(m: 'geoAll') { mapMemo.mode = m; }
 const MK = GEO_W / 360;
 const gx = (lon: number) => (lon + 180) * MK, gy = (lat: number) => (GEO_LAT0 - lat) * MK;
 type VB = { x: number; y: number; w: number };
@@ -467,6 +474,19 @@ export function RealMapPage() {
   const byI = useMemo(() => Object.fromEntries(all.map((v) => [v.iso, v])), [rev.value]);
   const mine = useMemo(() => new Set(game.wx.activeIsos()), [rev.value]);
   const evIsos = new Set((game.wx.w.lite?.ev ?? []).filter((e) => e.until >= game.day).map((e) => e.iso));
+  const geo = game.wx.w.geo, pol = game.wx.w.pol;
+  /** 経済制裁：対象は段階（正）、実施する国は −1 */
+  const sanc = useMemo(() => {
+    const m: Record<string, number> = {};
+    if (mode !== 'geoSanc' || !geo) return m;
+    for (const e of geo.ev) {
+      if (e.t !== 'i' || e.sc <= 0 || e.d1 !== null && e.ph !== 'easing') continue;
+      const tgt = e.sT === 'a' ? e.a : e.b, imp = e.sT === 'a' ? e.b : e.a;
+      for (const i of tgt) m[i] = Math.max(m[i] ?? 0, e.sc);
+      for (const i of imp) if (!m[i]) m[i] = -1;
+    }
+    return m;
+  }, [rev.value, mode]);
   const colorOf = (v: CountryView): string => {
     switch (mode) {
       case 'gdp': return seqC(scale(Math.log10(Math.max(0.01, v.gdpUsd)), 1, 4));
@@ -478,9 +498,22 @@ export function RealMapPage() {
       case 'phase': return PH_COL[v.phase] ?? 'var(--line-2)';
       case 'mine': return v.iso === 'JP' ? '#d4a017' : mine.has(v.iso) ? '#e07b39' : 'var(--line-2)';
       case 'ev': return evIsos.has(v.iso) ? '#d0603a' : 'var(--line-2)';
+      case 'geoAll': { const t = tagOf(geo, v.iso); return t === 'stable' ? 'var(--line-2)' : TAG_INFO[t].color; }
+      case 'geoDis': return geo?.c[v.iso] ? badC(scale(geo.c[v.iso].dis, 20, 80)) : 'var(--line-2)';
+      case 'geoAppr': { const a = pol?.c[v.iso]?.appr; return a === undefined ? 'var(--line-2)' : divC(scale(a, 20, 70) * 2 - 1, -1, 1); }
+      case 'geoRel': return v.iso === 'JP' ? 'var(--gold)' : geo ? divC(relBetween(geo, pol, 'JP', v.iso).v, -60, 60) : 'var(--line-2)';
+      case 'geoSanc': return sanc[v.iso] ? (sanc[v.iso] > 0 ? badC(0.35 + sanc[v.iso] * 0.13) : 'var(--blue)') : 'var(--line-2)';
     }
   };
-  const valOf = (v: CountryView) => mode === 'gdp' ? usdB(v.gdpUsd) : mode === 'g' ? sp(v.growth) : mode === 'infl' ? pp(v.infl) : mode === 'u' ? pp(v.unemp) : mode === 'pop' ? popM(v.pop) : mode === 'stk' ? (v.stk > 0 ? sp(v.stkYtd) : '市場なし') : mode === 'phase' ? PHASE_NAME[v.phase as Phase] : mode === 'mine' ? (mine.has(v.iso) ? '進出中' : v.iso === 'JP' ? '本拠地' : '—') : evIsos.has(v.iso) ? '出来事あり' : '—';
+  const geoVal = (v: CountryView): string | null => {
+    if (mode === 'geoAll') return TAG_INFO[tagOf(geo, v.iso)].label;
+    if (mode === 'geoDis') return geo?.c[v.iso] ? `${Math.round(geo.c[v.iso].dis)}（${disLabel(geo.c[v.iso].dis)}）` : '—';
+    if (mode === 'geoAppr') { const a = pol?.c[v.iso]?.appr; return a === undefined ? '—' : `${Math.round(a)}%`; }
+    if (mode === 'geoRel') { if (v.iso === 'JP' || !geo) return '—'; const r = relBetween(geo, pol, 'JP', v.iso).v; return `${r}（${relLabel(r)}）`; }
+    if (mode === 'geoSanc') return sanc[v.iso] > 0 ? `制裁の対象（段階${sanc[v.iso]}）` : sanc[v.iso] < 0 ? '制裁を実施' : '—';
+    return null;
+  };
+  const valOf = (v: CountryView) => geoVal(v) ?? (mode === 'gdp' ? usdB(v.gdpUsd) : mode === 'g' ? sp(v.growth) : mode === 'infl' ? pp(v.infl) : mode === 'u' ? pp(v.unemp) : mode === 'pop' ? popM(v.pop) : mode === 'stk' ? (v.stk > 0 ? sp(v.stkYtd) : '市場なし') : mode === 'phase' ? PHASE_NAME[v.phase as Phase] : mode === 'mine' ? (mine.has(v.iso) ? '進出中' : v.iso === 'JP' ? '本拠地' : '—') : evIsos.has(v.iso) ? '出来事あり' : '—');
   // 画面上の点 → 地図の座標
   const toMap = (cx: number, cy: number, v = vb) => { const r = svgRef.current!.getBoundingClientRect(); return { x: v.x + (cx - r.left) / r.width * v.w, y: v.y + (cy - r.top) / r.height * (v.w * GEO_H / GEO_W) }; };
   const zoomAt = (k: number, cx?: number, cy?: number) => {
@@ -546,6 +579,7 @@ export function RealMapPage() {
           <path d={GEO_OTHER} class="rm-other" />
           {all.map((v) => GEO[v.iso] ? <path d={GEO[v.iso]} data-iso={v.iso} fill={colorOf(v)} class={cls('rm-c', sel === v.iso && 'on')}><title>{v.def.name}：{valOf(v)}</title></path> : null)}
           {all.filter((v) => smallSet.has(v.iso)).map((v) => <circle cx={gx(v.def.lon)} cy={gy(v.def.lat)} r={Math.max(0.8, 3.2 / Math.sqrt(zoom))} data-iso={v.iso} fill={colorOf(v)} class={cls('rm-dot', sel === v.iso && 'on')}><title>{v.def.name}：{valOf(v)}</title></circle>)}
+          {mode === 'geoAll' && all.map((v) => { const t = tagOf(geo, v.iso); return t === 'stable' || t === 'tense' ? null : <text x={gx(v.def.lon)} y={gy(v.def.lat)} text-anchor="middle" dominant-baseline="central" class="geo-pin" style={{ fill: TAG_INFO[t].color, fontSize: `${Math.max(3, 11 / Math.sqrt(zoom))}px` }}>{TAG_INFO[t].icon}</text>; })}
           {s && <circle cx={gx(s.def.lon)} cy={gy(s.def.lat)} r={6 / Math.sqrt(zoom)} class="rm-pin" />}
         </svg>
         <div class="rm-tools">
@@ -554,6 +588,8 @@ export function RealMapPage() {
         </div>
       </section>
       {lg ? <div class="rm-legend"><span class="tiny sub">{lg.a}</span><span class="rm-grad" style={{ background: lg.grad }} /><span class="tiny sub">{lg.b}</span></div>
+        : mode === 'geoAll' ? <div class="rm-legend wrap geo-legend">{(Object.keys(TAG_INFO) as GeoTag[]).map((k) => <span class="tiny" style={{ '--c': TAG_INFO[k].color } as never}><i aria-hidden="true">{TAG_INFO[k].icon}</i>{TAG_INFO[k].label}</span>)}</div>
+        : mode === 'geoSanc' ? <div class="rm-legend wrap"><span class="tiny"><i class="rm-sw" style={{ background: badC(0.6) }} />制裁の対象（濃いほど強い）</span><span class="tiny"><i class="rm-sw" style={{ background: 'var(--blue)' }} />制裁を実施</span></div>
         : mode === 'phase' ? <div class="rm-legend wrap">{Object.entries(PH_COL).filter(([k]) => PHASE_NAME[k as Phase]).map(([k, c]) => <span class="tiny"><i class="rm-sw" style={{ background: c }} />{PHASE_NAME[k as Phase]}</span>)}</div>
         : <div class="rm-legend"><span class="tiny"><i class="rm-sw" style={{ background: mode === 'mine' ? '#e07b39' : '#d0603a' }} />{mode === 'mine' ? '進出中（金色は本拠地）' : '出来事の影響が続いている国'}</span></div>}
       {s ? (
@@ -561,6 +597,8 @@ export function RealMapPage() {
           <div class="panel-head"><h2><Flg iso={s.iso} size={20} /> {s.def.name}</h2><button class="icon-btn" onClick={() => setSel(null)} aria-label="選択を解除"><X /></button></div>
           <div class="panel-body stack" style={{ gap: 8 }}>
             <div class="ktiles"><KTile l="GDP" v={usdB(s.gdpUsd)} /><KTile l="成長率" v={sp(s.growth)} tone={toneOf(s.growth)} /><KTile l="インフレ率" v={pp(s.infl)} /><KTile l="景気" v={PHASE_NAME[s.phase as Phase]} /></div>
+            {mode.startsWith('geo') && geo?.c[s.iso] ? <p class="small" style={{ margin: 0 }}>情勢：<b>{TAG_INFO[tagOf(geo, s.iso)].icon} {TAG_INFO[tagOf(geo, s.iso)].label}</b>　国民不満度 {Math.round(geo.c[s.iso].dis)}{pol?.c[s.iso] ? `・政府支持率 ${Math.round(pol.c[s.iso].appr)}%` : ''}</p> : null}
+            {mode.startsWith('geo') && geo?.c[s.iso] ? <a class="btn block" href={hrefOf(`/world/geo/c/${s.iso}`)}>この国の情勢を見る<ArrowRight /></a> : null}
             <a class="btn gold block" href={hrefOf(nationHref(s.iso))}>この国の詳細を見る<ArrowRight /></a>
           </div>
         </section>

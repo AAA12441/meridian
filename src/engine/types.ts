@@ -125,6 +125,8 @@ export interface NewsItem {
   kind: 'macro' | 'sector' | 'company' | 'earnings' | 'forecast' | 'indicator' | 'world';
   /** 世界経済ニュースのカテゴリ・関連国家・関連産業（世界経済エンジンが付与） */
   cat?: import('./wx/types').NewsCat;
+  /** v32：世界情勢の出来事の id（詳細画面へのリンク） */
+  geo?: number;
   countries?: import('./wx/types').CountryId[];
   /** v18：関係する国・地域（ISO。追加の国を含む） */
   isos?: string[];

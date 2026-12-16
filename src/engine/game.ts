@@ -61,7 +61,7 @@ import { tagCompany } from './wx/seed';
 import { detailOf } from './wx/world/registry';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 37;
+export const SAVE_VERSION = 38;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -750,6 +750,15 @@ export class Game implements ConvHost {
     return v;
   }
   /** 純資産（資産 − 負債）。ランクや資産推移はこの値 */
+  /** v32：世界情勢の「あなたの関連資産」の計算に使う読み取り口（状態を変えない） */
+  geoExpoHost(): import('./wx/geopolitics/exposure').ExpoHost {
+    const g = this;
+    return {
+      s: g.s, companies: () => g.s.companies, fxOf: (c) => g.fxOf(c), total: () => g.totalAssets(),
+      funds: () => Object.keys(g.funds?.st.hold ?? {}).map((id) => ({ v: g.funds.holdingValue(id), pos: g.funds.fund(id)?.pos ?? [] })),
+      firms: () => (g.firm?.active() ?? []).map((f) => ({ value: Math.max(0, f.value) * (f.listing.status === 'listed' ? 0 : g.firm.playerShares(f) / Math.max(1, f.shares)), segs: f.segs.map((sg) => ({ iso: sg.cty ? isoOf(sg.cty) : 'JP', rev: sg.rev30 })) })),
+    };
+  }
   totalAssets(): number { return this.grossAssets() - this.liabilities(); }
   /** いまの資産の内訳（ダッシュボードのグラフ用） */
   assetMixNow(t: number): import('./types').AssetMixPoint {

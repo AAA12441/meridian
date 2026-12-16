@@ -1,3 +1,4 @@
+import { testFlags } from '../features';
 // 世界経済エンジン（WorldEconomy）：国家・中央銀行・政府・産業・資源・貿易・為替・NPC・イベント・ニュース・経済史を
 // 共通のゲームクロックで動かす。画面描画とは独立。国内（日本）のマクロは既存の国内経済モデルと同期させ、
 // 同じ出来事を二重に計算しないよう、世界→国内への影響はここで一度だけ受け渡す。
@@ -6,6 +7,11 @@ import { EVENT_REACTION } from '../market_stats';
 import { hashGauss } from '../pricemodel';
 import { ensureLite, stepLite, viewAll, recordAnnual, setPolFx, type CountryView, type ExtraComm, type LiteC, type LiteState } from './world/lite';
 import { ensurePol, polDay, DEFAULT_POL_SETTINGS, type PolHost } from '../politics/sim';
+import { ensureGeo, geoDay, settingsOf as geoSettingsOf, type GeoHost } from './geopolitics/sim';
+import { geoEffects, marginFor, type GeoDayFx } from './geopolitics/impact';
+import { setGeoLite, setGeoOn } from './geopolitics/replaced';
+import { geoViews } from './geopolitics/view';
+import type { GeoState } from './geopolitics/types';
 import type { PolState } from '../politics/types';
 import { WORLD, WORLD_MAP, detailOf, isoOf } from './world/registry';
 import { runLiteEvents, type RunHost } from './world/run';
@@ -183,6 +189,9 @@ export class WorldEconomy {
     ensureLite(this.w, this.s.seed ?? 1, day);
     // v30：選挙・政党・政治（旧セーブには読み込んだ時点で現実の基準日の初期データから作る）
     this.pol(day);
+    // v32：世界情勢（旧セーブには読み込んだ時点の経済・政治から作る。過去の紛争は作らない）
+    this.geo(day);
+    setGeoOn(!this.w.quiet && !testFlags.geoOff);
     // 金は既存の金市場（円／g）が正。開始直後は基準値をその価格に合わせる（初日に前日比が大きく出ないように）
     const gold = this.comms.gold;
     if (gold && gold.hist.length === 0) {
@@ -261,6 +270,8 @@ export class WorldEconomy {
     // v30：政治（施行中の法人税・規制などの法案）による利益率の変化
     const pf = this.w.pol?.fx;
     if (pf) { const iso = c.iso ?? (c.cty ? isoOf(c.cty) : 'JP'); const m = pf[iso]?.m; if (m) margin += m * 0.00015; }
+    // v32：世界情勢（社会不安・制裁・紛争・復興）による国×産業の需要・利益率（企業ごとに感応度が違う。出来事の間だけ効く）
+    if (this.geoFx) { const iso = c.iso ?? (c.cty ? isoOf(c.cty) : 'JP'); const gm = marginFor(this.geoFx, iso, c.ind, c.id); if (gm) { margin += gm * 0.003; demand += gm * 8; } }
     return { demand, margin };
   }
 
@@ -269,6 +280,7 @@ export class WorldEconomy {
     const w = this.w, r = this.rng;
     if (day <= w.last) return;
     w.last = day;
+    setGeoOn(!!w.geo && !w.quiet && !testFlags.geoOff);
     this.newsToday = 0;
     const base = emptyAcc();
     this.acc = emptyEvAcc(base);
@@ -297,6 +309,15 @@ export class WorldEconomy {
     // v30：選挙・政党・政治（独自の乱数。効果は受け皿と追加の国の効果へ。ショックテスト中は止める）
     setPolFx(undefined);
     if (!w.quiet) { const pol = this.pol(day); polDay(w, pol, day, this.polHost(views0, lite)); setPolFx(pol.fx); }
+    // v32：世界情勢（独自の乱数。政治の後に。効果は受け皿・追加の国の効果・資源へ。ショックテスト中は止める）
+    setGeoLite(undefined); this.geoFx = undefined;
+    if (!w.quiet && !testFlags.geoOff) {
+      const g = this.geo(day);
+      const gv = geoViews(views0);
+      geoDay(g, day, this.geoHost(gv, lite));
+      this.geoFx = geoEffects(g, day, this.acc, geoSettingsOf(g), gv, (k, v) => { this.extraDemand[k as ExtraComm] = (this.extraDemand[k as ExtraComm] ?? 0) + v; });
+      setGeoLite(this.geoFx.lite);
+    }
     w.tension = clamp(w.tension * 0.997 + this.acc.tension + gauss(r) * 0.006, 0, 1);
     if (this.acc.gold) this.h.bumpGold(this.acc.gold);
     // 国内（日本）の同期と、世界→国内の影響
@@ -569,6 +590,37 @@ export class WorldEconomy {
       return v ? [v.growth, v.infl, v.unemp, v.debt] : [0, 0, 0, 0];
     });
   }
+  /** v32：世界情勢の状態（なければ作る） */
+  geoFx: GeoDayFx | undefined;
+  geo(day = this.w.last): GeoState { return ensureGeo(this.w, this.s.seed ?? 1, day); }
+  private partnersOf(iso: string): string[] {
+    const id = detailOf(iso);
+    if (id) return this.country(id).partners.slice(0, 3).map((p) => isoOf(p.id));
+    const reg = WORLD_MAP[iso]?.region;
+    return WORLD.filter((d) => d.region === reg && d.iso !== iso).sort((a, b) => b.gdpUsd - a.gdpUsd).slice(0, 3).map((d) => d.iso);
+  }
+  private geoHost(views: ReturnType<typeof geoViews>, lite: LiteState): GeoHost {
+    let lmap: Map<string, LiteC> | null = null;
+    const stk = new Map(views.map((v) => [v.iso, v.stk]));
+    return {
+      views: () => views,
+      pol: () => this.w.pol,
+      stkLevel: (iso) => stk.get(iso) ?? 0,
+      news: (n) => this.news({ cat: n.cat, title: n.title, body: n.body, importance: n.imp, tone: n.tone, isos: n.isos, countries: n.isos.map((i) => detailOf(i)).filter((x): x is CountryId => !!x), geo: n.ev }),
+      notify: (text, tone, path) => this.h.notify(text, tone, path),
+      tension: () => this.w.tension,
+      energyYoY: () => this.cache.inp?.energyYoY ?? 0,
+      foodYoY: () => this.cache.inp?.foodYoY ?? 0,
+      partnersOf: (iso) => this.partnersOf(iso),
+      shock: (iso, s, fx) => {
+        if (!Number.isFinite(s) || !Number.isFinite(fx)) return;
+        if (iso === 'JP') { for (const co of this.h.companies()) if ((!co.cty || co.cty === HOME) && co.status !== 'delisted') co.pendingShock += s * co.beta; return; }
+        if (detailOf(iso)) { const g = this.w.geo!; const p = (g.pulse[iso] ??= [0, 0]); p[0] = Math.round((p[0] + s) * 1e5) / 1e5; p[1] = Math.round((p[1] + fx) * 1e5) / 1e5; return; }
+        const L = (lmap ??= new Map(lite.c.map((x) => [x.iso, x]))).get(iso);
+        if (L && L.stk > 0) { L.stk *= Math.exp(s); L.fx *= Math.exp(-fx); }
+      },
+    };
+  }
   private polHost(views: CountryView[], lite: LiteState): PolHost {
     let lmap: Map<string, LiteC> | null = null;
     const self = this;
@@ -577,12 +629,7 @@ export class WorldEconomy {
       get acc() { return self.acc; },
       detail: (iso) => { const id = detailOf(iso); return id ? this.country(id) : undefined; },
       lite: (iso) => (lmap ??= new Map(lite.c.map((x) => [x.iso, x]))).get(iso),
-      partnersOf: (iso) => {
-        const id = detailOf(iso);
-        if (id) return this.country(id).partners.slice(0, 3).map((p) => isoOf(p.id));
-        const reg = WORLD_MAP[iso]?.region;
-        return WORLD.filter((d) => d.region === reg && d.iso !== iso).sort((a, b) => b.gdpUsd - a.gdpUsd).slice(0, 3).map((d) => d.iso);
-      },
+      partnersOf: (iso) => this.partnersOf(iso),
       tension: () => this.w.tension,
       recentLiteEvents: (iso, since) => lite.ev.filter((e) => e.iso === iso && e.d >= since).map((e) => ({ title: e.title, tone: e.tone, imp: e.imp })),
       news: (n) => { if (n.importance >= 2) this.news({ cat: 'govt', title: n.title, body: n.body, importance: n.importance, tone: n.tone, isos: n.isos, countries: n.isos.map((i) => detailOf(i)).filter((x): x is CountryId => !!x), inds: n.inds, sectors: n.sectors }); },
@@ -610,7 +657,7 @@ export class WorldEconomy {
     return { news: (n) => this.news({ cat: n.org ? 'trade' : 'world', title: n.title, body: `${n.body}（ゲーム内の架空の出来事です）`, importance: n.imp, tone: n.tone, countries: n.detail ? [n.detail] : undefined, isos: [n.iso] }) };
   }
 
-  private news(n: { cat: NewsCat; title: string; body: string; importance: 1 | 2 | 3; tone: 'pos' | 'neg' | 'neu'; countries?: CountryId[]; isos?: string[]; inds?: IndustryId[]; companies?: string[]; sectors?: SectorId[]; data?: NewsItem['data']; impact?: NewsItem['impact']; eff?: NewsItem['eff'] }) {
+  private news(n: { cat: NewsCat; title: string; body: string; importance: 1 | 2 | 3; tone: 'pos' | 'neg' | 'neu'; countries?: CountryId[]; isos?: string[]; inds?: IndustryId[]; companies?: string[]; sectors?: SectorId[]; data?: NewsItem['data']; impact?: NewsItem['impact']; eff?: NewsItem['eff']; geo?: number }) {
     // 同じ日に大量のニュースが出ないよう、重要度1は1日3件まで
     if (n.importance === 1 && this.newsToday >= 3) return;
     this.newsToday++;
@@ -618,7 +665,7 @@ export class WorldEconomy {
     const item: NewsItem = {
       id: s.nextId++, tick: s.tick, day: Math.floor(s.tick / 8), title: n.title, body: n.body, importance: n.importance, tone: n.tone,
       sectors: n.sectors ?? [...new Set((n.inds ?? []).map((i) => INDUSTRY_MAP[i].sector))], companies: n.companies ?? [], kind: 'world',
-      cat: n.cat, countries: n.countries, inds: n.inds, data: n.data, impact: n.impact, eff: n.eff, isos: n.isos,
+      cat: n.cat, countries: n.countries, inds: n.inds, data: n.data, impact: n.impact, eff: n.eff, isos: n.isos, ...(n.geo ? { geo: n.geo } : {}),
     };
     s.news.unshift(item);
     trimNews(s);

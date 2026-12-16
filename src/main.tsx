@@ -4,6 +4,7 @@ import './styles/main.css';
 import './styles/casino22.css';
 import './styles/conv.css';
 import './styles/world.css';
+import './styles/geo.css';
 import './styles/funds.css';
 import './styles/dividends.css';
 import './styles/chat.css';

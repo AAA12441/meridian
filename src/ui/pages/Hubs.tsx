@@ -1,5 +1,6 @@
 // 分類ハブ（v28）：下部ナビの「投資」「仕事」「世界」を押したときの最初の画面。
 // 要点の数字（押すと詳細へ）→ 続きから → 機能のグリッド（分類ごと）→ 詳しい機能（折りたたみ）
+import { summary as geoSummary } from '../../engine/wx/geopolitics/view';
 import { game, hrefOf, rev } from '../store';
 import { cls, shortYen, signedYen, tone } from '../format';
 import { SectionHub } from '../components/Launcher';
@@ -63,6 +64,7 @@ export function WorldHub() {
       { label: '世界の成長率', value: `${st.growth >= 0 ? '+' : ''}${st.growth.toFixed(1)}%`, tone: tone(st.growth - 1), go: '/world/rank' },
       { label: '世界のインフレ率', value: `${st.infl.toFixed(1)}%`, tone: st.infl > 4 ? 'down' : '', go: '/world' },
       { label: '世界株価指数', value: st.stk.toFixed(0), go: '/world' },
+      ...(game.wx.w.geo ? [(() => { const sm = geoSummary(game.wx.w.geo!, game.wx.w.geo!.tn); return { label: '世界緊張度', value: `${sm.tension}`, sub: `${sm.tensionLabel}${sm.war + sm.multi + sm.world > 0 ? '・戦争あり' : ''}`, tone: sm.tension >= 60 ? 'down' : '', go: '/world/geo' }; })()] : []),
     ]} />
   </>} />;
 }

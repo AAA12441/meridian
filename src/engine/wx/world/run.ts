@@ -1,3 +1,4 @@
+import { geoReplaces } from '../geopolitics/replaced';
 // 国・地域の出来事と国際組織の出来事の発生（v18）。乱数は追加国のもの（s.wx.lite.rs）だけを使う。
 // ・追加の国：出来事の効果は lite.ts の effects() が期間中ずっと効かせる。
 // ・詳細22か国（国ごとの特徴的な出来事・組織の決定）：効果は詳細の世界の日々の受け皿（acc）に上限つきで足す。
@@ -86,7 +87,7 @@ export function runLiteEvents(w: WxState, L: LiteState, views: CountryView[], da
     let x = r.next() * tot, v = lite[0];
     for (const c of lite) { x -= Math.pow(Math.max(0.05, c.gdpUsd), 0.35); if (x <= 0) { v = c; break; } }
     const s = stateOf(v);
-    const cands = LITE_TEMPLATES.filter((t) => !t.only && (L.cool[t.id] ?? 0) < day && (L.cool[`${t.id}:${v.iso}`] ?? 0) < day).map((t) => ({ t, w: t.w(v.def, s) })).filter((c) => c.w > 0);
+    const cands = LITE_TEMPLATES.filter((t) => !t.only && (L.cool[t.id] ?? 0) < day && (L.cool[`${t.id}:${v.iso}`] ?? 0) < day).map((t) => ({ t, w: geoReplaces(t.id) ? 0 : t.w(v.def, s) })).filter((c) => c.w > 0);
     const sum = cands.reduce((a, c) => a + c.w, 0);
     if (!sum) continue;
     let y = r.next() * sum;
@@ -132,7 +133,7 @@ const CANDIDATES: Record<string, string[]> = {
 function orgEvents(L: LiteState, byIso: Record<string, CountryView>, day: number, r: SeededRng, host: RunHost, tension: number) {
   if (r.next() > 0.22 + tension * 0.2) return;
   const kinds = ['o_fta', 'o_tariff_cut', 'o_sanction', 'o_sanction_lift', 'o_opec_cut', 'o_opec_hike', 'o_aid', 'o_imf_loan', 'o_join', 'o_dispute', 'o_rule', 'o_summit'];
-  const wts = [1.2, 1, 0.4 + tension, Object.keys(L.sanc).length ? 0.8 : 0, 1, 0.8, 1, 1, 0.6, 0.8 + tension * 0.5, 0.5, 1];
+  const wts = [1.2, 1, geoReplaces('o_sanction') ? 0 : 0.4 + tension, Object.keys(L.sanc).length ? 0.8 : 0, 1, 0.8, 1, 1, 0.6, 0.8 + tension * 0.5, 0.5, 1];
   const sum = wts.reduce((a, b) => a + b, 0);
   let x = r.next() * sum, k = kinds[0];
   for (let i = 0; i < kinds.length; i++) { x -= wts[i]; if (x <= 0) { k = kinds[i]; break; } }

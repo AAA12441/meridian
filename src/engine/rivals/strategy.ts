@@ -43,6 +43,8 @@ export function rawScore(r: Rival, c: Cand): number {
   if (r.fav.includes(c.sec)) s += 0.08;
   // 海外投資家は海外株を、国内の個人は国内株を少し好む
   if (r.tier === 'foreign' ? !c.home : c.home) s += 0.03;
+  // v32：世界情勢の重大な出来事が起きている国の会社は、慎重な人ほど避け、逆張りの人は少し好む（公開の情報だけ）
+  if (c.geo) s -= c.geo * (r.style === 'contra' && r.ab.risk > 60 ? -0.03 : r.ab.risk < 50 ? 0.07 : 0.03);
   return s;
 }
 
@@ -64,6 +66,11 @@ export function targetMix(r: Rival, v: MktView) {
     else if (r.ab.risk < 45) { m.st *= 0.7; m.cs += 0.15; m.bd += 0.05; }
   }
   if (v.state === 'bubble' && r.ab.judge > 70) { m.st *= 0.85; m.cs += 0.1; }
+  // v32：世界緊張度が高いときは慎重な人ほど現金を厚くする（逆張りの人は少し買い増す）
+  if ((v.tn ?? 0) >= 60) {
+    if (r.style === 'contra' && r.ab.risk > 60) { m.st += 0.04; m.cs -= 0.04; }
+    else if (r.ab.risk < 50) { m.st *= 0.88; m.cs += 0.08; }
+  }
   m.cs = Math.max(r.pr.cashR, m.cs);
   return m;
 }
