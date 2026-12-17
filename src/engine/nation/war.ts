@@ -610,14 +610,15 @@ export function proposePeace(s: NationState, w: War, by: string, kind: 'truce' |
   const st = sideOf(w, by);
   if (!st) return { ok: false, msg: 'この戦争の当事国ではありません', why: [] };
   const foe = leaderOf(w, st.side === 'atk' ? 'def' : 'atk');
-  const left = cdLeft(s, `peace:${w.id}:${by}`);
-  if (left > 0 && !mediator) return { ok: false, msg: `前回の提案から間がありません（あと${left}か月）`, why: [] };
   if (kind === 'surrender') {
     // 降伏：相手の求める条件を受け入れる
     const terms = demandTerms(s, w, foe); terms.kind = 'surrender';
     const ok = endWar(s, w, terms, `${nm(s, by)}の降伏`);
     return { ok, msg: ok ? '降伏し、戦争が終わりました' : '条件を実行できませんでした', why: [] };
   }
+  // 降伏は待ち時間に関係なくいつでもできる（提案の待ち時間は、相手に判断を求める提案だけ）
+  const left = cdLeft(s, `peace:${w.id}:${by}`);
+  if (left > 0 && !mediator) return { ok: false, msg: `前回の提案から間がありません（あと${left}か月）`, why: [] };
   const errs = kind === 'terms' ? validateTerms(s, w, t) : [];
   if (errs.length) return { ok: false, msg: errs[0], why: errs };
   setCd(s, `peace:${w.id}:${by}`, TUNE.cd.peace);

@@ -21,109 +21,43 @@
   },
   "withFx": 258
  },
- "y1": {
-  "freq": {
-   "daily": 5.254166666666666,
-   "small": 1.9833333333333334,
-   "mediumPerWeek": 3.091666666666667,
-   "largePerMonth": 1.25,
-   "historic": 0,
-   "chained": 44
-  },
-  "byCat": {
-   "energy": 201,
-   "finance": 330,
-   "disaster": 143,
-   "tech": 164,
-   "consumer": 160,
-   "society": 206,
-   "intl": 163,
-   "corporate": 480
-  },
-  "kinds": 224,
-  "msPerDay": 5.62,
-  "world": {
-   "g": 2.083899528388844,
-   "inf": 2.259041083538839,
-   "stkCagr": 1.046866227314669,
-   "crises": 0,
-   "recessions": 1,
-   "synch": 0.17045454545454544
-  },
-  "active": 107,
-  "pending": 3,
-  "arch": 2173
- },
  "y5": {
   "freq": {
-   "daily": 5.3933333333333335,
-   "small": 1.9608333333333334,
-   "mediumPerWeek": 4.27,
-   "largePerMonth": 1.2666666666666668,
-   "historic": 1,
-   "chained": 212
+   "daily": 5.2725,
+   "small": 1.9275,
+   "mediumPerWeek": 3.4358333333333335,
+   "largePerMonth": 1.2833333333333332,
+   "historic": 0,
+   "chained": 199
   },
   "byCat": {
-   "finance": 1624,
-   "energy": 916,
-   "consumer": 776,
-   "corporate": 2507,
-   "tech": 886,
-   "society": 1105,
-   "disaster": 705,
-   "intl": 1023
+   "finance": 1613,
+   "energy": 941,
+   "corporate": 2472,
+   "intl": 751,
+   "tech": 920,
+   "society": 1076,
+   "disaster": 692,
+   "consumer": 752
   },
-  "kinds": 278,
-  "msPerDay": 4.69,
+  "kinds": 267,
+  "msPerDay": 7.85,
   "world": {
-   "g": 2.3256143112739434,
-   "inf": 2.8497818426994246,
-   "stkCagr": 5.978657591035086,
+   "g": 2.4262637791766384,
+   "inf": 3.152221558706332,
+   "stkCagr": 14.518100646331833,
    "crises": 3,
    "recessions": 13,
-   "synch": 0.2568181818181818
+   "synch": 0.21363636363636354
   },
-  "active": 117,
-  "pending": 3,
-  "arch": 2500
- },
- "y10": {
-  "freq": {
-   "daily": 5.466666666666667,
-   "small": 1.99125,
-   "mediumPerWeek": 4.386666666666667,
-   "largePerMonth": 1.275,
-   "historic": 1,
-   "chained": 451
-  },
-  "byCat": {
-   "energy": 1909,
-   "tech": 1782,
-   "society": 2314,
-   "corporate": 4992,
-   "intl": 2113,
-   "disaster": 1413,
-   "finance": 3291,
-   "consumer": 1577
-  },
-  "kinds": 278,
-  "msPerDay": 3.83,
-  "world": {
-   "g": 2.225827333689201,
-   "inf": 2.8232741641008925,
-   "stkCagr": 7.198440376394699,
-   "crises": 7,
-   "recessions": 16,
-   "synch": 0.27386363636363653
-  },
-  "active": 133,
-  "pending": 9,
+  "active": 116,
+  "pending": 2,
   "arch": 2500
  },
  "save": {
-  "flowKB": 187,
-  "newsKB": 87,
-  "saveMB": 2.96,
-  "compressedKB": 1154
+  "flowKB": 191,
+  "newsKB": 89,
+  "saveMB": 3.55,
+  "compressedKB": 1390
  }
 }

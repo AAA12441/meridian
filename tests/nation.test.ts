@@ -296,6 +296,17 @@ describe('戦争・停戦・講和・復興', () => {
     expect(nov.displaced).toBeLessThan(disp0);
     expect(nov.mob).toBe(0);
   });
+  test('降伏は提案の待ち時間に止められない（ブラウザ確認で見つけた不具合の再現）', () => {
+    const sim = mk('dra', 3); const s = sim.s;
+    const w = declareWar(s, 'dra', 'nov', 'demand').war!;
+    const r1 = proposePeace(s, w, 'dra', 'white');
+    if (!r1.ok) {
+      expect(proposePeace(s, w, 'dra', 'white').msg).toContain('間がありません');
+      const r = proposePeace(s, w, 'dra', 'surrender');
+      expect(r.ok).toBe(true);
+    }
+    expect(w.end).not.toBeNull();
+  });
   test('単独講和：代表でない参加国が抜けても、戦争は続く', () => {
     const s = mk('fjo').s;
     for (const p of ['vel']) { s.trust[NIDX[p]][NIDX.eis] = 95; s.op[NIDX[p]][NIDX.eis] = 80; }

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'preact/hooks';
+import { NationRoot } from './nation/NationRoot';
 import {
   LayoutDashboard, CandlestickChart, Layers, Briefcase, Newspaper, Dices, CircleDot, Cherry, Trophy, History, Settings as Cog,
   Pause, Play, Spade, Club, Dice5, Menu, Crown, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart,
@@ -475,7 +476,13 @@ function Page() {
 /** カジノ・宝くじ・競馬は、ライトテーマでも暗い会場の雰囲気を保つ */
 const darkScene = (cur: string) => ['/casino', '/lottery', '/racing'].some((p) => cur === p || cur.startsWith(p + '/'));
 
+/** v36：国家運営モードは別の世界・別のセーブ。専用の画面だけを出し、本編の画面と常駐の部品は出さない */
 export function App() {
+  const r = route.value;
+  return r === '/nation' || r.startsWith('/nation/') ? <NationRoot /> : <MainApp />;
+}
+
+function MainApp() {
   // v22：カジノの連続プレイ時間とカジノで過ごした時間
   useEffect(() => startCasinoSession(), []);
   useSearchKey();
