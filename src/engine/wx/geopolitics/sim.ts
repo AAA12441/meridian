@@ -8,7 +8,9 @@ import {
 } from './data';
 import { bumpRel, pairKey, partnerCands, relOf, relaxRels, type CompOf } from './diplomacy';
 import { hash01, initC, stepC, type Involve, type SocCtx } from './society';
-import type { DomCause, DomEv, DomLv, GeoC, GeoEv, GeoHist, GeoSettings, GeoState, GeoView, IntlEv, IntlLv, Outcome, RespId } from './types';
+import type { ArmSt, DomCause, DomEv, DomLv, GeoC, GeoEv, GeoHist, GeoSettings, GeoState, GeoView, IntlEv, IntlLv, Outcome, RespId } from './types';
+import { armSummary, isArmed, ledgerDay, openArm, partiesOf, rngArm, stepArmedDom, stepArmedIntl, totals, type ArmHooks } from './armed';
+import { ensureMil, milDay, milWar, type MilState } from './military/mil';
 
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -50,6 +52,7 @@ export function ensureGeo(w: { geo?: GeoState }, seed: number, day: number): Geo
 interface Ctx {
   g: GeoState; day: number; r: SeededRng; set: GeoSettings; h: GeoHost; V: Map<string, GeoView>; pol: PolState | undefined;
   comp: CompOf; ramp: number; ten: number; inv: Map<string, Involve>;
+  /** v35：武力紛争の乱数（g.ars）・軍事力の台帳 */ ra: SeededRng; mil: MilState | undefined; hk?: ArmHooks;
 }
 
 const name = (ctx: Ctx, iso: string) => ctx.V.get(iso)?.name ?? iso;
@@ -71,7 +74,10 @@ export function geoDay(g: GeoState, day: number, h: GeoHost): void {
   const V = new Map(views.map((v) => [v.iso, v]));
   const pol = h.pol();
   const comp: CompOf = (iso) => pol?.c[iso]?.comp ?? 1;
-  const ctx: Ctx = { g, day, r, set, h, V, pol, comp, ramp: clamp((day - g.start) / GRACE, 0.15, 1), ten: g.tn, inv: involvement(g) };
+  const ra = rngArm(g);
+  const mil = ensureMil(g, (g.start * 2654435761 ^ g.rs[0]) >>> 0, day, views);
+  const ctx: Ctx = { g, day, r, set, h, V, pol, comp, ramp: clamp((day - g.start) / GRACE, 0.15, 1), ten: g.tn, inv: involvement(g), ra, mil };
+  humanToll(ctx);
   g.tn = Math.round((g.tn + (geoTension(g, h.tension()) - g.tn) * 0.05) * 1e4) / 1e4;
   const soc: SocCtx = { energyYoY: h.energyYoY(), foodYoY: h.foodYoY(), tension: ctx.ten };
   // 1) 国の指標（足りない国を補い、5日ごとに少しずつ目標へ）
@@ -83,6 +89,8 @@ export function geoDay(g: GeoState, day: number, h: GeoHost): void {
   // 2) 発生中の出来事を進める（5日ごと。出来事ごとに日をずらす）
   for (const e of [...g.ev]) {
     if (e.d1 !== null && e.ph !== 'easing') continue;
+    // 旧セーブで進行中の武力紛争：移行日から集計する（過去の死者は作らない）
+    if (isArmed(e) && e.d1 === null && !g.arm?.[e.id]) openArm(g, e, day, ra, 1);
     if ((day + e.id) % STEP !== 0) continue;
     if (e.t === 'd') stepDom(ctx, e); else stepIntl(ctx, e);
   }
@@ -91,6 +99,9 @@ export function geoDay(g: GeoState, day: number, h: GeoHost): void {
   startIntl(ctx);
   // 4) 復興
   for (const rc of [...g.rec]) if ((day + hashN(rc.iso)) % STEP === 0) stepRec(ctx, rc);
+  // 4b) v35：武力紛争の人的被害・経済損失の台帳（毎日1回）と、年次の軍事力（年の境目に1回）
+  ledgerDay(g, day, { V, mil, recPg: (iso, ev) => { const x = g.rec.find((y) => y.iso === iso && y.ev === ev); return x ? x.pg : null; }, gdpConst: (iso) => { const c = mil.c[iso]; return c ? c.g0 * c.ri : (V.get(iso)?.gdpUsd ?? 0); } }, ra);
+  if (Math.floor(day / YEAR) > mil.y) milDay(mil, day, milCtx(ctx));
   // 5) 外交関係の戻り・終わった出来事の整理・集計（月1回）
   if ((day - g.start) % MONTH === 0) {
     const act = new Set<string>();
@@ -99,6 +110,7 @@ export function geoDay(g: GeoState, day: number, h: GeoHost): void {
     g.ev = g.ev.filter((e) => e.d1 === null || e.ph === 'easing' || (e.mx > 1 && day - e.d1 < 30));
     for (const e of g.ev) if (e.d1 !== null && e.log.length > 6) e.log.splice(1, e.log.length - 6);
     for (const k of Object.keys(g.sent)) if (g.sent[k] < day - YEAR) delete g.sent[k];
+    finishArms(ctx);
     const act2 = g.ev.filter((e) => e.d1 === null);
     g.stat.wk.push([day, act2.filter((e) => e.t === 'd').length, act2.filter((e) => e.t === 'i').length, g.rec.length]);
     if (g.stat.wk.length > 36) g.stat.wk.splice(0, g.stat.wk.length - 36);
@@ -107,6 +119,87 @@ export function geoDay(g: GeoState, day: number, h: GeoHost): void {
   // 6) 政治へ渡す押し下げ（政治の週次の処理が読む。積み上げない）
   if (pol) for (const [iso, c] of Object.entries(g.c)) { const pc = pol.c[iso]; if (pc) { pc.gx = c.gx; pc.gm = c.gm; } }
   g.rs = r.s;
+  g.ars = ra.s;
+}
+
+// ============================================================ v35：武力紛争・軍事力の接続 ============================================================
+/** 年次の軍事力に渡す読み取り（前年末の状態） */
+function milCtx(ctx: Ctx) {
+  const war = new Map<string, number>();
+  for (const e of ctx.g.ev) {
+    if (e.d1 !== null) continue;
+    const lv = e.t === 'i' ? (e.lv >= 3 ? e.lv : 0) : e.lv === 6 ? 5 : 0;
+    if (!lv || e.ph === 'frozen' || (e.ph === 'ceasefire' && (ctx.g.arm?.[e.id]?.cs ?? 0) >= 2)) continue;
+    for (const iso of partiesOf(e)) war.set(iso, Math.max(war.get(iso) ?? 0, lv));
+  }
+  const pol = ctx.pol;
+  return {
+    views: ctx.V, ten: ctx.g.tn, war,
+    ft: (iso: string) => ctx.g.c[iso]?.ft ?? 0,
+    law: (iso: string) => (pol?.laws.some((l) => l.iso === iso && l.k === 'defense' && (l.st === 'active' || l.st === 'passed')) ? 1 : 0) - (pol?.laws.some((l) => l.iso === iso && l.k === 'defenseCut' && (l.st === 'active' || l.st === 'passed')) ? 1 : 0),
+    sec: (iso: string) => clamp((pol?.c[iso]?.pol?.[4] ?? 0), -100, 100),
+    fsp: (iso: string) => ctx.g.c[iso]?.fs ?? 50,
+  };
+}
+/** 人的被害・避難・損失・和平の停滞を、疲弊の計算へ（既存の疲弊と二重にしない：sim の involvement の war を置き換える割合で） */
+function humanToll(ctx: Ctx) {
+  const g = ctx.g;
+  if (!g.arm) return;
+  for (const ar of Object.values(g.arm)) {
+    for (const [iso, c] of Object.entries(ar.cas)) {
+      if ((ctx.day + hashN(iso)) % STEP !== 0) continue; // 疲弊を計算する日（stepC）の国だけ
+      const v = ctx.V.get(iso);
+      if (!v) continue;
+      const pop = Math.max(0.05, v.pop ?? 1);
+      const dead20 = c.w.reduce((a, w) => a + (w[0] ?? 0) + (w[1] ?? 0) + (w[8] ?? 0), 0);
+      const disp = (c.v[5] + c.v[6]) / (pop * 1e6);
+      const hum = clamp(dead20 / pop / 8 + disp * 12 + (ar.mr ? 0.5 : ar.sm ? 0.25 : 0), 0, 3);
+      let x = ctx.inv.get(iso);
+      if (!x) ctx.inv.set(iso, (x = { dom: 0, intl: 0, sanc: 0, war: 0, rec: false }));
+      x.hum = Math.max(x.hum ?? 0, hum);
+    }
+  }
+}
+/** 武力紛争の終わり：復興が終わる（または長く経つ）まで台帳を残し、年表の要約にまとめてから消す */
+function finishArms(ctx: Ctx) {
+  const g = ctx.g;
+  if (!g.arm) return;
+  for (const ar of Object.values(g.arm)) {
+    if (ar.a1 === null) { if (!g.ev.some((e) => e.id === ar.id)) ar.a1 = ctx.day; continue; }
+    const recOn = g.rec.some((x) => x.ev === ar.id);
+    const post = Object.values(ar.lo).some((l) => l.sh > 0.002);
+    const disp = Object.values(ar.cas).reduce((a, c) => a + c.v[5] + c.v[6], 0);
+    const h = g.hist.find((x) => x.id === ar.id);
+    if (h) h.sum = armSummary(ar, ctx.day);
+    if ((!recOn && !post && ctx.day - ar.a1 > 60 && disp < 1000) || ctx.day - ar.a1 > YEAR * 12) delete g.arm[ar.id];
+  }
+}
+function armHooks(ctx: Ctx): ArmHooks {
+  if (ctx.hk) return ctx.hk;
+  const withR = <T>(f: () => T): T => { const r0 = ctx.r; ctx.r = ctx.ra; try { return f(); } finally { ctx.r = r0; } };
+  ctx.hk = {
+    day: ctx.day, r: ctx.ra, g: ctx.g, set: ctx.set, V: ctx.V, ten: ctx.ten, mil: ctx.mil,
+    name: (iso) => name(ctx, iso),
+    log: (e, t) => logE(e, ctx.day, t),
+    news: (e, title, body, imp, tone) => { ctx.h.news({ title, body, imp, tone, isos: partiesOf(e).slice(0, 6), cat: 'crisis', ev: e.id }); if (ctx.set.notify && imp >= 3) notifyOnce(ctx, `a${e.id}:${title}`, title, tone === 'neg' ? 'neg' : 'pos', `/world/geo/e/${e.id}`); },
+    escalate: (e) => withR(() => escalateIntl(ctx, e)),
+    endIntl: (e, out) => withR(() => endIntl(ctx, e, out)),
+    endDom: (e, out) => withR(() => endDom(ctx, e, out)),
+    approve: (iso, d, why) => approve(ctx, iso, d, why),
+    relief: (e, k) => withR(() => reliefFor(ctx, e, k)),
+    reshock: (e, s) => reshockFor(ctx, e, s),
+    govChanged: (e) => (e.t === 'd' ? govKey(pcOf(ctx, e.iso)) !== e.g0 : [...e.a, ...e.b].some((iso) => govKey(pcOf(ctx, iso)) !== e.g0[iso])),
+    appr: (iso) => pcOf(ctx, iso)?.appr ?? 45,
+    crisis: (e, iso, lv) => withR(() => crisisCheck(ctx, e, iso, lv, e.t === 'd' ? 'dom' : 'esc', 1)),
+  };
+  return ctx.hk;
+}
+/** 武力紛争になったときの記録（新しい台帳） */
+function armOpen(ctx: Ctx, e: GeoEv) {
+  const ar = openArm(ctx.g, e, ctx.day, ctx.ra, 0);
+  if (ar.a1 !== null) { ar.a1 = null; ar.re++; ar.l0 = ctx.day; ar.ms.push([ctx.day, '武力衝突が再燃']); logE(e, ctx.day, '武力衝突が再燃（同じ出来事として集計を続ける）'); }
+  for (const iso of partiesOf(e)) milWar(ctx.mil, iso, e.t === 'd' ? 5 : e.lv);
+  return ar;
 }
 /** 世界情勢の緊張度の目標：既存の世界の緊張度（長期では高止まりしやすいので一部だけ）＋発生中の国際危機 */
 const TNW = [0, 0.01, 0.02, 0.04, 0.07, 0.12, 0.2, 0.35];
@@ -114,7 +207,7 @@ export function geoTension(g: GeoState, wTension: number): number {
   let x = 0.2 + 0.25 * wTension;
   for (const e of g.ev) {
     if (e.t !== 'i') continue;
-    if (e.d1 === null) x += TNW[e.lv] * (e.ph === 'ceasefire' ? 0.4 : 1);
+    if (e.d1 === null) x += TNW[e.lv] * (e.ph === 'ceasefire' ? 0.4 : e.ph === 'frozen' ? 0.3 : 1);
     else if (e.ph === 'easing') x += 0.005 * e.sc;
   }
   return clamp(x, 0, 1);
@@ -128,9 +221,10 @@ function involvement(g: GeoState): Map<string, Involve> {
   const I = (iso: string) => { let x = m.get(iso); if (!x) m.set(iso, (x = { dom: 0, intl: 0, sanc: 0, war: 0, rec: false })); return x; };
   for (const e of g.ev) {
     if (e.d1 !== null && e.ph !== 'easing') continue;
-    if (e.t === 'd') { const x = I(e.iso); x.dom = Math.max(x.dom, e.lv); if (e.lv >= 6) x.war = Math.max(x.war, 3); continue; }
+    if (e.t === 'd') { const x = I(e.iso); x.dom = Math.max(x.dom, e.lv); if (e.lv >= 6) x.war = Math.max(x.war, 3 * (e.ph === 'frozen' ? 0.3 : e.ph === 'ceasefire' ? 0.5 : 1)); continue; }
     const k = e.ph === 'easing' ? 0 : 1;
-    for (const iso of [...e.a, ...e.b]) { const x = I(iso); x.intl = Math.max(x.intl, e.lv * k); if (e.lv >= 3 && k) x.war = Math.max(x.war, e.lv - 2); }
+    const wk = e.ph === 'frozen' ? 0.3 : e.ph === 'ceasefire' ? 0.5 : 1;
+    for (const iso of [...e.a, ...e.b]) { const x = I(iso); x.intl = Math.max(x.intl, e.lv * k); if (e.lv >= 3 && k) x.war = Math.max(x.war, (e.lv - 2) * wk); }
     if (e.sc) for (const iso of e.sT === 'a' ? e.a : e.b) I(iso).sanc = Math.max(I(iso).sanc, e.sc);
   }
   for (const rc of g.rec) I(rc.iso).rec = true;
@@ -256,6 +350,7 @@ function stepDom(ctx: Ctx, e: DomEv) {
   const { r, day, set } = ctx;
   const c = ctx.g.c[e.iso];
   if (!c) { endDom(ctx, e, 'fade'); return; }
+  if (e.lv === 6) { stepArmedDom(armHooks(ctx), e, ctx.g.arm?.[e.id] ?? armOpen(ctx, e)); return; }
   const calm = e.resp ? RESP_FX[e.resp].calm : 1;
   const md = meanDur(DOM_DUR[e.lv]);
   const dm = Math.pow(disMult(c.dis), 0.6) / 1; // 不満度が高いほど悪化しやすい
@@ -290,6 +385,7 @@ function escalateDom(ctx: Ctx, e: DomEv) {
   const v = ctx.V.get(e.iso);
   if (v) sizeDom(ctx, e, v);
   logE(e, day, `${DOM_NAME[e.lv]}に拡大（参加者 推定${fmtPp(e.pp)}）`);
+  if (e.lv === 6) armOpen(ctx, e);
   domNews(ctx, e, false);
   approve(ctx, e.iso, -domHit(e.lv, r), DOM_NAME[e.lv]);
   if (e.lv >= 2 && (!e.resp || e.lv >= 4)) respond(ctx, e);
@@ -300,6 +396,8 @@ function escalateDom(ctx: Ctx, e: DomEv) {
 function endDom(ctx: Ctx, e: DomEv, out: Outcome) {
   const { g, day } = ctx;
   e.d1 = day; e.ph = 'ended'; e.out = out;
+  const ar = g.arm?.[e.id];
+  if (ar && ar.a1 === null) { ar.a1 = day; ar.ms.push([day, '終結']); }
   logE(e, day, `終了：${OUT_NAME[out]}`);
   const c = g.c[e.iso];
   if (c) { c.cd = day + 20 + e.mx * 10; if (out === 'concede' || out === 'resp') c.dis = r1(clamp(c.dis - 2, 0, 100)); }
@@ -382,6 +480,7 @@ function openIntl(ctx: Ctx, lv: IntlLv) {
   bumpRel(g, a, b, -[0, 8, 18, 25, 35, 45, 55, 65][lv], -[0, 5, 12, 15, 20, 25, 30, 35][lv], [0, 10, 12, 22, 30, 40, 45, 55][lv], e.id);
   logE(e, day, lv === 2 ? `${names(ctx, e.a)}が${names(ctx, e.b)}に経済制裁（${SANC_NAME[e.sc]}）` : `${e.cause}から${INTL_NAME[lv]}が発生`);
   g.ev.push(e);
+  if (lv >= 3) armOpen(ctx, e);
   intlNews(ctx, e, 'start');
   if (lv >= 3) for (const iso of [...e.a, ...e.b]) approve(ctx, iso, r.next() * 4, '危機の発生直後の一時的な支持の集まり');
   if (lv === 2) for (const iso of e.b) approve(ctx, iso, -(1 + r.next() * 3), '経済制裁');
@@ -446,6 +545,7 @@ function stepIntl(ctx: Ctx, e: IntlEv) {
     if (!e.sc) { e.ph = 'ended'; finishIntl(ctx, e); }
     return;
   }
+  if (e.lv >= 3) { stepArmedIntl(armHooks(ctx), e, ctx.g.arm?.[e.id] ?? armOpen(ctx, e)); return; }
   const lv = e.lv;
   const md = meanDur(INTL_DUR[lv]);
   // 経済的負担・疲弊・交渉の進み
@@ -503,13 +603,14 @@ function escalateIntl(ctx: Ctx, e: IntlEv) {
   exposure(ctx, e);
   bumpRel(g, e.a[0], e.b[0], -12, -8, 12, e.id);
   logE(e, day, `${INTL_NAME[e.lv]}に拡大${e.sc ? `（制裁：${SANC_NAME[e.sc]}）` : ''}`);
+  if (e.lv >= 3) { const ar = ctx.g.arm?.[e.id] ?? armOpen(ctx, e); if (ar.a0 !== day) { ar.l0 = day; ar.nom = Math.max(20, e.nd - day); } for (const iso of [...e.a, ...e.b]) milWar(ctx.mil, iso, e.lv); }
   intlNews(ctx, e, 'esc');
   if (e.lv >= 3) for (const iso of [...e.a, ...e.b]) { crisisCheck(ctx, e, iso, e.lv, 'esc'); }
   shockFor(ctx, e);
 }
 
 /** 結果：短期間なら早期和平、仲介、双方の力の差、政権交代など。双方に異なる政治評価を付ける */
-function endIntl(ctx: Ctx, e: IntlEv) {
+function endIntl(ctx: Ctx, e: IntlEv, force?: Outcome) {
   const { r, day, g } = ctx;
   const parties = [...e.a, ...e.b];
   const dur = day - e.d0, nom = Math.max(1, e.nd - e.d0);
@@ -517,7 +618,8 @@ function endIntl(ctx: Ctx, e: IntlEv) {
   const sa = strength(e.a), sb = strength(e.b);
   const regime = parties.some((iso) => govKey(pcOf(ctx, iso)) !== e.g0[iso]);
   let out: Outcome;
-  if (e.lv <= 2 && e.tk < 30) out = 'frozen';
+  if (force) out = force;
+  else if (e.lv <= 2 && e.tk < 30) out = 'frozen';
   else if (dur < nom * 0.35 && e.mx <= 4) out = 'early';
   else if (regime && r.next() < 0.6) out = 'regime';
   else if (e.med && r.next() < 0.6) out = 'mediated';
@@ -527,6 +629,8 @@ function endIntl(ctx: Ctx, e: IntlEv) {
   else out = 'compromise';
   e.out = out; e.d1 = day; e.ph = e.sc > 0 ? 'easing' : 'ended';
   logE(e, day, `終結：${OUT_NAME[out]}`);
+  const ar = ctx.g.arm?.[e.id];
+  if (ar && ar.a1 === null) { ar.a1 = day; ar.cs = 0; ar.ms.push([day, `終結：${OUT_NAME[out]}`]); }
   // 政治の評価（終了時の1回だけ）
   for (const iso of parties) {
     const side = e.a.includes(iso) ? 'a' : 'b';
@@ -609,12 +713,21 @@ function shockFor(ctx: Ctx, e: GeoEv) {
   for (const [iso, x] of Object.entries(e.ex)) ctx.h.shock(iso, -s * x, -s * x * (x >= 1 ? 0.5 : 0.15));
 }
 /** 終結・停戦の反応：ショックの一部が戻る（予想より軽く済めば上がる） */
-function reliefFor(ctx: Ctx, e: GeoEv, k: number) {
-  const s = e.ps * k * (0.7 + ctx.r.next() * 0.6);
-  if (s <= 0) return;
+function reliefFor(ctx: Ctx, e: GeoEv, k: number): number {
+  const s = Math.min(e.ps, e.ps * k * (0.7 + ctx.r.next() * 0.6));
+  if (s <= 0) return 0;
   e.ps = r3(Math.max(0, e.ps - s));
-  if (e.t === 'd') { ctx.h.shock(e.iso, s, s * 0.4); return; }
+  if (e.t === 'd') { ctx.h.shock(e.iso, s, s * 0.4); return s; }
   for (const [iso, x] of Object.entries(e.ex)) ctx.h.shock(iso, s * x, s * x * (x >= 1 ? 0.5 : 0.15));
+  return s;
+}
+/** v35：再燃のショック。停戦で戻した分（未回復の残高）の範囲でだけ下げ、ショックの累計に戻す（織り込み済みの初動ショックは再適用しない） */
+function reshockFor(ctx: Ctx, e: GeoEv, s: number) {
+  const x0 = s * ctx.set.mkt;
+  if (x0 <= 0) return;
+  e.ps = r3(e.ps + x0);
+  if (e.t === 'd') { ctx.h.shock(e.iso, -x0, -x0 * 0.4); return; }
+  for (const [iso, x] of Object.entries(e.ex)) ctx.h.shock(iso, -x0 * x, -x0 * x * (x >= 1 ? 0.5 : 0.15));
 }
 
 // ============================================================ 復興 ============================================================
@@ -655,6 +768,8 @@ function pushHist(ctx: Ctx, e: GeoEv) {
     id: e.id, t: e.t, lv: e.mx, nm: e.t === 'd' ? `${name(ctx, e.iso)}の${DOM_NAME[e.mx]}` : e.nm, cause: e.t === 'd' ? CAUSE_NAME[e.cause] : e.cause, isos,
     d0: e.d0, d1: e.d1 ?? day, out: e.out ? OUT_NAME[e.out] : '', gov, dd: r1(dd), loss: r1(loss), rec: g.rec.some((x) => x.ev === e.id) ? null : null,
   };
+  const ar = g.arm?.[e.id];
+  if (ar) h.sum = armSummary(ar, day);
   g.hist.push(h);
   // 大きな出来事は永続、小さなものは直近だけ残す
   const small = g.hist.filter((x) => (x.t === 'd' ? x.lv < 5 : x.lv < 4));
@@ -668,4 +783,6 @@ function notifyOnce(ctx: Ctx, key: string, text: string, tone: 'pos' | 'neg' | '
 
 /** 試験用 */
 export const _geoInternals = { openDom, openIntl, escalateIntl, endIntl, stepIntl, stepDom, involvement };
+export type { ArmSt };
+void totals;
 export type { Ctx as GeoCtx };

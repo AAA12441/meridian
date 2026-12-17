@@ -96,7 +96,7 @@ export function relLabel(v: number): string {
 export const SANC_NAME = ['なし', '外交的制裁', '一部商品の貿易制限', '特定産業への輸出入制限', '広範な金融・貿易制限', '大規模な経済的孤立'];
 export const INTL_CAUSES = ['領有権をめぐる対立', '資源の権益をめぐる対立', '通商政策の対立', '国境地帯の緊張', '水資源をめぐる対立', '少数民族をめぐる対立', '同盟関係をめぐる対立', '技術の輸出規制をめぐる対立', '漁業権をめぐる対立', '外交官の追放'];
 export const PHASE_NAME: Record<string, string> = {
-  tension: '関係悪化', crisis: '外交危機', active: '発生中', spread: '拡大', shrink: '縮小', protract: '長期化', talks: '外交交渉', ceasefire: '停戦', peace: '和平合意', ended: '終結', easing: '制裁の緩和',
+  tension: '関係悪化', crisis: '外交危機', active: '発生中', spread: '拡大', shrink: '縮小', protract: '長期化', talks: '外交交渉', ceasefire: '停戦', peace: '和平合意', ended: '終結', easing: '制裁の緩和', frozen: '凍結状態',
 };
 export const OUT_NAME: Record<Outcome, string> = {
   calm: '平和的に終了', concede: '要求が一部受け入れられ終了', resp: '政府の対応で沈静化', gov: '政権の交代で終了', fade: '自然に収束',

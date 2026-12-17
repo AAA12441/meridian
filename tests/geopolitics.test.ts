@@ -185,7 +185,11 @@ describe('セーブ', () => {
     const d = JSON.parse(JSON.stringify(packGeo(geo)));
     unpackGeo(d);
     expect(JSON.stringify(packGeo(d as GeoState))).toBe(JSON.stringify(packGeo(geo)));
-    expect(JSON.stringify(packGeo(geo)).length).toBeLessThan(120_000);
+    // v35：年次の軍事力の台帳（199か国・過去10年）は別に上限を見る（世界情勢の本体は従来どおり 12万字未満）
+    const { mil, arm, ...rest } = geo;
+    expect(JSON.stringify(packGeo(rest as GeoState)).length).toBeLessThan(120_000);
+    expect(JSON.stringify(packGeo({ ...rest, mil } as GeoState)).length - JSON.stringify(packGeo(rest as GeoState)).length).toBeLessThan(160_000);
+    expect(JSON.stringify(arm ?? {}).length).toBeLessThan(80_000);
   }, 240000);
 });
 

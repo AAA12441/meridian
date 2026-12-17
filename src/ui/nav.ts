@@ -2,7 +2,7 @@
 // 下部ナビは5つ：ホーム／投資（株・ファンド・銀行・不動産などお金を増やす・管理する）／仕事（会社経営・個人事業・キャリア・学習）／世界（世界経済・ニュース）／メニュー（機能ランチャー）
 // 項目の tier：1＝主要（ハブの最初に出す）、2＝ふつう、3＝専門的（初心者向け表示ではハブで折りたたむ）
 // 画面を足したら、ここの NAV_GROUPS か DEEP_LINKS に1行（keys は検索の別名）
-import { Siren, Ban, Flame, Handshake, Megaphone, Hourglass } from 'lucide-preact';
+import { Siren, Ban, Flame, Handshake, Megaphone, Hourglass, Shield } from 'lucide-preact';
 import {
   LayoutDashboard, CandlestickChart, Layers, Briefcase, Newspaper, Dices, CircleDot, Cherry, Trophy, History, Settings as Cog,
   Spade, Club, Dice5, Store as StoreIcon, Boxes, Factory,
@@ -135,6 +135,7 @@ export const DEEP_LINKS: (NavItem & { parent: string })[] = [
   { path: '/world/geo/demo', label: 'デモ・ストライキ', parent: '世界情勢', icon: Megaphone, keys: 'デモ ストライキ 抗議 社会不安' },
   { path: '/world/geo/sanc', label: '経済制裁', parent: '世界情勢', icon: Ban, keys: '制裁 禁輸 輸出規制 資産凍結' },
   { path: '/world/geo/conflict', label: '紛争・戦争', parent: '世界情勢', icon: Flame, keys: '紛争 戦争 国際危機' },
+  { path: '/world/geo/mil', label: '軍事力', parent: '世界情勢', icon: Shield, keys: '軍事力 軍事費 兵員 現役 予備役 戦車 戦闘機 艦艇 核弾頭 ランキング 防衛費' },
   { path: '/world/geo/peace', label: '和平・復興', parent: '世界情勢', icon: Handshake, keys: '和平 停戦 復興 交渉' },
   { path: '/world/geo/diplo', label: '外交関係', parent: '世界情勢', icon: Users, keys: '外交 二国間 関係 同盟' },
   { path: '/world/geo/settings', label: '世界情勢の設定', parent: '世界情勢', icon: Siren, keys: '発生頻度 紛争 設定' },
@@ -252,6 +253,7 @@ export function parentOf(cur: string): { path: string; label: string } | null {
   if (p[0] === 'bank' && p[1] === 'b') return { path: '/bank/banks', label: '銀行比較' };
   if (p[0] === 'venture' && p[1] === 'c') return { path: '/venture/deals', label: '資金調達中の案件' };
   if (p[0] === 'world' && p[1] === 'geo' && (p[2] === 'e' || p[2] === 'c') && p[3]) return { path: '/world/geo', label: '世界情勢' };
+  if (p[0] === 'world' && p[1] === 'geo' && p[2] === 'mil' && p[3]) return { path: '/world/geo/mil', label: '軍事力' };
   if (p[0] === 'politics' && p[1] === 'c') return { path: '/politics', label: '政治・選挙' };
   if (p[0] === 'politics' && p[1] === 'p') return { path: '/politics', label: '政治・選挙' };
   if (p[0] === 'rivals' && p[1] === 'p') return { path: '/rivals', label: 'ライバル' };

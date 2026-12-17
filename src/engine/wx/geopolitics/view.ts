@@ -11,7 +11,7 @@ export function geoViews(vs: CountryView[]): GeoView[] {
   return vs.map((v) => ({
     iso: v.iso, name: v.def.name, region: v.def.region, kind: v.def.kind, gdpUsd: v.gdpUsd, gdpPc: v.gdpPc, growth: v.growth, pot: Math.max(0, Math.min(7, v.def.growth)),
     infl: v.infl, unemp: v.unemp, unemp0: v.def.unemp, rate: v.rate, debt: v.debt, deficit: v.deficit, expPct: v.def.expPct, res: v.def.res, inds: v.def.inds,
-    stab: v.stab, rating: RATING_N(v.rating), phase: v.phase, stk: v.stk, detail: !!v.detail,
+    stab: v.stab, rating: RATING_N(v.rating), phase: v.phase, stk: v.stk, detail: !!v.detail, pop: v.pop,
   }));
 }
 
