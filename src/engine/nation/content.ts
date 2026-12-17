@@ -5,7 +5,7 @@
 export const TENSION_EV: Record<string, [number, number, number]> = {
   sanction: [8, 2, 1], mobilize: [12, 5, 2], ultimatum: [15, 5, 2], declare: [40, 20, 10], join: [25, 8, 5],
   summit: [-8, -2, 0], truce: [-15, -7, -3], peace: [-25, -12, -6],
-  napBreak: [10, 3, 1], truceBreak: [20, 8, 3], conference: [0, -3, -4], envoy: [-3, 0, 0], treaty: [-5, -1, 0], aid: [-4, -1, 0], liftSanction: [-6, -1, 0],
+  napBreak: [10, 3, 1], friction: [6, 0.25, 0.04], truceBreak: [20, 8, 3], conference: [0, -3, -4], envoy: [-3, 0, 0], treaty: [-5, -1, 0], aid: [-4, -1, 0], liftSanction: [-6, -1, 0],
 };
 export const TENSION_STAGE = [
   { min: 0, name: '平穏', mark: '○' }, { min: 20, name: '警戒', mark: '△' }, { min: 40, name: '緊迫', mark: '▲' }, { min: 60, name: '危機', mark: '◆' }, { min: 80, name: '重大危機', mark: '✕' },
@@ -30,7 +30,9 @@ export const TUNE = {
   /** 動員による成長率の低下（年率） */
   mobDrag: [0, 0.015, 0.05],
   /** AIの宣戦：必要な緊張度・戦力比・前の戦争からの月数・10年あたりの上限 */
-  aiWarTension: 60, aiWarRatio: 1.25, aiWarGap: 60, aiWarPer10y: 2, aiWarP: 0.08,
+  aiWarTension: 60, aiWarRatio: 1.25, aiWarGap: 96, aiWarPer10y: 2, aiWarP: 0.08, aiWarAggr: 0.5,
+  /** 隣国どうしの摩擦（ゲーム内の架空の出来事）：毎月調べる組の数・起きやすさ（好戦性の和に掛ける）。領有権の主張：緊張度の下限・毎月の確率 */
+  frictionTries: 30, frictionP: 0.042, claimAt: 50, claimP: 0.015,
   /** 講和に応じる値・一時停戦に応じる値 */
   peaceAt: 30, truceAt: 18,
   /** 戦争が自然に終わる上限（月）。永続戦争の防止 */

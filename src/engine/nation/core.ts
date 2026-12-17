@@ -1,6 +1,6 @@
 // 国家運営モード：状態を読む・書く共通の小さな関数（国・組・条約・戦争・戦力・記録）
 import { SeededRng } from '../rng';
-import { NIDX, NDEF, worldMap, provsOf } from './data';
+import { NIDX, worldMap, provsOf, dist } from './data';
 import { POL, RES, BLD, type Mods } from './content';
 import type { Nation, NationState, Treaty, TreatyKind, War, WarSide, NewsItem, Pending } from './types';
 
@@ -25,13 +25,30 @@ export const pickR = <T>(s: NationState, a: readonly T[]): T => a[rndInt(s, a.le
 export const op = (s: NationState, a: string, b: string) => s.op[NIDX[a]][NIDX[b]];
 export const trust = (s: NationState, a: string, b: string) => s.trust[NIDX[a]][NIDX[b]];
 export const threat = (s: NationState, a: string, b: string) => s.threat[NIDX[a]][NIDX[b]];
-export function addOp(s: NationState, a: string, b: string, d: number) { const r = s.op[NIDX[a]]; r[NIDX[b]] = clamp(r[NIDX[b]] + d, -100, 100); }
-export function addTrust(s: NationState, a: string, b: string, d: number) { const r = s.trust[NIDX[a]]; r[NIDX[b]] = clamp(r[NIDX[b]] + d, 0, 100); }
-export function addThreat(s: NationState, a: string, b: string, d: number) { const r = s.threat[NIDX[a]]; r[NIDX[b]] = clamp(r[NIDX[b]] + d, 0, 100); }
+/** 評価の値は 0.01 刻みにそろえる（セーブで整数の表に詰めても値が変わらないように） */
+export const q2 = (v: number) => Math.round(v * 100) / 100 || 0;
+export function addOp(s: NationState, a: string, b: string, d: number) { const r = s.op[NIDX[a]]; r[NIDX[b]] = q2(clamp(r[NIDX[b]] + d, -100, 100)); }
+export function addTrust(s: NationState, a: string, b: string, d: number) { const r = s.trust[NIDX[a]]; r[NIDX[b]] = q2(clamp(r[NIDX[b]] + d, 0, 100)); }
+export function addThreat(s: NationState, a: string, b: string, d: number) { const r = s.threat[NIDX[a]]; r[NIDX[b]] = q2(clamp(r[NIDX[b]] + d, 0, 100)); }
 
 // ───── 条約・制裁
 export const treatiesOf = (s: NationState, a: string, b?: string) => s.treaties.filter((t) => (t.a === a || t.b === a) && (!b || t.a === b || t.b === b));
-export const treaty = (s: NationState, a: string, b: string, kind: TreatyKind): Treaty | undefined => s.treaties.find((t) => t.kind === kind && ((t.a === a && t.b === b) || (t.a === b && t.b === a)));
+// 条約の索引（194か国で条約が千件を超えるので、組と種類から引けるようにする。配列が変わったら作り直す。保存しない）
+const TIX = new WeakMap<NationState, { arr: Treaty[]; len: number; ver: number; map: Map<string, Treaty> }>();
+let treatyVer = 0;
+/** 条約の中身（a・b・種類）を直接書き換えたときに呼ぶ */
+export const touchTreaties = () => { treatyVer++; };
+function tix(s: NationState) {
+  let x = TIX.get(s);
+  if (!x || x.arr !== s.treaties || x.len !== s.treaties.length || x.ver !== treatyVer) {
+    const map = new Map<string, Treaty>();
+    for (const t of s.treaties) { const k = `${pk(t.a, t.b)}:${t.kind}`; if (!map.has(k)) map.set(k, t); }
+    x = { arr: s.treaties, len: s.treaties.length, ver: treatyVer, map };
+    TIX.set(s, x);
+  }
+  return x.map;
+}
+export const treaty = (s: NationState, a: string, b: string, kind: TreatyKind): Treaty | undefined => tix(s).get(`${pk(a, b)}:${kind}`);
 export const partners = (s: NationState, a: string, kinds: TreatyKind[]) => s.treaties.filter((t) => kinds.includes(t.kind) && (t.a === a || t.b === a)).map((t) => (t.a === a ? t.b : t.a)).filter((id) => N(s, id).alive);
 export function addTreaty(s: NationState, kind: TreatyKind, a: string, b: string, months = 0): Treaty {
   const old = treaty(s, a, b, kind);
@@ -93,18 +110,24 @@ export function powerEst(s: NationState, me: string, other: string): [number, nu
 export const ownProvs = (s: NationState, id: string) => provsOf(id).filter((p) => s.owner[p] === id);
 export const heldProvs = (s: NationState, id: string) => s.ctrl.map((c, p) => (c === id ? p : -1)).filter((p) => p >= 0);
 export const worldGdp = (s: NationState) => alive(s).reduce((a, n) => a + n.gdp, 0);
+// 月の処理の中で何度も使う世界のGDP（月の初めに sim が決める。保存しない）
+const WG = new WeakMap<NationState, { m: number; v: number }>();
+export const setWorldGdpCache = (s: NationState) => { WG.set(s, { m: s.m, v: worldGdp(s) }); };
+const worldGdpC = (s: NationState) => { const c = WG.get(s); return c && c.m === s.m ? c.v : worldGdp(s); };
 /** 貿易の依存度（a の経済が b との貿易にどれだけ頼るか 0〜1。距離・相手の経済規模・協定から決まる） */
 export function tradeDep(s: NationState, a: string, b: string): number {
   const nb = N(s, b);
   if (!nb.alive || a === b) return 0;
-  const d = Math.hypot(NDEF[a].x - NDEF[b].x, NDEF[a].y - NDEF[b].y);
-  let v = (nb.gdp / worldGdp(s)) * (22 / (8 + d)) * 0.9;
+  const d = dist(a, b);
+  let v = (nb.gdp / worldGdpC(s)) * (22 / (8 + d)) * 0.9;
   if (treaty(s, a, b, 'fta')) v *= 1.6; else if (treaty(s, a, b, 'trade')) v *= 1.3;
   if (sanctioned(s, a, b) || sanctioned(s, b, a) || atWar(s, a, b)) v *= 0.1;
   return clamp(v, 0, 0.6);
 }
-export const isNeighbor = (a: string, b: string) => worldMap().nadj[a].includes(b);
-export const canReach = (a: string, b: string) => worldMap().reach[a].includes(b);
+let REACH: Set<string> | null = null, NEIGH: Set<string> | null = null;
+function sets() { if (!REACH) { const m = worldMap(); REACH = new Set(); NEIGH = new Set(); for (const a in m.reach) for (const b of m.reach[a]) REACH.add(`${a}|${b}`); for (const a in m.nadj) for (const b of m.nadj[a]) NEIGH.add(`${a}|${b}`); } }
+export const isNeighbor = (a: string, b: string) => { sets(); return NEIGH!.has(`${a}|${b}`); };
+export const canReach = (a: string, b: string) => { sets(); return REACH!.has(`${a}|${b}`); };
 
 // ───── 記録
 export function news(s: NationState, t: string, cat: NewsItem['cat'], lv: 1 | 2 | 3 = 1, who?: string) {

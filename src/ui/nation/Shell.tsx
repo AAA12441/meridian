@@ -105,6 +105,7 @@ export function Shell({ path }: { path: string[] }) {
       </aside>
       <footer class="nnews">
         <button class="nnews-b" onClick={() => setNewsOpen(true)} aria-label="ニュースの一覧を開く"><Newspaper aria-hidden="true" />{lastNews ? <span><small>{ymText(lastNews.m)}</small>{lastNews.t}</span> : <span>ニュースはまだありません</span>}</button>
+        <span class="nnews-fic" title="国名・統計は実在の国のもの。ゲーム開始後の出来事・指導者・戦争はすべて架空">架空の出来事</span>
       </footer>
       {showPend && <PendingModal p={pend} onLater={() => setLater(pend.id)} />}
       {pend && !showPend && <button class="npend-fab" onClick={() => setLater(null)}><AlertTriangle />判断が必要です：{pend.title}</button>}
@@ -165,6 +166,7 @@ function NewsModal({ onClose }: { onClose: () => void }) {
   return (
     <NModal title="ニュースと直近の変化" onClose={onClose} wide>
       <div class="seg" role="group" aria-label="絞り込み" style={{ marginBottom: 10 }}>{[['all', 'すべて'], ['big', '速報'], ['war', '戦争'], ['dip', '外交'], ['eco', '経済'], ['pol', '政治'], ['soc', '社会']].map(([k, t]) => <button class={cat === k ? 'on' : ''} aria-pressed={cat === k} onClick={() => setCat(k)}>{t}</button>)}</div>
+      <p class="tiny sub" style={{ margin: '0 0 8px' }}>国名・統計は実在の国のものですが、ゲームを始めた後の出来事・ニュース・指導者・戦争はすべて架空です。</p>
       <ul class="nnews-l">{list.map((x) => <li class={`lv${x.lv}`}><small>{ymText(x.m)}</small><span>{x.t}</span></li>)}{!list.length && <li><span class="sub">該当するニュースはありません</span></li>}</ul>
     </NModal>
   );

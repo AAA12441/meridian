@@ -1,4 +1,5 @@
 // 国家運営モード：共通の部品（国旗・緊張度の表示・棒・折れ線・確認の画面）
+import { NDEF } from '../../engine/nation/data';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { X } from 'lucide-preact';
@@ -13,7 +14,10 @@ export const pc1 = (v: number, d = 1) => `${(v * 100).toFixed(d)}%`;
 export const ymText = (m: number) => `${Math.floor(m / 12) + 1}年目 ${(m % 12) + 1}月`;
 
 /** 架空の国旗（2色と図柄。国ごとに決まった形） */
-export function Flag({ n, size = 22 }: { n: Pick<Nation, 'c1' | 'c2' | 'sym'>; size?: number }) {
+/** 国旗：実在の国は端末の国旗の絵文字（本編と同じ）。旗の色を編集した国・絵文字のない国は簡単な図柄 */
+export function Flag({ n, size = 22 }: { n: Pick<Nation, 'c1' | 'c2' | 'sym'> & { id?: string; flagEdited?: boolean }; size?: number }) {
+  const d = n.id ? NDEF[n.id] : undefined;
+  if (d && !n.flagEdited) return <span class="nflag nflag-e" style={{ fontSize: `${size}px` }} aria-hidden="true">{d.flag}</span>;
   const w = size * 1.5, h = size, k = n.sym % 6;
   return (
     <svg class="nflag" width={w} height={h} viewBox="0 0 30 20" aria-hidden="true">

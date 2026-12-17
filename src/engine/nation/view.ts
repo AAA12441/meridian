@@ -58,8 +58,13 @@ export function voices(s: NationState): { name: string; job: string; t: string; 
 export type RankKey = 'total' | 'gdp' | 'pc' | 'pop' | 'mil' | 'happy' | 'edu' | 'health' | 'tech' | 'stab';
 export const RANK_NAME: Record<RankKey, string> = { total: '総合国力', gdp: 'GDP', pc: '1人あたりGDP', pop: '人口', mil: '軍事力（指数）', happy: '幸福度', edu: '教育', health: '医療', tech: '技術', stab: '安定度' };
 export function ranking(s: NationState, k: RankKey): { id: string; v: number }[] {
-  const last = s.rank[s.rank.length - 1];
-  return alive(s).map((n) => ({ id: n.id, v: k === 'total' ? last?.r[n.id] ?? n.gdp / 1e14 : k === 'gdp' ? n.gdp / n.priceLv : k === 'pc' ? n.gdp / n.priceLv / n.pop : k === 'pop' ? n.pop : k === 'mil' ? power(s, n) : k === 'happy' ? n.happy : k === 'edu' ? n.edu : k === 'health' ? n.health : k === 'tech' ? n.tech : n.stability })).sort((a, b) => b.v - a.v);
+  const ns = alive(s);
+  let tot: Record<string, number> = {};
+  if (k === 'total') {
+    const wg = ns.reduce((a, x) => a + x.gdp, 0) || 1, tp = ns.reduce((a, x) => a + power(s, x), 0) || 1, tpop = ns.reduce((a, q) => a + q.pop, 0) || 1;
+    tot = Object.fromEntries(ns.map((x) => [x.id, (x.gdp / wg) * 50 + (power(s, x) / tp) * 30 + x.tech * 0.02 + (x.pop / tpop) * 10]));
+  }
+  return ns.map((n) => ({ id: n.id, v: k === 'total' ? tot[n.id] : k === 'gdp' ? n.gdp / n.priceLv : k === 'pc' ? n.gdp / n.priceLv / n.pop : k === 'pop' ? n.pop : k === 'mil' ? power(s, n) : k === 'happy' ? n.happy : k === 'edu' ? n.edu : k === 'health' ? n.health : k === 'tech' ? n.tech : n.stability })).sort((a, b) => b.v - a.v);
 }
 
 /** 相手国の外交の要約（外交画面・一覧・比較に使う） */

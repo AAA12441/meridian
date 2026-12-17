@@ -1,6 +1,6 @@
 // 国家運営モード：AI国家の判断（内政の調整・外交・宣戦・参戦後の方針・講和）。AIどうしも同じ規則で動く
 // 利益・費用・疲弊・支持・同盟の介入・平和的な選択肢を比べ、理由を年表（kind 'ai'）に残す。毎月の宣戦の乱発と終わらない戦争を防ぐ
-import { NDEF, TERM, worldMap } from './data';
+import { NDEF, NIDX, TERM, worldMap } from './data';
 import { TUNE } from './content';
 import { N, activeWars, addOp, alive, atWar, canReach, cdLeft, clamp, hist, leaderOf, news, nm, op, power, rnd, sanctioned, scoreFor, setCd, sideOf, threat, treaty, trust, warsOf } from './core';
 import { applyTension, bi } from './tension';
@@ -17,13 +17,18 @@ export function warBalance(s: NationState, a: string, b: string): number {
   return mine / Math.max(1, theirs);
 }
 
+function maxThreat(s: NationState, n: Nation) {
+  const row = s.threat[NIDX[n.id]]; let m = 0;
+  for (let j = 0; j < row.length; j++) if (row[j] > m && s.nations[j].alive && s.nations[j].id !== n.id) m = row[j];
+  return m;
+}
 function aiBudget(s: NationState, n: Nation) {
   // 財政：赤字が大きいと増税・歳出の抑制、黒字なら戻す。戦時は防衛費を上げる
   const def = NDEF[n.id];
   const deficit = ((n.fin.exp - n.fin.rev) * 12) / Math.max(1, n.gdp), dr = n.debt / Math.max(1, n.gdp);
   const fighting = warsOf(s, n.id).length > 0;
   const baseDef = clamp(def.milShare * 4, 0.008, 0.09);
-  n.bud.defense += ((fighting ? baseDef * 1.6 : baseDef * (1 + Math.max(...alive(s).filter((o) => o.id !== n.id).map((o) => threat(s, n.id, o.id))) / 250)) - n.bud.defense) * 0.1;
+  n.bud.defense += ((fighting ? baseDef * 1.6 : baseDef * (1 + maxThreat(s, n) / 250)) - n.bud.defense) * 0.1;
   if (deficit > 0.03 || dr > 0.95) { n.tax.cons = clamp(n.tax.cons + 0.003, 0.03, 0.25); n.tax.income = clamp(n.tax.income + 0.001, 0.02, 0.4); for (const k of ['welfare', 'admin', 'infra', 'edu', 'health']) n.bud[k] *= 0.994; }
   else if (deficit < 0 && dr < 0.6) { n.tax.cons = clamp(n.tax.cons - 0.001, 0.03, 0.25); for (const k of ['edu', 'health', 'infra']) n.bud[k] = Math.min(0.08, n.bud[k] * 1.003); }
 }
@@ -93,14 +98,14 @@ function offerToPlayer(s: NationState, w: War, from: string, kind: 'truce' | 'wh
 const worldProv = (p: number) => { const d = Object.values(NDEF)[Math.floor(p / 3)]; return d.provs[p % 3]; };
 
 function aiPeace(s: NationState, n: Nation) {
-  const others = alive(s).filter((o) => o.id !== n.id && canReach(n.id, o.id));
+  const others = worldMap().reach[n.id].map((id) => N(s, id)).filter((o) => o.alive);
   if (!others.length) return;
   const score = (o: Nation) => bi(s, n.id, o.id) + threat(s, n.id, o.id) * 0.4 + (hasDispute(s, n.id, o.id) ? 20 : 0) - op(s, n.id, o.id) * 0.3;
   const rival = others.slice().sort((p, q) => score(q) - score(p))[0];
   const t = bi(s, n.id, rival.id);
   const r = rnd(s);
   // ── 対立する相手への行動
-  if (t >= TUNE.aiWarTension && n.aggr >= 0.45) {
+  if (t >= TUNE.aiWarTension && n.aggr >= TUNE.aiWarAggr) {
     const recent = n.decl.filter((m) => s.m - m < 120).length;
     const bal = warBalance(s, n.id, rival.id);
     const why: string[] = [];
@@ -111,6 +116,8 @@ function aiPeace(s: NationState, n: Nation) {
     if (s.m - n.lastWar < TUNE.aiWarGap) why.push('前の戦争から日が浅い');
     if (recent >= TUNE.aiWarPer10y) why.push('この10年の開戦が多すぎる');
     if (treaty(s, n.id, rival.id, 'truce')) why.push('休戦条約の期間中');
+    if (NDEF[rival.id].milNone) why.push('常備軍のない国への侵攻は国際的な非難が大きすぎる');
+    if (!hasDispute(s, n.id, rival.id) && n.aggr < 0.65) why.push('戦争の大義（係争地）がない');
     if (!why.length) {
       if (r < TUNE.aiWarP * n.aggr * (t / 60)) {
         if (cdLeft(s, `ultsent:${n.id}:${rival.id}`) <= 0) {
@@ -167,7 +174,7 @@ function aiPolitics(s: NationState, n: Nation) {
   const term = TERM[n.gov];
   const def = NDEF[n.id];
   const change = (why: string) => {
-    n.leader = makeLeader(s, s.m, n.gov === 'dict' ? 'military' : undefined);
+    n.leader = makeLeader(s, s.m, n.gov === 'dict' ? 'military' : undefined, n.id);
     n.aggr = clamp(def.aggr * (s.sandbox?.aiAggr ?? 1) + (rnd(s) - 0.5) * 0.3, 0.05, 0.95);
     n.coop = clamp(def.coop + (rnd(s) - 0.5) * 0.25, 0.05, 0.95);
     n.approval = clamp(50 + rnd(s) * 8, 0, 100);

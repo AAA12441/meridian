@@ -1,6 +1,6 @@
 // 国家運営：外交（世界地図・国の一覧・二国間の詳細・緊張度の内訳と履歴・外交の操作・宣戦布告）
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { NDEF, REGIONS, GOV_NAME, NEEDS_VOTE, provName } from '../../../engine/nation/data';
+import { NDEF, REGIONS, GOV_NAME, NEEDS_VOTE, provName, govName } from '../../../engine/nation/data';
 import { TENSION_EV, TUNE, stageOf } from '../../../engine/nation/content';
 import { N, activeWars, alive, cdLeft, isNeighbor, sideOf, TREATY_NAME, leaderOf } from '../../../engine/nation/core';
 import { biFloor, previewTension } from '../../../engine/nation/tension';
@@ -33,6 +33,7 @@ function Overview() {
   const [f, setF] = useState<(typeof FILTERS)[number][0]>('all');
   const [sort, setSort] = useState<SortK>('tension');
   const [reg, setReg] = useState(-1);
+  const [lim, setLim] = useState(40);
   const rels = useMemo(() => alive(s).filter((x) => x.id !== me).map((x) => relation(s, me, x.id)), [s.m, sim!.s.fav.length, s.treaties.length, s.sanctions.length, s.wars.length, s.pending.length, s.tlog.length]);
   let rows = rels.filter((r) => (!q || r.name.includes(q.trim())) && (reg < 0 || NDEF[r.id].region === reg));
   rows = rows.filter((r) => (f === 'near' ? r.reach : f === 'ally' ? r.treaties.length > 0 : f === 'war' ? !!r.war : f === 'sanc' ? r.sancBy || r.sancTo : f === 'fav' ? s.fav.includes(r.id) : true));
@@ -47,7 +48,7 @@ function Overview() {
           <WorldMapView s={s} me={me} mode={mode} sel={sel} onPick={(x) => setSel(x === sel ? null : x)} />
           <MapLegend mode={mode} />
           {selR ? <div class="nsel">
-            <div class="nsel-h"><Flag n={N(s, selR.id)} size={20} /><b>{selR.name}</b><span class="tiny sub">{REGIONS[NDEF[selR.id].region]}・{GOV_NAME[N(s, selR.id).gov]}</span></div>
+            <div class="nsel-h"><Flag n={N(s, selR.id)} size={20} /><b>{selR.name}</b><span class="tiny sub">{REGIONS[NDEF[selR.id].region]}・{govName(N(s, selR.id))}</span></div>
             <div class="row wrap" style={{ gap: 10 }}><Tens v={selR.tension} label="二国間緊張度" /><span class="small">相手からの評価 <b class="num">{selR.opTo.toFixed(0)}</b></span><span class="small">{selR.treaties.map((t) => t.name).join('・') || '条約なし'}</span></div>
             <div class="row" style={{ gap: 8 }}><button class="btn gold sm" onClick={() => go(`dip/${selR.id}`)}>この国との外交を開く</button><button class="btn sm" onClick={() => setSel(null)}>選択をやめる</button></div>
           </div> : sel === me ? <p class="small sub">自国です。ほかの国を選ぶと、関係と外交の入口が出ます。</p> : <p class="small sub">地図の国を選ぶと、関係の要約と外交の入口が出ます。</p>}
@@ -74,7 +75,7 @@ function Overview() {
             <select value={sort} onChange={(e) => setSort((e.target as HTMLSelectElement).value as SortK)} aria-label="並べ替え">{SORTS.map(([k, name]) => <option value={k}>{name}</option>)}</select>
           </div>
           <div class="nscroll"><table class="ntable click"><thead><tr><th aria-label="お気に入り">☆</th><th>国</th><th>二国間緊張度</th><th class="r">相手の評価</th><th class="r">信頼</th><th>条約・状態</th><th class="r">戦力（自国＝1・推定）</th><th class="r">GDP</th></tr></thead><tbody>
-            {rows.map((r) => <tr tabIndex={0} role="link" onClick={() => go(`dip/${r.id}`)} onKeyDown={(e) => { if (e.key === 'Enter') go(`dip/${r.id}`); }}>
+            {rows.slice(0, lim).map((r) => <tr tabIndex={0} role="link" onClick={() => go(`dip/${r.id}`)} onKeyDown={(e) => { if (e.key === 'Enter') go(`dip/${r.id}`); }}>
               <td><button class="nfav" aria-pressed={s.fav.includes(r.id)} aria-label={`${r.name}をお気に入りに${s.fav.includes(r.id) ? 'から外す' : '入れる'}`} onClick={(e) => { e.stopPropagation(); sim!.toggleFav(r.id); bump(); }}>{s.fav.includes(r.id) ? '★' : '☆'}</button></td>
               <td><Flag n={N(s, r.id)} size={16} /> <b>{r.name}</b><small class="sub">　{REGIONS[NDEF[r.id].region]}</small></td>
               <td><Tens v={r.tension} /></td><td class="r num">{r.opTo.toFixed(0)}</td><td class="r num">{r.trustTo.toFixed(0)}</td>
@@ -83,6 +84,7 @@ function Overview() {
             </tr>)}
             {!rows.length && <tr><td colSpan={8} class="sub">該当する国がありません。</td></tr>}
           </tbody></table></div>
+          {rows.length > lim && <button class="btn sm" style={{ marginTop: 8 }} onClick={() => setLim(lim + 60)}>さらに表示（残り{rows.length - lim}か国）</button>}
           <p class="tiny sub">自国：{n.name}。他国の戦力は推定で、幅があります。</p>
         </div>
       </section>
@@ -118,7 +120,7 @@ function Detail({ id }: { id: string }) {
       <section class="panel ncol-12">
         <div class="panel-head"><h2><Flag n={o} size={20} /> {o.name}</h2><div class="row" style={{ gap: 8 }}><button class="nfav" aria-pressed={s.fav.includes(id)} aria-label="お気に入り" onClick={() => { sim!.toggleFav(id); bump(); }}>{s.fav.includes(id) ? '★' : '☆'}</button><button class="btn sm" onClick={() => go('dip')}>外交の一覧へ</button></div></div>
         <div class="panel-body">
-          <p class="small sub">{REGIONS[d.region]}・{d.arch}・{GOV_NAME[o.gov]}・首都 {o.capital}・指導者 {o.leader.name}（{o.leader.party}）。{d.hist}</p>
+          <p class="small sub">{REGIONS[d.region]}・{d.arch}・{govName(o)}・首都 {o.capital}・指導者 {o.leader.name}（{o.leader.party}・ゲーム内の架空の人物）。{d.hist}</p>
           <div class="nstats">
             <Stat k="二国間緊張度" v={<Tens v={r.tension} />} sub={`いまの下限 ${floor.toFixed(0)}`} />
             <Stat k="相手からの評価" v={r.opTo.toFixed(0)} sub={`自国からの評価 ${r.opFrom.toFixed(0)}`} tone={r.opTo < -20 ? 'down' : r.opTo > 20 ? 'up' : ''} />

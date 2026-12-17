@@ -1,6 +1,6 @@
 // 国家運営：内政（政策の導入・廃止、閣僚、選挙）
 import { useState } from 'preact/hooks';
-import { GOV_NAME, TERM } from '../../../engine/nation/data';
+import { GOV_NAME, TERM, govName } from '../../../engine/nation/data';
 import { POLICIES, POL, type Mods } from '../../../engine/nation/content';
 import { N } from '../../../engine/nation/core';
 import { act, nrev, sim } from '../nstore';
@@ -42,7 +42,7 @@ export function DomesticPage({ sub }: { sub?: string }) {
         <div class="panel-head"><h2>政治</h2></div>
         <div class="panel-body">
           <dl class="nkv">
-            <div><dt>政治体制</dt><dd>{GOV_NAME[n.gov]}</dd></div>
+            <div><dt>政治体制</dt><dd>{govName(n)}</dd></div>
             <div><dt>支持率</dt><dd class="num">{n.approval.toFixed(0)}%</dd></div>
             <div><dt>次の選挙</dt><dd>{term ? `${ymText(n.nextElect)}（あと${Math.max(0, n.nextElect - s.m)}か月）` : '選挙はありません'}</dd></div>
           </dl>

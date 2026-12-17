@@ -1,6 +1,6 @@
 // 国家運営：概要（指導者・任期・GDP・幸福度・安定度・国家診断・国内の地図）
 import { useState } from 'preact/hooks';
-import { NDEF, GOV_NAME, LEADER_BG, TERM } from '../../../engine/nation/data';
+import { NDEF, GOV_NAME, LEADER_BG, TERM, govName } from '../../../engine/nation/data';
 import { N, warsOf } from '../../../engine/nation/core';
 import { advice } from '../../../engine/nation/view';
 import { avgDmg, reconRate } from '../../../engine/nation/economy';
@@ -19,7 +19,7 @@ export function HomePage() {
   return (
     <div class="ngrid">
       <section class="panel ncol-8">
-        <div class="panel-head"><h2><Flag n={n} size={18} /> {n.name}</h2><span class="tiny sub">{d.arch}・{GOV_NAME[n.gov]}・首都 {n.capital}</span></div>
+        <div class="panel-head"><h2><Flag n={n} size={18} /> {n.name}</h2><span class="tiny sub">{d.arch}・{govName(n)}・首都 {n.capital}</span></div>
         <div class="panel-body">
           <div class="nstats">
             <Stat k="GDP（年・名目）" v={money(n.gdp)} sub={`成長率 ${pc1(n.growth)}`} tone={n.growth < 0 ? 'down' : ''} />

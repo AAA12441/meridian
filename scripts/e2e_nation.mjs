@@ -8,7 +8,7 @@ const SHOTS = process.argv[3] ?? '';
 const fails = [];
 const check = (n, ok, info = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n, info); if (!ok) fails.push(n); };
 
-for (const [W, H, PICK] of [[1280, 900, 'ドラグニア'], [390, 844, 'ノヴァリス']]) {
+for (const [W, H, PICK, ME, FOE] of [[1280, 900, 'イラン', 'IR', 'AM'], [390, 844, 'アルメニア', 'AM', 'IR']]) {
   const b = await chromium.launch();
   const mob = W < 700, t = `${W}px`;
   const c = await b.newContext({ viewport: { width: W, height: H }, isMobile: mob, hasTouch: mob, deviceScaleFactor: 1 });
@@ -39,7 +39,11 @@ for (const [W, H, PICK] of [[1280, 900, 'ドラグニア'], [390, 844, 'ノヴ�
   for (const [h, n] of [['nation-help', '遊び方'], ['nation-ach', '実績'], ['nation-records', '国家記録'], ['nation-settings', '設定'], ['nation-saves', 'セーブ管理']]) { await go(h, 300); check(`${t} 入口：${n}`, await pg.locator('.ngate .panel').count() > 0 && await noOverflow()); }
   await go('nation-new', 400);
   check(`${t} 選べる国が12以上`, await pg.locator('.nnew-card').count() >= 12, String(await pg.locator('.nnew-card').count()));
+  check(`${t} 194か国から探せる（すべての国）`, await (async () => { await pg.selectOption('.nnew-filter select', '-2'); await pg.waitForTimeout(150); return (await pg.locator('.nnew-card').count()) === 194; })());
+  await pg.fill('.nnew-filter input', PICK); await pg.waitForTimeout(150);
+  check(`${t} 国名で検索できる`, await pg.locator('.nnew-card').count() >= 1 && (await pg.locator('.nnew-card').first().innerText()).includes(PICK));
   await pg.click(`.nnew-card:has-text("${PICK}")`); await shot('new1', true);
+  check(`${t} 実在の統計と「架空」の注意が出る`, (await pg.locator('.nnew-info').innerText()).includes('架空') && (await pg.locator('.nnew-info').innerText()).includes('2023年'));
   await pg.click('.nnew-foot .btn.gold'); await pg.waitForTimeout(150); await shot('new2', true);
   await pg.click('.nnew-foot .btn.gold'); await pg.waitForTimeout(150); await shot('new3', true);
   await pg.click('.nnew-foot .btn.gold'); await pg.waitForTimeout(900);
@@ -73,9 +77,15 @@ for (const [W, H, PICK] of [[1280, 900, 'ドラグニア'], [390, 844, 'ノヴ�
 
   // ── 宣戦布告（世界地図から）
   const me = await S(() => window.__nation.s.player);
-  const target = me === 'dra' ? 'nov' : 'dra';
+  check(`${t} 選んだ国で始まる`, me === ME, me);
+  const target = FOE;
   const tname = await S(() => 0).then(() => pg.evaluate((id) => window.__nation.s.nations.find((n) => n.id === id).name, target));
   await go('nation-play-dip', 400);
+  check(`${t} 地図に194か国の形`, await pg.locator('.nmap-n').count() === 194, String(await pg.locator('.nmap-n').count()));
+  const vb0 = await pg.locator('.nmain .nmap').first().getAttribute('viewBox');
+  await pg.locator('.nmap-zoom button:has-text("自国の周辺")').first().click(); await pg.waitForTimeout(200);
+  check(`${t} 地図を自国の周辺に寄せられる`, (await pg.locator('.nmain .nmap').first().getAttribute('viewBox')) !== vb0);
+  await shot('mapnear');
   await pg.locator(`.nmap-n[aria-label^="${tname}"]`).click({ force: true }); await pg.waitForTimeout(200);
   check(`${t} 地図で国を選ぶと要約が出る`, await pg.locator('.nsel').count() === 1);
   await shot('dip_sel');

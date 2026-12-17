@@ -1,5 +1,5 @@
 // 国家運営モード（v36）：状態の型。人生モード・無限モードの Game とは別の世界・別のセーブ
-// 世界は架空の国家だけでできている（本編の実在の国・世界経済とは関係しない）
+// 世界は実在の194の主権国家（名前・統計は本編の表から）。ゲーム開始後の出来事はすべて架空。本編の世界経済・セーブとは関係しない
 
 export type GovType = 'parl' | 'pres' | 'cmon' | 'amon' | 'oneparty' | 'dict';
 export type NDifficulty = 'beginner' | 'easy' | 'normal' | 'hard' | 'extreme' | 'sandbox';
@@ -28,6 +28,8 @@ export interface Nation {
   id: string; alive: boolean;
   /** プレイヤーが編集できる表示項目（オリジナル国家） */
   name: string; capital: string; cur: string; c1: string; c2: string; sym: number;
+  /** 国旗の色・図柄を編集した（国旗の絵文字の代わりに図柄で描く） */
+  flagEdited?: boolean;
   gov: GovType;
   pop: number;
   /** 名目GDP（年額・円） */

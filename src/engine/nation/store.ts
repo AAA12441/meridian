@@ -6,13 +6,41 @@ import { N } from './core';
 import type { NationState } from './types';
 
 export const NATION_SLOTS = 3;
-export function packNation(s: NationState): string { return JSON.stringify({ k: 'meridian-nation', v: NATION_SAVE_VERSION, s }); }
+// 評価の表（194×194が3つ）は 0.01 刻みの値なので、100倍した16ビット整数の並びを base64 にして詰める（元の値に戻る）
+function b64(u8: Uint8Array): string { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(t); }
+function unb64(t: string): Uint8Array { const b = atob(t), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+export function packMatrix(m: number[][]): string {
+  const n = m.length, a = new Int16Array(n * n);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) a[i * n + j] = Math.round(m[i][j] * 100);
+  return `${n}:${b64(new Uint8Array(a.buffer))}`;
+}
+export function unpackMatrix(t: string): number[][] {
+  const i = t.indexOf(':'), n = Number(t.slice(0, i)), u = unb64(t.slice(i + 1));
+  const a = new Int16Array(u.buffer, u.byteOffset, n * n);
+  return Array.from({ length: n }, (_, r) => Array.from(a.subarray(r * n, r * n + n), (v) => v / 100));
+}
+export function packNation(s: NationState): string {
+  const { op, trust, threat, ...rest } = s;
+  // AIの国の決算の内訳は毎月作り直すので保存しない（合計は残す）
+  rest.nations = s.nations.map((n) => (n.id === s.player ? n : { ...n, fin: { ...n.fin, parts: {} } }));
+  return JSON.stringify({ k: 'meridian-nation', v: NATION_SAVE_VERSION, s: rest, mx: { op: packMatrix(op), trust: packMatrix(trust), threat: packMatrix(threat) } });
+}
+/** 旧い世界（v1：架空の24か国）のセーブ。実在の国の世界とは国の並びが違うので続きを遊べない */
+export const OLD_WORLD_MSG = '架空の24か国だった頃（v36.0）のセーブです。世界を実在の国に作り直したため、この続きは遊べません（データは消していません）';
 export function unpackNation(raw: string): NationState {
   const o = JSON.parse(raw);
   if (o?.k !== 'meridian-nation' || !o.s) throw new Error('国家運営モードのセーブデータではありません');
   if (o.v > NATION_SAVE_VERSION) throw new Error('新しい版で保存されたデータです');
-  migrateNation(o.s);
-  return o.s as NationState;
+  if ((o.v ?? 1) < 2) throw new Error(OLD_WORLD_MSG);
+  let st = o.s as Record<string, unknown>;
+  if (o.mx) {
+    // 項目の並びを保存前と同じにする（nations の直後に評価の表）
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(st)) { out[k] = st[k]; if (k === 'nations') { out.op = unpackMatrix(o.mx.op); out.trust = unpackMatrix(o.mx.trust); out.threat = unpackMatrix(o.mx.threat); } }
+    st = out;
+  }
+  migrateNation(st as unknown as NationState);
+  return st as unknown as NationState;
 }
 
 export interface KV { get(k: string): Promise<string | null>; set(k: string, v: string): Promise<boolean>; del(k: string): Promise<void>; keys(): Promise<string[]> }

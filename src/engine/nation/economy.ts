@@ -1,6 +1,6 @@
 // 国家運営モード：毎月の経済・財政・国民生活（全国家に同じ式を使う）
 // 国庫の照合：今月の国庫＝前月の残高＋歳入−歳出＋借入−元本の償還＋基金からの純受取（fin に内訳を残す）
-import { NDEF, TERM, provsOf } from './data';
+import { NDEF, TERM, provsOf, dist } from './data';
 import { BUDGETS, TAXES, TUNE } from './content';
 import { N, activeWars, alive, clamp, mods, rnd, sanctioned, sideOf, tradeDep, upkeep, warsOf, worldGdp, MOB_SHARE } from './core';
 import type { Nation, NationState } from './types';
@@ -34,7 +34,7 @@ const taxPain = (n: Nation) => Math.max(-6, (n.tax.income - 0.2) * 45 + (n.tax.c
 
 /** その国の経済が受けている制裁の重さ（制裁している国への貿易依存の合計 0〜） */
 export const sanctionHit = (s: NationState, id: string) => s.sanctions.filter((x) => x.to === id).reduce((a, x) => a + tradeDepRaw(s, id, x.from), 0);
-function tradeDepRaw(s: NationState, a: string, b: string) { const nb = N(s, b); if (!nb.alive) return 0; const d = Math.hypot(NDEF[a].x - NDEF[b].x, NDEF[a].y - NDEF[b].y); return clamp((nb.gdp / worldGdp(s)) * (22 / (8 + d)) * 0.9, 0, 0.6); }
+function tradeDepRaw(s: NationState, a: string, b: string) { const nb = N(s, b); if (!nb.alive) return 0; const d = dist(a, b); return clamp((nb.gdp / worldGdp(s)) * (22 / (8 + d)) * 0.9, 0, 0.6); }
 export const avgDmg = (s: NationState, id: string) => { const ps = s.owner.map((o, p) => (o === id ? p : -1)).filter((p) => p >= 0); return ps.length ? ps.reduce((a, p) => a + s.dmg[p], 0) / ps.length : 0; };
 
 /** 平時の歳出の見通し（年額）。確定前の予測にも使う */

@@ -2,10 +2,10 @@
 // 月次の処理順は固定：①判断待ちの確認 ②政策・研究・建設 ③戦況と被害 ④経済・財政決算 ⑤復興 ⑥国民生活・政治・出来事 ⑦AIの判断 ⑧緊張度の継続変化 ⑨統計・実績
 import { NDEF, TERM, provName, provsOf } from './data';
 import { ACHIEVEMENTS, BLD, BUDGETS, EVENTS, EVT, NDIFF, POL, RES, TAXES, TUNE } from './content';
-import { N, activeWars, addOp, addPending, alive, canReach, clamp, earn, hist, leaderOf, mods, news, nm, pay, power, rnd, rndInt, setCd, sideOf, warsOf, worldGdp, ymLabel } from './core';
+import { N, activeWars, addOp, addPending, alive, canReach, clamp, earn, hist, leaderOf, mods, news, nm, pay, power, rnd, rndInt, setCd, setWorldGdpCache, sideOf, warsOf, worldGdp, ymLabel } from './core';
 import { economyMonth, reconMonth, reconRate, reparTick, revenueYear, spendYear, avgDmg } from './economy';
 import { aiMonth } from './ai';
-import { bi, tensionMonthly, applyTension, relationsMonthly } from './tension';
+import { bi, tensionMonthly, applyTension, relationsMonthly, frictionMonthly } from './tension';
 import { acceptUltimatum, signTreaty, type Demand, type Res } from './diplomacy';
 import { allyRespond, breakTruce, demandTerms, emptyTerms, endWar, peaceWill, proposePeace, setMobilization, startTruce, warMonth, type AllyAct } from './war';
 import { makeLeader, newNationState } from './setup';
@@ -30,6 +30,7 @@ export class NationSim {
   step(): boolean {
     const s = this.s;
     if (!this.canAdvance()) return false;
+    setWorldGdpCache(s);
     // ② 政策・研究・建設
     for (const n of alive(s)) progress(s, n);
     // ③ 戦況と被害
@@ -45,6 +46,7 @@ export class NationSim {
     aiMonth(s);
     // ⑧ 緊張度の継続変化
     relationsMonthly(s);
+    frictionMonthly(s);
     tensionMonthly(s);
     if (s.m % 12 === 11) prune(s);
     // 期限の切れた条約
@@ -350,8 +352,12 @@ function record(s: NationState) {
     // 長期：300年を超えた古い分は10年ごとに間引く
     if (s.statsY.length > 400) s.statsY = s.statsY.filter((r, i) => i >= s.statsY.length - 300 || Math.floor(r.m / 12) % 10 === 9);
     const wg = worldGdp(s) || 1, ns = alive(s), tp = ns.reduce((a, x) => a + power(s, x), 0) || 1;
+    const all: Record<string, number> = {}, tpop = ns.reduce((a, q) => a + q.pop, 0) || 1;
+    for (const x of ns) all[x.id] = Math.round(((x.gdp / wg) * 50 + (power(s, x) / tp) * 30 + x.tech * 0.02 + (x.pop / tpop) * 10) * 100) / 100;
+    // 194か国すべてを毎年残すとセーブが大きくなるので、上位30か国と自国だけ残す
     const r: Record<string, number> = {};
-    for (const x of ns) r[x.id] = Math.round(((x.gdp / wg) * 50 + (power(s, x) / tp) * 30 + x.tech * 0.02 + (x.pop / ns.reduce((a, q) => a + q.pop, 0)) * 10) * 100) / 100;
+    for (const [id, v] of Object.entries(all).sort((p, q) => q[1] - p[1]).slice(0, 30)) r[id] = v;
+    r[s.player] = all[s.player] ?? 0;
     s.rank.push({ y: Math.floor(s.m / 12) + 1, r });
     if (s.rank.length > 150) s.rank = s.rank.filter((q, i) => i >= s.rank.length - 100 || q.y % 10 === 0);
     const L = s.leaders[s.leaders.length - 1];

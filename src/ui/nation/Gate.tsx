@@ -1,7 +1,7 @@
 // 国家運営モード：入口（新規開始・続きから・セーブ管理・チュートリアル・遊び方・実績・国家記録・設定・戻る）
 import { useEffect, useState } from 'preact/hooks';
 import { Play, Plus, HardDrive, GraduationCap, BookOpen, Award, ScrollText, Settings, ArrowLeft, Copy, Trash2, Pencil, History, Landmark } from 'lucide-preact';
-import { NATIONS, NDEF, GOV_NAME, LEADER_BG, PARTIES, REGIONS } from '../../engine/nation/data';
+import { NATIONS, NDEF, GOV_NAME, LEADER_BG, PARTIES, REGIONS, NATION_DATA_NOTE, INIT_TREATY_NOTE } from '../../engine/nation/data';
 import { ACHIEVEMENTS, NDIFF } from '../../engine/nation/content';
 import type { GovType, NDifficulty, NationSetup } from '../../engine/nation/types';
 import type { BackupMeta } from '../../engine/nation/store';
@@ -20,7 +20,7 @@ export function Gate({ sub }: { sub: string }) {
   return (
     <div class="ngate">
       <header class="ngate-h">
-        <div class="ngate-logo"><Landmark aria-hidden="true" /><div><h1>国家運営モード</h1><p>MERIDIAN ― 架空の世界で一国を率いる</p></div></div>
+        <div class="ngate-logo"><Landmark aria-hidden="true" /><div><h1>国家運営モード</h1><p>MERIDIAN ― 実在の194か国から一国を選び、架空の未来を率いる</p></div></div>
         {sub && <a class="btn" href={hrefOf('/nation')}><ArrowLeft />入口へ戻る</a>}
       </header>
       <main class="ngate-b">{body}</main>
@@ -34,7 +34,7 @@ function Menu() {
   const cont = async () => { if (last && (await loadNation(last))) navigate('/nation/play/home'); };
   const items: [string, string, typeof Play, () => void, boolean?][] = [
     ['続きから', last ? `${slots[last - 1]!.name}・${slots[last - 1]!.nation}・${ymText(slots[last - 1]!.m)}` : 'セーブデータがありません', Play, cont, !last],
-    ['新規開始', '12の国から選ぶか、国名や国旗を自分で決めて始める', Plus, () => navigate('/nation/new')],
+    ['新規開始', '実在の194か国から選ぶ。国名や国旗を自分で変えて始めることもできる', Plus, () => navigate('/nation/new')],
     ['セーブ管理', '3つの枠・世代バックアップ・複製・改名・削除', HardDrive, () => navigate('/nation/saves')],
     ['チュートリアル', '隣国との危機を、戦争にせず交渉でしずめる（10分ほど）', GraduationCap, () => navigate('/nation/tutorial')],
     ['遊び方', '画面の見方・緊張度・宣戦から講和まで・用語', BookOpen, () => navigate('/nation/help')],
@@ -52,16 +52,20 @@ function Menu() {
         <h2>このモードについて</h2>
         <p>月ごとに国を運営します。税と予算、政策、研究と建設、外交、そして安全保障。世界地図で相手国を選んで交渉し、条約を結び、必要なら宣戦もできます。その判断が第三国の態度、物価、国民の暮らし、次の選挙にどう響いたかを追えます。</p>
         <p>戦争をしないで国を育てる道にも、同じだけの遊びがあります。</p>
-        <p class="tiny sub">国家運営モードの世界は架空の24か国です。人生モード・無限モードの世界やセーブとは別で、互いに影響しません。国家運営モードにいる間、人生モード・無限モードの時間は止まります。</p>
+        <p class="tiny sub">国家運営モードの世界は実在の194の主権国家です。国名・首都・国旗・人口・GDPなどは基準年（2023年）の統計の概数を使い、ゲームを始めた後の出来事・指導者・戦争はすべて架空です。指導者や閣僚は架空の人物で、実在の人物は出てきません。人生モード・無限モードの世界やセーブとは別で、互いに影響しません。国家運営モードにいる間、人生モード・無限モードの時間は止まります。</p>
       </aside>
     </div>
   );
 }
 
-const ARCH = NATIONS.filter((n) => n.pick);
+/** 最初に並べる国（GDPの大きい順に16か国）。ほかは検索と地域で探す */
+const FEATURED = NATIONS.slice().sort((a, b) => b.pop * b.pc - a.pop * a.pc).slice(0, 16).map((n) => n.id);
+const TUT = 'JP';
 function NewGame({ tutorial }: { tutorial?: boolean }) {
   nrev.value;
-  const [id, setId] = useState(tutorial ? 'nov' : 'vel');
+  const [id, setId] = useState(tutorial ? TUT : 'JP');
+  const [q, setQ] = useState('');
+  const [reg, setReg] = useState(-1);
   const [step, setStep] = useState(0);
   const [slot, setSlot] = useState(() => { const i = slotList.value.findIndex((x) => !x); return i >= 0 ? i + 1 : 1; });
   const [diff, setDiff] = useState<NDifficulty>(tutorial ? 'beginner' : 'normal');
@@ -72,7 +76,8 @@ function NewGame({ tutorial }: { tutorial?: boolean }) {
   const [busy, setBusy] = useState(false);
   const d = NDEF[id];
   const used = slotList.value[slot - 1];
-  const flag = { c1: custom.c1 || d.c1, c2: custom.c2 || d.c2, sym: custom.sym >= 0 ? custom.sym : d.sym };
+  const flagEdited = !!(custom.c1 || custom.c2 || custom.sym >= 0);
+  const flag = { id, flagEdited, c1: custom.c1 || d.c1, c2: custom.c2 || d.c2, sym: custom.sym >= 0 ? custom.sym : d.sym };
   const go = async () => {
     if (busy) return; setBusy(true);
     const setup: NationSetup = { seed, player: id, diff, tutorial, custom: { name: custom.name.trim() || undefined, capital: custom.capital.trim() || undefined, cur: custom.cur.trim() || undefined, c1: custom.c1 || undefined, c2: custom.c2 || undefined, sym: custom.sym >= 0 ? custom.sym : undefined, gov: custom.gov || undefined }, leader: { ...leader, name: leader.name.trim() || undefined }, sandbox: diff === 'sandbox' ? sb : undefined };
@@ -81,21 +86,37 @@ function NewGame({ tutorial }: { tutorial?: boolean }) {
   return (
     <div class="nnew">
       <ol class="nsteps" aria-label="手順">{['国を選ぶ', '国と指導者', '難易度と保存先'].map((t, i) => <li class={cls(step === i && 'on', step > i && 'done')}><button onClick={() => setStep(i)}>{i + 1}. {t}</button></li>)}</ol>
-      {tutorial && <p class="nnote">チュートリアル：ノヴァリス共和国で、隣のドラグニア帝国との危機を交渉でしずめます。宣戦をしなくても危機は緩和できます。</p>}
+      {tutorial && <p class="nnote">チュートリアル：日本で、近くの国との危機（ゲーム内の架空の出来事）を交渉でしずめます。宣戦をしなくても危機は緩和できます。</p>}
       {step === 0 && (
         <div class="nnew-pick">
-          <div class="nnew-list" role="radiogroup" aria-label="国">
-            {ARCH.map((n) => <button role="radio" aria-checked={id === n.id} disabled={tutorial && n.id !== 'nov'} class={cls('nnew-card', id === n.id && 'on')} onClick={() => setId(n.id)}><Flag n={n} /><span><b>{n.name}</b><small>{n.arch}・{REGIONS[n.region]}</small></span></button>)}
+          <div class="nnew-side">
+            <div class="nnew-filter">
+              <input type="search" value={q} placeholder="国名・首都で探す" aria-label="国を探す" disabled={tutorial} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+              <select value={reg} aria-label="地域" disabled={tutorial} onChange={(e) => setReg(Number((e.target as HTMLSelectElement).value))}><option value={-1}>主な国（GDPの上位）</option>{REGIONS.map((r, i) => <option value={i}>{r}</option>)}<option value={-2}>すべての国（194）</option></select>
+            </div>
+            <div class="nnew-list" role="radiogroup" aria-label="国">
+              {(q.trim() ? NATIONS.filter((n) => n.name.includes(q.trim()) || n.capital.includes(q.trim()) || n.iso === q.trim().toUpperCase()) : reg === -1 ? FEATURED.map((x) => NDEF[x]) : reg === -2 ? NATIONS.slice().sort((a, b) => a.name.localeCompare(b.name, 'ja')) : NATIONS.filter((n) => n.region === reg).sort((a, b) => b.pop * b.pc - a.pop * a.pc))
+                .map((n) => <button role="radio" aria-checked={id === n.id} disabled={tutorial && n.id !== TUT} class={cls('nnew-card', id === n.id && 'on')} onClick={() => setId(n.id)}><Flag n={n} /><span><b>{n.name}</b><small>{n.arch}・{REGIONS[n.region]}</small></span></button>)}
+              {q.trim() && !NATIONS.some((n) => n.name.includes(q.trim()) || n.capital.includes(q.trim())) && <p class="small sub">見つかりません</p>}
+            </div>
           </div>
           <div class="panel nnew-info">
-            <div class="row" style={{ gap: 10 }}><Flag n={d} size={30} /><div><h2 style={{ margin: 0 }}>{d.name}</h2><span class="small sub">{d.arch}・{GOV_NAME[d.gov]}・首都 {d.capital}・通貨 {d.cur}</span></div></div>
+            <div class="row" style={{ gap: 10 }}><Flag n={d} size={30} /><div><h2 style={{ margin: 0 }}>{d.name}</h2><span class="small sub">{d.arch}・{d.govLabel}・首都 {d.capital}・通貨 {d.cur}</span></div></div>
             <p class="small">{d.hist}</p>
             <dl class="nkv">
               <div><dt>人口</dt><dd>{people(d.pop * 1e4)}</dd></div><div><dt>GDP</dt><dd>{money(d.pop * 1e4 * d.pc * 1e4)}</dd></div>
-              <div><dt>1人あたり</dt><dd>{d.pc}万円</dd></div><div><dt>政府債務</dt><dd>GDPの{(d.debt * 100).toFixed(0)}%</dd></div>
+              <div><dt>1人あたり</dt><dd>{Math.round(d.pc)}万円</dd></div><div><dt>政府債務</dt><dd>GDPの{(d.debt * 100).toFixed(0)}%</dd></div>
               <div><dt>産業</dt><dd>農{d.ind[0]}・工{d.ind[1]}・サービス{d.ind[2]}・資源{d.ind[3]}</dd></div><div><dt>地域</dt><dd>{d.provs.join('・')}</dd></div>
             </dl>
             <p class="small"><b>国内の課題：</b>{d.issue}</p>
+            <dl class="nkv">
+              <div><dt>軍の人数</dt><dd>{d.milNone ? '常備軍なし' : `${people(d.milAct)}${d.milEst ? '（推定）' : ''}`}</dd></div>
+              <div><dt>予備役</dt><dd>{d.milNone ? '―' : `${people(d.milRes)}${d.milEst ? '（推定）' : ''}`}</dd></div>
+              {d.orgs.length > 0 && <div><dt>国際組織</dt><dd>{d.orgs.join('・')}</dd></div>}
+              {d.res.length > 0 && <div><dt>資源</dt><dd>{d.res.join('・')}</dd></div>}
+            </dl>
+            <p class="tiny sub">{NATION_DATA_NOTE}{d.q === 'E' ? 'この国の統計の一部はゲームの推定値です。' : ''}</p>
+            <p class="tiny sub">{INIT_TREATY_NOTE}。現実の国どうしの対立や領土問題は開始時に入れていません（ゲーム中の出来事で生まれます）。</p>
           </div>
         </div>
       )}
@@ -105,11 +126,11 @@ function NewGame({ tutorial }: { tutorial?: boolean }) {
             <label>国名<input value={custom.name} maxLength={16} placeholder={d.name} onInput={(e) => setCustom({ ...custom, name: (e.target as HTMLInputElement).value })} /></label>
             <label>首都<input value={custom.capital} maxLength={12} placeholder={d.capital} onInput={(e) => setCustom({ ...custom, capital: (e.target as HTMLInputElement).value })} /></label>
             <label>通貨<input value={custom.cur} maxLength={8} placeholder={d.cur} onInput={(e) => setCustom({ ...custom, cur: (e.target as HTMLInputElement).value })} /></label>
-            <label>政体<select value={custom.gov} onChange={(e) => setCustom({ ...custom, gov: (e.target as HTMLSelectElement).value as GovType | '' })}><option value="">{GOV_NAME[d.gov]}（元の設定）</option>{(Object.keys(GOV_NAME) as GovType[]).map((g) => <option value={g}>{GOV_NAME[g]}</option>)}</select></label>
+            <label>政体<select value={custom.gov} onChange={(e) => setCustom({ ...custom, gov: (e.target as HTMLSelectElement).value as GovType | '' })}><option value="">{d.govLabel}（元の設定）</option>{(Object.keys(GOV_NAME) as GovType[]).map((g) => <option value={g}>{GOV_NAME[g]}</option>)}</select></label>
             <label>国旗の色1<input type="color" value={flag.c1} onInput={(e) => setCustom({ ...custom, c1: (e.target as HTMLInputElement).value })} /></label>
             <label>国旗の色2<input type="color" value={flag.c2} onInput={(e) => setCustom({ ...custom, c2: (e.target as HTMLInputElement).value })} /></label>
-            <div class="nform-wide"><span class="small sub">国旗の図柄</span><div class="row wrap" style={{ gap: 6 }} role="radiogroup" aria-label="国旗の図柄">{[0, 1, 2, 3, 4, 5].map((k) => <button role="radio" aria-checked={flag.sym % 6 === k} class={cls('nflag-b', flag.sym % 6 === k && 'on')} onClick={() => setCustom({ ...custom, sym: k })} aria-label={`図柄${k + 1}`}><Flag n={{ ...flag, sym: k }} size={24} /></button>)}</div></div>
-            <p class="tiny sub nform-wide">面積・人口・地形・資源・隣国は、地図と周辺国との関係に合わせるため、選んだ国のものを使います。議会のある政体（議院内閣制・大統領制・立憲君主制）では選挙があり、宣戦に議会の可決が必要です。</p>
+            <div class="nform-wide"><span class="small sub">国旗の図柄（色か図柄を変えると、国旗の絵文字の代わりにこの図柄を使います）</span><div class="row wrap" style={{ gap: 6 }} role="radiogroup" aria-label="国旗の図柄">{flagEdited && <button class="btn sm" onClick={() => setCustom({ ...custom, c1: '', c2: '', sym: -1 })}>元の国旗に戻す</button>}{[0, 1, 2, 3, 4, 5].map((k) => <button role="radio" aria-checked={flag.sym % 6 === k} class={cls('nflag-b', flag.sym % 6 === k && 'on')} onClick={() => setCustom({ ...custom, sym: k })} aria-label={`図柄${k + 1}`}><Flag n={{ ...flag, sym: k, flagEdited: true }} size={24} /></button>)}</div></div>
+            <p class="tiny sub nform-wide">国名・首都・通貨・国旗を変えると、ゲームの中だけ表示が変わります（地図・人口・資源・隣国・周辺国との関係は選んだ国のまま）。議会のある政体（議院内閣制・大統領制・立憲君主制）では選挙があり、宣戦に議会の可決が必要です。</p>
           </div></section>
           <section class="panel"><div class="panel-head"><h2>指導者</h2></div><div class="panel-body nform">
             <label>名前<input value={leader.name} maxLength={16} placeholder="空欄なら自動" onInput={(e) => setLeader({ ...leader, name: (e.target as HTMLInputElement).value })} /></label>
