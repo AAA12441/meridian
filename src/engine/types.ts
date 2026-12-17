@@ -250,7 +250,7 @@ export interface Settings {
   /** v18：実在の国名に切り替えたことの注意を見た */
   realNotice?: boolean;
   /** v16：重要な出来事で時間を止める範囲（level：all＝重要以上・major＝重大のみ。cats：止める分類） */
-  pause?: { level: 'all' | 'major'; cats: { firm: boolean; invest: boolean; world: boolean; career: boolean; rival?: boolean } };
+  pause?: { level: 'all' | 'major'; cats: { firm: boolean; invest: boolean; world: boolean; career: boolean; rival?: boolean; life?: boolean } };
   /** v22：触覚フィードバック（対応する端末だけ。初期値はオン） */
   haptics?: boolean;
   /** v22：低負荷モード（カジノの演出を簡略にし、待機中の描画を止める） */
@@ -269,6 +269,10 @@ export interface AssetMixPoint { t: number; c: number; s: number; f: number; b: 
 
 export interface GameState {
   version: number;
+  /** v33（セーブ v39）：遊び方。無い・'endless' は無限モード（従来どおり）。'lifetime' は人生モード（新規開始で選んだときだけ） */
+  mode?: import('./lifetime/types').GameMode;
+  /** v33：人生モードの状態（career.life とは別。無限モードでは無い） */
+  lt?: import('./lifetime/types').LtState;
   /** v17：開始資金（100万・5,000万・3億円から選ぶ。旧セーブは100万円） */
   startCash?: number;
   /** v16：重要な判断（未対応のカードはセーブに残り、ロード後も表示される） */

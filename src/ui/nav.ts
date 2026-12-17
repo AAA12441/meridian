@@ -2,7 +2,7 @@
 // 下部ナビは5つ：ホーム／投資（株・ファンド・銀行・不動産などお金を増やす・管理する）／仕事（会社経営・個人事業・キャリア・学習）／世界（世界経済・ニュース）／メニュー（機能ランチャー）
 // 項目の tier：1＝主要（ハブの最初に出す）、2＝ふつう、3＝専門的（初心者向け表示ではハブで折りたたむ）
 // 画面を足したら、ここの NAV_GROUPS か DEEP_LINKS に1行（keys は検索の別名）
-import { Siren, Ban, Flame, Handshake, Megaphone } from 'lucide-preact';
+import { Siren, Ban, Flame, Handshake, Megaphone, Hourglass } from 'lucide-preact';
 import {
   LayoutDashboard, CandlestickChart, Layers, Briefcase, Newspaper, Dices, CircleDot, Cherry, Trophy, History, Settings as Cog,
   Spade, Club, Dice5, Store as StoreIcon, Boxes, Factory,
@@ -32,6 +32,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/', label: 'ホーム', icon: LayoutDashboard, desc: '資産・対応が必要な事項・おすすめ', tier: 1, keys: 'トップ ダッシュボード 総資産 純資産' },
     { path: '/advisor', label: 'アドバイザー', icon: MessagesSquare, desc: '資産管理・売買・経営の助言', tier: 1, keys: '相談 助言 提案 AI チャット アシスタント' },
     { path: '/inbox', label: '通知', icon: Bell, desc: '重要度ごとの通知の一覧', tier: 1, keys: 'お知らせ 受信箱 メッセージ' },
+    { path: '/life', label: '人生', icon: Hourglass, desc: '人生モード：年齢・目標・家計・時間・人間関係・年表', tier: 1, keys: '人生 年齢 寿命 目標 家計 生活費 自由時間 趣味 友人 家族 結婚 パートナー 年表 振り返り 80歳' },
     { path: '/rivals', label: 'ライバル', icon: Trophy, desc: '資産家ランキング・人間関係・対決', tier: 1, keys: 'ライバル 資産家 ランキング 順位 長者番付 富豪 人物 人間関係 交流 友人 対決 勝負 競争' },
   ] },
   { id: 'stocks', section: 'invest', label: '株式', items: [

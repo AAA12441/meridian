@@ -28,10 +28,28 @@ export function setSlot(n: number) {
   try { localStorage.setItem(SLOT_KEY, String(n)); } catch { /* noop */ }
 }
 /** 枠の一覧に出す要約（保存のたびに更新する。本体を展開しなくても一覧を出せるように） */
-export interface SlotMeta { savedAt: number; day: number; total: number; start: number; diff: GameState['difficulty']; rank: number }
+export interface SlotMeta {
+  savedAt: number; day: number; total: number; start: number; diff: GameState['difficulty']; rank: number;
+  /** v33：モード（旧い要約には無い＝無限）・人生モードの年齢・仕事・完結 */
+  mode?: 'endless' | 'lifetime'; age?: number; job?: string; done?: boolean; carried?: boolean;
+}
 function metaOf(st: GameState): SlotMeta {
   const h = st.assetHistory;
-  return { savedAt: Date.now(), day: Math.floor(st.tick / 8), total: h.length ? h[h.length - 1].v : st.cash, start: st.startCash ?? 1_000_000, diff: st.difficulty, rank: st.rankIndex };
+  const day = Math.floor(st.tick / 8);
+  const m: SlotMeta = { savedAt: Date.now(), day, total: h.length ? h[h.length - 1].v : st.cash, start: st.startCash ?? 1_000_000, diff: st.difficulty, rank: st.rankIndex };
+  if (st.mode === 'lifetime' && st.lt) {
+    m.mode = 'lifetime';
+    m.age = 20 + Math.floor(Math.max(0, Math.min(14_400, day - st.lt.day0)) / 240);
+    m.done = !!st.lt.done;
+    const j = st.career?.job;
+    m.job = j ? '会社員' : st.career?.mode === 'freelance' ? 'フリーランス' : (st.firm?.firms ?? []).some((f) => f.state === 'active') ? '経営者' : st.solo?.biz.length ? '個人事業' : '仕事なし';
+  } else { m.mode = 'endless'; if (st.lt) m.carried = true; }
+  return m;
+}
+/** 枠の一覧の表示（「無限｜12年目」「人生｜34歳｜会社員」「人生｜完結｜80歳」）。要約に値がない旧データは無限 */
+export function slotModeLabel(m: Pick<SlotMeta, 'mode' | 'age' | 'job' | 'done' | 'day' | 'carried'>): string {
+  if (m.mode === 'lifetime') return m.done ? `人生｜完結｜${m.age ?? 80}歳` : `人生｜${m.age ?? 20}歳${m.job ? `｜${m.job}` : ''}`;
+  return `無限｜${Math.floor((m.day ?? 0) / 240) + 1}年目${m.carried ? '（人生から継続）' : ''}`;
 }
 /** 各枠の要約（空の枠は null）。要約がない旧セーブは本体を読んで作る */
 export async function slotInfos(): Promise<(SlotMeta | null)[]> {
@@ -145,6 +163,7 @@ export function migrate(d: any, from: number): GameState {
   // v19：コンビニの契約形態・経費の内訳・開業ローン（項目がない店舗は自己物件型Aとして扱い、無い経費は0）、
   // 世界経済のテンプレート方式イベント（s.wx.flow。WorldEconomy.ensure が空の状態を追加）、ニュースの重要度・分類（無ければ種類から推定）。
   // 既存の値は書き換えない
+  // v39：遊び方（s.mode）と人生モード（s.lt）。項目がない旧データは無限モードとして扱い、何も追加しない（選択を強制しない）
   // v38：世界情勢（s.wx.geo）は WorldEconomy.ensure で、読み込んだ時点の経済・政治から国の指標を作る。過去の紛争は作らず、
   //   導入から60日は発生を少なくする。既存の政権・政治の履歴・資産は変えない（ここでは何もしない）
   // v37：ライバルAI・資産家ランキング・人間関係（s.rv）は RivalSim の初期化で、参加の前の状態（活動なし・参加するかを聞く）を追加する。
@@ -189,7 +208,13 @@ export function validate(d: any): d is GameState {
   return d && typeof d === 'object' && typeof d.cash === 'number' && Number.isFinite(d.cash) && d.cash >= 0
     && Array.isArray(d.companies) && d.companies.length > 0 && typeof d.tick === 'number'
     && d.holdings && typeof d.holdings === 'object' && d.economy && typeof d.economy.rate === 'number'
-    && Array.isArray(d.rngState) && d.rngState.length === 4;
+    && Array.isArray(d.rngState) && d.rngState.length === 4
+    // v33：モードは無い（旧データ＝無限）か、決まった値だけ。人生モードは状態がそろっていること（そろっていなければ破損として扱う）
+    && (d.mode === undefined || d.mode === 'endless' || (d.mode === 'lifetime' && validLt(d.lt)));
+}
+function validLt(lt: any): boolean {
+  return !!lt && typeof lt === 'object' && typeof lt.day0 === 'number' && typeof lt.last === 'number' && typeof lt.months === 'number'
+    && Number.isFinite(lt.arrears) && lt.arrears >= 0 && Array.isArray(lt.rs) && lt.rs.length === 4 && Array.isArray(lt.people) && Array.isArray(lt.chains) && Array.isArray(lt.ask) && !!lt.goal;
 }
 
 export function deserialize(text: string): GameState {

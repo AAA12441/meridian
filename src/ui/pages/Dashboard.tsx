@@ -1,4 +1,5 @@
 import { CONV_ENABLED } from '../../engine/features';
+import { LifeHomeCard } from './life';
 import { RivalDuelCard, RivalMovesCard, RivalRankCard, RivalWatchCard } from './rivals/home';
 import { useRef, useState } from 'preact/hooks';
 import { Check, ChevronDown, ChevronUp, Factory, SlidersHorizontal } from 'lucide-preact';
@@ -496,7 +497,7 @@ function Summary() {
   const bizSub = [firms.length && `会社 ${firms.length}社`, g.solo.st.biz.length && `個人事業 ${g.solo.st.biz.length}件`, g.career.st.job && '給与'].filter(Boolean).join('・') || '事業・仕事はまだありません';
   return (
     <section class="panel home-sum span-12">
-      <div class="home-sum-date"><CalendarClock /><span>{gd.year}年目 {gd.month}月{gd.dom}日（{gd.wd}）</span><span class="tag">{CYCLES[s.economy.state].name}</span><span class="sub small">開始から{elapsedLabel(g.day)}</span></div>
+      <div class="home-sum-date"><CalendarClock /><span>{gd.year}年目 {gd.month}月{gd.dom}日（{gd.wd}）</span>{g.life?.on && <a class="tb-age" href="#life" title="人生モード：年齢">{g.life.age()}歳</a>}<span class="tag">{CYCLES[s.economy.state].name}</span><span class="sub small">開始から{elapsedLabel(g.day)}</span></div>
       <div class="home-sum-main">
         <div class="home-sum-total">
           <span class="label">純資産（資産−負債）</span>
@@ -667,7 +668,8 @@ function RecommendCard() {
 }
 
 /** ホームに並べるカード。プレイヤーが表示・非表示と順番を変えられる */
-const CARDS: { id: string; label: string; wide?: boolean; el: () => preact.JSX.Element | null }[] = [
+const CARDS: { id: string; label: string; wide?: boolean; el: () => preact.JSX.Element | null; /** v33：人生モードのときだけ */ only?: () => boolean }[] = [
+  { id: 'life', label: '人生（年齢・目標・家計・約束）', wide: true, el: () => <LifeHomeCard />, only: () => !!game.life?.on },
   { id: 'actions', label: '対応が必要な事項', wide: true, el: () => <ActionCenter /> },
   { id: 'shortcuts', label: 'ショートカット（お気に入りの機能）', wide: true, el: () => <Favorites title="ショートカット" compact /> },
   { id: 'reco', label: 'おすすめの行動', el: () => <RecommendCard /> },
@@ -715,6 +717,7 @@ function EditHome({ onClose }: { onClose: () => void }) {
       <ul class="home-edit">
         {order.map((id, i) => {
           const c = CARDS.find((x) => x.id === id)!;
+          if (c.only && !c.only()) return null;
           return (
             <li class={cls(hidden.includes(id) && 'off')}>
               <Toggle checked={!hidden.includes(id)} onChange={() => toggle(id)} label={`${c.label}を表示`} />
@@ -737,7 +740,7 @@ export function Dashboard() {
   rev.value;
   const [edit, setEdit] = useState(false);
   const { order, hidden } = layout();
-  const shown = order.filter((id) => !hidden.includes(id)).map((id) => CARDS.find((c) => c.id === id)!);
+  const shown = order.filter((id) => !hidden.includes(id)).map((id) => CARDS.find((c) => c.id === id)!).filter((c) => !c.only || c.only());
   return (
     <div class="stack dash home">
       <div class="page-head home-head">

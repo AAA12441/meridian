@@ -55,13 +55,16 @@ import type { NpcBank } from './bank/types';
 import { noticeBankDefault, noticeBankFail, noticeBankRisk, noticeVc } from './decide';
 import { VentureSim } from './vc/sim';
 import { RivalSim } from './rivals/sim';
+import { LifetimeSim, newLifetime } from './lifetime/sim';
+import type { GoalId } from './lifetime/types';
+export { LifetimeSim };
 import type { Venture } from './vc/types';
 import { SEC as VC_SEC } from './vc/data';
 import { tagCompany } from './wx/seed';
 import { detailOf } from './wx/world/registry';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 38;
+export const SAVE_VERSION = 39;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -131,6 +134,16 @@ export function newState(difficulty: Difficulty = 'normal', seed = (Math.random(
   return s;
 }
 
+/**
+ * v33：人生モードで始める（新しいゲームの開始時にだけ呼ぶ。既存のセーブは無限モードのまま）。
+ * 経済の初期状態は無限モードと同じ newState。人生専用の状態（s.lt）と独自の乱数だけを足す
+ */
+export function startLifetime(s: GameState, goal: GoalId = 'free'): GameState {
+  s.mode = 'lifetime';
+  s.lt = newLifetime(s.seed, Math.floor(s.tick / TICKS_PER_DAY), s.cash, goal);
+  return s;
+}
+
 /** 上場済みIPOの記録用に、銘柄の識別情報だけを残す */
 function slimCompany(c: Company): Company {
   return { id: c.id, ticker: c.ticker, name: c.name, sector: c.sector, desc: c.desc } as Company;
@@ -160,6 +173,8 @@ export class Game implements ConvHost {
   vc!: VentureSim;
   /** v31：ライバルAI・資産家ランキング・人間関係 */
   rivals!: RivalSim;
+  /** v33：人生モード（20歳〜80歳）。無限モードでは状態を作らず、何もしない */
+  life!: LifetimeSim;
   /** 追加システムから本体を操作する窓口 */
   host!: ExtHost;
   /** v16：重要な判断の仕組みを使う（画面から有効にする。試験・長期シミュレーションでは従来どおり） */
@@ -284,6 +299,7 @@ export class Game implements ConvHost {
       investAssets: () => g.stockValue() + (g.funds ? g.funds.assets() : 0) + g.bondValue() + g.goldValue(),
       askPromotion: (rank, pay) => { if (!g.decisionsOn) return false; askPromotion(g, rank, pay); return true; },
       onLayoff: (name) => { if (g.decisionsOn) noticeLayoff(g, name); },
+      leisure: (d, avail, holiday) => (g.s.mode === 'lifetime' && g.s.lt && !g.s.lt.done && g.life ? g.life.leisure(d, avail, holiday) : null),
       biz: () => ({ solo: !!g.solo?.st.biz.length, firm: !!g.firm?.active().length, listed: !!g.firm?.active().some((f) => f.listing.status === 'listed') }),
     };
     this.career = new CareerSim(ch);
@@ -301,6 +317,9 @@ export class Game implements ConvHost {
     this.vc = new VentureSim(this, this.host);
     // v31：ライバルAI（新しいゲームは最初から参加。旧セーブは参加するかを聞くまで止める。乱数は独自）
     this.rivals = new RivalSim(this, this.host);
+    // v33：人生モード（s.mode が 'lifetime' のときだけ動く。旧セーブ・無限モードは何も追加しない）
+    this.life = new LifetimeSim(this, this.host);
+    this.life.ensure();
     // 資産の内訳の推移（v11）：旧セーブは今日から記録を始める
     this.s.assetMix ??= [];
     // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
@@ -784,6 +803,7 @@ export class Game implements ConvHost {
     if (this.bank) x.push(this.bank);
     if (this.vc) x.push(this.vc);
     if (this.rivals) x.push(this.rivals);
+    if (this.life && this.s.lt) x.push(this.life);
     return x;
   }
   extCalendar(from: number, to: number): CalEvent[] { return this.exts().flatMap((x) => x.calendar(from, to)); }
@@ -796,12 +816,14 @@ export class Game implements ConvHost {
     this.funds?.onLedger(cat, amount);
     this.career?.onLedger(cat, amount);
     this.rivals?.onLedger(cat, amount);
+    this.life?.onLedger(cat, amount);
     const L = (s.ledger ??= []);
     L.unshift({ id: s.nextId++, tick: s.tick, day: this.day, cat, label, amount: Math.round(amount), balance: Math.round(s.cash) });
     if (L.length > MAX_LEDGER) L.length = MAX_LEDGER;
   }
   /** 現金から支払う（残高不足なら false）。追加システムの支出はすべてここを通す */
   payCash(amount: number, cat: LedgerCat, label: string): boolean {
+    if (this.frozen()) return false;
     const a = Math.round(amount);
     if (!(a >= 0) || !Number.isFinite(a)) return false;
     if (a > this.s.cash + 1e-6) return false;
@@ -810,6 +832,7 @@ export class Game implements ConvHost {
     return true;
   }
   earnCash(amount: number, cat: LedgerCat, label: string) {
+    if (this.frozen()) return;
     const a = Math.round(amount);
     if (!(a > 0) || !Number.isFinite(a)) return;
     this.s.cash += a;
@@ -1020,6 +1043,7 @@ export class Game implements ConvHost {
 
   /** 約定処理（内部用）。cashSource=予約済み資金を使う場合はその額 */
   private execute(c: Company, side: Side, qty: number, orderType: OrderType, reserved = 0, limit?: number): Result {
+    if (this.frozen()) return { ok: false, error: '人生は完結しています（この枠は振り返り専用です）' };
     const bad = this.checkQty(c, side, qty, orderType !== 'market');
     if (bad) return { ok: false, error: bad };
     const q = this.quote(c.id, side, qty);
@@ -1097,6 +1121,7 @@ export class Game implements ConvHost {
   }
 
   placeOrder(id: string, side: Side, type: 'limit' | 'stop', qty: number, price: number): Result {
+    if (this.frozen()) return { ok: false, error: '人生は完結しています（この枠は振り返り専用です）' };
     if (!this.guard(`ord:${id}:${side}:${type}`)) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
     const c = this.byId.get(id);
     if (!c || c.status !== 'listed') return { ok: false, error: 'この銘柄には予約注文を出せません' };
@@ -1203,6 +1228,7 @@ export class Game implements ConvHost {
 
   casinoDebit(amount: number): boolean {
     this.casinoDenied = '';
+    if (this.frozen()) { this.casinoDenied = '人生は完結しています（この枠は振り返り専用です）'; return false; }
     if (!(amount > 0) || !Number.isFinite(amount)) { this.casinoDenied = '賭け金が正しくありません'; return false; }
     const block = this.casinoBlock(amount);
     if (block) { this.casinoDenied = block; return false; }
@@ -1281,6 +1307,8 @@ export class Game implements ConvHost {
   step() {
     // 判断待ちの重大な出来事があるときは、時間・株価・損益・世界経済・新しい出来事・給与のすべてを止める
     if (this.pausePolicy && this.blocking().length) return;
+    // v33：80歳で完結した人生モードの枠は、時間・資産・年齢を変えない（読み取り専用）
+    if (this.frozen()) return;
     const s = this.s;
     s.tick++;
     const newDay = s.tick % TICKS_PER_DAY === 0;
@@ -1517,6 +1545,7 @@ export class Game implements ConvHost {
     return Math.max(0, Math.floor(lot.face - lot.face * (lot.coupon / 100)));
   }
   buyBond(id: BondId, face: number): Result {
+    if (this.frozen()) return { ok: false, error: '人生は完結しています（この枠は振り返り専用です）' };
     if (!this.guard(`bond:${id}`)) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
     const def = BOND_MAP[id];
     if (!def) return { ok: false, error: '銘柄が見つかりません' };
@@ -1532,6 +1561,7 @@ export class Game implements ConvHost {
     return { ok: true };
   }
   sellBond(lotId: number): Result {
+    if (this.frozen()) return { ok: false, error: '人生は完結しています（この枠は振り返り専用です）' };
     const st = bondState(this.s);
     const lot = st.lots.find((l) => l.id === lotId);
     if (!lot) return { ok: false, error: '保有していない債券です' };
@@ -1594,6 +1624,7 @@ export class Game implements ConvHost {
     return 24_000 * (m.cpi / 100) * Math.pow(a.fx / COUNTRY_MAP.armelia.fx0, 0.9) * Math.exp(0.01 * years);
   }
   buyGold(grams: number): Result {
+    if (this.frozen()) return { ok: false, error: '人生は完結しています（この枠は振り返り専用です）' };
     if (!this.guard('gold:buy')) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
     if (!Number.isInteger(grams) || grams <= 0) return { ok: false, error: '1グラム単位で入力してください' };
     const g = this.gold;
@@ -1607,6 +1638,7 @@ export class Game implements ConvHost {
     return { ok: true, qty: grams, price: goldAsk(g) };
   }
   sellGold(grams: number): Result {
+    if (this.frozen()) return { ok: false, error: '人生は完結しています（この枠は振り返り専用です）' };
     if (!this.guard('gold:sell')) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
     const g = this.gold;
     if (!Number.isInteger(grams) || grams <= 0) return { ok: false, error: '1グラム単位で入力してください' };
@@ -1832,7 +1864,13 @@ export class Game implements ConvHost {
   }
 
   /** 破産判定：現金・株式・予約資金がほぼゼロ */
+  /** v33：人生モードの80歳の区切りを過ぎた（読み取り専用の枠） */
+  frozen(): boolean { return this.s.mode === 'lifetime' && !!this.s.lt?.done; }
+  /** v33：いまのモード（旧セーブ・項目なしは無限モード） */
+  get mode(): 'endless' | 'lifetime' { return this.s.mode === 'lifetime' ? 'lifetime' : 'endless'; }
   isBankrupt(): boolean {
+    // v33：人生モードでは資金不足でゲームを終わらせない（未払いと立て直しの手段で続ける）
+    if (this.s.mode === 'lifetime') return false;
     // 結果待ちの馬券・宝くじがある間は破産扱いにしない
     const openBets = (this.s.racing?.tickets ?? []).some((t) => t.st === 0) || (this.lottery ? this.lottery.openTickets().length > 0 : false);
     return this.totalAssets() < 1000 && this.s.orders.length === 0 && this.s.pendingCasino.length === 0 && !openBets;
