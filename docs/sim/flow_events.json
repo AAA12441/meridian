@@ -21,6 +21,39 @@
   },
   "withFx": 258
  },
+ "y1": {
+  "freq": {
+   "daily": 5.170833333333333,
+   "small": 1.8833333333333333,
+   "mediumPerWeek": 2.916666666666667,
+   "largePerMonth": 1.3333333333333333,
+   "historic": 0,
+   "chained": 41
+  },
+  "byCat": {
+   "energy": 191,
+   "finance": 331,
+   "disaster": 128,
+   "tech": 176,
+   "consumer": 158,
+   "society": 193,
+   "intl": 140,
+   "corporate": 478
+  },
+  "kinds": 216,
+  "msPerDay": 7.09,
+  "world": {
+   "g": 2.262962236297984,
+   "inf": 2.4944395897152956,
+   "stkCagr": 4.452359439038278,
+   "crises": 0,
+   "recessions": 2,
+   "synch": 0.178030303030303
+  },
+  "active": 114,
+  "pending": 3,
+  "arch": 2214
+ },
  "y5": {
   "freq": {
    "daily": 5.2725,
@@ -41,7 +74,7 @@
    "consumer": 752
   },
   "kinds": 267,
-  "msPerDay": 7.85,
+  "msPerDay": 6.74,
   "world": {
    "g": 2.4262637791766384,
    "inf": 3.152221558706332,
@@ -52,6 +85,39 @@
   },
   "active": 116,
   "pending": 2,
+  "arch": 2500
+ },
+ "y10": {
+  "freq": {
+   "daily": 5.511666666666667,
+   "small": 2.0004166666666667,
+   "mediumPerWeek": 4.319583333333333,
+   "largePerMonth": 1.3166666666666664,
+   "historic": 1,
+   "chained": 421
+  },
+  "byCat": {
+   "energy": 1949,
+   "tech": 1818,
+   "society": 2280,
+   "corporate": 5126,
+   "intl": 1736,
+   "disaster": 1485,
+   "finance": 3513,
+   "consumer": 1593
+  },
+  "kinds": 269,
+  "msPerDay": 7.38,
+  "world": {
+   "g": 2.0862871173407993,
+   "inf": 2.870620993872091,
+   "stkCagr": 5.983890118582202,
+   "crises": 7,
+   "recessions": 21,
+   "synch": 0.30719696969696986
+  },
+  "active": 154,
+  "pending": 15,
   "arch": 2500
  },
  "save": {
