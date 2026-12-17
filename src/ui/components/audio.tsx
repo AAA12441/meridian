@@ -29,6 +29,20 @@ function closeTitle() {
 export function TitleScreen() {
   const st = titleStage.value;
   useEffect(() => { if (st === 'ask' || st === 'tap' || st === 'menu') setTitle(true); }, []);
+  // 表示中は背後のページをスクロール・フォーカスさせない（閉じたら必ず戻す）
+  useEffect(() => {
+    if (st === 'off') return;
+    const h = document.documentElement; h.classList.add('ts-lock');
+    const ts = document.querySelector('.title-screen');
+    const back = ts?.parentElement ? [...ts.parentElement.children].filter((e) => e !== ts && !e.hasAttribute('inert')) : [];
+    for (const e of back) e.setAttribute('inert', '');
+    return () => { h.classList.remove('ts-lock'); for (const e of back) e.removeAttribute('inert'); };
+  }, [st === 'off']);
+  // 初回の確認では最初のボタンにフォーカスを置く（キーボードで背後へ抜けない）
+  useEffect(() => {
+    if (st === 'ask') (document.querySelector('.title-screen .ts-panel button') as HTMLElement | null)?.focus({ preventScroll: true });
+    else if (st === 'tap') (document.querySelector('.title-screen') as HTMLElement | null)?.focus({ preventScroll: true });
+  }, [st]);
   if (st === 'off') return null;
   const gd = gameDate(game.day);
   const start = (withSound: boolean) => {
@@ -52,7 +66,7 @@ export function TitleScreen() {
           <div class="ts-panel">
             <p>このゲームには BGM・効果音・実況があります。サウンドをオンにしますか？</p>
             <p class="tiny sub">あとから右上のスピーカーのボタンや設定画面で、いつでも切り替えられます。</p>
-            <div class="row wrap" style={{ justifyContent: 'center', marginTop: 14, gap: 10 }}>
+            <div class="row wrap ts-btns">
               <button class="btn gold lg" onClick={() => start(true)}><Volume2 />サウンドをオンにして始める</button>
               <button class="btn lg" onClick={() => start(false)}><VolumeX />音なしで始める</button>
             </div>
@@ -62,16 +76,16 @@ export function TitleScreen() {
         {st === 'menu' && (
           <div class="ts-panel">
             <p class="small sub">{game.day > 0 ? `続きから：${gd.year}年目 ${gd.month}月${gd.dom}日・現金 ${yen(game.s.cash)}` : '新しい市場が開きます'}</p>
-            <div class="row wrap" style={{ justifyContent: 'center', marginTop: 12, gap: 10 }}>
+            <div class="row wrap ts-btns">
               <button class="btn gold lg" onClick={() => { play('ui.confirm'); closeTitle(); }} autoFocus>{game.day > 0 ? 'ゲームを再開' : 'ゲームを始める'}</button>
               <button class="btn lg" onClick={() => { if (performance.now() - menuAt < 400) return; closeTitle(); navigate('/nation'); }}>国家運営モード</button>
               <button class="btn lg" onClick={() => { if (performance.now() - menuAt < 400) return; closeTitle(); navigate('/settings'); }}>サウンド設定</button>
             </div>
-            <label class="row tiny sub" style={{ justifyContent: 'center', marginTop: 14, gap: 8 }}>
+            <label class="row tiny sub ts-opt-row">
               <Toggle checked={!audioSettings.value.titleScreen} onChange={(v) => audio.setSettings({ titleScreen: !v })} label="次回からタイトル画面を表示しない" />
               次回からタイトル画面を表示しない
             </label>
-            {nowPlaying.value && <p class="tiny mute" style={{ marginTop: 10 }}><Music2 size={12} /> {nowPlaying.value.name}</p>}
+            {nowPlaying.value && <p class="tiny mute ts-np"><Music2 size={12} /> {nowPlaying.value.name}</p>}
           </div>
         )}
       </div>
