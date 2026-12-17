@@ -1,7 +1,7 @@
 // 世界情勢（v32）：トップ・社会不安・デモ／ストライキ・外交関係・経済制裁・紛争・和平と復興・市場への影響・年表・国・出来事の詳細・設定。
 // 表示はゲーム内の状態から作る（内部の乱数・予定の終わりの日は出さない）。出来事はすべて架空。
 import { useState } from 'preact/hooks';
-import { AlertTriangle, ArrowRight, Globe, Map as MapIcon, Settings as Cog, ScrollText, Handshake, Ban, Flame, Users, LineChart, Megaphone, HeartPulse } from 'lucide-preact';
+import { AlertTriangle, ArrowRight, Globe, Map as MapIcon, Settings as Cog, ScrollText, Handshake, Ban, Flame, Users, LineChart, Megaphone, HeartPulse, Shield } from 'lucide-preact';
 import { game, hrefOf, rev, navigate } from '../../../store';
 import { cls, dayLabel, shortYen } from '../../../format';
 import { sp, pp, toneOf } from '../../../components/wx/util';
@@ -19,6 +19,7 @@ import { worldStability } from '../../../../engine/wx/geopolitics/society';
 import type { DomEv, GeoEv, GeoSettings, GeoState, IntlEv } from '../../../../engine/wx/geopolitics/types';
 import { govLabel } from '../../../../engine/politics/init';
 import { Flg, KTile, nationHref, presetMapMode } from '../Nations';
+import { ArmBrief, ArmDetail, MilCountry, MilRank, WarReport } from './military';
 
 const G = (): GeoState | undefined => game.wx.w.geo;
 const P = () => game.wx.w.pol;
@@ -38,6 +39,7 @@ export const GEO_TABS = [
   { path: '/world/geo/diplo', label: '外交関係', icon: Users },
   { path: '/world/geo/sanc', label: '経済制裁', icon: Ban },
   { path: '/world/geo/conflict', label: '紛争・戦争', icon: Flame },
+  { path: '/world/geo/mil', label: '軍事力', icon: Shield },
   { path: '/world/geo/peace', label: '和平・復興', icon: Handshake },
   { path: '/world/geo/market', label: '市場への影響', icon: LineChart },
   { path: '/world/geo/history', label: '歴史年表', icon: ScrollText },
@@ -61,10 +63,12 @@ export function GeoApp({ path }: { path: string }) {
   else if (sub === 'market') page = <Market g={g} />;
   else if (sub === 'history') page = <Timeline g={g} />;
   else if (sub === 'settings') page = <GeoSettingsPage g={g} />;
+  else if (sub === 'mil' && parts[3]) page = <MilCountry g={g} iso={parts[3].toUpperCase()} />;
+  else if (sub === 'mil') page = <MilRank g={g} />;
   else if (sub === 'e' && parts[3]) page = <EventDetail g={g} id={Number(parts[3])} />;
   else if (sub === 'c' && parts[3]) page = <CountryGeo g={g} iso={parts[3].toUpperCase()} />;
   else page = <Empty>ページが見つかりません。</Empty>;
-  const cur = sub === 'e' ? '/world/geo/conflict' : sub === 'c' ? '/world/geo/unrest' : path;
+  const cur = sub === 'e' ? '/world/geo/conflict' : sub === 'c' ? '/world/geo/unrest' : sub === 'mil' ? '/world/geo/mil' : path;
   return (
     <div class="stack geo">
       <nav class="chips-row geo-tabs" aria-label="世界情勢のメニュー">
@@ -91,7 +95,7 @@ function EvRow({ e }: { e: GeoEv }) {
     <li class={cls('geo-ev', !act && 'done')}>
       <a href={hrefOf(`/world/geo/e/${e.id}`)}>
         <span class="geo-flags">{evIsos(e).slice(0, 4).map((i) => <Flg iso={i} size={16} />)}</span>
-        <span class="geo-ev-t"><b>{evTitle(e)}</b><span class="tiny sub">{act ? `${PHASE_NAME[e.ph] ?? e.ph}・${ago(e.d0)}経過` : `終了：${e.out ? OUT_NAME[e.out] : ''}`}</span></span>
+        <span class="geo-ev-t"><b>{evTitle(e)}</b><span class="tiny sub">{act ? `${PHASE_NAME[e.ph] ?? e.ph}・${ago(e.d0)}経過` : `終了：${e.out ? OUT_NAME[e.out] : ''}`}</span>{G()?.arm?.[e.id] && <ArmBrief g={G()!} e={e} />}</span>
         <LvBadge e={e} />
       </a>
     </li>
@@ -308,7 +312,8 @@ function Timeline({ g }: { g: GeoState }) {
       <section class="panel">{list.length ? <ul class="geo-hist">{list.map((h) => (
         <li><span class="tiny sub">{dayLabel(h.d0)} 〜 {dayLabel(h.d1)}</span><b>{h.nm}</b>
           <span class="small">最大の規模：{h.t === 'd' ? DOM_NAME[h.lv as 1] : INTL_NAME[h.lv as 1]}／原因：{h.cause}／結果：{h.out}</span>
-          <span class="tiny sub">株価の最大下落率 {sp(h.dd)}・経済的損失（推定）GDP比{h.loss.toFixed(1)}%{h.gov.length ? `・政権交代：${h.gov.map(nm).join('・')}` : ''}{h.rec !== null ? `・復興完了 ${dayLabel(h.rec)}` : ''}</span></li>))}</ul> : <p class="panel-body small sub">まだ記録はありません。</p>}</section>
+          <span class="tiny sub">株価の最大下落率 {sp(h.dd)}・経済的負担（旧指標）GDP比{h.loss.toFixed(1)}%{h.gov.length ? `・政権交代：${h.gov.map(nm).join('・')}` : ''}{h.rec !== null ? `・復興完了 ${dayLabel(h.rec)}` : ''}</span>
+          {h.sum && <a class="tiny" href={hrefOf(`/world/geo/e/${h.id}`)}>終戦報告：武力紛争{h.sum.days}日・停戦{h.sum.cfd}日・再燃{h.sum.re}回・推定死者{h.sum.rows.reduce((a, r) => a + (r[1] as number), 0).toLocaleString('ja-JP')}人（推計）</a>}</li>))}</ul> : <p class="panel-body small sub">まだ記録はありません。</p>}</section>
     </div>
   );
 }
@@ -316,7 +321,7 @@ function Timeline({ g }: { g: GeoState }) {
 // ============================================================ 出来事の詳細 ============================================================
 function EventDetail({ g, id }: { g: GeoState; id: number }) {
   const e = g.ev.find((x) => x.id === id);
-  if (!e) { const h = g.hist.find((x) => x.id === id); return h ? <section class="panel"><div class="panel-head"><h2>{h.nm}</h2></div><p class="panel-body small">{dayLabel(h.d0)}〜{dayLabel(h.d1)}・{h.out}。詳しい記録は年表に要約されています。</p></section> : <Empty>この出来事の記録はありません。</Empty>; }
+  if (!e) { const h = g.hist.find((x) => x.id === id); if (h?.sum) return <WarReport s={h.sum} title={h.nm} />; return h ? <section class="panel"><div class="panel-head"><h2>{h.nm}</h2></div><p class="panel-body small">{dayLabel(h.d0)}〜{dayLabel(h.d1)}・{h.out}。詳しい記録は年表に要約されています（v35 より前の出来事は旧指標のままです）。</p></section> : <Empty>この出来事の記録はありません。</Empty>; }
   const vs = new Map(views().map((v) => [v.iso, v]));
   const pol = P();
   const sides = e.t === 'd' ? [e.iso] : [...e.a.slice(0, 2), ...e.b.slice(0, 2)];
@@ -344,12 +349,14 @@ function EventDetail({ g, id }: { g: GeoState; id: number }) {
             <tr><td>GDP成長率</td>{sides.map((i) => <td class="num">{vs.get(i) ? sp(vs.get(i)!.growth) : '—'}</td>)}</tr>
             <tr><td>インフレ率</td>{sides.map((i) => <td class="num">{vs.get(i) ? pp(vs.get(i)!.infl) : '—'}</td>)}</tr>
             <tr><td>株価指数</td>{sides.map((i) => { const x = stk(i); return <td class={cls('num', x !== null && toneOf(x))}>{x === null ? '—' : sp(x)}</td>; })}</tr>
-            <tr><td>経済的負担（推定）</td>{sides.map((i) => <td class="num">GDP比{(e.bd[i] ?? 0).toFixed(1)}%</td>)}</tr>
+            <tr><td>経済的負担（旧指標・概算）</td>{sides.map((i) => <td class="num">GDP比{(e.bd[i] ?? 0).toFixed(1)}%</td>)}</tr>
           </tbody></table>
           {e.sc > 0 && <p class="panel-body small">経済制裁：段階{e.sc}（{SANC_NAME[e.sc]}）。対象：{(e.sT === 'a' ? e.a : e.b).map(nm).join('・')}</p>}
           {e.rel.length > 0 && <p class="panel-body tiny sub">影響が及ぶ主な国：{e.rel.map(nm).join('・')}</p>}
         </section>
       )}
+      {g.arm?.[e.id] && <ArmDetail g={g} e={e} />}
+      {e.d1 !== null && (() => { const h = g.hist.find((x) => x.id === e.id); return h?.sum ? <WarReport s={h.sum} title={h.nm} /> : null; })()}
       <section class="panel"><div class="panel-head"><h2>主な出来事</h2></div>
         <ul class="geo-hist">{e.log.map(([d, t]) => <li><span class="tiny sub">{d - e.d0 + 1}日目</span><span class="small">{t}</span></li>)}</ul>
       </section>

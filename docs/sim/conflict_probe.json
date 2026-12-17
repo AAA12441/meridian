@@ -1,0 +1,119 @@
+{
+ "n": 300,
+ "note": "1件の国際の武力紛争をほかの出来事なしで最後まで進めた結果（tests/conflict_harness.ts）。日数は武力紛争の開始から終結まで。",
+ "Lv3": {
+  "after": {
+   "daysMedian": 55,
+   "daysP90": 250,
+   "protractPct": 81.7,
+   "quagmirePct": 3.3,
+   "ceasefirePct": 5,
+   "relapseAfterCeasefirePct": 46.7,
+   "frozenPct": 0.7,
+   "unfinishedPct": 0,
+   "regimePct": 1.3,
+   "deadMedian": 206,
+   "deadP90": 4729,
+   "outputLossPctMedian": 0.23,
+   "outcomes": {
+    "mediated": 156,
+    "compromise": 131,
+    "peace": 13
+   }
+  },
+  "before": {
+   "daysMedian": 40,
+   "daysP90": 200,
+   "protractPct": 85,
+   "ceasefirePct": 11.7,
+   "unfinishedPct": 0
+  }
+ },
+ "Lv4": {
+  "after": {
+   "daysMedian": 185,
+   "daysP90": 585,
+   "protractPct": 85,
+   "quagmirePct": 11,
+   "ceasefirePct": 17.7,
+   "relapseAfterCeasefirePct": 39.6,
+   "frozenPct": 1,
+   "unfinishedPct": 0,
+   "regimePct": 2.3,
+   "deadMedian": 3101,
+   "deadP90": 37611,
+   "outputLossPctMedian": 2.33,
+   "outcomes": {
+    "mediated": 219,
+    "compromise": 38,
+    "peace": 43
+   }
+  },
+  "before": {
+   "daysMedian": 90,
+   "daysP90": 170,
+   "protractPct": 82,
+   "ceasefirePct": 15.3,
+   "unfinishedPct": 0
+  }
+ },
+ "Lv5": {
+  "after": {
+   "daysMedian": 495,
+   "daysP90": 770,
+   "protractPct": 77.3,
+   "quagmirePct": 29.7,
+   "ceasefirePct": 65,
+   "relapseAfterCeasefirePct": 36.4,
+   "frozenPct": 1.3,
+   "unfinishedPct": 0,
+   "regimePct": 6.7,
+   "deadMedian": 39009,
+   "deadP90": 53615,
+   "outputLossPctMedian": 18.83,
+   "outcomes": {
+    "mediated": 131,
+    "peace": 158,
+    "compromise": 7,
+    "ceasefire": 3,
+    "frozen": 1
+   }
+  },
+  "before": {
+   "daysMedian": 170,
+   "daysP90": 225,
+   "protractPct": 18.3,
+   "ceasefirePct": 56.3,
+   "unfinishedPct": 0
+  }
+ },
+ "Lv6": {
+  "after": {
+   "daysMedian": 525,
+   "daysP90": 745,
+   "protractPct": 57.3,
+   "quagmirePct": 15.3,
+   "ceasefirePct": 83,
+   "relapseAfterCeasefirePct": 32.5,
+   "frozenPct": 0,
+   "unfinishedPct": 0,
+   "regimePct": 9.7,
+   "deadMedian": 52052,
+   "deadP90": 66784,
+   "outputLossPctMedian": 23.69,
+   "outcomes": {
+    "mediated": 71,
+    "peace": 225,
+    "ceasefire": 3,
+    "compromise": 1
+   }
+  },
+  "before": {
+   "daysMedian": 185,
+   "daysP90": 230,
+   "protractPct": 0,
+   "ceasefirePct": 66,
+   "unfinishedPct": 0
+  }
+ }
+}

@@ -36,7 +36,7 @@ export type RespId =
 
 export type EvPhase =
   | 'tension' | 'crisis' | 'active' | 'spread' | 'shrink' | 'protract' | 'talks' | 'ceasefire' | 'peace' | 'ended'
-  | 'easing';
+  | 'easing' | 'frozen';
 
 export type Outcome =
   | 'calm' | 'concede' | 'resp' | 'gov' | 'fade'
@@ -91,7 +91,47 @@ export interface GeoRel { d: number; tr: number; tn: number; h: number[]; pc: nu
 export interface GeoHist {
   id: number; t: 'd' | 'i'; lv: number; nm: string; cause: string; isos: string[];
   d0: number; d1: number; out: string; gov: string[]; dd: number; loss: number; rec: number | null;
+  /** v35：武力紛争の終戦報告（武力紛争だった出来事だけ。旧セーブの年表には無い＝旧指標のまま） */ sum?: ArmSum;
 }
+
+/** v35：終戦報告の要約（イベント本体が整理された後も年表から開ける。本体と二重に合算しない） */
+export interface ArmSum {
+  /** 武力紛争の開始日・終結日・実際の武力紛争の日数・停戦の日数・再燃の回数・交渉決裂の回数 */ a0: number; a1: number; days: number; cfd: number; re: number; fl: number;
+  /** 国別の被害：[ISO, 直接死者計, 戦死者, 民間人の死者, 区分不明, 負傷（延べ）, 行方不明（未解決）, 国内避難中, 国外避難中, 帰還者, 累計生産損失（十億米ドル）, 物的損害, 復興済み] */
+  rows: [string, ...number[]][];
+  /** 集計開始が途中（旧セーブ・途中参加）なら1 */ late: 0 | 1;
+  /** 停戦・再燃・泥沼化などの節目 [日, 文] */ ms: [number, string][];
+}
+
+/** v35：武力紛争の状態と被害・損失の台帳（出来事の id ごと。終結後も復興が終わるまで残し、年表の要約にまとめてから消す） */
+export interface ArmSt {
+  id: number; t: 'd' | 'i';
+  /** 武力紛争の開始日・現在の規模になった日・最後に台帳を更新した日・最後に進行を判定した日・終結日（未終結は null）・集計の開始が途中なら1 */
+  a0: number; l0: number; lu: number; ls: number; a1: number | null; late: 0 | 1;
+  /** 想定の期間（日。開始時の見通し。延長で上書きしない） */ nom: number;
+  /** 交渉の進みの履歴（20日ごと [日, 交渉値]。直近4件） */ th: [number, number][];
+  /** 両陣営の和平意欲の個別の要素（−20〜20）・相互信頼・国内の反対（0〜100） */ ra: number; rb: number; trs: number; opp: number;
+  /** 交渉決裂の回数・停戦の段階（0なし 1暫定合意 2履行確認 3安定停戦）・停戦の継続日数・停戦の日数の合計・再燃の回数・停戦違反の回数・最後に進展した日 */
+  fl: number; cs: number; cd: number; cft: number; re: number; vio: number; lp: number;
+  /** 違反で直接被害が再開している残りの日数・凍結になった日（凍結でなければ 0）・内戦の交渉値（0〜100） */ vd: number; fz: number; dk: number;
+  /** 判定：長期化・膠着・泥沼化（0/1）と理由 */ lg: 0 | 1; sm: 0 | 1; mr: 0 | 1; why: string[];
+  /** 停戦で戻った市場のショック（再燃で戻せる上限）・停戦で上げた支持率（再燃で取り消す） */ rv: number; ap: number;
+  /** 国ごとの人的被害の台帳 */ cas: Record<string, CasRow>;
+  /** 国ごとの経済損失の台帳 */ lo: Record<string, LossRow>;
+  /** 20日ごとの要約 [日, 直接死者計, 避難中（国内＋国外）, 累計生産損失, 交渉値, 停戦の段階] 直近40件 */ mo: number[][];
+  /** 節目（長期化認定・交渉決裂・停戦・再燃・和平・復興） */ ms: [number, string][];
+}
+/** 人的被害（ゲーム内の推計）。v：[戦死者, 民間人の直接死亡, 軍人の負傷, 民間人の負傷（延べ件数）, 行方不明（未解決）, 国内避難中, 国外避難中, 帰還者（累計）, 死者・区分不明]
+ *  死亡・負傷・帰還は累計、行方不明・避難中は現時点の人数。小数は内部で持ち越す */
+export interface CasRow {
+  v: number[];
+  /** 前回の更新の値（増減の表示用） */ pv: number[];
+  /** 直近20日の増分（5日ごとの4区間） */ w: number[][];
+  /** 集計開始日・最終更新日・離脱した日（参加中は null） */ d0: number; du: number; d1: number | null;
+}
+/** 経済損失（ゲーム内の推計。金額は十億米ドル・ゲーム開始時の価格）。
+ *  gdp：参入時の平時想定の年間実質GDP、pot：平時の成長見通し（%）、ow/op：生産損失（戦中・戦後）、dm：物的損害、fi：追加財政支出、tr：貿易の減少、rn/rd：復興の必要額・復興済み額 */
+export interface LossRow { d0: number; gdp: number; pot: number; ow: number; op: number; dm: number; fi: number; tr: number; rn: number; rd: number; sh: number }
 
 export interface GeoSettings {
   /** 発生頻度の倍率（0.25 平和的 / 0.5 穏やか / 1 標準 / 1.5 不安定 / 2.5 激動 / 4 世界危機） */
@@ -121,6 +161,11 @@ export interface GeoState {
   cnt: Record<string, number>;
   /** 通知済み（重複防止） */
   sent: Record<string, number>;
+  /** v35：年次の軍事力の台帳（military/mil.ts） */
+  mil?: import('./military/mil').MilState;
+  /** v35：武力紛争の状態と被害・損失（出来事の id ごと）と、その乱数 */
+  arm?: Record<number, ArmSt>;
+  ars?: [number, number, number, number];
 }
 
 /** 世界経済からの読み取り口 */
@@ -128,4 +173,5 @@ export interface GeoView {
   iso: string; name: string; region: string; kind: 's' | 'r';
   gdpUsd: number; gdpPc: number; growth: number; pot: number; infl: number; unemp: number; unemp0: number; rate: number; debt: number; deficit: number;
   expPct: number; res: string[]; inds: string[]; stab: number; rating: number; phase: string; stk: number; detail: boolean;
+  /** 人口（百万人。既存の人口系列） */ pop?: number;
 }

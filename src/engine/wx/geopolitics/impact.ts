@@ -60,7 +60,7 @@ export function geoEffects(g: GeoState, day: number, acc: EvAcc, set: GeoSetting
     if (e.d1 !== null && e.ph !== 'easing') continue;
     if (e.t === 'd') {
       const lv = e.lv as DomLv;
-      const k = (e.ph === 'shrink' ? 0.6 : 1) * K;
+      const k = (e.ph === 'shrink' ? 0.6 : e.ph === 'frozen' ? 0.3 : e.ph === 'ceasefire' ? 0.35 : 1) * K;
       const s = S(e.iso);
       s.g -= DOM_GAP[lv] * k; s.senti -= 0.03 * lv * k; s.stress += (lv >= 4 ? 0.0004 * lv : 0) * k; s.tour -= lv * 1.5 * k; s.hpi -= (lv >= 4 ? 0.0002 * lv : 0) * k;
       s.fdi -= lv >= 4 ? lv * 2 * k : 0; s.m -= 0.0012 * lv * k;
@@ -74,7 +74,7 @@ export function geoEffects(g: GeoState, day: number, acc: EvAcc, set: GeoSetting
     }
     const lv = e.lv as IntlLv;
     const easing = e.ph === 'easing';
-    const k = (e.ph === 'ceasefire' ? 0.35 : e.ph === 'shrink' ? 0.7 : 1) * K;
+    const k = (e.ph === 'ceasefire' ? 0.35 : e.ph === 'frozen' ? 0.3 : e.ph === 'shrink' ? 0.7 : 1) * K;
     const parties = [...e.a, ...e.b];
     const shTot = parties.reduce((a, i) => a + share(i), 0);
     if (!easing) {

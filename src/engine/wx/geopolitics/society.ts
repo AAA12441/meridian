@@ -10,7 +10,7 @@ export const hash01 = (s: string, k = 0) => { let h = 2166136261 ^ k; for (let i
 /** 指標の計算に使う世界全体の値 */
 export interface SocCtx { energyYoY: number; foodYoY: number; tension: number }
 /** その国が関わっている出来事の状態（sim が集計して渡す） */
-export interface Involve { dom: number; intl: number; sanc: number; war: number; rec: boolean }
+export interface Involve { dom: number; intl: number; sanc: number; war: number; rec: boolean; /** v35：直近の人的被害・避難・和平の停滞（0〜3） */ hum?: number }
 
 /** 目標値（構造的な値も含む）。状態は変えない */
 export function targets(v: GeoView, pc: PCountry | undefined, g: GeoC | undefined, inv: Involve, ctx: SocCtx): Omit<GeoC, 'ld' | 'cd' | 'ac' | 'ft' | 'pw' | 'rc' | 'gx' | 'gm'> {
@@ -70,7 +70,9 @@ export function stepC(c: GeoC, v: GeoView, pc: PCountry | undefined, inv: Involv
   // 社会不安の蓄積：国内の出来事が続くと増え、平穏だと減る（永久に回復しない構造にしない）
   c.ac = clamp(c.ac + inv.dom * 1.2 - 1.5 - (c.dis < 40 ? 1 : 0), 0, 100);
   // 戦争への疲弊・和平希望
-  c.ft = clamp(inv.war > 0 ? c.ft + inv.war * 0.35 + inv.sanc * 0.1 : c.ft * 0.95, 0, 100);
+  // v35：疲弊の増え方の一部を、実際の人的被害・避難・停滞（hum）で置き換える（合計の目安は従来と同じ程度。二重に足さない）
+  const hum = inv.hum ?? 0;
+  c.ft = clamp(inv.war > 0 || hum > 0 ? c.ft + inv.war * (hum ? 0.22 : 0.35) + hum * 0.2 + inv.sanc * 0.1 : c.ft * 0.95, 0, 100);
   c.pw = clamp(inv.war > 0 ? c.ft * 0.8 + c.dis * 0.25 : mv(c.pw, 40, 0.1), 0, 100);
   // 政治へ渡す押し下げ：経済による不満は政治側の生活満足度で数えているので、ここでは経済以外（外交・社会不安・疲弊・汚職）だけ
   const gx = -(c.pt[7] - 30) * 0.12 - c.ft * 0.12 - inv.dom * 1.2 - Math.max(0, c.co - 55) * 0.06;
