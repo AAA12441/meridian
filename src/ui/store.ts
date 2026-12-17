@@ -1,7 +1,7 @@
 import { CONV_ENABLED } from '../engine/features';
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 import { newsImpact, type NewsImpact } from '../engine/newsImpact';
-import { Game, newState, startLifetime, type GameEvent } from '../engine/game';
+import { Game, newState, startBirthLifetime, type GameEvent } from '../engine/game';
 import type { GameMode, GoalId } from '../engine/lifetime/types';
 import { carryCopy } from '../engine/lifetime/carry';
 import { RANKS } from '../engine/data';
@@ -459,13 +459,15 @@ export function navigate(path: string) {
 /** 新しいゲーム。mode を省くと、いま遊んでいる枠と同じモード（再スタートで黙って切り替えない） */
 export async function newGame(difficulty: Difficulty, scenario?: string, startCash = game?.s.startCash ?? START_CASH, mode: GameMode = game?.mode ?? 'endless', goal: GoalId = 'free') {
   const st = newState(difficulty, undefined, scenario, startCash);
-  if (mode === 'lifetime') startLifetime(st, goal);
+  // v34：人生モードは0歳から（本人の所持金0円・出生家庭は専用の乱数で抽選して保存。開始資金の選択はない）
+  if (mode === 'lifetime') startBirthLifetime(st);
   attach(new Game(st));
   rankUp.value = null;
   bankrupt.value = false;
   await saveNow();
   const sc = scenario && scenario !== 'standard' ? SCENARIOS.find((x) => x.id === scenario)?.name : '';
-  toast(`セーブ${currentSlot()}で${mode === 'lifetime' ? '人生モード（20歳から）' : '無限モード'}の新しいゲームを開始しました（開始資金 ${START_OPTIONS.find((o) => o.cash === startCash)?.name ?? `${(startCash / 1e4).toLocaleString()}万円`}・難易度：${difficulty === 'easy' ? 'やさしい' : difficulty === 'hard' ? 'むずかしい' : 'ふつう'}${sc ? `・${sc}` : ''}）`, 'gold');
+  if (mode === 'lifetime') toast(`セーブ${currentSlot()}で人生モードの新しいゲームを開始しました（0歳から・難易度：${difficulty === 'easy' ? 'やさしい' : difficulty === 'hard' ? 'むずかしい' : 'ふつう'}）`, 'gold');
+  else toast(`セーブ${currentSlot()}で無限モードの新しいゲームを開始しました（開始資金 ${START_OPTIONS.find((o) => o.cash === startCash)?.name ?? `${(startCash / 1e4).toLocaleString()}万円`}・難易度：${difficulty === 'easy' ? 'やさしい' : difficulty === 'hard' ? 'むずかしい' : 'ふつう'}${sc ? `・${sc}` : ''}）`, 'gold');
   navigate('/');
 }
 
@@ -543,3 +545,6 @@ export { saveTimer, hasCloud };
 
 // 動作確認用（URLに ?debug を付けた時のみ）
 if (typeof location !== 'undefined' && location.search.includes('debug')) { Object.defineProperty(window, '__game', { get: () => game }); Object.defineProperty(window, '__rev', { get: () => rev.value }); Object.defineProperty(window, '__ready', { get: () => ready.value }); Object.defineProperty(window, '__toast', { value: toast }); }
+
+/** 人生モードの段階（変わったときだけ画面の切り替えに知らせる）：none・kid（0〜17歳）・main・done（80歳で完結） */
+export const lifePhase = computed(() => { rev.value; const l = game?.life; return !l?.on ? 'none' : l.isChild() ? 'kid' : game.s.lt?.done ? 'done' : 'main'; });

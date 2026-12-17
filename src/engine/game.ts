@@ -55,7 +55,8 @@ import type { NpcBank } from './bank/types';
 import { noticeBankDefault, noticeBankFail, noticeBankRisk, noticeVc } from './decide';
 import { VentureSim } from './vc/sim';
 import { RivalSim } from './rivals/sim';
-import { LifetimeSim, newLifetime } from './lifetime/sim';
+import { LifetimeSim, newBirthLifetime, newLifetime } from './lifetime/sim';
+import { gambleBlock, inChildhood } from './lifetime/age';
 import type { GoalId } from './lifetime/types';
 export { LifetimeSim };
 import type { Venture } from './vc/types';
@@ -64,7 +65,7 @@ import { tagCompany } from './wx/seed';
 import { detailOf } from './wx/world/registry';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 39;
+export const SAVE_VERSION = 40;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -141,6 +142,20 @@ export function newState(difficulty: Difficulty = 'normal', seed = (Math.random(
 export function startLifetime(s: GameState, goal: GoalId = 'free'): GameState {
   s.mode = 'lifetime';
   s.lt = newLifetime(s.seed, Math.floor(s.tick / TICKS_PER_DAY), s.cash, goal);
+  return s;
+}
+/**
+ * v34：人生モードを0歳の誕生から始める（新しいゲームの開始を確定したときに1回だけ）。本人の開始資金は0円。
+ * 出生家庭は専用の乱数で抽選して保存し、再読み込み・復元で変わらない
+ */
+export function startBirthLifetime(s: GameState): GameState {
+  s.mode = 'lifetime';
+  s.startCash = 0;
+  s.cash = 0;
+  s.stats.peakAssets = 0;
+  s.rankIndex = rankIndexFor(0);
+  if (s.assetHistory.length) s.assetHistory = s.assetHistory.map((x) => ({ ...x, v: 0 }));
+  s.lt = newBirthLifetime(s.seed, Math.floor(s.tick / TICKS_PER_DAY));
   return s;
 }
 
@@ -300,6 +315,7 @@ export class Game implements ConvHost {
       askPromotion: (rank, pay) => { if (!g.decisionsOn) return false; askPromotion(g, rank, pay); return true; },
       onLayoff: (name) => { if (g.decisionsOn) noticeLayoff(g, name); },
       leisure: (d, avail, holiday) => (g.s.mode === 'lifetime' && g.s.lt && !g.s.lt.done && g.life ? g.life.leisure(d, avail, holiday) : null),
+      eduAid: (fee, prog) => (g.s.mode === 'lifetime' && g.s.lt?.aid && g.life ? g.life.eduAid(fee, prog) : 0),
       biz: () => ({ solo: !!g.solo?.st.biz.length, firm: !!g.firm?.active().length, listed: !!g.firm?.active().some((f) => f.listing.status === 'listed') }),
     };
     this.career = new CareerSim(ch);
@@ -824,6 +840,8 @@ export class Game implements ConvHost {
   /** 現金から支払う（残高不足なら false）。追加システムの支出はすべてここを通す */
   payCash(amount: number, cat: LedgerCat, label: string): boolean {
     if (this.frozen()) return false;
+    // v34 人生モード：ゲーム内のルールで、賭け事（宝くじ・競馬）は20歳から
+    if ((cat === 'lottery' || cat === 'racing') && gambleBlock(this.s)) return false;
     const a = Math.round(amount);
     if (!(a >= 0) || !Number.isFinite(a)) return false;
     if (a > this.s.cash + 1e-6) return false;
@@ -1043,7 +1061,7 @@ export class Game implements ConvHost {
 
   /** 約定処理（内部用）。cashSource=予約済み資金を使う場合はその額 */
   private execute(c: Company, side: Side, qty: number, orderType: OrderType, reserved = 0, limit?: number): Result {
-    if (this.frozen()) return { ok: false, error: '人生は完結しています（この枠は振り返り専用です）' };
+    if (this.frozen()) return { ok: false, error: this.frozenMsg() };
     const bad = this.checkQty(c, side, qty, orderType !== 'market');
     if (bad) return { ok: false, error: bad };
     const q = this.quote(c.id, side, qty);
@@ -1121,7 +1139,7 @@ export class Game implements ConvHost {
   }
 
   placeOrder(id: string, side: Side, type: 'limit' | 'stop', qty: number, price: number): Result {
-    if (this.frozen()) return { ok: false, error: '人生は完結しています（この枠は振り返り専用です）' };
+    if (this.frozen()) return { ok: false, error: this.frozenMsg() };
     if (!this.guard(`ord:${id}:${side}:${type}`)) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
     const c = this.byId.get(id);
     if (!c || c.status !== 'listed') return { ok: false, error: 'この銘柄には予約注文を出せません' };
@@ -1228,7 +1246,8 @@ export class Game implements ConvHost {
 
   casinoDebit(amount: number): boolean {
     this.casinoDenied = '';
-    if (this.frozen()) { this.casinoDenied = '人生は完結しています（この枠は振り返り専用です）'; return false; }
+    if (this.frozen()) { this.casinoDenied = this.frozenMsg(); return false; }
+    { const ab = gambleBlock(this.s); if (ab) { this.casinoDenied = ab; return false; } }
     if (!(amount > 0) || !Number.isFinite(amount)) { this.casinoDenied = '賭け金が正しくありません'; return false; }
     const block = this.casinoBlock(amount);
     if (block) { this.casinoDenied = block; return false; }
@@ -1545,7 +1564,7 @@ export class Game implements ConvHost {
     return Math.max(0, Math.floor(lot.face - lot.face * (lot.coupon / 100)));
   }
   buyBond(id: BondId, face: number): Result {
-    if (this.frozen()) return { ok: false, error: '人生は完結しています（この枠は振り返り専用です）' };
+    if (this.frozen()) return { ok: false, error: this.frozenMsg() };
     if (!this.guard(`bond:${id}`)) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
     const def = BOND_MAP[id];
     if (!def) return { ok: false, error: '銘柄が見つかりません' };
@@ -1561,7 +1580,7 @@ export class Game implements ConvHost {
     return { ok: true };
   }
   sellBond(lotId: number): Result {
-    if (this.frozen()) return { ok: false, error: '人生は完結しています（この枠は振り返り専用です）' };
+    if (this.frozen()) return { ok: false, error: this.frozenMsg() };
     const st = bondState(this.s);
     const lot = st.lots.find((l) => l.id === lotId);
     if (!lot) return { ok: false, error: '保有していない債券です' };
@@ -1624,7 +1643,7 @@ export class Game implements ConvHost {
     return 24_000 * (m.cpi / 100) * Math.pow(a.fx / COUNTRY_MAP.armelia.fx0, 0.9) * Math.exp(0.01 * years);
   }
   buyGold(grams: number): Result {
-    if (this.frozen()) return { ok: false, error: '人生は完結しています（この枠は振り返り専用です）' };
+    if (this.frozen()) return { ok: false, error: this.frozenMsg() };
     if (!this.guard('gold:buy')) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
     if (!Number.isInteger(grams) || grams <= 0) return { ok: false, error: '1グラム単位で入力してください' };
     const g = this.gold;
@@ -1638,7 +1657,7 @@ export class Game implements ConvHost {
     return { ok: true, qty: grams, price: goldAsk(g) };
   }
   sellGold(grams: number): Result {
-    if (this.frozen()) return { ok: false, error: '人生は完結しています（この枠は振り返り専用です）' };
+    if (this.frozen()) return { ok: false, error: this.frozenMsg() };
     if (!this.guard('gold:sell')) return { ok: false, error: '処理中です。少し待ってから再度お試しください' };
     const g = this.gold;
     if (!Number.isInteger(grams) || grams <= 0) return { ok: false, error: '1グラム単位で入力してください' };
@@ -1865,7 +1884,9 @@ export class Game implements ConvHost {
 
   /** 破産判定：現金・株式・予約資金がほぼゼロ */
   /** v33：人生モードの80歳の区切りを過ぎた（読み取り専用の枠） */
-  frozen(): boolean { return this.s.mode === 'lifetime' && !!this.s.lt?.done; }
+  /** 読み取り専用：80歳で完結した人生と、子ども時代（0〜17歳。本編の世界経済は18歳から） */
+  frozen(): boolean { return this.s.mode === 'lifetime' && (!!this.s.lt?.done || inChildhood(this.s)); }
+  frozenMsg(): string { return inChildhood(this.s) ? '子ども時代（0〜17歳）は、売買・借入・賭け事などはできません（18歳から）' : '人生は完結しています（この枠は振り返り専用です）'; }
   /** v33：いまのモード（旧セーブ・項目なしは無限モード） */
   get mode(): 'endless' | 'lifetime' { return this.s.mode === 'lifetime' ? 'lifetime' : 'endless'; }
   isBankrupt(): boolean {

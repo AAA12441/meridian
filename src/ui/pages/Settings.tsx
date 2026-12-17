@@ -193,8 +193,8 @@ export function SettingsPage() {
         <Modal title={confirm.kind === 'new' ? 'ニューゲームを始めますか？' : 'セーブデータを初期化しますか？'} onClose={() => setConfirm(null)}>
           {confirm.kind === 'new' && (
             <div class="wx-confirm">
-              <div><span class="sub small">遊び方</span><b>{game.mode === 'lifetime' ? '人生モード（20歳から・目標「自由に生きる」）' : '無限モード'}</b></div>
-              <div><span class="sub small">開始資金</span><b>{START_OPTIONS.find((o) => o.cash === startCash)?.name}</b></div>
+              <div><span class="sub small">遊び方</span><b>{game.mode === 'lifetime' ? '人生モード（0歳から・所持金0円）' : '無限モード'}</b></div>
+              {game.mode !== 'lifetime' && <div><span class="sub small">開始資金</span><b>{START_OPTIONS.find((o) => o.cash === startCash)?.name}</b></div>}
               <div><span class="sub small">難易度</span><b>{DIFFICULTY[confirm.d].name}</b></div>
               <div><span class="sub small">シナリオ</span><b>{SCENARIOS.find((x) => x.id === scenario)?.name}</b></div>
               <p class="tiny sub">{SCENARIOS.find((x) => x.id === scenario)?.desc}</p>

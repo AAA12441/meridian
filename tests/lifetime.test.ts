@@ -2,11 +2,11 @@
 // 長い通し試験（60年×4つの方針）：LIFE_LONG=1 npx vitest run tests/lifetime.test.ts -t 60年 --silent=false
 import { describe, expect, test } from 'vitest';
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { Game, newState, startLifetime, SAVE_VERSION } from '../src/engine/game';
+import { Game, newState, startLifetime, startBirthLifetime, SAVE_VERSION } from '../src/engine/game';
 import { checksum, deserialize, serialize, slotModeLabel, validate } from '../src/engine/save';
 import { SeededRng } from '../src/engine/rng';
 import { carryCopy } from '../src/engine/lifetime/carry';
-import { LIFE_DAYS, LIFE_MONTHS } from '../src/engine/lifetime/types';
+import { LIFE_DAYS, LIFE_MONTHS, KID_DAYS, MAIN_MONTHS } from '../src/engine/lifetime/types';
 import type { GameState } from '../src/engine/types';
 
 const step = (g: Game, days: number) => { for (let i = 0; i < 8 * days; i++) g.step(); };
@@ -304,16 +304,42 @@ describe('人生モード：80歳と無限モードへの引継ぎ', () => {
 
 // ============ 通し試遊（60年・方針ごと） ============
 type Plan = 'employee' | 'solo' | 'investor' | 'social';
+const BIRTH = !!(globalThis as any).process.env.BIRTH;
+/** 0歳から（v34）：子ども時代を方針ごとの選び方で進め、18歳で進路を決める */
+function birthLife(plan: Plan, seed: number) {
+  const g = new Game(startBirthLifetime(newState('normal', seed)), new SeededRng(seed + 1));
+  g.guardMs = 0;
+  const l = g.life;
+  let choices = 0;
+  for (let n = 0; n < 200 && !l.kidReady(); n++) {
+    l.kidNext();
+    const e = l.kidPending();
+    if (!e) continue;
+    const os = l.kidOptions(e).filter((o) => o.ok);
+    const o = plan === 'employee' ? os.find((x) => x.cost) ?? os[0] : plan === 'social' ? os[os.length - 1] : plan === 'solo' ? os[Math.min(1, os.length - 1)] : os.find((x) => !x.cost) ?? os[0];
+    l.kidChoose(o.id); choices++;
+  }
+  const goal = plan === 'employee' ? 'expert' : plan === 'solo' ? 'company' : plan === 'investor' ? 'time' : 'people';
+  const pl = l.adultPaths();
+  const uni = pl.progs.find((p) => p.ok && !p.kunren && p.rest <= l.leaveMoney().total) ?? pl.progs.find((p) => p.ok && !p.kunren);
+  const kun = pl.progs.find((p) => p.ok && p.kunren);
+  const r = plan === 'employee' && uni ? l.becomeAdult({ path: 'school', prog: uni.id, home: true, loan: true, goal })
+    : plan === 'social' && kun ? l.becomeAdult({ path: 'train', prog: kun.id, home: true, goal })
+    : l.becomeAdult({ path: plan === 'solo' ? 'solo' : 'job', home: true, goal });
+  expect(r.ok).toBe(true);
+  return { g, kidChoices: choices, leave: l.leaveMoney().total, birth: g.s.lt!.birth, path: g.s.lt!.kid!.path };
+}
 function play(plan: Plan, seed: number) {
-  const g = mkLife(seed, plan === 'employee' ? 'expert' : plan === 'solo' ? 'company' : plan === 'investor' ? 'time' : 'people', plan === 'investor' ? 50_000_000 : undefined);
+  const b = BIRTH ? birthLife(plan, seed) : null;
+  const g = b ? b.g : mkLife(seed, plan === 'employee' ? 'expert' : plan === 'solo' ? 'company' : plan === 'investor' ? 'time' : 'people', plan === 'investor' ? 50_000_000 : undefined);
   g.decisionsOn = true;
   const t0 = performance.now();
   const stat = { cards: 0, major: 0, short: 0, firstShort: -1, choices: {} as Record<string, number> };
-  if (plan === 'employee') hire(g);
+  if (plan === 'employee' && !g.career.st.school) hire(g);
   if (plan === 'social') g.life.setPolicy('social');
   if (plan === 'solo') g.life.setPolicy('indep');
   if (plan === 'investor') g.life.setPolicy('leisure');
-  for (let d = 0; d < LIFE_DAYS && !g.frozen(); d++) {
+  for (let d = 0; d < LIFE_DAYS + KID_DAYS && !g.frozen(); d++) {
     for (let i = 0; i < 8; i++) g.step();
     // 判断カード：方針ごとに選ぶ（人生のカードはいちばん目の有効な選択肢、資金不足は短期の仕事）
     for (const c of g.decisions()) {
@@ -333,9 +359,12 @@ function play(plan: Plan, seed: number) {
     if (d % 20 === 0 && g.s.lt!.arrears > 0) stat.short++;
     // 方針：投資中心は余った現金で国内株を買う、無職なら再就職・短期の仕事
     if (d % 60 === 30) {
-      if (!g.career.st.job && (plan === 'employee' || plan === 'social' || (plan === 'investor' && g.s.lt!.arrears > 0))) hire(g);
+      if (!g.career.st.job && !g.career.st.school && (plan === 'employee' || (b && plan === 'investor') || plan === 'social' || (plan === 'investor' && g.s.lt!.arrears > 0))) hire(g);
       if (!g.career.st.job && g.s.cash < 300_000) g.life.startTemp();
       const keep = Math.max(4_000_000, g.life.bill().total * 18); if (plan === 'investor' && g.s.cash > keep + 1_000_000) { const c = g.s.companies.filter((x) => (!x.cty || x.cty === 'mizuho') && x.status !== 'delisted')[d % 30]; const q = c ? Math.floor((g.s.cash - keep) / c.price / 100) * 100 : 0; if (c && q >= 100) g.marketOrder(c.id, 'buy', q); }
+      // 0歳から：手元が小さいので、元手の小さい商売から。収入の道がないまま未払いが続けば就職もする
+      if (b && plan === 'solo' && g.solo && !g.solo.st.biz.length && g.s.cash > 210_000) g.solo.invest('flea' as never);
+      if (b && plan === 'solo' && !g.career.st.job && g.s.lt!.arrears > g.life.bill().total * 3) hire(g);
       if (plan === 'solo' && g.s.cash > 400_000 && g.solo) { const ids = ['flea', 'handmade', 'kitchen']; for (const id of ids) g.solo.invest(id as never); }
     }
   }
@@ -345,6 +374,7 @@ function play(plan: Plan, seed: number) {
   const dir = (globalThis as any).process.env.SAVE_DIR;
   if (dir) writeFileSync(`${dir}/life_${plan}.json`, serialize(g.s));
   return {
+    ...(b ? { birth: `${b.birth!.band}/${b.birth!.hh}/${b.birth!.order}`, kidChoices: b.kidChoices, leave: b.leave, path: b.path, loan: g.s.lt!.loan ? Math.round(g.s.lt!.loan.bal) : 0, kidMonths: g.s.lt!.kid!.months, kidChains: g.s.lt!.chains.filter((c) => c.k === 'kid').map((c) => `v${c.n?.v}:${c.ch}:${c.end ?? c.st}`) } : {}),
     plan, seed, sec: Math.round((performance.now() - t0) / 1000), age: g.life.age(), months: lt.months, done: !!R,
     nw: R?.nw, arrears: lt.arrears, shortMonths: stat.short, firstShortAge: stat.firstShort, cards: stat.cards, majorCards: stat.major,
     people: lt.people.length, chains: lt.chains.map((c) => `${c.k}:${c.end ?? c.st}`), goalDone: lt.goals.filter((x) => x.done !== undefined).map((x) => x.id),
@@ -358,7 +388,7 @@ describe.runIf((globalThis as any).process.env.LIFE_LONG)('人生モード：60�
     const plans: Plan[] = ((globalThis as any).process.env.PLANS?.split(',') as Plan[]) ?? ['employee', 'solo', 'investor', 'social'];
     const ALL: Plan[] = ['employee', 'solo', 'investor', 'social'];
     const out = plans.map((p) => play(p, 40 + ALL.indexOf(p)));
-    for (const o of out) { console.log(JSON.stringify(o)); expect(o.done).toBe(true); expect(o.months).toBe(LIFE_MONTHS); expect(o.age).toBe(80); }
+    for (const o of out) { console.log(JSON.stringify(o)); expect(o.done).toBe(true); expect(o.months).toBe(BIRTH ? MAIN_MONTHS : LIFE_MONTHS); expect(o.age).toBe(80); if (BIRTH) expect((o as any).kidMonths).toBe(216); }
     mkdirSync('docs/sim', { recursive: true });
     writeFileSync((globalThis as any).process.env.OUT ?? 'docs/sim/lifetime_long.json', JSON.stringify(out, null, 1));
   }, 3_600_000);

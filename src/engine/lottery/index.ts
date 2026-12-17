@@ -1,4 +1,5 @@
 // 宝くじシステム：販売・抽選（ゲーム内時間で自動）・照合・未受取賞金の管理
+import { gambleBlock } from '../lifetime/age';
 import type { CalEvent } from '../calendar';
 import type { ExtHost, Extension } from '../ext';
 import {
@@ -199,6 +200,7 @@ export class LotterySim implements Extension {
   // ===== 購入 =====
   private check(d: LotteryDef): { n: number } | string {
     const s = saleAt(d, this.tick);
+    { const ab = gambleBlock(this.h.s); if (ab) return ab; }
     if (!s.onSale) return `${d.name}は現在販売していません（次回 ${drawLabel(d, s.n)} の発売を待ってください）`;
     return { n: s.n };
   }

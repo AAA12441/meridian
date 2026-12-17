@@ -1,4 +1,4 @@
-// v33 人生モード・無限モードのブラウザ確認（320・390・430px・パソコン幅）
+// v33/v34 人生モード（0歳から）・無限モードのブラウザ確認（320・390・430px・パソコン幅）
 // 使い方: npx vite preview --port 4173 & node scripts/e2e_lifetime.mjs http://localhost:4173/ [/tmp/shots]
 // 実際のユーザーの保存領域には触れない（毎回新しいブラウザ・新しい保存領域で動かす）
 import { createRequire } from 'node:module';
@@ -9,7 +9,8 @@ const SHOTS = process.argv[3] ?? '';
 const fails = [];
 const check = (n, ok, info = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n, info); if (!ok) fails.push(n); };
 
-for (const [W, H] of [[320, 640], [390, 844], [430, 932], [1280, 900]]) {
+const SIZES = process.env.SIZES ? JSON.parse(process.env.SIZES) : [[320, 640], [390, 844], [430, 932], [1280, 900]];
+for (const [W, H] of SIZES) {
   const b = await chromium.launch();
   const mob = W < 700, t = `${W}px`;
   const c = await b.newContext({ viewport: { width: W, height: H }, isMobile: mob, hasTouch: mob, deviceScaleFactor: 2 });
@@ -26,19 +27,61 @@ for (const [W, H] of [[320, 640], [390, 844], [430, 932], [1280, 900]]) {
   // 開始画面：2つの遊び方
   await pg.goto(BASE + '?debug&startpick'); await pg.waitForTimeout(1500);
   check(`${t} 遊び方のカードが2つ`, await pg.locator('.start-pick .mode-card').count() === 2);
-  check(`${t} 人生モードの説明文`, await pg.locator('.start-pick .mode-card:has-text("20歳から80歳まで。仕事、資産、人とのつながりに、限られた時間をどう使うか選びます。")').count() === 1);
+  check(`${t} 人生モードの説明文`, await pg.locator('.start-pick .mode-card:has-text("0歳から80歳まで。仕事、資産、人とのつながりに、限られた時間をどう使うか選びます。")').count() === 1);
   check(`${t} 無限モードの説明文`, await pg.locator('.start-pick .mode-card:has-text("今までのMERIDIAN。期間の制限なく、投資や経営を自由に続けられます。")').count() === 1);
   await pg.locator('.start-pick .mode-card:has-text("人生モード")').click(); await pg.waitForTimeout(200);
-  check(`${t} 人生モードで目標が選べる`, await pg.locator('.start-pick .goal-chips .chip').count() === 6);
+  check(`${t} 人生モードでは開始資金を選ばない`, await pg.locator('.start-pick .dq-choice:has-text("100万円")').count() === 0 && await pg.locator('.start-pick:has-text("所持金0円")').count() === 1);
   check(`${t} 開始画面は横にはみ出さない`, await noOverflow());
   await shot('start');
-  await pg.click('.start-pick .dq-choice:has-text("100万円")');
   await pg.click('.start-pick .btn.gold'); await pg.waitForTimeout(800);
   await pg.evaluate(() => { const g = window.__game; g.guardMs = 0; });
   await closeOverlays();
-  const st = await pg.evaluate(() => { const g = window.__game; return { mode: g.s.mode, age: g.life.age(), cash: g.s.cash }; });
-  check(`${t} 人生モードで始まる（20歳）`, st.mode === 'lifetime' && st.age === 20, JSON.stringify(st));
-  check(`${t} 日付の横に年齢が出る`, await pg.evaluate(() => [...document.querySelectorAll('.tb-age')].some((e) => e.getBoundingClientRect().width > 0 && e.textContent.includes('20歳'))));
+  const st = await pg.evaluate(() => { const g = window.__game; return { mode: g.s.mode, age: g.life.age(), cash: g.s.cash, birth: g.s.lt.birth, tick: g.s.tick }; });
+  check(`${t} 0歳・所持金0円で生まれる`, st.mode === 'lifetime' && st.age === 0 && st.cash === 0 && st.birth?.drawn === true, JSON.stringify(st));
+  check(`${t} 「あなたが生まれました」`, await pg.locator('.kid-born:has-text("あなたが生まれました")').count() === 1);
+  check(`${t} 18歳から本編の世界経済が始まる、の案内`, await pg.locator('.kid-note:has-text("18歳から本編の世界経済が始まります")').count() === 1);
+  check(`${t} 子ども時代は速さの操作を出さない`, await pg.locator('.speed').count() === 0);
+  check(`${t} 誕生の画面は横にはみ出さない`, await noOverflow());
+  await shot('birth', true);
+  await pg.locator('a:has-text("抽選の根拠")').first().click(); await pg.waitForTimeout(500);
+  check(`${t} 抽選の根拠：3つの表と出典`, await pg.locator('.kid-app table').count() === 3 && await pg.locator('.kid-app:has-text("国民生活基礎調査")').count() === 1 && await pg.locator('.kid-app:has-text("人口動態統計")').count() === 1);
+  check(`${t} 抽選の根拠：自分の行に印`, await pg.locator('.kid-mine').count() === 3);
+  check(`${t} 抽選の根拠は横にはみ出さない`, await noOverflow());
+  await shot('why', true);
+  await go('life-family');
+  check(`${t} 家族の画面`, await pg.locator('.kid-app:has-text("家族")').count() >= 1);
+  await shot('family', true);
+  await go('stocks');
+  check(`${t} 子ども時代はほかの画面の代わりに子ども時代の画面`, await pg.locator('.kid-app').count() === 1);
+  await go('life');
+  // 思い出をたどる：選択は最初に選べるもの
+  await pg.locator('button:has-text("最初の思い出へ")').click(); await pg.waitForTimeout(250);
+  let clicks = 0, choices = 0, shotChoice = false;
+  for (; clicks < 80; clicks++) {
+    if (await pg.locator('.kid-app h1:has-text("ここから本編の世界経済が始まります")').count()) break;
+    const opt = pg.locator('.kid-choice .dq-choice:not([disabled])').first();
+    if (await opt.count()) { if (!shotChoice) { await shot('choice', true); shotChoice = true; check(`${t} 選択の画面は横にはみ出さない`, await noOverflow()); } await opt.click(); choices++; await pg.waitForTimeout(120); continue; }
+    await pg.locator('button:has-text("次の思い出へ")').click(); await pg.waitForTimeout(120);
+  }
+  const kid = await pg.evaluate(() => { const g = window.__game; return { age: g.life.age(), months: g.s.lt.kid.months, tick: g.s.tick, ready: g.life.kidReady() }; });
+  check(`${t} 18歳まで（選択12〜20回・親の世帯216か月・世界の時間は止まったまま）`, kid.ready && kid.age === 18 && choices >= 12 && choices <= 20 && kid.months === 216 && kid.tick === st.tick, JSON.stringify({ ...kid, choices, clicks }));
+  await go('life-timeline');
+  await shot('memories', true);
+  await go('life');
+  check(`${t} 18歳の引き継ぎの画面`, await pg.locator('.kid-app:has-text("18歳で受け取るお金")').count() === 1);
+  check(`${t} 引き継ぎの画面は横にはみ出さない`, await noOverflow());
+  await shot('handover', true);
+  const leave = await pg.evaluate(() => window.__game.life.leaveMoney().total);
+  await pg.locator('.kid-app button:has-text("この道で18歳の生活を始める")').click(); await pg.waitForTimeout(800);
+  await closeOverlays();
+  const ad = await pg.evaluate(() => { const g = window.__game; return { age: g.life.age(), cash: g.s.cash, child: g.life.isChild(), home: g.s.lt.home }; });
+  check(`${t} 18歳の生活が始まり、貯金と独立祝いが1回だけ現金に`, ad.age === 18 && !ad.child && Math.abs(ad.cash - leave) < 1 && ad.home === true, JSON.stringify({ ...ad, leave }));
+  await go('');
+  check(`${t} 日付の横に年齢が出る`, await pg.evaluate(() => [...document.querySelectorAll('.tb-age')].some((e) => e.getBoundingClientRect().width > 0 && e.textContent.includes('18歳'))));
+  const gam = await pg.evaluate(() => { const g = window.__game; return { c: g.casinoDebit(100), why: g.casinoDenied }; });
+  check(`${t} 18歳ではカジノで遊べない（20歳から）`, !gam.c && /20歳から/.test(gam.why), JSON.stringify(gam));
+  // 本編を少し進める（給料がなくても破綻の画面は出ない）
+  await pg.evaluate(() => { const g = window.__game; g.decisionsOn = false; for (let i = 0; i < 8 * 25; i++) g.step(); });
 
   // ホーム
   await go('');
@@ -75,7 +118,7 @@ for (const [W, H] of [[320, 640], [390, 844], [430, 932], [1280, 900]]) {
   await closeOverlays();
 
   // 80歳まで（試験用に開始日を前へずらす合成の状態）
-  await pg.evaluate(() => { const g = window.__game; g.decisionsOn = false; g.s.lt.day0 = g.day - 14400 + 3; g.s.lt.last = g.day; for (let i = 0; i < 8 * 5; i++) g.step(); });
+  await pg.evaluate(() => { const g = window.__game; g.decisionsOn = false; g.s.lt.day0 = g.day - 19200 + 3; g.s.lt.last = g.day; for (let i = 0; i < 8 * 5; i++) g.step(); });
   await pg.waitForTimeout(800);
   const fin = await pg.evaluate(() => { const g = window.__game; return { done: !!g.s.lt.done, frozen: g.frozen(), day: g.day }; });
   check(`${t} 80歳で完結し、読み取り専用になる`, fin.done && fin.frozen, JSON.stringify(fin));

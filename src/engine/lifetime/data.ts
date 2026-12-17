@@ -51,7 +51,12 @@ export const DECADES: { age: number; theme: string; worry: string }[] = [
   { age: 60, theme: '働き方の変更・資産の活用', worry: '現役を続けるか、働く時間を減らして別の目標を追うか' },
   { age: 70, theme: '集大成・継承・長年の約束', worry: '会社の将来や残った時間を、だれと何に使うか' },
 ];
-export const decadeOf = (age: number) => DECADES[Math.max(0, Math.min(DECADES.length - 1, Math.floor((age - 20) / 10)))];
+/** 0歳から始めた人生の子ども時代（年表と80歳の振り返り用） */
+export const CHILD_DECADES: { age: number; theme: string; worry: string }[] = [
+  { age: 0, theme: '家族・遊び・学校', worry: 'お小遣いを使うか、貯めるか' },
+  { age: 10, theme: '部活・友人・進路', worry: '高校で何を学び、18歳でどの道に進むか' },
+];
+export const decadeOf = (age: number) => age < 20 ? CHILD_DECADES[age < 10 ? 0 : 1] : DECADES[Math.max(0, Math.min(DECADES.length - 1, Math.floor((age - 20) / 10)))];
 
 export const KIND_NAME: Record<PersonKind, string> = { friend: '友人', colleague: '仕事仲間', mentor: '恩師', partner: 'パートナー', family: '家族', junior: '後輩', rival: 'ライバル' };
 

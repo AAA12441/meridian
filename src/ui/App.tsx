@@ -10,8 +10,9 @@ import { SPEEDS, type GameSpeed } from '../engine/types';
 import { CYCLES } from '../engine/data';
 import { decisionsBlocking, skipProgress, skipToNextMonth, skipTo, skipLabel } from './store';
 import { LifeApp, LifeFrozen, frozenAllowed } from './pages/life';
+import { ChildApp, childAllowed } from './pages/life/child';
 import { startCasinoSession } from './casinoSession';
-import { game, rev, route, navigate, hrefOf, settings, setSettings, toasts, dismissToast, rankUp, bankrupt, newGame, tabInactive } from './store';
+import { game, rev, lifePhase, route, navigate, hrefOf, settings, setSettings, toasts, dismissToast, rankUp, bankrupt, newGame, tabInactive } from './store';
 import { CountUp, Modal, isMobile } from './components/common';
 import { cls, elapsedLabel, gameDate, signedYen, tone, yen, shortYen, fitYen } from './format';
 import { sfx } from './sfx';
@@ -180,13 +181,13 @@ function TopBar() {
         </div>
         <div class="tb-clock">
           <div class="clock-day" title={`ゲーム開始から ${elapsedLabel(day)} 経過（1年＝12か月・1か月＝20営業日）`}>
-            <span class="cd-ym"><b>{gd.year}</b>年目 <b>{gd.month}</b>月{g.life?.on && <a class="tb-age" href="#life" title="人生モード：年齢（20歳から80歳まで）">{g.life.age()}歳</a>}</span>
+            <span class="cd-ym"><b>{gd.year}</b>年目 <b>{gd.month}</b>月{g.life?.on && <a class="tb-age" href="#life" title="人生モード：年齢（80歳まで）">{g.life.age()}歳</a>}</span>
             <span class="cd-d">{gd.dom}日（{gd.wd}）・{CYCLES[s.economy.state].name}</span>
             <span class={cls('cd-sp', speedState().cls)}>{speedState().text}</span>
           </div>
           <SearchButton />
           <span class="tb-mute"><MuteButton /></span>
-          <SpeedControl />
+          {!g.life?.isChild() && <SpeedControl />}
         </div>
       </div>
     </header>
@@ -398,8 +399,11 @@ function Bankrupt() {
 
 function Page() {
   const r = route.value;
+  lifePhase.value; // 子ども時代→18歳の独立・80歳の完結で、同じ経路のまま画面を切り替える（段階が変わったときだけ描き直す）
   const parts = r.split('/').filter(Boolean);
   // v33：80歳で完結した人生の枠は読み取り専用。振り返り・設定（枠の管理・書き出し）・履歴だけを開ける
+  // v34：0〜17歳の子ども時代は年表形式の画面だけ（本編の世界経済・売買・賭け事は18歳から）。設定・ヘルプは開ける
+  if (game.life?.on && game.life.isChild()) { if (!childAllowed(r)) return <ChildApp path={r} />; }
   if (game.frozen() && !frozenAllowed(r)) return <LifeFrozen />;
   if (parts[0] === 'life') return <LifeApp path={r} />;
   if (parts[0] === 'stock' && parts[1]) return <StockDetail id={parts[1]} />;

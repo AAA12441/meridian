@@ -227,7 +227,7 @@ function Hero({ compact }: { compact?: boolean } = {}) {
   const live = [...hist, { t: hist[hist.length - 1].t + 1, v: total }];
   const shown = n ? live.slice(-n - 1) : live;
   const base = shown[0]?.v || (game.s.startCash ?? START_CASH);
-  const dDay = total - prevDay, dRange = total - base, dStart = total / (game.s.startCash ?? START_CASH) - 1;
+  const dDay = total - prevDay, dRange = total - base, dStart = (game.s.startCash ?? START_CASH) > 0 ? total / (game.s.startCash ?? START_CASH) - 1 : NaN; // 人生モード（0歳から）は開始資金0円：比率は出さない
   const parts = [
     { label: '現金', value: s.cash, color: '#7d8aa0' },
     { label: '株式', value: g.stockValue(), color: 'var(--gold)' },
@@ -254,7 +254,7 @@ function Hero({ compact }: { compact?: boolean } = {}) {
           <div class="hero-deltas">
             <span class={tone(dDay)}>前日比 {signedYen(dDay)}（{pct(prevDay ? dDay / prevDay : 0)}）</span>
             <span class={tone(dRange)}>{RANGES.find((r) => r.k === range)!.l}で {signedYen(dRange)}</span>
-            <span class={tone(dStart)}>開始から {pct(dStart, 1)}</span>
+            {Number.isFinite(dStart) ? <span class={tone(dStart)}>開始から {pct(dStart, 1)}</span> : <span class="sub">開始から {signedYen(total)}</span>}
           </div>
           {g.liabilities() > 0 && <div class="hero-debt small">資産 {yen(Math.round(g.grossAssets()))}　負債 <b class="down">−{yen(Math.round(g.liabilities()))}</b></div>}
         </div>}

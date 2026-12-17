@@ -2,14 +2,14 @@
 // 既存の金融アプリ風の見た目のまま。イラストは人物の小さなドット絵の顔と、年表の小さなアイコンだけ
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  Hourglass, Target, Wallet, Clock, Users, ScrollText, Award, SkipForward, HeartHandshake, Briefcase, Palette, TrendingDown, Cake, Coins, Flag, Infinity as InfIcon, HardDrive, Download,
+  Hourglass, Target, Wallet, Clock, Users, ScrollText, Award, SkipForward, HeartHandshake, Briefcase, Palette, TrendingDown, Cake, Coins, Flag, Baby, Infinity as InfIcon, HardDrive, Download,
 } from 'lucide-preact';
 import { game, rev, hrefOf, navigate, skipTo, skipProgress, skipTarget, toast, carryToEndless, exportSave, decisionsBlocking } from '../../store';
 import { cls, yen, shortYen, gameDate } from '../../format';
 import { Modal, Toggle } from '../../components/common';
 import { PixelFace } from '../../components/PixelFace';
-import { GOALS, GOAL_MAP, POLICIES, HOBBIES, HOBBY_MAP, HOBBY_STAGE_NAME, LOCAL_STAGE_NAME, KIND_NAME, decadeOf, DECADES } from '../../../engine/lifetime/data';
-import { LIFE_END_AGE, LIFE_START_AGE, type LogEntry, type Person, type PolicyId } from '../../../engine/lifetime/types';
+import { GOALS, GOAL_MAP, POLICIES, HOBBIES, HOBBY_MAP, HOBBY_STAGE_NAME, LOCAL_STAGE_NAME, KIND_NAME, decadeOf, DECADES, CHILD_DECADES } from '../../../engine/lifetime/data';
+import { LIFE_END_AGE, type LogEntry, type Person, type PolicyId } from '../../../engine/lifetime/types';
 import { carryNotes } from '../../../engine/lifetime/carry';
 import { slotInfos, SLOT_COUNT, currentSlot } from '../../../engine/save';
 
@@ -61,7 +61,7 @@ function EndlessNote() {
       <section class="panel"><div class="panel-head"><h2><InfIcon />無限モードで遊んでいます</h2></div>
         <div class="panel-body small">
           {carried ? <p>この枠は、80歳まで歩んだ人生を引き継いで無限モードで続けています。当時の振り返りは元の枠で見られます。</p>
-            : <p>人生モード（20歳から80歳まで）は、「設定 → セーブデータ（3枠）」で新しく始めるときに選べます。いまの枠はこのまま無限モードで遊べます（切り替えはありません）。</p>}
+            : <p>人生モード（0歳から80歳まで）は、「設定 → セーブデータ（3枠）」で新しく始めるときに選べます。いまの枠はこのまま無限モードで遊べます（切り替えはありません）。</p>}
           <a class="btn sm" href={hrefOf('/settings')}><HardDrive />セーブデータを開く</a>
         </div>
       </section>
@@ -71,12 +71,13 @@ function EndlessNote() {
 
 // ================= 概要 =================
 function AgeBar() {
-  const l = L(), a = l.ageExact();
-  const pct = (a - LIFE_START_AGE) / (LIFE_END_AGE - LIFE_START_AGE);
+  const l = L(), a = l.ageExact(), a0 = l.a0();
+  const pct = (a - a0) / (LIFE_END_AGE - a0);
+  const ticks = [10, 18, 30, 40, 50, 60, 70].filter((x) => x > a0);
   return (
     <div class="life-agebar" aria-label={`${Math.floor(a)}歳。80歳まで残り${Math.ceil(l.daysLeft() / 240)}年`}>
-      <div class="lab-track"><i style={{ width: `${pct * 100}%` }} />{[30, 40, 50, 60, 70].map((x) => <span class="lab-tick" style={{ left: `${(x - 20) / 60 * 100}%` }} />)}</div>
-      <div class="lab-legend"><span>20歳</span><span>{Math.floor(a)}歳・{decadeOf(Math.floor(a)).theme}</span><span>80歳</span></div>
+      <div class="lab-track"><i style={{ width: `${pct * 100}%` }} />{ticks.map((x) => <span class="lab-tick" style={{ left: `${(x - a0) / (LIFE_END_AGE - a0) * 100}%` }} />)}</div>
+      <div class="lab-legend"><span>{a0}歳</span><span>{Math.floor(a)}歳・{decadeOf(Math.floor(a)).theme}</span><span>80歳</span></div>
     </div>
   );
 }
@@ -306,10 +307,10 @@ function PersonCard({ p, age, run }: { p: Person; age: number; run: (r: { ok: bo
 }
 
 // ================= 年表 =================
-const LOG_ICON: Record<LogEntry['k'], typeof Award> = { goal: Award, work: Briefcase, people: HeartHandshake, money: Coins, hobby: Palette, chain: Flag, age: Cake, crisis: TrendingDown };
+const LOG_ICON: Record<LogEntry['k'], typeof Award> = { kid: Baby, goal: Award, work: Briefcase, people: HeartHandshake, money: Coins, hobby: Palette, chain: Flag, age: Cake, crisis: TrendingDown };
 function TimelinePage() {
   const st = game.s.lt!;
-  const by = DECADES.map((d) => ({ d, xs: st.log.filter((e) => ageOf(e.d) >= d.age && ageOf(e.d) < d.age + 10) })).filter((x) => x.xs.length);
+  const by = [...(L().a0() === 0 ? CHILD_DECADES : []), ...DECADES].map((d) => ({ d, xs: st.log.filter((e) => ageOf(e.d) >= d.age && ageOf(e.d) < d.age + 10) })).filter((x) => x.xs.length);
   return (
     <div class="stack">
       {by.map(({ d, xs }) => (
@@ -338,12 +339,20 @@ function ResultPage() {
   return (
     <div class="stack life-result">
       <section class="panel life-hero"><div class="panel-body">
-        <div class="tiny sub">人生の記録（20歳〜{R.age}歳）・開始 {shortYen(R.startCash)}・{R.diff}</div>
+        <div class="tiny sub">人生の記録（{L().a0()}歳〜{R.age}歳）・開始 {shortYen(R.startCash)}・{R.diff}</div>
         <h1 class="life-res-title">{GOAL_MAP[R.goal].name}</h1>
         <div class="life-goal-hist">{R.goals.map((g) => <span class={cls("tag", g.done !== undefined && "gold")}>{GOAL_MAP[g.id].name}{g.done !== undefined ? `（${ageOf(g.done)}歳で達成）` : ''}</span>)}</div>
         <div class="kpis" style={{ marginTop: 10 }}><div class="kpi"><div class="label">開始の純資産</div><div class="value">{shortYen(R.nw.start)}</div></div><div class="kpi"><div class="label">最高の純資産</div><div class="value">{shortYen(R.nw.peak)}</div></div><div class="kpi"><div class="label">80歳の純資産</div><div class="value">{shortYen(R.nw.final)}</div></div></div>
         <p class="tiny sub">純資産だけで人生の優劣は決めません。下の記録は、あなたが選んだことと、その後に起きたことです。</p>
       </div></section>
+      {R.birth && <section class="panel"><div class="panel-head"><h2><Baby />生まれたところから</h2></div><div class="panel-body life-kv">
+        <div><span>生まれた環境</span><b>{R.birth.text}</b></div>
+        {R.birth.first && <div><span>最初の思い出</span><b>{R.birth.first}</b></div>}
+        <div><span>18歳の貯金</span><b>{yen(R.birth.sav)}</b></div>
+        <div><span>18歳の進路</span><b>{R.birth.path || '—'}</b></div>
+        {R.loan ? <div><span>奨学金（貸与）の残り</span><b class="down">{yen(R.loan)}</b></div> : null}
+        <p class="tiny sub">生まれた家庭は「日本の統計を参考にした架空の家庭」から抽選したものです。家庭の所得で、愛情・性格・能力・その後の人生は決まりません。</p>
+      </div></section>}
       {R.stories.length > 0 && <section class="panel"><div class="panel-head"><h2>選んだこと、そして数年後</h2></div><div class="panel-body"><ol class="life-stories">{R.stories.map((s) => <li><b>{s.choice}</b><span>→ {s.years}年後：{s.result}</span></li>)}</ol></div></section>}
       <section class="panel"><div class="panel-head"><h2>年表</h2></div><div class="panel-body life-decades">{R.decades.map((d) => <div><h3>{d.age}代</h3>{d.lines.length ? <ul>{d.lines.map((x) => <li>{x}</li>)}</ul> : <p class="tiny sub">記録に残る出来事はありません</p>}</div>)}</div></section>
       <div class="grid g-12">

@@ -43,6 +43,8 @@ export interface CareerHost extends ExtHost {
   onLayoff?(company: string): void;
   /** v33：人生モードの自由時間（交流・趣味・地域活動・短期の仕事・約束）。無限モードでは null（従来どおり） */
   leisure?(d: number, avail: number, holiday: boolean): import('../lifetime/sim').LeisureSplit | null;
+  /** v34 人生モード：学費のうち家族の支援・奨学金でまかなう額（本人の現金からは払わない）。無限モードでは 0 */
+  eduAid?(fee: number, prog: string): number;
 }
 
 export interface Result<T = {}> { ok: boolean; error?: string; data?: T }
@@ -781,7 +783,8 @@ export class CareerSim implements Extension {
     const p = PROGRAM_MAP[prog];
     const c = this.programCheck(p, a.mode);
     if (!c.ok) return ng(c.blocks[0]);
-    const fee = p.entry + this.programFee(p, a.mode);
+    const fee0 = p.entry + this.programFee(p, a.mode);
+    const fee = fee0 - Math.min(fee0, this.h.eduAid?.(fee0, prog) ?? 0);
     if (fee > 0 && !this.h.pay(fee, 'edu', `入学金・学費（1年目）：${SCHOOL_MAP[p.school].name}`)) return ng(`入学金と1年目の学費 ${yen(fee)} が足りません`);
     st.totals.edu += fee;
     st.school = { prog, mode: a.mode, start: this.day, h: 0, paidYears: 1 };
@@ -789,6 +792,24 @@ export class CareerSim implements Extension {
     if (a.mode === 'full') this.applyTemplate('school');
     this.logEv(`${SCHOOL_MAP[p.school].name}「${p.name}」に入学（${a.mode === 'full' ? '全日制' : a.mode === 'evening' ? '夜間' : '通信制'}）`, 'gold');
     this.h.sound('enroll');
+    this.refreshListings(this.day);
+    this.h.changed();
+    return ok();
+  }
+  /** v34 人生モードの18歳の進学：子どもの頃の学びで入学の条件を満たしていれば、出願・選考なしで入学する（入学金と1年目の学費は支援・奨学金→本人の現金） */
+  enrollDirect(prog: string, mode: StudyMode): Result {
+    const st = this.st, p = PROGRAM_MAP[prog];
+    if (!p) return ng('課程が見つかりません');
+    if (st.school) return ng('すでに在学中です');
+    const c = this.programCheck(p, mode);
+    if (!c.ok) return ng(c.blocks[0]);
+    const fee0 = p.entry + this.programFee(p, mode);
+    const fee = fee0 - Math.min(fee0, this.h.eduAid?.(fee0, prog) ?? 0);
+    if (fee > 0 && !this.h.pay(fee, 'edu', `入学金・学費（1年目）：${SCHOOL_MAP[p.school].name}`)) return ng(`入学金と1年目の学費 ${yen(fee)} が足りません`);
+    st.totals.edu += fee;
+    st.school = { prog, mode, start: this.day, h: 0, paidYears: 1 };
+    if (mode === 'full') this.applyTemplate('school');
+    this.logEv(`${SCHOOL_MAP[p.school].name}「${p.name}」に入学（${mode === 'full' ? '全日制' : mode === 'evening' ? '夜間' : '通信制'}）`, 'gold');
     this.refreshListings(this.day);
     this.h.changed();
     return ok();
@@ -818,8 +839,12 @@ export class CareerSim implements Extension {
     // 学費：入学から1年ごと
     const yrs = Math.floor((d - e.start) / DAYS_YEAR) + 1;
     if (yrs > e.paidYears && yrs <= Math.ceil(p.years * 2)) {
-      const fee = this.programFee(p, e.mode);
-      if (this.h.pay(fee, 'edu', `学費（${yrs}年目）：${SCHOOL_MAP[p.school].name}`)) { e.paidYears = yrs; e.leave = false; st.totals.edu += fee; }
+      const fee0 = this.programFee(p, e.mode);
+      // 家族の支援・奨学金は、本人が払える年だけ請求の前にあてる（休学中に二重にあてない）
+      const aid = e.aidY === yrs ? (e.aid ?? 0) : Math.min(fee0, this.h.eduAid?.(fee0, e.prog) ?? 0);
+      if (aid > 0) { e.aidY = yrs; e.aid = aid; }
+      const fee = fee0 - aid;
+      if (fee <= 0 || this.h.pay(fee, 'edu', `学費（${yrs}年目）：${SCHOOL_MAP[p.school].name}`)) { e.paidYears = yrs; e.leave = false; st.totals.edu += fee; }
       else if (!e.leave) { e.leave = true; this.h.notify(`学費 ${yen(fee)} が払えないため休学になりました（入金後に自動で復学）`, 'neg'); this.logEv('学費未納で休学', 'neg'); }
     }
     const minDays = Math.round(p.years * DAYS_YEAR) - 2;

@@ -1,5 +1,6 @@
 import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
 import { SAVE_VERSION } from './game';
+import { inChildhood, lifeAgeOf } from './lifetime/age';
 import { newConvState } from './conv/sim';
 import type { GameState, Settings } from './types';
 import { SPEEDS } from './types';
@@ -39,10 +40,10 @@ function metaOf(st: GameState): SlotMeta {
   const m: SlotMeta = { savedAt: Date.now(), day, total: h.length ? h[h.length - 1].v : st.cash, start: st.startCash ?? 1_000_000, diff: st.difficulty, rank: st.rankIndex };
   if (st.mode === 'lifetime' && st.lt) {
     m.mode = 'lifetime';
-    m.age = 20 + Math.floor(Math.max(0, Math.min(14_400, day - st.lt.day0)) / 240);
+    m.age = lifeAgeOf(st, day) ?? 20;
     m.done = !!st.lt.done;
     const j = st.career?.job;
-    m.job = j ? '会社員' : st.career?.mode === 'freelance' ? 'フリーランス' : (st.firm?.firms ?? []).some((f) => f.state === 'active') ? '経営者' : st.solo?.biz.length ? '個人事業' : '仕事なし';
+    m.job = inChildhood(st) ? '子ども時代' : j ? '会社員' : st.career?.mode === 'freelance' ? 'フリーランス' : (st.firm?.firms ?? []).some((f) => f.state === 'active') ? '経営者' : st.solo?.biz.length ? '個人事業' : '仕事なし';
   } else { m.mode = 'endless'; if (st.lt) m.carried = true; }
   return m;
 }
@@ -163,6 +164,8 @@ export function migrate(d: any, from: number): GameState {
   // v19：コンビニの契約形態・経費の内訳・開業ローン（項目がない店舗は自己物件型Aとして扱い、無い経費は0）、
   // 世界経済のテンプレート方式イベント（s.wx.flow。WorldEconomy.ensure が空の状態を追加）、ニュースの重要度・分類（無ければ種類から推定）。
   // 既存の値は書き換えない
+  // v40：人生モードを0歳から（s.lt.a0・birth・kid・home・aid・loan）。旧データには追加しない（20歳から始めた人生はそのまま。
+  //   出生家庭を後から抽選しない）。無限モードは何も変えない
   // v39：遊び方（s.mode）と人生モード（s.lt）。項目がない旧データは無限モードとして扱い、何も追加しない（選択を強制しない）
   // v38：世界情勢（s.wx.geo）は WorldEconomy.ensure で、読み込んだ時点の経済・政治から国の指標を作る。過去の紛争は作らず、
   //   導入から60日は発生を少なくする。既存の政権・政治の履歴・資産は変えない（ここでは何もしない）
@@ -214,7 +217,9 @@ export function validate(d: any): d is GameState {
 }
 function validLt(lt: any): boolean {
   return !!lt && typeof lt === 'object' && typeof lt.day0 === 'number' && typeof lt.last === 'number' && typeof lt.months === 'number'
-    && Number.isFinite(lt.arrears) && lt.arrears >= 0 && Array.isArray(lt.rs) && lt.rs.length === 4 && Array.isArray(lt.people) && Array.isArray(lt.chains) && Array.isArray(lt.ask) && !!lt.goal;
+    && Number.isFinite(lt.arrears) && lt.arrears >= 0 && Array.isArray(lt.rs) && lt.rs.length === 4 && Array.isArray(lt.people) && Array.isArray(lt.chains) && Array.isArray(lt.ask) && !!lt.goal
+    // v40：0歳から始めた人生は、出生家庭（抽選済み）と子ども時代の台帳がそろっていること
+    && (lt.a0 === undefined || lt.a0 === 20 || (lt.a0 === 0 && !!lt.birth && lt.birth.drawn === true && !!lt.kid && Number.isFinite(lt.kid.d) && Number.isFinite(lt.kid.sav) && lt.kid.sav >= 0));
 }
 
 export function deserialize(text: string): GameState {

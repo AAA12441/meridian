@@ -100,3 +100,18 @@
   .life-skip .btn small { display: none; }
   .life-age { font-size: 28px; }
 }
+/* v34 子ども時代・抽選の根拠・18歳の独立 */
+.kid-note { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0 0; color: var(--sub); }
+.kid-note svg { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--accent); }
+.kid-family { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.kid-born .life-res-title { display: flex; align-items: center; gap: 8px; }
+.kid-born .life-res-title svg { width: 26px; height: 26px; color: var(--accent); }
+.kid-opts, .kid-progs { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.kid-opts .dq-choice, .kid-progs .dq-choice { text-align: left; }
+.dq-choice.off { opacity: .55; cursor: not-allowed; }
+.kid-last { border-left: 3px solid var(--accent); padding: 4px 10px; margin-bottom: 10px; }
+.kid-last p { margin: 4px 0 0; font-size: 14px; }
+.kid-loan { display: flex; gap: 6px; align-items: flex-start; }
+.kid-mine td { background: var(--accent-bg); }
+.kid-app .dq-c-head svg { width: 16px; height: 16px; }
+.btn.block { width: 100%; justify-content: center; }

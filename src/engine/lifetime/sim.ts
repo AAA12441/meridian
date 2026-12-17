@@ -1,4 +1,4 @@
-// 人生モード（v33・セーブ v39）：20歳から80歳までの60年。年齢・月末の家計・自由時間・目標・人間関係・連続イベント・80歳の振り返り
+// 人生モード（v33・セーブ v39 ／ v34 から0歳開始・セーブ v40）：0歳（v33 の枠は20歳）から80歳まで。年齢・子ども時代と18歳の独立・月末の家計・自由時間・目標・人間関係・連続イベント・80歳の振り返り
 // ・経済の計算（株価・世界経済・仕事・会社など）は既存の処理をそのまま使う。ここは人生専用の処理だけ
 // ・無限モード（s.mode が 'lifetime' 以外）では何もしない：乱数を作らない・使わない、出来事・履歴を増やさない
 // ・乱数は独自（s.lt.rs）。日次処理は stepDay で1日1回（st.last で二重処理を防ぐ）、生活費は月に1回（st.months で数える）
@@ -15,8 +15,13 @@ import {
   BUDGET_SPLIT, GOAL_MAP, HOBBIES, HOBBY_MAP, HOBBY_STAGE_H, HOUR_COST, KID_COST, KID_YEARS, KIND_NAME, LOCAL_STAGE_H, PARTNER_SHARE,
   POLICY_MAP, TEMP_DAYS, TEMP_HOURS, TEMP_WAGE, decadeOf, personName,
 } from './data';
+import { drawBirth, type Birth } from './birth_stats';
+import { KID_EVENTS, kidChoose, kidNext, kidOptions, kidSkills, newKid, type KidEvent, type KidHost } from './kid';
+import { GRANT, HIGHER_SUPPORT, HOME_FOOD_SHARE, INTEREST_SKILL, INTEREST_SKILL_CAP, LEAVE_GIFT, LOAN_MONTHLY } from './kid_tune';
+import { PROGRAM_MAP, SCHOOL_MAP } from '../career/schools';
+import { xpAt, type SkillId } from '../career/skills';
 import {
-  LIFE_DAYS, LIFE_DAYS_MONTH, LIFE_DAYS_YEAR, LIFE_END_AGE, LIFE_START_AGE,
+  KID_DAYS, LIFE_DAYS, LIFE_DAYS_MONTH, LIFE_DAYS_YEAR, LIFE_END_AGE, LIFE_START_AGE,
   type Alloc, type Ask, type AskChoice, type Chain, type ChainKind, type GoalId, type LifeResult, type LogEntry, type LtState, type Person, type PersonKind, type PolicyId,
 } from './types';
 import { buildResult } from './result';
@@ -35,8 +40,34 @@ const ng = (error: string): Res => ({ ok: false, error });
 export interface Bill { house: number; share: number; food: number; daily: number; leisure: number; over: number; kids: number; total: number; base: number }
 export interface LeisureSplit { h: number; credit: number; load: number; temp: number; commit: number; social: number; hobby: number; local: number }
 
-/** 人生モードの初期状態（新しいゲームで人生モードを選んだときだけ作る） */
-export function newLifetime(seed: number, day: number, nw: number, goal: GoalId): LtState {
+/** 0歳の誕生から始める人生（v34）。出生家庭は日本の統計を参考に専用の乱数で1回だけ抽選し、以後変えない。
+ *  本編（世界経済）は18歳から：子ども時代の4,320日は Game.day を進めず、day0＝本編の開始日−4,320 として年齢を数える */
+export function newBirthLifetime(seed: number, day: number): LtState {
+  const birth: Birth = drawBirth(seed, day);
+  const st = newLifetime(seed, day, 0, 'free', true);
+  st.a0 = 0;
+  st.day0 = day - KID_DAYS;
+  st.birth = birth;
+  st.kid = newKid(birth.band);
+  st.home = true;
+  st.goal = { id: 'free', since: day };
+  st.goals = [{ id: 'free', since: day }];
+  // 家族（世帯の構成に合わせた最小限の人物。統計が示さない部分は創作を控える）
+  const r = new SeededRng(st.rs);
+  const rn = () => r.next();
+  const fam = (t: string, bond: number) => st.people.push({ id: st.nid++, name: personName(rn), kind: 'family', bond, met: st.day0, face: Math.floor(rn() * 1e9), mem: [{ d: st.day0, t }] });
+  if (birth.hh === 'couple') { fam('親（生まれた日から一緒に暮らす）', 70); fam('親（生まれた日から一緒に暮らす）', 70); }
+  else if (birth.hh === 'single') fam('親（生まれた日から一緒に暮らす）', 75);
+  else if (birth.hh === 'three') { fam('親（生まれた日から一緒に暮らす）', 70); fam('祖父母（一緒に暮らす）', 65); }
+  else fam('保護者（生まれた日から一緒に暮らす）', 70);
+  if (birth.order !== 'first') fam(birth.order === 'second' ? '上のきょうだい' : '上のきょうだいたち', 55);
+  st.rs = r.s;
+  st.nw0 = 0; st.peak = 0;
+  return st;
+}
+
+/** 人生モードの初期状態（v33：20歳から。新しい人生は newBirthLifetime） */
+export function newLifetime(seed: number, day: number, nw: number, goal: GoalId, bare = false): LtState {
   const r = new SeededRng((seed ^ 0x1f3d5b79) >>> 0);
   const rn = () => r.next();
   const st: LtState = {
@@ -51,6 +82,7 @@ export function newLifetime(seed: number, day: number, nw: number, goal: GoalId)
     hobby: { h: 0, stage: 0 }, local: { h: 0, stage: 0 }, kids: [], stake: 0, marks: {},
     nw0: nw, peak: nw,
   };
+  if (bare) { st.rs = r.s; return st; }
   // はじめから知っている2人：家族と、学生時代からの友人
   st.people.push({ id: st.nid++, name: personName(rn), kind: 'family', bond: 60, met: day, face: Math.floor(rn() * 1e9), mem: [{ d: day, t: '20歳の誕生日を祝ってくれた' }] });
   st.people.push({ id: st.nid++, name: personName(rn), kind: 'friend', bond: 45, met: day, face: Math.floor(rn() * 1e9), mem: [{ d: day, t: '学生時代からの友人' }] });
@@ -68,21 +100,142 @@ export class LifetimeSim implements Extension {
   get on(): boolean { return this.g.s.mode === 'lifetime' && !!this.g.s.lt; }
   /** 80歳で完結した（時間・資産・年齢を変えない読み取り専用） */
   frozen(): boolean { return this.on && !!this.g.s.lt!.done; }
-  private rnd(): number {
+  rnd(): number {
     const st = this.st!;
     if (!this.r) this.r = new SeededRng(st.rs);
     return this.r.next();
   }
-  /** 開始からの完了した日数 */
-  elapsed(day = this.g.day): number { const st = this.st; return st ? Math.max(0, Math.min(LIFE_DAYS, day - st.day0)) : 0; }
-  age(day = this.g.day): number { return LIFE_START_AGE + Math.floor(this.elapsed(day) / LIFE_DAYS_YEAR); }
+  /** 開始年齢（v33 の人生は20、v34 からは0） */
+  a0(): number { return this.st?.a0 ?? LIFE_START_AGE; }
+  /** 人生全体の日数（0歳から：19,200日、20歳から：14,400日） */
+  span(): number { return (LIFE_END_AGE - this.a0()) * LIFE_DAYS_YEAR; }
+  /** 子ども時代（18歳の独立の前。本編の時間は進まない） */
+  isChild(): boolean { return this.on && !!this.st!.kid && this.st!.kid.done === undefined; }
+  /** 開始年齢の日からの完了した日数（子ども時代は子ども時代の日数） */
+  /** いまの人生の日（子ども時代は開始日＋子ども時代の日数。本編の時間は進めない） */
+  now(): number { const st = this.st; if (st?.kid && st.kid.done === undefined) return st.day0 + st.kid.d; return this.g.day; }
+  elapsed(day = this.now()): number { const st = this.st; if (!st) return 0; return Math.max(0, Math.min(this.span(), day - st.day0)); }
+  age(day = this.now()): number { return this.a0() + Math.floor(this.elapsed(day) / LIFE_DAYS_YEAR); }
   /** 年齢（小数。表示・進み具合用） */
-  ageExact(day = this.g.day): number { return LIFE_START_AGE + this.elapsed(day) / LIFE_DAYS_YEAR; }
-  daysLeft(day = this.g.day): number { return Math.max(0, LIFE_DAYS - this.elapsed(day)); }
-  nextBirthday(day = this.g.day): number { const st = this.st!; return st.day0 + (Math.floor(this.elapsed(day) / LIFE_DAYS_YEAR) + 1) * LIFE_DAYS_YEAR; }
+  ageExact(day = this.now()): number { return this.a0() + this.elapsed(day) / LIFE_DAYS_YEAR; }
+  daysLeft(day = this.now()): number { return Math.max(0, this.span() - this.elapsed(day)); }
+  nextBirthday(day = this.now()): number { const st = this.st!; return st.day0 + (Math.floor(this.elapsed(day) / LIFE_DAYS_YEAR) + 1) * LIFE_DAYS_YEAR; }
   /** 次の生活費の支払日（その日の処理の中で精算する） */
   nextBill(day = this.g.day): number { const st = this.st!; return st.day0 + (Math.floor((day - st.day0) / LIFE_DAYS_MONTH) + 1) * LIFE_DAYS_MONTH; }
-  endDay(): number { return this.st!.day0 + LIFE_DAYS; }
+  endDay(): number { return this.st!.day0 + this.span(); }
+
+  // ================= 子ども時代（0〜17歳）と18歳の独立 =================
+  private kidHost(): KidHost { return this as unknown as KidHost; }
+  /** 次の思い出（記録または選択）まで進める。子ども時代の間だけ */
+  kidNext() {
+    if (!this.isChild()) return { adult: false as boolean };
+    const r = kidNext(this.kidHost());
+    if (this.r) this.st!.rs = this.r.s;
+    this.g.afterChange();
+    return r;
+  }
+  kidPending(): KidEvent | undefined { const k = this.st?.kid; return k?.pend ? KID_EVENTS.find((e) => e.id === k.pend) : undefined; }
+  kidOptions(e: KidEvent) { return kidOptions(this.kidHost(), e); }
+  kidChoose(id: string) {
+    if (!this.isChild()) return { ok: false, text: '子ども時代は終わっています' };
+    const r = kidChoose(this.kidHost(), id);
+    if (this.r) this.st!.rs = this.r.s;
+    this.g.afterChange();
+    return r;
+  }
+  /** 18歳に着いた（独立の画面を出す） */
+  kidReady(): boolean { const k = this.st?.kid; return !!k && k.done === undefined && k.d >= KID_DAYS && !k.pend; }
+  /** 18歳で受け取るお金の内訳（本人の貯金＋独立祝い）。まだ移していない */
+  leaveMoney() {
+    const st = this.st!, k = st.kid!;
+    const gift = LEAVE_GIFT[k.inc] ?? 0;
+    return { sav: Math.round(k.sav), gift, total: Math.round(k.sav) + gift };
+  }
+  /** 実家／一人暮らしのときの月の生活費の見込み（画面用。状態を変えない） */
+  billFor(home: boolean): Bill { const st = this.st!, h0 = st.home; st.home = home; try { return this.bill(); } finally { st.home = h0; } }
+  /** 18歳で足すスキル（子どもの頃の興味と活動から） */
+  kidSkillAdds() { return kidSkills(this.st!.kid!, INTEREST_SKILL, INTEREST_SKILL_CAP); }
+  /** 18歳から選べる進路と、学費の見込み（家族の支援・給付・貸与）。乱数なし・状態を変えない */
+  adultPaths() {
+    const st = this.st!, k = st.kid!, c = this.g.career;
+    const band = k.inc;
+    const sup = HIGHER_SUPPORT[band] ?? 0, grant = GRANT[band] ?? 0;
+    const lv = kidSkills(k, INTEREST_SKILL, INTEREST_SKILL_CAP);
+    const lvl = (id: string) => c.level(id as never) + (lv[id as never] ?? 0);
+    const progs = ['u_econ', 'u_law', 'u_lit', 'u_info', 'tu_cs', 'tu_me', 'eu_mgmt', 'mu_ns', 'tv_sys', 'tv_design', 'bv_acct', 'bv_retail', 'ev_mech', 'ev_elec', 'ns_nurse', 'kr_it', 'kr_acct', 'kr_mech']
+      .map((id) => PROGRAM_MAP[id]).filter((p) => !!p && !p.req.degree && !p.req.exp && p.modes.includes('full'))
+      .map((p) => {
+        const gaps = Object.entries(p.req.skills ?? {}).filter(([s, v]) => lvl(s) < (v ?? 0)).map(([s, v]) => ({ s, need: v ?? 0, have: lvl(s) }));
+        const fee = c.programFee(p, 'full'), first = p.entry + fee;
+        const cover = Math.min(first, sup + grant);
+        return { id: p.id, name: p.name, school: SCHOOL_MAP[p.school].name, years: p.years, fee, entry: p.entry, first, cover, rest: first - cover, gaps, ok: gaps.length === 0, kunren: p.school === 'kunren' };
+      });
+    return { band, sup, grant, progs };
+  }
+  /** 18歳の独立を確定する（1回だけ）。本人の貯金と独立祝いを本編の現金に移し、本編の世界経済を始める */
+  becomeAdult(o: { path: 'school' | 'job' | 'solo' | 'train'; prog?: string; home: boolean; loan?: boolean; goal: GoalId }): Res {
+    const st = this.st;
+    if (!st || !this.isChild()) return ng('すでに18歳の独立を終えています');
+    const k = st.kid!;
+    if (!this.kidReady()) return ng('まだ18歳になっていません');
+    const c = this.g.career, day = this.g.day;
+    if ((o.path === 'school' || o.path === 'train') && !o.prog) return ng('学校を選んでください');
+    const pl = this.adultPaths();
+    const pr = o.prog ? pl.progs.find((x) => x.id === o.prog) : undefined;
+    if (o.prog && (!pr || !pr.ok)) return ng('入学の条件を満たしていません');
+    if (pr && !o.loan && pr.rest > this.leaveMoney().total) return ng('1年目の費用が足りません（貸与型の奨学金を使うか、費用の少ない道を選べます）');
+    // 子ども時代を閉じる（この後は本編。以後は子どもの台帳を変えない）
+    const m = this.leaveMoney();
+    k.done = day; k.path = o.path;
+    st.last = day;
+    // スキル：高校卒業までの基礎（キャリアの初期値）に、子どもの頃の興味と活動を足す
+    const add = kidSkills(k, INTEREST_SKILL, INTEREST_SKILL_CAP);
+    for (const [id, v] of Object.entries(add)) { const L = c.level(id as never) + (v ?? 0); c.st.xp[id] = Math.max(c.st.xp[id] ?? 0, xpAt(Math.min(100, L))); }
+    // お金：本人の貯金と独立祝いを、それぞれ1回だけ現金に（取引履歴に同額）
+    if (m.sav > 0) this.g.earnCash(m.sav, 'life', '子どもの頃からの貯金（18歳の独立）');
+    if (m.gift > 0) this.g.earnCash(m.gift, 'life', '家族からの独立祝い');
+    st.home = o.home;
+    this.setGoal(o.goal, true);
+    if (pr) {
+      const p = PROGRAM_MAP[pr.id];
+      st.aid = { prog: p.id, sup: o.home ? pl.sup : Math.round(pl.sup * 0.5), grant: pl.grant, loan: !!o.loan, until: day + Math.ceil(p.years * 2) * LIFE_DAYS_YEAR, used: { sup: 0, grant: 0, loan: 0 } };
+      const r = c.enrollDirect(p.id, 'full');
+      if (!r.ok) { this.log(day, `「${p.name}」への入学は見送った（${r.error}）`, 'kid', 'neg'); st.aid = undefined; }
+    }
+    const pathName = { school: pr ? `${pr.school}「${pr.name}」に進学` : '進学', job: '就職活動を始めた', solo: '起業の準備を始めた', train: pr ? `${pr.school}「${pr.name}」で学び直し` : '職業訓練' }[o.path];
+    this.log(day, `18歳。${pathName}${o.home ? '（実家から）' : '（一人暮らし）'}。ここから本編の世界経済が始まる`, 'age', 'gold');
+    if (o.path === 'solo') this.setPolicy('indep');
+    st.nw0 = this.g.totalAssets(); st.peak = Math.max(st.peak, st.nw0);
+    st.snap = this.snapNow();
+    if (this.r) st.rs = this.r.s;
+    this.g.afterChange();
+    return ok(`18歳の生活が始まりました（${yenS(m.total)}を受け取りました）`);
+  }
+  /** 学費の支え（キャリアの学費の請求から呼ばれる）：家族の支援→給付→貸与の順にあて、残りを本人が払う */
+  eduAid(fee: number, prog: string): number {
+    const st = this.st;
+    if (!this.on || !st?.aid || st.aid.prog !== prog || this.g.day > st.aid.until || !(fee > 0)) return 0;
+    const a = st.aid;
+    const s1 = Math.min(fee, a.sup), s2 = Math.min(fee - s1, a.grant);
+    let s3 = 0;
+    if (a.loan) {
+      s3 = Math.max(0, fee - s1 - s2);
+      if (s3 > 0) { st.loan ??= { bal: 0, orig: 0, paid: 0 }; st.loan.bal += s3; st.loan.orig += s3; }
+    }
+    a.used.sup += s1; a.used.grant += s2; a.used.loan += s3;
+    if (s1 + s2 + s3 > 0) this.log(this.g.day, `学費 ${yenS(fee)}：家族の支援 ${yenS(s1)}・給付 ${yenS(s2)}${s3 ? `・貸与 ${yenS(s3)}` : ''}`, 'money');
+    return s1 + s2 + s3;
+  }
+  /** 貸与型の奨学金の返済（卒業・修了の後、月に1回。足りない月は延期して記録する） */
+  private repayLoan(day: number) {
+    const st = this.st!, L = st.loan;
+    if (!L || !(L.bal > 0) || this.g.career.st.school) return;
+    const pay = Math.min(L.bal, LOAN_MONTHLY);
+    if (this.g.s.cash >= pay && this.g.payCash(pay, 'life', '奨学金（貸与）の返済')) { L.bal -= pay; L.paid += pay; if (L.bal <= 0) this.log(day, '奨学金を返し終えた', 'money', 'gold'); }
+    else if (!st.marks.loanLate || day - st.marks.loanLate > LIFE_DAYS_YEAR) { st.marks.loanLate = day; this.h.notify('奨学金の返済に現金が足りず、今月は延期しました（残高は負債として残ります）', 'neg'); }
+  }
+  /** 実家を出る（住居費・食費が全額になる。戻ることもできる） */
+  setHome(on: boolean): Res { const st = this.st; if (!st || !this.on || this.isChild()) return ng('いまは変更できません'); st.home = on; this.g.afterChange(); return ok(on ? '実家に戻りました（住居費なし・食費の一部）' : '一人暮らしを始めました（次の支払日から住居費・食費が全額になります）'); }
 
   // ================= 時間の配分（キャリアの1日の予定から呼ばれる。状態を変えない） =================
   /** 勤務・通勤・学習・副業・睡眠の後に残った時間から、短期の仕事・約束・交流・趣味・地域活動に使う時間 */
@@ -105,18 +258,19 @@ export class LifetimeSim implements Extension {
   bill(): Bill {
     const st = this.st!, wi = this.wageIdx();
     const base = this.g.career.livingCost();
-    const house = Math.round(base * BUDGET_SPLIT.house);
-    const food = Math.round(base * BUDGET_SPLIT.food);
+    // 実家に住む間は住居費なし・食費は家族と分ける（本人負担だけを請求する）
+    const house = st.home ? 0 : Math.round(base * BUDGET_SPLIT.house);
+    const food = Math.round(base * BUDGET_SPLIT.food * (st.home ? HOME_FOOD_SHARE : 1));
     const p = st.people.find((x) => x.rel === 'together' && x.st !== 'gone');
     const share = p ? Math.round(house * PARTNER_SHARE) : 0;
     const want = Math.round((st.mon.social * HOUR_COST.social + st.mon.hobby * HOUR_COST.hobby + st.mon.local * HOUR_COST.local) * wi);
     const cap = Math.round(base * 0.15);
     const leisure = Math.min(want, cap), over = Math.max(0, want - cap);
-    const daily = base - house - food - leisure;
+    const daily = st.home ? Math.round(base * (1 - BUDGET_SPLIT.house - BUDGET_SPLIT.food)) - leisure : base - house - food - leisure;
     const age = this.g.day;
     const kids = st.kids.filter((b) => age - b < KID_YEARS * LIFE_DAYS_YEAR).length * Math.round(KID_COST * wi);
     const total = house - share + food + daily + leisure + over + kids;
-    return { house: house - share, share, food, daily, leisure, over, kids, total, base };
+    return { house: house - share, share, food, daily, leisure, over, kids, total, base: st.home ? house + food + daily + leisure : base };
   }
   /** 家計の見通し（画面用）：手元の現金・次の支払日・支払見込み・収入が途絶えたときに暮らせる月数 */
   forecast() {
@@ -180,7 +334,7 @@ export class LifetimeSim implements Extension {
     const st = this.st;
     if (!st) return;
     if (this.g.s.mode !== 'lifetime') { this.carryDay(day); return; }
-    if (st.done || day <= st.last) return;
+    if (st.done || day <= st.last || this.isChild()) return;
     // 1日ずつ（飛ばした日があっても順に処理する。通常は1日）
     for (let x = st.last + 1; x <= day && !st.done; x++) this.oneDay(x);
     st.rs = this.r ? this.r.s : st.rs;
@@ -188,11 +342,12 @@ export class LifetimeSim implements Extension {
   /** 無限モードに引き継いだ写し：人生の出来事は起こさず、未払いの返済だけ月に1回 */
   private carryDay(day: number) {
     const st = this.st!;
-    if (!(st.arrears > 0) || day <= st.last) return;
+    if (!(st.arrears > 0) && !(st.loan?.bal) || day <= st.last) return;
     st.last = day;
     if ((day - st.day0) % LIFE_DAYS_MONTH !== 0) return;
     const pay = Math.min(st.arrears, Math.floor(this.g.s.cash));
     if (pay > 0 && this.g.payCash(pay, 'living', '人生モードの生活費の未払いの返済')) st.arrears -= pay;
+    this.repayLoan(day);
   }
   private oneDay(day: number) {
     const st = this.st!;
@@ -208,7 +363,7 @@ export class LifetimeSim implements Extension {
     for (const a of [...st.ask]) if (day > a.until) this.answer(a.id, a.dflt, true);
     st.commits = st.commits.filter((c) => c.until > day);
     if (st.temp && day >= st.temp.until) { st.temp = undefined; this.log(day, '短期の仕事の期間が終わった', 'work'); }
-    if (rel >= LIFE_DAYS) this.finish(day);
+    if (rel >= this.span()) this.finish(day);
   }
   private daily(d: number) {
     const st = this.st!, c = this.g.career;
@@ -247,6 +402,7 @@ export class LifetimeSim implements Extension {
     const st = this.st!, m = st.mon;
     const b = this.bill();
     this.payMonth(day);
+    this.repayLoan(day);
     // 健康：過去数か月の疲労・ストレスからゆっくり変わる（収入・能力は既存の疲労で下がるので、ここで二重に下げない）
     const n = Math.max(1, m.n);
     const fat = m.fat / n, str = m.str / n;
@@ -311,7 +467,7 @@ export class LifetimeSim implements Extension {
   }
 
   // ================= 人間関係 =================
-  private addPerson(day: number, kind: PersonKind, t: string, bond = 30, extra: Partial<Person> = {}): Person {
+  addPerson(day: number, kind: PersonKind, t: string, bond = 30, extra: Partial<Person> = {}): Person {
     const st = this.st!;
     const p: Person = { id: st.nid++, name: personName(() => this.rnd()), kind, bond, met: day, face: Math.floor(this.rnd() * 1e9), mem: [{ d: day, t }], ...extra };
     st.people.push(p);
@@ -484,17 +640,18 @@ export class LifetimeSim implements Extension {
   // ================= 目標 =================
   canChangeGoal(day = this.g.day): { ok: boolean; why: string } {
     const st = this.st!;
-    const rel = day - st.day0;
+    const rel = day - (st.kid?.done ?? st.day0);
     if (st.done) return { ok: false, why: '人生は完結しています' };
     if (st.goal.done) return { ok: true, why: '目標を達成したので、新しい目標を選べます' };
     if (rel < 60) return { ok: true, why: '始めてから3か月のあいだは選び直せます' };
     if (rel >= LIFE_DAYS_YEAR && rel % LIFE_DAYS_YEAR < LIFE_DAYS_MONTH) return { ok: true, why: '誕生日から1か月のあいだは、節目として目標を変えられます' };
     return { ok: false, why: `次に変えられるのは${this.age() + 1}歳の誕生日から1か月のあいだです` };
   }
-  setGoal(id: GoalId): Res {
+  setGoal(id: GoalId, first = false): Res {
     if (!this.on || this.frozen()) return ng('いまは変えられません');
     const st = this.st!, day = this.g.day;
     if (!GOAL_MAP[id]) return ng('目標が見つかりません');
+    if (first) { st.goal = { id, since: day }; st.goals = [{ id, since: day }]; st.streak = 0; st.snap = this.snapNow(); this.log(day, `人生の目標を「${GOAL_MAP[id].name}」にした`, 'goal', 'gold'); return ok(); }
     if (id === st.goal.id && !st.goal.done) return ng('いまの目標です');
     const c = this.canChangeGoal(day);
     if (!c.ok) return ng(c.why);
@@ -579,7 +736,7 @@ export class LifetimeSim implements Extension {
     const pr = this.chainOf('promise', false), lastPr = pr[pr.length - 1];
     const dears = st.people.filter((p) => p.st !== 'gone' && p.kind !== 'rival' && p.bond >= 50).sort((a, b) => b.bond - a.bond);
     const dear = dears.find((p) => !pr.some((c) => c.pid === p.id)) ?? dears[0];
-    const dec0 = st.day0 + Math.floor((age - LIFE_START_AGE) / 10) * 10 * LIFE_DAYS_YEAR;
+    const dec0 = st.day0 + Math.floor((age - this.a0()) / 10) * 10 * LIFE_DAYS_YEAR;
     const prOk = !pr.some((c) => c.d0 >= dec0) && (!lastPr || day - lastPr.d0 >= LIFE_DAYS_YEAR * 5);
     if (dear && prOk && !this.chainOf('promise').length && this.rnd() < (age >= 60 ? 0.04 : 0.025)) this.startChain('promise', day, {}, dear.id);
     const fm = this.g.firm;
@@ -588,6 +745,15 @@ export class LifetimeSim implements Extension {
       if (age >= 50 || day - f.founded >= LIFE_DAYS_YEAR * 10) { this.startChain('firm', day, {}, undefined, f.id, f.name); break; }
     }
     if (st.hobby.h >= 40 && !this.chainOf('hobby', false).length) this.startChain('hobby', day, {});
+    // 子ども時代の選択が大人になってから戻ってくる（0歳から始めた人生だけ。各系統1回まで・月に1回の判定）
+    const k = st.kid;
+    if (k?.done !== undefined && !this.chainOf('kid').length) {
+      const had = new Set(this.chainOf('kid', false).map((c) => c.n?.v));
+      const craft = this.person(k.fr.craft);
+      if (!had.has(1) && craft && craft.st !== 'gone' && age >= 24 && age <= 50 && this.rnd() < 0.05) this.startChain('kid', day, { v: 1 }, craft.id);
+      else if (!had.has(2) && (k.ch.after8 === 'library' || k.ch.club12 === 'home' || k.ch.school6 === 'read') && age >= 22 && age <= 45 && this.rnd() < 0.04) this.startChain('kid', day, { v: 2 });
+      else if (!had.has(3) && (k.ch.side16 === 'tutor' || k.ch.side16 === 'family' || k.ch.after8 === 'help' || k.ch.shock14 === 'help') && age >= 35 && age <= 65 && this.rnd() < 0.03) this.startChain('kid', day, { v: 3 }, st.people.find((x) => x.kind === 'family' && x.st !== 'gone')?.id);
+    }
   }
   private startChain(k: ChainKind, day: number, n: Record<string, number>, pid?: number, fid?: string, fname?: string) {
     const st = this.st!;
@@ -657,6 +823,34 @@ export class LifetimeSim implements Extension {
           { id: 'heir', label: '後継者を育てる', pros: ['経営を任せる道が開ける'], cons: ['週3時間を2年使う'], time: '週3時間・2年' },
           { id: 'sell', label: '売却を検討する', pros: ['資産を現金にできる可能性'], cons: ['売却は会社の画面で自分で行う'], go: '/firm' },
         ], 'keep', 'important', 'factory', 40);
+    } else if (c.k === 'kid' && c.st === 1) {
+      const kc = this.st!.kid?.ch ?? {};
+      if (c.n?.v === 1) {
+        A(`${nm}から起業の相談`, `小学校で一緒に秘密基地をつくった${nm}が、ものづくりの会社を始めたいと相談に来ました`, `つながりの強さ ${Math.round(p?.bond ?? 0)}・子どもの頃の選択「工作が好きな子と秘密基地をつくる」から`, '試作を手伝うか、助言だけにするかで、1年後と数年後が変わります（出資はしません）',
+          '時間に余裕があるかを確かめて選びましょう。費用はかかりません',
+          [
+            { id: 'join', label: '週3時間、1年間試作を手伝う', pros: [`${nm}とのつながりが深まる`, 'うまくいけば共同の仕事になる'], cons: ['自由時間を使う'], time: '週3時間・1年' },
+            { id: 'advise', label: '相談に乗るだけにする', pros: ['時間をほとんど使わない'], cons: ['関わりは小さい'] },
+            { id: 'pass', label: 'いまは自分の仕事を優先する', pros: ['時間を使わない'], cons: ['つながりが少し弱まる'] },
+          ], 'advise', 'important', 'users', 30);
+      } else if (c.n?.v === 2) {
+        const from = kc.after8 === 'library' ? '放課後に図書館で調べものをした' : kc.school6 === 'read' ? '本が好きな友達と図書館に通った' : '部活に入らず自分の時間で本を読んだ';
+        A('独学の習慣をもう一度', `子どもの頃に${from}習慣が、いまも残っています`, '仕事に役立つ分野を、本と図書館で1年かけて学び直せます', '1年後に、資格の勉強に役立つスキルが伸びます（試験の申し込みはキャリアの画面で行います）',
+          '受講料はかかりません。週3時間を1年確保できるかで決めましょう',
+          [
+            { id: 'acct', label: '会計・お金の本で学ぶ', pros: ['簿記・FPなどの勉強に役立つ'], cons: ['週3時間・1年'], time: '週3時間・1年' },
+            { id: 'it', label: 'ITの本で学ぶ', pros: ['IT系の資格の勉強に役立つ'], cons: ['週3時間・1年'], time: '週3時間・1年' },
+            { id: 'pass', label: 'いまは見送る', pros: ['時間を使わない'], cons: [] },
+          ], 'pass', 'important', 'book', 30);
+      } else {
+        A('地域で小さな教室を開く', `${kc.side16 === 'tutor' ? '高校生のころに地域の子に勉強を教えた' : '家族と支え合って過ごした'}経験を、地域の子どもたちのために使えないかと声をかけられました`, `${nm ? `${nm}も応援しています。` : ''}地域の集会所を週1回借りられます`, '2年後に、教室が地域の行事になるかが分かります（少額の謝礼）',
+          '費用は少額です。週2時間を2年続けられるかで決めましょう',
+          [
+            { id: 'open', label: '自分で教室を開く', pros: ['地域とのつながりが広がる', '少額の謝礼'], cons: [`準備の費用 約${yenS(Math.round(30_000 * wi))}`, '週2時間・2年'], cost: yenS(Math.round(30_000 * wi)), need: Math.round(30_000 * wi), time: '週2時間・2年' },
+            { id: 'help', label: '月に1回だけ手伝う', pros: ['負担が小さい'], cons: ['広がりは控えめ'] },
+            { id: 'pass', label: 'いまは見送る', pros: ['時間もお金も使わない'], cons: [] },
+          ], 'pass', 'important', 'heart', 30);
+      }
     } else if (c.k === 'hobby' && c.st === 1) {
       const st = this.st!;
       if (st.hobby.kind) { c.ch = st.hobby.kind; c.st = 2; c.next = day; return; }
@@ -726,6 +920,16 @@ export class LifetimeSim implements Extension {
         if (choice === 'heir') { this.commit(c, 3, LIFE_DAYS_YEAR * 2, '後継者の育成', day); const h = this.addPerson(day, 'junior', '後継者の候補', 35); c.pid = h.id; rec(`後継者の候補として${h.name}さんを育て始めた`); return `${h.name}さんを後継者として育てます（週3時間）`; }
         rec(choice === 'sell' ? '会社の売却を検討し始めた' : '自分で経営を続けると決めた');
         return choice === 'sell' ? '会社の画面で、売却の条件を確かめましょう（自動では売りません）' : '経営を続けます';
+      }
+      if (c.k === 'kid') {
+        const v = c.n?.v;
+        if (choice === 'pass') { c.st = 9; c.end = 'none'; rec(v === 1 ? `${nm}の相談に、いまは手伝えないと伝えた` : 'いまは見送った'); if (p && v === 1) p.bond = clamp(p.bond - 3, 0, 100); return '見送りました'; }
+        if (v === 1) { c.next = day + LIFE_DAYS_YEAR; if (choice === 'join') { this.commit(c, 3, LIFE_DAYS_YEAR, `${nm}の試作の手伝い`, day); if (p) p.bond = clamp(p.bond + 6, 0, 100); } this.memo(p, day, choice === 'join' ? '起業の試作を手伝うと約束した' : '起業の相談に乗った'); rec(choice === 'join' ? `小学校の友達の${nm}の起業を、週3時間手伝うことにした` : `小学校の友達の${nm}の起業の相談に乗った`); return choice === 'join' ? '週3時間、1年間手伝います' : '相談に乗りました'; }
+        if (v === 2) { c.next = day + LIFE_DAYS_YEAR; this.commit(c, 3, LIFE_DAYS_YEAR, '図書館での独学', day); rec(`子どもの頃の独学の習慣で、${choice === 'it' ? 'IT' : '会計・お金'}の本を読み始めた`); return '週3時間、1年かけて学びます'; }
+        if (choice === 'open') { const cost = c.amt = Math.round(30_000 * this.wageIdx()); if (!this.g.payCash(cost, 'life', '地域の教室の準備')) { c.st = 9; c.end = 'none'; rec('教室を開こうとしたが、準備の費用が足りず見送った'); return '現金が足りず、見送りました'; } this.commit(c, 2, LIFE_DAYS_YEAR * 2, '地域の教室', day); }
+        c.next = day + LIFE_DAYS_YEAR * 2;
+        rec(choice === 'open' ? '地域で小さな教室を開いた' : '地域の教室を月に1回手伝い始めた'); this.memo(p, day, choice === 'open' ? '地域で教室を開いた' : '地域の教室を手伝い始めた');
+        return choice === 'open' ? '教室を開きました（週2時間）' : '月に1回手伝います';
       }
       if (c.k === 'hobby') { st.hobby.kind = choice; c.next = day; rec(`趣味として「${HOBBY_MAP[choice]?.name ?? choice}」を続けると決めた`); return `「${HOBBY_MAP[choice]?.name}」を続けます`; }
     }
@@ -820,6 +1024,31 @@ export class LifetimeSim implements Extension {
       rec(c.ch === 'sell' ? (f.state === 'active' ? '売却の話は進んでいない' : '会社は売却された') : `会社「${f.name}」の経営を続けている`);
       c.st = 3; c.next = day + LIFE_DAYS_YEAR * 2; return;
     }
+    if (c.k === 'kid') {
+      const v = c.n?.v;
+      if (v === 1) {
+        c.ok = this.rnd() < 0.45 + (c.ch === 'join' ? 0.2 : 0) + (econ === 'boom' ? 0.1 : econ === 'crisis' || econ === 'recession' ? -0.1 : 0);
+        rec(c.ok ? `${nm}の試作品が形になり、最初の注文が入った` : `${nm}の試作は思うように進まず、作り直すことになった`);
+        this.memo(p, day, c.ok ? '試作品が形になった' : '試作をやり直すことになった');
+        this.log(day, c.ok ? `小学校の友達の${nm}の試作品が形になった` : `${nm}の試作は作り直しになった`, 'chain', c.ok ? 'pos' : 'neu');
+        c.st = 3; c.next = day + LIFE_DAYS_YEAR * 2; return;
+      }
+      if (v === 2) {
+        const ids = (c.ch === 'it' ? ['itbasic', 'prog'] : ['accounting', 'finance']) as SkillId[];
+        const cr = this.g.career;
+        for (const id of ids) { const L = Math.min(100, cr.level(id) + 6); cr.st.xp[id] = Math.max(cr.st.xp[id] ?? 0, xpAt(L)); }
+        const t = `図書館での1年の独学で、${c.ch === 'it' ? 'IT' : '会計・お金'}のスキルが伸び、資格の勉強がしやすくなった`;
+        c.st = 9; c.end = 'kept'; c.ok = true; rec(t); this.log(day, t, 'chain', 'gold'); return;
+      }
+      c.ok = c.ch === 'open' ? this.rnd() < 0.7 : this.rnd() < 0.5;
+      const t = c.ok ? (c.ch === 'open' ? '教室は地域の行事になり、毎週子どもたちが集まるようになった' : '手伝っていた教室が続き、子どもたちに顔を覚えてもらった') : '参加者が少なく、教室は季節ごとの集まりに形を変えた';
+      c.st = 9; c.end = c.ok ? (c.ch === 'open' ? 'collab' : 'kept') : 'alt';
+      if (c.ok && c.ch === 'open') c.n = { ...c.n, pay: Math.round(10_000 * this.wageIdx()), until: day + LIFE_DAYS_YEAR * 2 };
+      st.local.h += 40; if (p) { p.bond = clamp(p.bond + 6, 0, 100); this.memo(p, day, '教室のことを喜んでくれた'); }
+      rec(t); this.log(day, t, 'chain', c.ok ? 'gold' : 'neu');
+      if (c.ok && st.people.filter((x) => x.st !== 'gone').length < 14) this.addPerson(day, 'junior', '地域の教室に通っていた子', 30);
+      return;
+    }
     if (c.k === 'hobby') {
       if (st.hobby.h < HOBBY_STAGE_H[2]) { c.next = day + LIFE_DAYS_MONTH * 3; return; }
       const H = HOBBY_MAP[st.hobby.kind ?? 'photo'];
@@ -842,6 +1071,13 @@ export class LifetimeSim implements Extension {
     const rec = (t: string) => c.rec.push({ d: day, t });
     const done = (end: string, t: string, tone: LogEntry['tone'] = 'pos') => { c.end = end; c.st = 9; rec(t); this.log(day, t, 'chain', tone); };
     const wi = this.wageIdx();
+    if (c.k === 'kid') {
+      if (c.ok && c.ch === 'join') { done('collab', `${nm}の会社が小さく動き出し、試作を手伝った縁で仕事を頼まれるようになった`, 'gold'); c.n = { ...c.n, pay: Math.round(20_000 * wi), until: day + LIFE_DAYS_YEAR }; if (p) p.bond = clamp(p.bond + 10, 0, 100); this.memo(p, day, '会社が動き出した'); }
+      else if (c.ok) { done('kept', `${nm}の会社が動き出し、相談に乗ったお礼の便りが届いた`); if (p) p.bond = clamp(p.bond + 4, 0, 100); }
+      else { done('alt', `${nm}は会社をたたみ、別の仕事を始めた。子どもの頃の話をして励ました`, 'neu'); if (p) p.bond = clamp(p.bond + 3, 0, 100); }
+      this.memo(p, day, '子どもの頃の秘密基地の話をした');
+      return;
+    }
     if (c.k === 'friend') {
       if (c.ch === 'help' && c.ok) { done('collab', `数年後、${nm}から共同企画に誘われ、手伝った経験が収入につながった`, 'gold'); this.commit(c, 2, LIFE_DAYS_YEAR, `${nm}との共同企画`, day); c.n = { ...c.n, pay: Math.round(20_000 * wi), until: day + LIFE_DAYS_YEAR }; if (p) p.bond = clamp(p.bond + 10, 0, 100); this.memo(p, day, '共同企画を一緒に始めた'); }
       else if (c.ch === 'invest' && c.ok) { const back = Math.round(st.stake * 2); st.stake = 0; this.g.earnCash(back, 'lifeInv', `${nm}の店からの返礼（出資の返還と利益）`); done('return', `${nm}の店が成功し、出資が${man(back)}になって返ってきた`, 'gold'); if (p) p.bond = clamp(p.bond + 6, 0, 100); }
@@ -886,7 +1122,7 @@ export class LifetimeSim implements Extension {
   /** 共同企画の報酬（月末）。時間で手伝った友人の店が成功したときの結末 */
   private collabPay(day: number) {
     const st = this.st!;
-    for (const c of st.chains) if (c.k === 'friend' && c.end === 'collab' && c.n?.pay && (c.n.until ?? 0) > day) this.g.earnCash(c.n.pay, 'side', '友人との共同企画の報酬');
+    for (const c of st.chains) if ((c.k === 'friend' || c.k === 'kid') && c.end === 'collab' && c.n?.pay && (c.n.until ?? 0) > day) this.g.earnCash(c.n.pay, 'side', c.k === 'kid' && c.n.v === 3 ? '地域の教室の謝礼' : c.k === 'kid' ? '友人の会社の仕事の報酬' : '友人との共同企画の報酬');
   }
 
   private addAsk(a: Omit<Ask, 'id'>) {
@@ -917,10 +1153,10 @@ export class LifetimeSim implements Extension {
     return r;
   }
 
-  private log(d: number, t: string, k: LogEntry['k'], tone?: LogEntry['tone']) {
+  log(d: number, t: string, k: LogEntry['k'], tone?: LogEntry['tone']) {
     const st = this.st!;
     st.log.push({ d, t, k, tone });
-    if (st.log.length > 500) { const i = st.log.findIndex((x) => x.k !== 'goal' && x.k !== 'age' && x.k !== 'chain'); st.log.splice(i >= 0 ? i : 0, 1); }
+    if (st.log.length > 500) { const i = st.log.findIndex((x) => x.k !== 'goal' && x.k !== 'age' && x.k !== 'chain' && x.k !== 'kid'); st.log.splice(i >= 0 ? i : 0, 1); }
   }
   /** 次の節目（早送りの止まる先の候補）：連続イベントの次の段階・回答期限・支払日・誕生日・終わり */
   nextMilestone(day = this.g.day): { day: number; label: string } {
@@ -953,7 +1189,8 @@ export class LifetimeSim implements Extension {
   // ================= Extension =================
   stepTick() {}
   assets() { const st = this.st; return st ? st.stake : 0; }
-  liabilities() { const st = this.st; return st ? st.arrears : 0; }
+  /** 負債：生活費の未払いと、貸与型の奨学金の残り（どちらも1回だけ数える） */
+  liabilities() { const st = this.st; return st ? st.arrears + (st.loan?.bal ?? 0) : 0; }
   calendar(from: number, to: number): CalEvent[] {
     const st = this.st;
     if (!this.on || !st || st.done) return [];
