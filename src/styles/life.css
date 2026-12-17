@@ -93,6 +93,7 @@
 .mode-card .mode-ic svg { width: 20px; height: 20px; color: var(--accent); }
 .mode-card .mode-tx { display: flex; flex-direction: column; gap: 2px; }
 .mode-card .mode-tx span { font-size: 12px; color: var(--sub); line-height: 1.45; }
+.mode-nation { margin-top: 8px; text-decoration: none; }
 .slot-mode { font-weight: 700; }
 @media (max-width: 440px) {
   .mode-pick { grid-template-columns: 1fr; }

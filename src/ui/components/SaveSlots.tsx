@@ -1,7 +1,7 @@
 // セーブの3枠と、開始資金（100万・5,000万・3億円）を選んで始める画面（v17）
 import { useEffect, useState } from 'preact/hooks';
-import { HardDrive, Play, Plus, Trash2, Check, Wallet, X, Globe, Hourglass, Infinity as InfIcon } from 'lucide-preact';
-import { game, rev, slotNow, startPicker, startInSlot, switchSlot, saveNow, toast, tabInactive, settings, setSettings } from '../store';
+import { HardDrive, Play, Plus, Trash2, Check, Wallet, X, Globe, Hourglass, Infinity as InfIcon, Landmark } from 'lucide-preact';
+import { game, rev, slotNow, startPicker, startInSlot, switchSlot, saveNow, toast, tabInactive, settings, setSettings, hrefOf } from '../store';
 import { slotInfos, deleteSlot, SLOT_COUNT, slotModeLabel, type SlotMeta } from '../../engine/save';
 import type { GameMode } from '../../engine/lifetime/types';
 import { START_OPTIONS, DIFFICULTY, RANKS } from '../../engine/data';
@@ -115,6 +115,10 @@ export function StartPicker() {
               <span class="mode-tx"><b>無限モード</b><span>今までのMERIDIAN。期間の制限なく、投資や経営を自由に続けられます。</span></span>
             </button>
           </div>
+          <a class="mode-card mode-nation" href={hrefOf('/nation')} onClick={() => { if (!p.first) close(); }}>
+            <span class="mode-ic" aria-hidden="true"><Landmark /></span>
+            <span class="mode-tx"><b>国家運営モード</b><span>架空の世界で一国を率います。外交・戦争・講和・復興。世界もセーブも、ほかの2つのモードとは別です。</span></span>
+          </a>
           {mode === 'lifetime' ? (
             <div class="panel life-birth-note">
               <p class="small"><b>本人の所持金0円</b>で生まれます。生まれる家庭は、日本の統計を参考にした架空の家庭から自動で決まります（難易度で変わりません）。</p>

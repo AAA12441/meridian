@@ -64,6 +64,7 @@ export function TitleScreen() {
             <p class="small sub">{game.day > 0 ? `続きから：${gd.year}年目 ${gd.month}月${gd.dom}日・現金 ${yen(game.s.cash)}` : '新しい市場が開きます'}</p>
             <div class="row wrap" style={{ justifyContent: 'center', marginTop: 12, gap: 10 }}>
               <button class="btn gold lg" onClick={() => { play('ui.confirm'); closeTitle(); }} autoFocus>{game.day > 0 ? 'ゲームを再開' : 'ゲームを始める'}</button>
+              <button class="btn lg" onClick={() => { if (performance.now() - menuAt < 400) return; closeTitle(); navigate('/nation'); }}>国家運営モード</button>
               <button class="btn lg" onClick={() => { if (performance.now() - menuAt < 400) return; closeTitle(); navigate('/settings'); }}>サウンド設定</button>
             </div>
             <label class="row tiny sub" style={{ justifyContent: 'center', marginTop: 14, gap: 8 }}>

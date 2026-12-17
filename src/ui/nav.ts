@@ -125,6 +125,7 @@ export const NAV_GROUPS: NavGroup[] = [
   ] },
   { id: 'misc', section: 'more', label: '記録・設定', items: [
     { path: '/achievements', label: '実績・称号', icon: Trophy, desc: '解除した実績とランク', keys: '実績 称号 トロフィー ランク' },
+    { path: '/nation', label: '国家運営モード', icon: Landmark, desc: '架空の世界で一国を率いる（別の世界・別のセーブ）', tier: 2, keys: '国家 国家運営 外交 宣戦布告 戦争 講和 復興 緊張度 同盟 内政 財政' },
     { path: '/settings', label: '設定・セーブデータ', icon: Cog, desc: 'テーマ・音・速さ・通知・保存', tier: 1, keys: '設定 セーブ 保存 ロード 音 サウンド 音量 テーマ ダーク 通知 速さ 難易度 バックアップ 初期化' },
     { path: '/help', label: 'ヘルプ・遊び方', icon: HelpCircle, desc: '各機能の説明と最初の進め方', keys: 'ヘルプ 使い方 遊び方 説明 チュートリアル' },
   ] },
