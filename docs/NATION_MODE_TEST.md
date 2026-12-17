@@ -8,7 +8,7 @@
 | エンジン | `npx vitest run tests/nation.test.ts` | 37件中36件通過・1件は長期用で通常は実行しない（約6秒） |
 | 1000年 | `NATION_LONG=1 npx vitest run tests/nation.test.ts -t 1000年` | 通過。13.6秒・セーブ546KB・戦争17回（平均29か月・最長120か月）・24か国が存続 |
 | 100年の分布 | `NATION_PROBE=1 Y=100 SEEDS=1,2,3 P=ama npx vitest run tests/nation_probe.test.ts --silent=false` | `NATION_MODE_BALANCE.md` の表 |
-| ブラウザ | `node scripts/e2e_nation.mjs http://localhost:4173/`（Chromium・1280×900 と 390×844） | 137項目すべて通過・実行時エラーなし |
+| ブラウザ | `node scripts/e2e_nation.mjs http://localhost:4173/`（Chromium・1280×900 と 390×844） | 134項目すべて通過・実行時エラーなし（相手国の応じ方で分かれる手順があり、項目数は実行ごとに少し変わる） |
 | チュートリアル・ダークテーマ | 手作業の台本（Playwright） | 4つの手順がすべて完了になり「完了する」が出る。エラーなし |
 | 既存の全試験 | `npm test`（85ファイル） | 804件中 779件通過・23件は長期用で通常は実行しない・2件失敗 → 単独の再実行で通過（下記） |
 | 無限モードが変更前と同じか | `npx vitest run tests/lifetime_endless_fp.test.ts` | 通過（v32 の記録値と一致） |
