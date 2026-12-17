@@ -1,0 +1,194 @@
+[
+ {
+  "plan": "employee",
+  "seed": 40,
+  "sec": 406,
+  "age": 80,
+  "months": 720,
+  "done": true,
+  "nw": {
+   "start": 1000000,
+   "final": 6444030938,
+   "peak": 7429210443
+  },
+  "arrears": 0,
+  "shortMonths": 0,
+  "firstShortAge": -1,
+  "cards": 16,
+  "majorCards": 5,
+  "people": 12,
+  "chains": [
+   "hobby:teach",
+   "down:newway",
+   "friend:loss",
+   "down:newway",
+   "friend:return",
+   "down:newway",
+   "promise:kept",
+   "friend:return",
+   "down:newway",
+   "promise:kept",
+   "promise:kept",
+   "down:newway",
+   "promise:kept",
+   "promise:2"
+  ],
+  "goalDone": [
+   "expert"
+  ],
+  "stories": [
+   "趣味として「陶芸」を続けると決めた → 陶芸を教える側になり、生徒の和田 颯さんができた",
+   "吉川 舞さんと1年かけて一緒に何かをつくると約束した → 何年たっても、吉川 舞さんとあの約束の話をする",
+   "森田 結衣さんの店に37万円を出資した → 森田 結衣さんの店が成功し、出資が75万円になって返ってきた"
+  ],
+  "log": 72,
+  "health": 100,
+  "choices": {
+   "陶芸": 1,
+   "転職活動をする": 5,
+   "地域の教室を手伝う": 1,
+   "34万円を出資する": 1,
+   "37万円を出資する": 1,
+   "このまま続ける": 1,
+   "1年かけて一緒に何かをつくる": 5,
+   "45万円を出資する": 1
+  },
+  "late": 12
+ },
+ {
+  "plan": "solo",
+  "seed": 41,
+  "sec": 418,
+  "age": 80,
+  "months": 720,
+  "done": true,
+  "nw": {
+   "start": 1000000,
+   "final": 12454110624,
+   "peak": 12454110624
+  },
+  "arrears": 0,
+  "shortMonths": 0,
+  "firstShortAge": -1,
+  "cards": 7,
+  "majorCards": 0,
+  "people": 2,
+  "chains": [
+   "friend:return",
+   "promise:kept",
+   "promise:kept",
+   "promise:kept",
+   "promise:kept",
+   "promise:kept",
+   "promise:kept"
+  ],
+  "goalDone": [],
+  "stories": [
+   "西村 湊さんと1年かけて一緒に何かをつくると約束した → 何年たっても、西村 湊さんとあの約束の話をする",
+   "谷口 聡さんの店に32万円を出資した → 谷口 聡さんの店が成功し、出資が63万円になって返ってきた",
+   "谷口 聡さんと1年かけて一緒に何かをつくると約束した → 何年たっても、谷口 聡さんとあの約束の話をする"
+  ],
+  "log": 36,
+  "health": 97,
+  "choices": {
+   "32万円を出資する": 1,
+   "1年かけて一緒に何かをつくる": 6
+  },
+  "late": 13
+ },
+ {
+  "plan": "investor",
+  "seed": 42,
+  "sec": 364,
+  "age": 80,
+  "months": 720,
+  "done": true,
+  "nw": {
+   "start": 50000000,
+   "final": 7349818949,
+   "peak": 7349818949
+  },
+  "arrears": 0,
+  "shortMonths": 2,
+  "firstShortAge": 26,
+  "cards": 10,
+  "majorCards": 2,
+  "people": 5,
+  "chains": [
+   "hobby:keep",
+   "friend:reunion",
+   "promise:none",
+   "promise:none",
+   "promise:none",
+   "promise:none",
+   "promise:none"
+  ],
+  "goalDone": [],
+  "stories": [
+   "趣味として「園芸」を続けると決めた → 園芸はいまも暮らしの楽しみとして続いている",
+   "本業を優先して、柴田 誠さんの誘いを見送った → しばらく疎遠だった柴田 誠さんと、ひさしぶりに再会した"
+  ],
+  "log": 47,
+  "health": 100,
+  "choices": {
+   "園芸": 1,
+   "マイペースで続ける": 1,
+   "本業を優先して見送る": 1,
+   "短期の仕事を始める": 2,
+   "いまは約束しない": 5
+  },
+  "late": 9
+ },
+ {
+  "plan": "social",
+  "seed": 43,
+  "sec": 373,
+  "age": 80,
+  "months": 720,
+  "done": true,
+  "nw": {
+   "start": 1000000,
+   "final": 892571127,
+   "peak": 892571127
+  },
+  "arrears": 0,
+  "shortMonths": 0,
+  "firstShortAge": -1,
+  "cards": 14,
+  "majorCards": 2,
+  "people": 12,
+  "chains": [
+   "hobby:show",
+   "down:newway",
+   "friend:collab",
+   "promise:kept",
+   "friend:collab",
+   "promise:kept",
+   "down:newway",
+   "friend:retry",
+   "promise:kept",
+   "promise:kept",
+   "promise:kept",
+   "promise:kept"
+  ],
+  "goalDone": [
+   "people"
+  ],
+  "stories": [
+   "趣味として「写真」を続けると決めた → 写真展を開き、多くの人に作品を見てもらった",
+   "和田 瑞希さんの店を週4時間手伝うことにした → 数年後、和田 瑞希さんから共同企画に誘われ、手伝った経験が収入につながった",
+   "平田 玲さんと半年後に旅行する約束をした → 何年たっても、平田 玲さんとあの約束の話をする"
+  ],
+  "log": 61,
+  "health": 100,
+  "choices": {
+   "写真": 1,
+   "学び直す": 2,
+   "週4時間を半年手伝う": 3,
+   "写真展を開く準備をする": 1,
+   "半年後に旅行に行く": 6,
+   "新しい目標を選ぶ": 1
+  },
+  "late": 10
+ }
+]

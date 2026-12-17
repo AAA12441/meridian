@@ -41,6 +41,10 @@ export interface CareerHost extends ExtHost {
   askPromotion?(rankName: string, pay: number): boolean;
   /** v16：人員削減の通知（今後の過ごし方をプレイヤーが選ぶ） */
   onLayoff?(company: string): void;
+  /** v33：人生モードの自由時間（交流・趣味・地域活動・短期の仕事・約束）。無限モードでは null（従来どおり） */
+  leisure?(d: number, avail: number, holiday: boolean): import('../lifetime/sim').LeisureSplit | null;
+  /** v34 人生モード：学費のうち家族の支援・奨学金でまかなう額（本人の現金からは払わない）。無限モードでは 0 */
+  eduAid?(fee: number, prog: string): number;
 }
 
 export interface Result<T = {}> { ok: boolean; error?: string; data?: T }
@@ -779,7 +783,8 @@ export class CareerSim implements Extension {
     const p = PROGRAM_MAP[prog];
     const c = this.programCheck(p, a.mode);
     if (!c.ok) return ng(c.blocks[0]);
-    const fee = p.entry + this.programFee(p, a.mode);
+    const fee0 = p.entry + this.programFee(p, a.mode);
+    const fee = fee0 - Math.min(fee0, this.h.eduAid?.(fee0, prog) ?? 0);
     if (fee > 0 && !this.h.pay(fee, 'edu', `入学金・学費（1年目）：${SCHOOL_MAP[p.school].name}`)) return ng(`入学金と1年目の学費 ${yen(fee)} が足りません`);
     st.totals.edu += fee;
     st.school = { prog, mode: a.mode, start: this.day, h: 0, paidYears: 1 };
@@ -787,6 +792,24 @@ export class CareerSim implements Extension {
     if (a.mode === 'full') this.applyTemplate('school');
     this.logEv(`${SCHOOL_MAP[p.school].name}「${p.name}」に入学（${a.mode === 'full' ? '全日制' : a.mode === 'evening' ? '夜間' : '通信制'}）`, 'gold');
     this.h.sound('enroll');
+    this.refreshListings(this.day);
+    this.h.changed();
+    return ok();
+  }
+  /** v34 人生モードの18歳の進学：子どもの頃の学びで入学の条件を満たしていれば、出願・選考なしで入学する（入学金と1年目の学費は支援・奨学金→本人の現金） */
+  enrollDirect(prog: string, mode: StudyMode): Result {
+    const st = this.st, p = PROGRAM_MAP[prog];
+    if (!p) return ng('課程が見つかりません');
+    if (st.school) return ng('すでに在学中です');
+    const c = this.programCheck(p, mode);
+    if (!c.ok) return ng(c.blocks[0]);
+    const fee0 = p.entry + this.programFee(p, mode);
+    const fee = fee0 - Math.min(fee0, this.h.eduAid?.(fee0, prog) ?? 0);
+    if (fee > 0 && !this.h.pay(fee, 'edu', `入学金・学費（1年目）：${SCHOOL_MAP[p.school].name}`)) return ng(`入学金と1年目の学費 ${yen(fee)} が足りません`);
+    st.totals.edu += fee;
+    st.school = { prog, mode, start: this.day, h: 0, paidYears: 1 };
+    if (mode === 'full') this.applyTemplate('school');
+    this.logEv(`${SCHOOL_MAP[p.school].name}「${p.name}」に入学（${mode === 'full' ? '全日制' : mode === 'evening' ? '夜間' : '通信制'}）`, 'gold');
     this.refreshListings(this.day);
     this.h.changed();
     return ok();
@@ -816,8 +839,12 @@ export class CareerSim implements Extension {
     // 学費：入学から1年ごと
     const yrs = Math.floor((d - e.start) / DAYS_YEAR) + 1;
     if (yrs > e.paidYears && yrs <= Math.ceil(p.years * 2)) {
-      const fee = this.programFee(p, e.mode);
-      if (this.h.pay(fee, 'edu', `学費（${yrs}年目）：${SCHOOL_MAP[p.school].name}`)) { e.paidYears = yrs; e.leave = false; st.totals.edu += fee; }
+      const fee0 = this.programFee(p, e.mode);
+      // 家族の支援・奨学金は、本人が払える年だけ請求の前にあてる（休学中に二重にあてない）
+      const aid = e.aidY === yrs ? (e.aid ?? 0) : Math.min(fee0, this.h.eduAid?.(fee0, e.prog) ?? 0);
+      if (aid > 0) { e.aidY = yrs; e.aid = aid; }
+      const fee = fee0 - aid;
+      if (fee <= 0 || this.h.pay(fee, 'edu', `学費（${yrs}年目）：${SCHOOL_MAP[p.school].name}`)) { e.paidYears = yrs; e.leave = false; st.totals.edu += fee; }
       else if (!e.leave) { e.leave = true; this.h.notify(`学費 ${yen(fee)} が払えないため休学になりました（入金後に自動で復学）`, 'neg'); this.logEv('学費未納で休学', 'neg'); }
     }
     const minDays = Math.round(p.years * DAYS_YEAR) - 2;
@@ -975,7 +1002,10 @@ export class CareerSim implements Extension {
     const sideWant = st.sched.auto || st.mode === 'freelance' ? plan.side : 0;
     const study = Math.min(studyWant, avail); avail -= study;
     const side = Math.min(sideWant, avail); avail -= side;
-    return { holiday, work: w.work, ot: w.ot, commute: w.commute, study, side, sleep, rest: avail + 1, trimmed: study < studyWant || side < sideWant };
+    // v33：人生モードでは残った時間の一部を交流・趣味・地域活動などに使う（無限モードでは life は null で、従来と同じ）
+    const life = this.h.leisure ? this.h.leisure(d, avail, holiday) : null;
+    if (life) avail -= life.h;
+    return { holiday, work: w.work, ot: w.ot, commute: w.commute, study, side, sleep, rest: avail + 1, trimmed: study < studyWant || side < sideWant, life };
   }
   /** 学習・勤務の効率（疲労・ストレス・やる気） */
   efficiency(): number {
@@ -987,10 +1017,11 @@ export class CareerSim implements Extension {
     const L = this.st.life;
     if (this.st.casual) { L.fatigue = 15; L.stress = 20; L.motivation = clamp(L.motivation * 0.98 + 70 * 0.02, 0, 100); return; }
     const j = this.jobDef();
-    const load = (p.work + p.ot) * ((j?.fatigue ?? 3) / 3) + p.commute * 0.5 + p.study * 0.7 + p.side * 0.8;
-    const target = clamp(load * 4 - (p.sleep - 6) * 6 - p.rest * 2, 0, 100);
+    const load = (p.work + p.ot) * ((j?.fatigue ?? 3) / 3) + p.commute * 0.5 + p.study * 0.7 + p.side * 0.8 + (p.life ? p.life.load : 0);
+    const rest = p.life ? p.rest + p.life.credit : p.rest;
+    const target = clamp(load * 4 - (p.sleep - 6) * 6 - rest * 2, 0, 100);
     L.fatigue = clamp(L.fatigue * 0.7 + target * 0.3, 0, 100);
-    const sTarget = clamp((p.work > 0 ? (j?.stress ?? 3) * 10 : 8) + p.ot * 5 + Math.max(0, p.study + p.side - 4) * 4 - (p.holiday ? 12 : 0) - p.rest * 1.2 + (this.st.job ? 0 : this.st.mode === 'normal' ? 12 : 0), 0, 100);
+    const sTarget = clamp((p.work > 0 ? (j?.stress ?? 3) * 10 : 8) + p.ot * 5 + Math.max(0, p.study + p.side - 4) * 4 - (p.holiday ? 12 : 0) - rest * 1.2 + (this.st.job ? 0 : this.st.mode === 'normal' ? 12 : 0), 0, 100);
     L.stress = clamp(L.stress * 0.85 + sTarget * 0.15, 0, 100);
     const mTarget = clamp(75 - L.stress * 0.35 - Math.max(0, L.fatigue - 50) * 0.4, 10, 95);
     L.motivation = clamp(L.motivation * 0.95 + mTarget * 0.05, 0, 100);
@@ -1108,6 +1139,8 @@ export class CareerSim implements Extension {
   /** 生活費：その月の給与・手当の手取りを上限に差し引く（働いていない月の資産は減らさない） */
   private payLiving(income: number) {
     const st = this.st;
+    // v33：人生モードでは、就業状態に関係なく月末に生活費をまとめて精算する（lifetime/sim.ts）。ここでは差し引かない
+    if (this.h.s.mode === 'lifetime') return;
     if (!st.livingOn || !(income > 0)) return;
     const amt = Math.min(this.livingCost(), Math.round(income));
     if (amt > 0 && this.h.pay(amt, 'living', '生活費（家賃・食費など）')) st.totals.living = (st.totals.living ?? 0) + amt;

@@ -123,7 +123,7 @@ export interface Payslip {
 }
 
 export interface CourseEnroll { id: string; h: number; start: number; xp: number; /** 修了したら自動でもう一度受講する（受講料はその都度かかる） */ repeat?: boolean }
-export interface SchoolEnroll { prog: string; mode: StudyMode; start: number; h: number; paidYears: number; leave?: boolean }
+export interface SchoolEnroll { prog: string; mode: StudyMode; start: number; h: number; paidYears: number; leave?: boolean; /** v34 人生モード：その年に支援・奨学金をあてた年と額（二重にあてない） */ aidY?: number; aid?: number }
 export interface SchoolApp { prog: string; mode: StudyMode; applied: number; decide: number; result?: 'pass' | 'fail'; score?: number; until?: number }
 export interface Degree { level: DegreeLevel; spec: DegreeSpec; name: string; school: string; d: number }
 export interface CertHeld { id: CertId; d: number; until: number | null }

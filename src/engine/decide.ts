@@ -15,9 +15,9 @@ import { metrics, loanTerms } from './firm/model';
 import { STAGE_NAME } from './firm/types';
 import type { Firm, FirmDecision, Approval, Offer, Demand } from './firm/types';
 
-export type DCat = 'firm' | 'invest' | 'world' | 'career' | 'rival';
+export type DCat = 'firm' | 'invest' | 'world' | 'career' | 'rival' | 'life';
 export type DSev = 'major' | 'important';
-export const DCAT_NAME: Record<DCat, string> = { firm: '企業経営', invest: '投資・資産', world: '世界経済', career: 'キャリア', rival: 'ライバル' };
+export const DCAT_NAME: Record<DCat, string> = { firm: '企業経営', invest: '投資・資産', world: '世界経済', career: 'キャリア', rival: 'ライバル', life: '人生' };
 
 export interface DChoice {
   id: string;
@@ -521,6 +521,8 @@ export function collectDecisions(g: Game): Decision[] {
   const out: Decision[] = [];
   const st = g.s.dq;
   if (st) for (const c of st.q) { const d = crisisCard(g, c); if (d) out.push(d); }
+  // v33：人生モードの判断（連続イベント・資金不足・目標の達成）。無限モードでは空
+  if (g.life?.on) out.push(...g.life.cards());
   if (g.firm) {
     for (const o of g.firm.st.offers) { const f = g.firm.firm(o.firm); if (f && f.state === 'active') out.push(offerCard(g, f, o)); }
     for (const f of g.firm.active()) {
@@ -663,6 +665,9 @@ export function resolveDecision(g: Game, key: string, choice: string, auto = fal
     const id = Number(a), p = g.advisor.prop(id);
     if (choice === 'exec' && p) { const res = g.advisor.execute(id, p.qty); r = res.ok ? { ok: true, text: `${p.name}を${p.side === 'buy' ? '買いました' : '売りました'}`, tone: 'pos' } : { ok: false, text: res.error ?? '', tone: 'neg' }; }
     else { g.advisor.respond(id, choice === 'defer' ? 'deferred' : 'rejected'); r.text = choice === 'defer' ? '提案を保留しました（アドバイザーの画面から実行できます）' : '提案を見送りました'; }
+  } else if (src === 'lf') {
+    r = g.life.resolve(Number(a), choice);
+    if (!r.ok && !auto) return r;
   } else if (src === 'cr') {
     const c = st.q.find((x) => x.key === key);
     if (!c) return { ok: false, text: 'この案件はすでに対応済みです', tone: 'neu' };

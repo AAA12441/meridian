@@ -1,4 +1,5 @@
 // 競馬システム：競走馬・競馬場・年間開催・レースシミュレーション・馬券（パリミュチュエル方式）
+import { gambleBlock } from '../lifetime/age';
 import { weekdayOf, type CalEvent } from '../calendar';
 import type { ExtHost, Extension } from '../ext';
 import { SeededRng, gauss, pick, randInt, type Rng } from '../rng';
@@ -711,6 +712,7 @@ export class RacingSim implements Extension {
   }
 
   buy(items: BuyItem[]): { ok: boolean; error?: string; tickets: Ticket[] } {
+    { const ab = gambleBlock(this.h.s); if (ab) return { ok: false, error: ab, tickets: [] }; }
     const qs = items.map((it) => this.quote(it));
     const bad = qs.findIndex((q) => q.error);
     if (bad >= 0) return { ok: false, error: qs[bad].error, tickets: [] };

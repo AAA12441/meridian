@@ -1,0 +1,117 @@
+/* 人生モード（v33）。色は CSS 変数だけを使う（ライト・ダークとも同じ） */
+.life-app .panel-body { display: block; }
+.tb-age { margin-left: 6px; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--accent-bg); color: var(--accent); text-decoration: none; white-space: nowrap; }
+.life-hero .panel-body { display: flex; flex-direction: column; gap: 8px; }
+.life-hero-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.life-age { font-family: var(--mono); font-size: 32px; font-weight: 700; line-height: 1; }
+.life-age small { font-size: 14px; margin-left: 2px; color: var(--sub); }
+.life-hero-goal { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.life-agebar .lab-track { position: relative; height: 8px; border-radius: 999px; background: var(--panel-3); overflow: hidden; }
+.life-agebar .lab-track i { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 999px; }
+.life-agebar .lab-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line-2); }
+.life-agebar .lab-legend { display: flex; justify-content: space-between; font-size: 11px; color: var(--sub); margin-top: 3px; gap: 6px; }
+.life-skip { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.life-skip .btn { gap: 4px; }
+.life-skip .btn small { margin-left: 4px; font-size: 10.5px; }
+.life-skip.compact { margin-top: 8px; }
+.life-stopbd { display: inline-flex; align-items: center; gap: 4px; }
+.life-kv { display: flex; flex-direction: column; gap: 6px; }
+.life-kv > div { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; border-bottom: 1px dashed var(--line); padding-bottom: 5px; }
+.life-kv > div span { color: var(--sub); min-width: 0; }
+.life-kv > div b { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.life-kv b.down, .life-card b.down { color: var(--down); }
+.life-people-mini { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.lpm { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.lpm > div { display: flex; flex-direction: column; min-width: 0; }
+.lpm b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pxface { flex: none; border-radius: 6px; image-rendering: pixelated; }
+.life-cond { margin: 0 0 8px 18px; padding: 0; font-size: 13px; }
+.life-prog { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.life-prog .lp { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-1); }
+.life-prog .lp > span { grid-row: span 2; font-size: 11px; color: var(--sub); align-self: center; }
+.life-prog .lp.ok > span { color: var(--up); font-weight: 700; }
+.life-goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.life-goal { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r-2); background: var(--panel); color: var(--text); cursor: pointer; min-height: 44px; }
+.life-goal.on { border-color: var(--accent); background: var(--accent-bg); }
+.life-goal:disabled { opacity: .55; cursor: default; }
+.life-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.life-list li span { margin-left: 6px; }
+.life-tbl { width: 100%; }
+.life-tbl td.num, .life-tbl .num { text-align: right; font-family: var(--mono); }
+.life-tbl tr.sum td { font-weight: 700; border-top: 1px solid var(--line-2); }
+.life-budget { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.life-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.life-actions p { flex-basis: 100%; margin: 0; }
+.life-day { display: flex; height: 18px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
+.life-day i, .life-day-legend i { display: block; }
+.life-day-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--sub); margin: 6px 0; }
+.life-day-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.life-day-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.ld-sl { background: var(--blue); opacity: .55; }
+.ld-wk { background: var(--text); opacity: .55; }
+.ld-st { background: var(--accent); }
+.ld-sd { background: var(--gold); }
+.ld-lf { background: var(--up); }
+.ld-rs { background: var(--panel-3); }
+.life-custom { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.life-custom label { display: grid; grid-template-columns: 1fr minmax(100px, 160px) 28px; gap: 8px; align-items: center; }
+.goal-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.goal-chips .chip { min-height: 32px; }
+.chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+.life-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.life-person { padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.life-person.dim { opacity: .6; }
+.lp-head { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+.lp-bond { width: 64px; text-align: right; font-family: var(--mono); font-size: 12px; }
+.lp-bond i { display: block; height: 4px; border-radius: 2px; background: var(--accent); margin-top: 2px; }
+.lp-mem { list-style: none; margin: 0; padding: 0; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+.lp-mem .sub { margin-right: 6px; font-family: var(--mono); }
+.lp-act { display: flex; flex-wrap: wrap; gap: 6px; }
+.life-tl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.life-tl li { display: grid; grid-template-columns: 16px 44px 1fr; gap: 6px; align-items: start; font-size: 13px; }
+.life-tl li svg { width: 14px; height: 14px; color: var(--sub); margin-top: 2px; }
+.life-tl li.gold svg { color: var(--gold); }
+.life-tl li.neg svg { color: var(--down); }
+.life-tl li.pos svg { color: var(--up); }
+.life-tl li .sub { font-family: var(--mono); font-size: 12px; }
+.life-card .panel-body { display: block; }
+.life-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.life-card-grid a { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-1); color: var(--text); text-decoration: none; min-width: 0; min-height: 44px; }
+.life-card-grid b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.life-frozen-note { padding: 8px 12px; border: 1px solid var(--gold); background: var(--gold-dim); border-radius: var(--r-2); }
+.life-res-title { font-size: 20px; margin: 2px 0 4px; }
+.life-goal-hist { display: flex; flex-wrap: wrap; gap: 6px; }
+.life-stories { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.life-stories li span { display: block; color: var(--sub); }
+.life-decades { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.life-decades h3 { font-size: 13px; margin: 0 0 4px; }
+.life-decades ul { margin: 0; padding-left: 16px; font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; }
+/* 開始の画面：遊び方の選択カード */
+.mode-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mode-card { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r-2); background: var(--panel); color: var(--text); cursor: pointer; min-height: 44px; }
+.mode-card.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: 0 0 0 1px var(--accent) inset; }
+.mode-card .mode-ic svg { width: 20px; height: 20px; color: var(--accent); }
+.mode-card .mode-tx { display: flex; flex-direction: column; gap: 2px; }
+.mode-card .mode-tx span { font-size: 12px; color: var(--sub); line-height: 1.45; }
+.slot-mode { font-weight: 700; }
+@media (max-width: 440px) {
+  .mode-pick { grid-template-columns: 1fr; }
+  .life-card-grid { grid-template-columns: 1fr 1fr; }
+  .life-skip .btn small { display: none; }
+  .life-age { font-size: 28px; }
+}
+/* v34 子ども時代・抽選の根拠・18歳の独立 */
+.kid-note { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0 0; color: var(--sub); }
+.kid-note svg { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--accent); }
+.kid-family { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.kid-born .life-res-title { display: flex; align-items: center; gap: 8px; }
+.kid-born .life-res-title svg { width: 26px; height: 26px; color: var(--accent); }
+.kid-opts, .kid-progs { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.kid-opts .dq-choice, .kid-progs .dq-choice { text-align: left; }
+.dq-choice.off { opacity: .55; cursor: not-allowed; }
+.kid-last { border-left: 3px solid var(--accent); padding: 4px 10px; margin-bottom: 10px; }
+.kid-last p { margin: 4px 0 0; font-size: 14px; }
+.kid-loan { display: flex; gap: 6px; align-items: flex-start; }
+.kid-mine td { background: var(--accent-bg); }
+.kid-app .dq-c-head svg { width: 16px; height: 16px; }
+.btn.block { width: 100%; justify-content: center; }

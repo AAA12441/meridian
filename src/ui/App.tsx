@@ -8,9 +8,11 @@ import {
 import { RANKS } from '../engine/data';
 import { SPEEDS, type GameSpeed } from '../engine/types';
 import { CYCLES } from '../engine/data';
-import { decisionsBlocking, skipProgress, skipToNextMonth } from './store';
+import { decisionsBlocking, skipProgress, skipToNextMonth, skipTo, skipLabel } from './store';
+import { LifeApp, LifeFrozen, frozenAllowed } from './pages/life';
+import { ChildApp, childAllowed } from './pages/life/child';
 import { startCasinoSession } from './casinoSession';
-import { game, rev, route, navigate, hrefOf, settings, setSettings, toasts, dismissToast, rankUp, bankrupt, newGame, tabInactive } from './store';
+import { game, rev, lifePhase, route, navigate, hrefOf, settings, setSettings, toasts, dismissToast, rankUp, bankrupt, newGame, tabInactive } from './store';
 import { CountUp, Modal, isMobile } from './components/common';
 import { cls, elapsedLabel, gameDate, signedYen, tone, yen, shortYen, fitYen } from './format';
 import { sfx } from './sfx';
@@ -175,17 +177,17 @@ function TopBar() {
           ))}
         </div>
         <div class="tb-mobile">
-          <span class="mono tb-date">{gd.year}年目 {gd.month}月{gd.dom}日</span><span class={cls('tb-sp', speedState().cls)}>{speedState().text}</span>
+          <span class="mono tb-date">{gd.year}年目 {gd.month}月{gd.dom}日</span>{g.life?.on && <a class="tb-age" href="#life" title="人生モード：年齢">{g.life.age()}歳</a>}<span class={cls('tb-sp', speedState().cls)}>{speedState().text}</span>
         </div>
         <div class="tb-clock">
           <div class="clock-day" title={`ゲーム開始から ${elapsedLabel(day)} 経過（1年＝12か月・1か月＝20営業日）`}>
-            <span class="cd-ym"><b>{gd.year}</b>年目 <b>{gd.month}</b>月</span>
+            <span class="cd-ym"><b>{gd.year}</b>年目 <b>{gd.month}</b>月{g.life?.on && <a class="tb-age" href="#life" title="人生モード：年齢（80歳まで）">{g.life.age()}歳</a>}</span>
             <span class="cd-d">{gd.dom}日（{gd.wd}）・{CYCLES[s.economy.state].name}</span>
             <span class={cls('cd-sp', speedState().cls)}>{speedState().text}</span>
           </div>
           <SearchButton />
           <span class="tb-mute"><MuteButton /></span>
-          <SpeedControl />
+          {!g.life?.isChild() && <SpeedControl />}
         </div>
       </div>
     </header>
@@ -209,7 +211,7 @@ function SpeedControl() {
   const sk = skipProgress.value;
   const skip = (
     <button class={cls('skip', sk !== null && 'on')} disabled={held && sk === null} onClick={() => skipToNextMonth()} aria-pressed={sk !== null}
-      aria-label={sk !== null ? `翌月まで進めています（${Math.round(sk * 100)}%）。押すと中止` : '翌月の1日まで進める'} title={held ? '判断待ちのため進められません' : sk !== null ? '押すと中止します' : '翌月の1日まで時間をまとめて進めます（判断待ちの出来事が起きたら止まります）'}>
+      aria-label={sk !== null ? `${skipLabel.value || '翌月'}まで進めています（${Math.round(sk * 100)}%）。押すと中止` : '翌月の1日まで進める'} title={held ? '判断待ちのため進められません' : sk !== null ? '押すと中止します' : '翌月の1日まで時間をまとめて進めます（判断待ちの出来事が起きたら止まります）'}>
       {sk !== null ? `${Math.round(sk * 100)}%` : <><SkipForward /><span class="lbl">翌月</span></>}
     </button>
   );
@@ -234,6 +236,10 @@ function SpeedControl() {
             ))}
           </div>
           <button class="btn block" style={{ marginTop: 10 }} disabled={held && sk === null} onClick={() => { setPickOpen(false); skipToNextMonth(); }}><SkipForward />翌月の1日まで進める</button>
+          {game.life?.on && !game.frozen() && <div class="row" style={{ gap: 8, marginTop: 8 }}>
+            <button class="btn sm" style={{ flex: 1 }} disabled={held && sk === null} onClick={() => { setPickOpen(false); skipTo('milestone'); }}>次の節目まで</button>
+            <button class="btn sm" style={{ flex: 1 }} disabled={held && sk === null} onClick={() => { setPickOpen(false); skipTo('birthday'); }}>次の誕生日まで</button>
+          </div>}
           {held && <p class="small sub" style={{ marginTop: 8 }}>判断待ちの出来事があるため止まっています。ホームの「対応が必要な事項」から選んでください。</p>}
         </Sheet>
       )}
@@ -378,14 +384,14 @@ function OtherTab() {
 }
 
 function Bankrupt() {
-  if (!bankrupt.value) return null;
+  if (!bankrupt.value || game.life?.on) return null;
   return (
     <Modal title="資金が尽きました" onClose={() => (bankrupt.value = false)}>
       <p>現金と保有株式がほぼなくなりました。最初からやり直すか、このまま様子を見ることができます。</p>
       <p class="sub small">これまでの最高資産：{yen(game.s.stats.peakAssets)}／最大ドローダウン：{(game.s.stats.maxDrawdown * 100).toFixed(1)}%</p>
       <div class="row" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
         <button class="btn" onClick={() => (bankrupt.value = false)}>閉じる</button>
-        <button class="btn gold" onClick={() => newGame(game.s.difficulty)}>100万円で再スタート</button>
+        <button class="btn gold" onClick={() => newGame(game.s.difficulty, undefined, game.s.startCash ?? 1_000_000, 'endless')}>無限モード・{shortYen(game.s.startCash ?? 1_000_000)}で再スタート</button>
       </div>
     </Modal>
   );
@@ -393,7 +399,13 @@ function Bankrupt() {
 
 function Page() {
   const r = route.value;
+  lifePhase.value; // 子ども時代→18歳の独立・80歳の完結で、同じ経路のまま画面を切り替える（段階が変わったときだけ描き直す）
   const parts = r.split('/').filter(Boolean);
+  // v33：80歳で完結した人生の枠は読み取り専用。振り返り・設定（枠の管理・書き出し）・履歴だけを開ける
+  // v34：0〜17歳の子ども時代は年表形式の画面だけ（本編の世界経済・売買・賭け事は18歳から）。設定・ヘルプは開ける
+  if (game.life?.on && game.life.isChild()) { if (!childAllowed(r)) return <ChildApp path={r} />; }
+  if (game.frozen() && !frozenAllowed(r)) return <LifeFrozen />;
+  if (parts[0] === 'life') return <LifeApp path={r} />;
   if (parts[0] === 'stock' && parts[1]) return <StockDetail id={parts[1]} />;
   if (parts[0] === 'lstock' && parts[1]) return <LStockDetail i={Number(parts[1])} />;
   if (parts[0] === 'etf') return parts[1] ? <EtfDetail id={parts[1]} /> : <EtfList />;

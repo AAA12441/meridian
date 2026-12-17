@@ -1,8 +1,9 @@
 // セーブの3枠と、開始資金（100万・5,000万・3億円）を選んで始める画面（v17）
 import { useEffect, useState } from 'preact/hooks';
-import { HardDrive, Play, Plus, Trash2, Check, Wallet, X, Globe } from 'lucide-preact';
+import { HardDrive, Play, Plus, Trash2, Check, Wallet, X, Globe, Hourglass, Infinity as InfIcon } from 'lucide-preact';
 import { game, rev, slotNow, startPicker, startInSlot, switchSlot, saveNow, toast, tabInactive, settings, setSettings } from '../store';
-import { slotInfos, deleteSlot, SLOT_COUNT, type SlotMeta } from '../../engine/save';
+import { slotInfos, deleteSlot, SLOT_COUNT, slotModeLabel, type SlotMeta } from '../../engine/save';
+import type { GameMode } from '../../engine/lifetime/types';
 import { START_OPTIONS, DIFFICULTY, RANKS } from '../../engine/data';
 import { cls, gameDate, shortYen } from '../format';
 import type { Difficulty } from '../../engine/types';
@@ -14,6 +15,13 @@ const when = (t: number) => {
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 const startName = (v: number) => START_OPTIONS.find((o) => o.cash === v)?.name ?? shortYen(v);
+
+/** いま遊んでいる枠の要約（表示用） */
+function curMeta(): Pick<SlotMeta, 'mode' | 'age' | 'job' | 'done' | 'day' | 'carried'> {
+  const s = game.s, life = game.life;
+  if (life?.on) return { mode: 'lifetime', age: life.age(), done: !!s.lt?.done, day: game.day, job: life.isChild() ? '子ども時代' : s.career?.job ? '会社員' : s.career?.mode === 'freelance' ? 'フリーランス' : game.firm?.active().length ? '経営者' : s.solo?.biz.length ? '個人事業' : '仕事なし' };
+  return { mode: 'endless', day: game.day, carried: !!s.lt };
+}
 
 /** 設定画面の「セーブデータ（3枠）」 */
 export function SlotPanel() {
@@ -39,6 +47,7 @@ export function SlotPanel() {
                 <div class="slot-head"><b>セーブ{n}</b>{on && <span class="slot-now"><Check />プレイ中</span>}</div>
                 {infos === null ? <p class="small sub">読み込み中…</p> : m ? (
                   <dl class="slot-kv">
+                    <div><dt>遊び方</dt><dd class="slot-mode">{on ? slotModeLabel(curMeta()) : slotModeLabel(m)}</dd></div>
                     <div><dt>総資産</dt><dd class="num">{shortYen(on ? game.totalAssets() : m.total)}</dd></div>
                     <div><dt>日付</dt><dd>{on ? (() => { const g2 = gameDate(game.day); return `${g2.year}年目 ${g2.month}月${g2.dom}日`; })() : `${gd!.year}年目 ${gd!.month}月${gd!.dom}日`}</dd></div>
                     <div><dt>開始資金</dt><dd>{startName(on ? game.s.startCash ?? 1e6 : m.start)}・{DIFFICULTY[on ? game.s.difficulty : m.diff]?.name}</dd></div>
@@ -75,26 +84,43 @@ export function StartPicker() {
   const p = startPicker.value;
   const [cash, setCash] = useState<number>(START_OPTIONS[0].cash);
   const [diff, setDiff] = useState<Difficulty>('normal');
+  const [mode, setMode] = useState<GameMode>('endless');
   const [used, setUsed] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!p) return;
-    setCash(START_OPTIONS[0].cash); setDiff('normal'); setBusy(false);
+    setCash(START_OPTIONS[0].cash); setDiff('normal'); setBusy(false); setMode('endless');
     if (p.first) { setUsed(false); return; }
     void slotInfos().then((xs) => setUsed(!!xs[p.slot - 1]));
   }, [p?.slot, p?.first]);
   if (!p) return null;
   const close = () => { startPicker.value = null; };
-  const start = async () => { if (busy) return; setBusy(true); await startInSlot(p.slot, cash, diff); };
+  const start = async () => { if (busy) return; setBusy(true); await startInSlot(p.slot, mode === 'lifetime' ? 0 : cash, diff, undefined, mode); };
   return (
     <div class="dq-overlay" role="presentation">
       <div class="dq-modal start-pick" role="dialog" aria-modal="true" aria-labelledby="sp-title">
         <header class="dq-head">
           <div class="dq-icon"><Wallet /></div>
-          <div class="dq-ttl"><div class="dq-meta"><span>セーブ{p.slot}</span></div><h2 id="sp-title">{p.first ? 'ようこそ。開始資金を選んでください' : `セーブ${p.slot}で新しく始める`}</h2></div>
+          <div class="dq-ttl"><div class="dq-meta"><span>セーブ{p.slot}</span></div><h2 id="sp-title">{p.first ? 'ようこそ。遊び方を選んでください' : `セーブ${p.slot}で新しく始める`}</h2></div>
           {!p.first && <button class="icon-btn" onClick={close} aria-label="閉じる"><X /></button>}
         </header>
         <div class="dq-body">
+          <div class="mode-pick" role="radiogroup" aria-label="遊び方">
+            <button role="radio" aria-checked={mode === 'lifetime'} class={cls('mode-card', mode === 'lifetime' && 'on')} onClick={() => setMode('lifetime')}>
+              <span class="mode-ic" aria-hidden="true"><Hourglass /></span>
+              <span class="mode-tx"><b>人生モード</b><span>0歳から80歳まで。仕事、資産、人とのつながりに、限られた時間をどう使うか選びます。</span></span>
+            </button>
+            <button role="radio" aria-checked={mode === 'endless'} class={cls('mode-card', mode === 'endless' && 'on')} onClick={() => setMode('endless')}>
+              <span class="mode-ic" aria-hidden="true"><InfIcon /></span>
+              <span class="mode-tx"><b>無限モード</b><span>今までのMERIDIAN。期間の制限なく、投資や経営を自由に続けられます。</span></span>
+            </button>
+          </div>
+          {mode === 'lifetime' ? (
+            <div class="panel life-birth-note">
+              <p class="small"><b>本人の所持金0円</b>で生まれます。生まれる家庭は、日本の統計を参考にした架空の家庭から自動で決まります（難易度で変わりません）。</p>
+              <p class="tiny sub">0〜17歳は思い出をたどる年表形式で、ときどき選択があります（10〜15分ほど）。18歳から本編の世界経済が始まり、進路と人生の目標を選びます。</p>
+            </div>
+          ) : (
           <div class="dq-choices" role="radiogroup" aria-label="開始資金">
             {START_OPTIONS.map((o) => (
               <button role="radio" aria-checked={cash === o.cash} class={cls('dq-choice', cash === o.cash && 'on')} onClick={() => setCash(o.cash)}>
@@ -103,6 +129,7 @@ export function StartPicker() {
               </button>
             ))}
           </div>
+          )}
           <div>
             <div class="small sub" style={{ marginBottom: 6 }}>難易度</div>
             <div class="seg speed-seg" role="group" aria-label="難易度">
@@ -116,7 +143,7 @@ export function StartPicker() {
         </div>
         <footer class="dq-foot">
           {p.first ? <span /> : <button class="btn" onClick={close}>やめる</button>}
-          <button class="btn gold" disabled={busy} onClick={start}>{startName(cash)}で始める</button>
+          <button class="btn gold" disabled={busy} onClick={start}>{mode === 'lifetime' ? '人生モード・0歳から始める' : `${startName(cash)}で始める`}</button>
         </footer>
       </div>
     </div>

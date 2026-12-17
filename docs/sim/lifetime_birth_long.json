@@ -1,0 +1,239 @@
+[
+ {
+  "birth": "i6/couple/first",
+  "kidChoices": 13,
+  "leave": 739200,
+  "path": "school",
+  "loan": 0,
+  "kidMonths": 216,
+  "kidChains": [
+   "v1:advise:kept"
+  ],
+  "plan": "employee",
+  "seed": 40,
+  "sec": 544,
+  "age": 80,
+  "months": 744,
+  "done": true,
+  "nw": {
+   "start": 39200,
+   "final": 535932796,
+   "peak": 535932796
+  },
+  "arrears": 0,
+  "shortMonths": 0,
+  "firstShortAge": -1,
+  "cards": 10,
+  "majorCards": 0,
+  "people": 13,
+  "chains": [
+   "hobby:teach",
+   "friend:loss",
+   "kid:kept",
+   "promise:kept",
+   "promise:kept",
+   "promise:kept",
+   "promise:kept",
+   "promise:kept",
+   "promise:kept"
+  ],
+  "goalDone": [],
+  "stories": [
+   "趣味として「陶芸」を続けると決めた → 陶芸を教える側になり、生徒の松岡 和也さんができた",
+   "山崎 誠さんと1年かけて一緒に何かをつくると約束した → 何年たっても、山崎 誠さんとあの約束の話をする",
+   "片山 一樹さんの店に34万円を出資した → 片山 一樹さんの店は閉じることになり、出資は10万円だけ戻った"
+  ],
+  "log": 102,
+  "health": 100,
+  "choices": {
+   "陶芸": 1,
+   "地域の教室を手伝う": 1,
+   "34万円を出資する": 1,
+   "相談に乗るだけにする": 1,
+   "1年かけて一緒に何かをつくる": 6
+  },
+  "late": 10
+ },
+ {
+  "birth": "i2/couple/second",
+  "kidChoices": 13,
+  "leave": 324800,
+  "path": "solo",
+  "loan": 0,
+  "kidMonths": 216,
+  "kidChains": [
+   "v2:it:kept",
+   "v3:help:kept"
+  ],
+  "plan": "solo",
+  "seed": 41,
+  "sec": 463,
+  "age": 80,
+  "months": 744,
+  "done": true,
+  "nw": {
+   "start": 324800,
+   "final": 15475453216,
+   "peak": 15475453216
+  },
+  "arrears": 0,
+  "shortMonths": 0,
+  "firstShortAge": -1,
+  "cards": 8,
+  "majorCards": 0,
+  "people": 5,
+  "chains": [
+   "promise:kept",
+   "kid:kept",
+   "promise:kept",
+   "kid:kept",
+   "promise:kept",
+   "promise:kept",
+   "promise:kept",
+   "promise:kept"
+  ],
+  "goalDone": [],
+  "stories": [
+   "西村 湊さんと1年かけて一緒に何かをつくると約束した → 何年たっても、西村 湊さんとあの約束の話をする",
+   "地域の教室を月に1回手伝い始めた → 手伝っていた教室が続き、子どもたちに顔を覚えてもらった",
+   "石川 剛さんと1年かけて一緒に何かをつくると約束した → 何年たっても、石川 剛さんとあの約束の話をする"
+  ],
+  "log": 60,
+  "health": 97,
+  "choices": {
+   "1年かけて一緒に何かをつくる": 6,
+   "ITの本で学ぶ": 1,
+   "月に1回だけ手伝う": 1
+  },
+  "late": 10
+ },
+ {
+  "birth": "i6/couple/first",
+  "kidChoices": 13,
+  "leave": 846800,
+  "path": "job",
+  "loan": 0,
+  "kidMonths": 216,
+  "kidChains": [
+   "v1:pass:none",
+   "v2:pass:none"
+  ],
+  "plan": "investor",
+  "seed": 42,
+  "sec": 547,
+  "age": 80,
+  "months": 744,
+  "done": true,
+  "nw": {
+   "start": 846800,
+   "final": 3551963769,
+   "peak": 4417999591
+  },
+  "arrears": 0,
+  "shortMonths": 0,
+  "firstShortAge": -1,
+  "cards": 14,
+  "majorCards": 3,
+  "people": 9,
+  "chains": [
+   "hobby:keep",
+   "promise:none",
+   "kid:none",
+   "friend:reunion",
+   "kid:none",
+   "promise:none",
+   "down:newway",
+   "promise:none",
+   "down:newway",
+   "promise:none",
+   "down:newway",
+   "promise:none",
+   "promise:none"
+  ],
+  "goalDone": [],
+  "stories": [
+   "本業を優先して、杉本 楓さんの誘いを見送った → しばらく疎遠だった杉本 楓さんと、ひさしぶりに再会した",
+   "趣味として「園芸」を続けると決めた → 園芸はいまも暮らしの楽しみとして続いている",
+   "再出発の道として「休養」を選んだ → 苦しい時期を越えて、東環銀行で働いている"
+  ],
+  "log": 69,
+  "health": 100,
+  "choices": {
+   "園芸": 1,
+   "マイペースで続ける": 1,
+   "いまは約束しない": 6,
+   "いまは自分の仕事を優先する": 1,
+   "本業を優先して見送る": 1,
+   "いまは見送る": 1,
+   "しばらく休む": 3
+  },
+  "late": 7
+ },
+ {
+  "birth": "i6/other/first",
+  "kidChoices": 12,
+  "leave": 874400,
+  "path": "train",
+  "loan": 0,
+  "kidMonths": 216,
+  "kidChains": [
+   "v2:acct:kept",
+   "v3:open:collab"
+  ],
+  "plan": "social",
+  "seed": 43,
+  "sec": 549,
+  "age": 80,
+  "months": 744,
+  "done": true,
+  "nw": {
+   "start": 874400,
+   "final": 1389913391,
+   "peak": 1389985950
+  },
+  "arrears": 0,
+  "shortMonths": 0,
+  "firstShortAge": -1,
+  "cards": 16,
+  "majorCards": 2,
+  "people": 13,
+  "chains": [
+   "hobby:show",
+   "promise:kept",
+   "down:newway",
+   "friend:retry",
+   "kid:kept",
+   "friend:retry",
+   "promise:kept",
+   "friend:collab",
+   "kid:collab",
+   "promise:kept",
+   "promise:kept",
+   "promise:kept",
+   "down:newway",
+   "promise:kept",
+   "promise:1"
+  ],
+  "goalDone": [
+   "people"
+  ],
+  "stories": [
+   "趣味として「写真」を続けると決めた → 写真展を開き、多くの人に作品を見てもらった",
+   "杉本 浩さんの店を週4時間手伝うことにした → 店は閉じたが、杉本 浩さんは手伝ってくれたことを覚えていて、再挑戦の相談に来た",
+   "杉本 浩さんと半年後に旅行する約束をした → 何年たっても、杉本 浩さんとあの約束の話をする"
+  ],
+  "log": 89,
+  "health": 100,
+  "choices": {
+   "写真": 1,
+   "半年後に旅行に行く": 6,
+   "写真展を開く準備をする": 1,
+   "新しい目標を選ぶ": 1,
+   "学び直す": 2,
+   "週4時間を半年手伝う": 3,
+   "会計・お金の本で学ぶ": 1,
+   "自分で教室を開く": 1
+  },
+  "late": 14
+ }
+]
