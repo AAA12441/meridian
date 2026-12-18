@@ -7,7 +7,7 @@ import { act, nrev, sim } from '../nstore';
 import { Stat, money, pc1, smoney } from '../parts';
 
 const FIN_NAME: Record<string, string> = { income: '所得税', corp: '法人税', cons: '消費税', tariff: '関税', asset: '資産・相続・金融', sin: '燃料・環境・酒・たばこ', resource: '資源・国営企業', repar: '賠償', aid: '支援', event: '出来事', tribute: '補償金', settlement: '補償金', reconaid: '復興支援',
-  edu: '教育', health: '医療', welfare: '年金・福祉', infra: '公共事業・防災', defense: '防衛', research: '研究', admin: '行政・外交', security: '警察・消防・司法', policy: '政策・施設の維持', interest: '利払い', war: '戦費', warinit: '開戦の初期費用', recon: '復興', mobilize: '動員', stock: '備蓄', protect: '国民保護', build: '建設', policyinit: '政策の導入', diplomacy: '外交' };
+  edu: '教育', health: '医療', welfare: '年金・福祉', infra: '公共事業・防災', defense: '防衛', research: '研究', admin: '行政・外交', security: '警察・消防・司法', policy: '政策・施設の維持', interest: '利払い', war: '戦費', warinit: '開戦の初期費用', recon: '復興', mobilize: '動員', stock: '備蓄', protect: '国民保護', build: '建設', arms: '装備の調達（国庫から）', armsale: '装備の売却', armsdesign: '装備の試作', policyinit: '政策の導入', diplomacy: '外交' };
 
 export function FinancePage() {
   nrev.value;

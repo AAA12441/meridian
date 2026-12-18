@@ -18,7 +18,7 @@ const SMALL = new Set(GEO_SMALL);
 
 /** 地図の格子を、地域ごとの横の連続（x・y・幅。地図の座標）にまとめる（1回だけ） */
 let RUNS: Map<number, { x: number; y: number; w: number }[]> | null = null;
-function runs() {
+export function runs() {
   if (RUNS) return RUNS;
   const m = worldMap(), out = new Map<number, { x: number; y: number; w: number }[]>();
   const cw = MAP_W / m.gw;
@@ -37,8 +37,8 @@ function runs() {
   return (RUNS = out);
 }
 
-type View = { x: number; y: number; w: number; h: number };
-function boxOf(ids: string[], pad = 0.25): View {
+export type View = { x: number; y: number; w: number; h: number };
+export function boxOf(ids: string[], pad = 0.25): View {
   const m = worldMap();
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const id of ids) {
@@ -54,10 +54,10 @@ function boxOf(ids: string[], pad = 0.25): View {
 }
 const WORLD_VIEW: View = { x: 0, y: 0, w: MAP_W, h: MAP_H };
 
-export function WorldMapView({ s, me, mode, sel, onPick, focus }: { s: NationState; me: string; mode: MapMode; sel?: string | null; onPick?: (id: string) => void; focus?: string }) {
+export function WorldMapView({ s, me, mode, sel, onPick, focus, initZoom }: { s: NationState; me: string; mode: MapMode; sel?: string | null; onPick?: (id: string) => void; focus?: string; initZoom?: string }) {
   const rs = useMemo(runs, []);
   const m = worldMap();
-  const [zoom, setZoom] = useState<string>(focus ? 'focus' : 'world');
+  const [zoom, setZoom] = useState<string>(initZoom ?? (focus ? 'focus' : 'world'));
   const wars = activeWars(s);
   const fill = (owner: string): string => {
     if (mode === 'pol' || mode === 'dmg') return polColor(owner);

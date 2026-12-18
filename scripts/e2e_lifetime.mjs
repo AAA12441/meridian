@@ -26,7 +26,7 @@ for (const [W, H] of SIZES) {
 
   // 開始画面：2つの遊び方
   await pg.goto(BASE + '?debug&startpick'); await pg.waitForTimeout(1500);
-  check(`${t} 遊び方のカードが2つ`, await pg.locator('.start-pick .mode-card').count() === 2);
+  check(`${t} 遊び方のカードが3つ（人生・無限・国家運営）`, await pg.locator('.start-pick .mode-card').count() === 3);
   check(`${t} 人生モードの説明文`, await pg.locator('.start-pick .mode-card:has-text("0歳から80歳まで。仕事、資産、人とのつながりに、限られた時間をどう使うか選びます。")').count() === 1);
   check(`${t} 無限モードの説明文`, await pg.locator('.start-pick .mode-card:has-text("今までのMERIDIAN。期間の制限なく、投資や経営を自由に続けられます。")').count() === 1);
   await pg.locator('.start-pick .mode-card:has-text("人生モード")').click(); await pg.waitForTimeout(200);

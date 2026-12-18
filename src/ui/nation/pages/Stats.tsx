@@ -2,12 +2,13 @@
 import { useState } from 'preact/hooks';
 import { N } from '../../../engine/nation/core';
 import { RANK_NAME, ranking, type RankKey } from '../../../engine/nation/view';
+import { NATION_ARMS } from '../../../engine/nation/arms/catalog';
 import { nrev, sim } from '../nstore';
 import { go, href } from '../Shell';
 import { Flag, Lines, money, people, ymText } from '../parts';
 
-const TABS = [['', '推移'], ['rank', 'ランキング'], ['hist', '年表'], ['leaders', '歴代の指導者'], ['wars', '戦争の記録']] as const;
-const HK: Record<string, string> = { war: '戦争', peace: '講和', dip: '外交', pol: '政治', policy: '政策', leader: '指導者', ai: 'AI国家の判断', research: '研究', build: '建設', event: '出来事', eco: '経済', treaty: '条約', nation: '国家', reject: '拒否' };
+const TABS = [['', '推移'], ['rank', 'ランキング'], ['hist', '年表'], ['leaders', '歴代の指導者'], ['wars', '戦争の記録'], ['book', '兵器図鑑']] as const;
+const HK: Record<string, string> = { war: '戦争', peace: '講和', dip: '外交', pol: '政治', policy: '政策', leader: '指導者', arms: '軍備', ai: 'AI国家の判断', research: '研究', build: '建設', event: '出来事', eco: '経済', treaty: '条約', nation: '国家', reject: '拒否' };
 
 export function StatsPage({ sub }: { sub?: string }) {
   nrev.value;
@@ -20,7 +21,7 @@ export function StatsPage({ sub }: { sub?: string }) {
   const fmtR = (v: number) => (rk === 'gdp' ? money(v * n.priceLv) : rk === 'pc' ? money(v * n.priceLv) : rk === 'pop' ? people(v) : v.toFixed(rk === 'total' ? 1 : 0));
   return (
     <div class="ngrid">
-      <nav class="ntabs ncol-12" aria-label="統計・歴史">{TABS.map(([k, name]) => <a class={(sub ?? '') === k ? 'on' : ''} aria-current={(sub ?? '') === k ? 'page' : undefined} href={href(k ? `stats/${k}` : 'stats')}>{name}</a>)}</nav>
+      <nav class="ntabs ncol-12" aria-label="統計・歴史">{TABS.map(([k, name]) => <a class={(sub ?? '') === k ? 'on' : ''} aria-current={(sub ?? '') === k ? 'page' : undefined} href={href(k === 'book' ? 'arms/book' : k ? `stats/${k}` : 'stats')}>{name}</a>)}</nav>
       {!sub && <>
         <div class="ncol-12 row" style={{ justifyContent: 'flex-end' }}><div class="seg sm" role="group" aria-label="期間"><button class={!long ? 'on' : ''} aria-pressed={!long} onClick={() => setLong(false)}>月ごと（直近）</button><button class={long ? 'on' : ''} aria-pressed={long} onClick={() => setLong(true)}>年ごと（全期間）</button></div></div>
         {rows.length < 2 ? <section class="panel ncol-12"><div class="panel-body sub">時間を進めると、ここに推移が出ます。</div></section> : <>
@@ -37,8 +38,8 @@ export function StatsPage({ sub }: { sub?: string }) {
       {sub === 'rank' && <section class="panel ncol-12">
         <div class="panel-head"><h2>国際ランキング</h2><select value={rk} onChange={(e) => setRk((e.target as HTMLSelectElement).value as RankKey)} aria-label="並べる項目">{(Object.keys(RANK_NAME) as RankKey[]).map((k) => <option value={k}>{RANK_NAME[k]}</option>)}</select></div>
         <div class="panel-body"><table class="ntable click"><thead><tr><th class="r">順位</th><th>国</th><th class="r">{RANK_NAME[rk]}</th></tr></thead><tbody>
-          {ranking(s, rk).map((r, i) => <tr class={r.id === n.id ? 'me' : ''} tabIndex={0} role="link" onClick={() => go(r.id === n.id ? 'home' : `dip/${r.id}`)} onKeyDown={(e) => { if (e.key === 'Enter') go(r.id === n.id ? 'home' : `dip/${r.id}`); }}><td class="r num">{i + 1}</td><td><Flag n={N(s, r.id)} size={16} /> {N(s, r.id).name}{r.id === n.id && '（自国）'}</td><td class="r num">{fmtR(r.v)}</td></tr>)}
-        </tbody></table>{rk === 'mil' && <p class="tiny sub">他国の軍事力は公開情報からの推定で、実際とずれることがあります。</p>}{(rk === 'gdp' || rk === 'pc') && <p class="tiny sub">物価の違いをならした値（自国の物価に換算）。</p>}</div>
+          {ranking(s, rk).filter((r) => rk !== 'mil' || !NATION_ARMS[r.id]?.guard).map((r, i) => <tr class={r.id === n.id ? 'me' : ''} tabIndex={0} role="link" onClick={() => go(r.id === n.id ? 'home' : `dip/${r.id}`)} onKeyDown={(e) => { if (e.key === 'Enter') go(r.id === n.id ? 'home' : `dip/${r.id}`); }}><td class="r num">{i + 1}</td><td><Flag n={N(s, r.id)} size={16} /> {N(s, r.id).name}{r.id === n.id && '（自国）'}</td><td class="r num">{fmtR(r.v)}</td></tr>)}
+        </tbody></table>{rk === 'mil' && <><p class="tiny sub">他国の軍事力は公開情報からの推定で、実際とずれることがあります（ほかの国の装備の数は表示しません）。</p><h3 class="nh3">警備中心の国（常備軍なし。順位には入れず、別に集計）</h3><div class="nchips">{s.nations.filter((x) => x.alive && NATION_ARMS[x.id]?.guard).map((x) => <span class="ntag"><Flag n={x} size={12} /> {x.name}</span>)}</div></>}{(rk === 'gdp' || rk === 'pc') && <p class="tiny sub">物価の違いをならした値（自国の物価に換算）。</p>}</div>
       </section>}
       {sub === 'hist' && <section class="panel ncol-12">
         <div class="panel-head"><h2>年表</h2><select value={hk} onChange={(e) => setHk((e.target as HTMLSelectElement).value)} aria-label="種類でしぼる"><option value="">すべて</option>{Object.entries(HK).map(([k, v]) => <option value={k}>{v}</option>)}</select></div>

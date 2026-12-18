@@ -8,6 +8,7 @@ import { WORLD_MAP, REGION_NAME, REGIONS as WX_REGIONS, flagEmoji, IND_TAG, RES_
 import { ORGS } from '../wx/world/orgs';
 import { MIL_REF_ROWS } from '../wx/geopolitics/military/ref';
 import { INST_ROWS } from '../politics/data_inst';
+import { partyRows } from '../politics/data_parties';
 import { GEO_W, GEO_H } from '../wx/world/geo';
 import { NG_ISO, NG_PROV, NG_LAND, NG_SEA, NG_GRID, NG_GRID_W, NG_GRID_H } from './geo_gen';
 
@@ -332,5 +333,26 @@ export const LEADER_BG: Record<string, { name: string; econ: number; dip: number
 };
 /** 政党の名前（架空。実在の政党名は使わない） */
 export const PARTIES = ['保守党', '自由党', '社会民主党', '国民党', '緑の党', '中道連合', '労働党'];
+/**
+ * 国と政体ごとの指導者の政党の候補。
+ * 本編の政党の初期データ（politics/data_parties.ts）に主な政党がある国はその日本語名（議席の多い順）、
+ * 一党制は政権党、絶対君主制・独裁制は無所属を先頭に。それ以外の国は一般的な名前（PARTIES）。
+ * 指導者・出来事は架空。政党名は開始時点の表示のためだけに使う。
+ */
+const PARTY_CACHE = new Map<string, string[]>();
+export function partiesFor(iso: string, gov: GovType): string[] {
+  const key = `${iso}:${gov}`;
+  const hit = PARTY_CACHE.get(key); if (hit) return hit;
+  const real = partyRows().filter((r) => r.iso === iso && !r.bloc).sort((a, b) => (b.lo + b.up) - (a.lo + a.up));
+  const names = [...new Set(real.map((r) => r.ja))];
+  const ruling = real.find((r) => r.role === 'g')?.ja;
+  let out: string[];
+  if (gov === 'oneparty') out = [ruling ?? names[0] ?? '政権党'];
+  else if (gov === 'amon') out = ['無所属'];
+  else if (gov === 'dict') out = ['無所属', ruling ?? '政権党'];
+  else out = names.length >= 2 ? names : PARTIES;
+  PARTY_CACHE.set(key, out);
+  return out;
+}
 export const JOBS = ['会社員', '公務員', '農家', '工場の技能工', '看護師', '教師', '自営業', '研究者', '学生', '年金生活者', '運転手', '予備役の会社員'];
 export const MINISTER_POSTS = ['財務', '外務', '防衛', '経済産業', '厚生労働', '文部科学', '国土交通'];

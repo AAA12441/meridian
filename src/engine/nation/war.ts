@@ -7,7 +7,9 @@ import {
   power, quality, rnd, sanctioned, scoreFor, setCd, sideOf, threat, tradeDep, treaty, trust, warsOf, ymLabel, alive, isNeighbor,
 } from './core';
 import { applyTension, bi } from './tension';
-import type { Nation, NationState, PeaceTerms, War, WarGoal, WarSide, WarStance } from './types';
+import { applyLosses } from './arms/prod';
+import { avgAvail, equipFor, fuelLoad, intelF, liftF, mobProt, type Theater } from './arms/force';
+import type { FrontOrder, Nation, NationState, PeaceTerms, War, WarGoal, WarSide, WarStance } from './types';
 
 export const GOAL_NAME: Record<WarGoal, string> = { territory: '領土問題の解決', ally: '同盟国の支援', independence: '独立の支援', demand: '相手国への要求', none: '理由を示さない' };
 export const STANCE_NAME: Record<WarStance, string> = { defend: '防衛優先', hold: '現状維持', push: '目的達成の追求', ceasefire: '停戦優先' };
@@ -290,23 +292,96 @@ function mobTick(s: NationState, n: Nation) {
 }
 
 // ───── 毎月の戦況
-function force(s: NationState, n: Nation, st: WarSide, onOwnSoil: boolean): number {
-  const nw = Math.max(1, warsOf(s, n.id).filter((w) => w.truce === null).length); // 同じ人員を複数の戦争に重ねて割り当てない
-  const supply = clamp(0.5 + Math.min(n.stock.fuel, n.stock.arms) / 6, 0.5, 1);
-  return (deployable(n) / nw) * quality(n, mods(s, n).def) * supply * (0.6 + n.mil.morale / 250) * (1 - n.exh / 250) * Math.pow(n.gdp / 1e14, 0.12) * (onOwnSoil ? 1.3 : 1) * (st.stance === 'ceasefire' ? 0.85 : 1);
+// ───── 戦線（相手国ごと）。位置は地域の中心だけを使う（部隊の座標は作らない）
+export const theaterOf = (a: string, b: string): Theater => (isNeighbor(a, b) ? 'land' : 'sea');
+/** その国がこの戦争で向き合う相手（届く相手。いなければ相手側の代表） */
+export function frontsOf(s: NationState, w: War, id: string): string[] {
+  const me = sideOf(w, id);
+  if (!me) return [];
+  const foes = w.sides.filter((x) => x.side !== me.side).map((x) => x.id);
+  const near = foes.filter((e) => canReach(id, e) || canReach(e, id));
+  return near.length ? near : [leaderOf(w, me.side === 'atk' ? 'def' : 'atk')];
+}
+export interface FrontPlan { e: string; sh: number; st: WarStance; ai: boolean; th: Theater }
+/** 戦線ごとの配分と方針。指示がなければ、戦争全体の方針で相手の代表に全部を向ける（従来と同じ）。合計は1以下に収める */
+export function frontPlan(s: NationState, w: War, st: WarSide): FrontPlan[] {
+  const fs = frontsOf(s, w, st.id), lead = leaderOf(w, st.side === 'atk' ? 'def' : 'atk');
+  const main = fs.includes(lead) ? lead : fs[0];
+  let out: FrontPlan[];
+  if (st.fr && fs.some((e) => st.fr![e])) out = fs.map((e) => { const o = st.fr![e]; return { e, sh: o ? clamp(o.sh, 0, 1) : 0, st: o && !o.ai ? o.st : st.stance, ai: o ? o.ai : true, th: theaterOf(st.id, e) }; });
+  else out = fs.map((e) => ({ e, sh: e === main ? 1 : 0, st: st.stance, ai: true, th: theaterOf(st.id, e) }));
+  const sum = out.reduce((a, x) => a + x.sh, 0);
+  if (sum > 1) for (const x of out) x.sh /= sum;
+  return out;
+}
+/** 戦線の指示を書く（配分の合計が1を超えないように、ほかの戦線を同じ割合で詰める）。この戦争の参加国だけ */
+export function setFrontOrder(s: NationState, w: War, id: string, e: string, o: Partial<FrontOrder>): { ok: boolean; msg: string } {
+  const st = sideOf(w, id);
+  if (!st || w.end !== null) return { ok: false, msg: 'この戦争に参加していません' };
+  const fs = frontsOf(s, w, id);
+  if (!fs.includes(e)) return { ok: false, msg: 'その相手との戦線はありません' };
+  const cur = frontPlan(s, w, st);
+  const fr: Record<string, FrontOrder> = {};
+  for (const x of cur) fr[x.e] = { sh: x.sh, st: st.fr?.[x.e]?.st ?? x.st, ai: st.fr?.[x.e]?.ai ?? false };
+  const me = fr[e];
+  if (o.st) { me.st = o.st; me.ai = false; }
+  if (o.ai !== undefined) me.ai = o.ai;
+  if (o.sh !== undefined) {
+    me.sh = clamp(o.sh, 0, 1);
+    const others = fs.filter((x) => x !== e), osum = others.reduce((a, x) => a + fr[x].sh, 0);
+    if (osum + me.sh > 1 && osum > 0) for (const x of others) fr[x].sh *= (1 - me.sh) / osum;
+  }
+  for (const x of fs) fr[x].sh = Math.round(fr[x].sh * 100) / 100;
+  st.fr = fr;
+  return { ok: true, msg: '戦線の指示を変更しました' };
+}
+const useF = (st: WarStance) => (st === 'push' ? 0.4 : st === 'defend' ? 0.2 : 0.28);
+/** 戦費の係数（方針の配分の重みつき。economy.ts が使う） */
+export function costF(s: NationState, w: War, st: WarSide): number {
+  const k = (x: WarStance) => (x === 'push' ? 1.3 : x === 'defend' ? 0.85 : 1);
+  if (!st.fr) return k(st.stance);
+  const pl = frontPlan(s, w, st);
+  const sum = pl.reduce((a, x) => a + x.sh, 0);
+  return pl.reduce((a, x) => a + x.sh * k(x.st), 0) + (1 - sum) * 0.7;
+}
+export interface ForceOut { f: number; push: number; hold: number; loss: number; use: number; eq: number; th: Theater; plan: FrontPlan[] }
+/**
+ * その国がこの戦争に出している戦力。装備は機種別の稼働数から（arms/force.ts の equipFor。戦域ごと）。
+ * 燃料の不足は稼働率に入っているので、ここの補給の係数には弾薬だけを使う（同じ減少を二度掛けない）
+ */
+function force(s: NationState, n: Nation, st: WarSide, onOwnSoil: boolean, w: War): ForceOut {
+  const nw = Math.max(1, warsOf(s, n.id).filter((x) => x.truce === null).length); // 同じ人員を複数の戦争に重ねて割り当てない
+  const supply = n.arm ? clamp(0.5 + n.stock.arms / 6, 0.5, 1) : clamp(0.5 + Math.min(n.stock.fuel, n.stock.arms) / 6, 0.5, 1);
+  const def = mods(s, n).def;
+  const base = (deployable(n) / nw) * supply * (0.6 + n.mil.morale / 250) * (1 - n.exh / 250) * Math.pow(n.gdp / 1e14, 0.12) * (onOwnSoil ? 1.3 : 1) * intelF(s, n);
+  const q = (th: Theater) => (0.4 + n.mil.train / 100) * (0.4 + clamp(equipFor(s, n, th) + def, 0, 100) / 100);
+  const plan = frontPlan(s, w, st);
+  const o: ForceOut = { f: 0, push: 0, hold: 0, loss: 0, use: 0, eq: 0, th: 'land', plan };
+  let sum = 0, top = -1;
+  for (const p of plan) {
+    if (p.sh <= 0) continue;
+    const mp = mobProt(s, n, p.th), fi = p.sh * base * q(p.th) * (p.st === 'ceasefire' ? 0.85 : 1);
+    o.f += fi; o.push += fi * pushF(p.st) * mp.mob; o.hold += fi * holdF(p.st); o.loss += p.sh * lossF(p.st) * mp.prot; o.use += p.sh * useF(p.st); o.eq += p.sh * equipFor(s, n, p.th);
+    sum += p.sh;
+    if (p.sh > top) { top = p.sh; o.th = p.th; }
+  }
+  // 配分していない分は後方の予備：守りに半分だけ効き、損耗と消費は少ない
+  const idle = Math.max(0, 1 - sum);
+  if (idle > 0.001) { const fi = idle * base * q('gen') * 0.5; o.f += fi; o.hold += fi; o.loss += idle * 0.2; o.use += idle * 0.1; o.eq += idle * equipFor(s, n, 'gen'); }
+  return o;
 }
 const pushF = (st: WarStance) => (st === 'push' ? 1.2 : st === 'hold' ? 0.9 : st === 'defend' ? 0.35 : 0.3);
 const holdF = (st: WarStance) => (st === 'defend' ? 1.25 : st === 'hold' ? 1 : st === 'push' ? 0.9 : 1.05);
 const lossF = (st: WarStance) => (st === 'push' ? 1.3 : st === 'defend' ? 0.75 : st === 'ceasefire' ? 0.7 : 1);
 
 /** 占領の順番：係争地 → 攻める側に近い地域 */
-function provOrder(s: NationState, of: string, from: string, target: number | null): number[] {
+export function provOrder(s: NationState, of: string, from: string, target: number | null): number[] {
   const m = worldMap(), f = NDEF[from];
   const ps = provsOf(of).filter((p) => s.owner[p] === of);
   ps.sort((p, q) => (p === target ? -1 : q === target ? 1 : Math.hypot(m.px[p] - f.x, m.py[p] - f.y) - Math.hypot(m.px[q] - f.x, m.py[q] - f.y)));
   return ps;
 }
-const occCount = (sc: number) => (sc >= 80 ? 3 : sc >= 50 ? 2 : sc >= 25 ? 1 : 0);
+export const occCount = (sc: number) => (sc >= 80 ? 3 : sc >= 50 ? 2 : sc >= 25 ? 1 : 0);
 
 export function warMonth(s: NationState, w: War) {
   if (w.end !== null) return;
@@ -319,10 +394,11 @@ export function warMonth(s: NationState, w: War) {
   const why: string[] = [];
   const atkOnOwn = w.score < -20, defOnOwn = w.score > -20;
   let fa = 0, fd = 0, pa = 0, pd = 0, ha = 0, hd = 0;
+  const FO: Record<string, ForceOut> = {};
   for (const st of w.sides) {
     const n = N(s, st.id), own = st.side === 'atk' ? atkOnOwn && st.id === A : defOnOwn && st.id === D;
-    const f = force(s, n, st, own);
-    if (st.side === 'atk') { fa += f; pa += f * pushF(st.stance); ha += f * holdF(st.stance); } else { fd += f; pd += f * pushF(st.stance); hd += f * holdF(st.stance); }
+    const r = FO[st.id] = force(s, n, st, own, w);
+    if (st.side === 'atk') { fa += r.f; pa += r.push; ha += r.hold; } else { fd += r.f; pd += r.push; hd += r.hold; }
   }
   // 攻める力と守る力を別に比べる（防衛優先どうしなら戦線は動かない）
   const up = 8 * Math.log(Math.max(0.05, pa) / Math.max(0.05, hd)), down = 8 * Math.log(Math.max(0.05, pd) / Math.max(0.05, ha));
@@ -332,8 +408,11 @@ export function warMonth(s: NationState, w: War) {
   w.score = clamp(w.score + delta, -100, 100);
   why.push(fa > fd * 1.15 ? '攻撃側の戦力が上回る' : fd > fa * 1.15 ? '防衛側の戦力が上回る' : '戦力は拮抗');
   const sA = N(s, A), sD = N(s, D);
-  if (Math.min(sA.stock.fuel, sA.stock.arms) < 3) why.push(`${sA.name}の補給が不足`);
-  if (Math.min(sD.stock.fuel, sD.stock.arms) < 3) why.push(`${sD.name}の補給が不足`);
+  for (const x of [sA, sD]) {
+    if (x.stock.arms < 3) why.push(`${x.name}の弾薬が不足`);
+    if (x.stock.fuel < 1.2) why.push(`${x.name}は燃料不足で装備の稼働が低下`);
+    else if (x.arm && x.arm.rdy < 0.75) why.push(`${x.name}は整備費の不足で装備の稼働が低下`);
+  }
   if (defOnOwn) why.push('防衛側は自国の地形を利用'); else if (atkOnOwn) why.push('戦線は攻撃側の領内');
   // 地域の支配（法的な領有 owner は変えない。支配 ctrl だけが動く）
   const setOcc = (of: string, by: string, n: number) => {
@@ -347,22 +426,28 @@ export function warMonth(s: NationState, w: War) {
   setOcc(A, D, occCount(-w.score));
   // 被害
   const inten = 0.0035 * (1 + Math.abs(delta) / 10);
+  let monthLost = 0;
   const tot = fa + fd || 1;
   for (const st of w.sides) {
     const n = N(s, st.id);
     const nw = Math.max(1, warsOf(s, n.id).filter((x) => x.truce === null).length);
     const dep = deployable(n) / nw;
     const foe = st.side === 'atk' ? fd : fa;
-    const dead = Math.min(n.mil.active * 0.2, dep * inten * lossF(st.stance) * (foe / tot) * 2 * 0.3);
+    const fo = FO[st.id];
+    const dead = Math.min(n.mil.active * 0.2, dep * inten * fo.loss * (foe / tot) * 2 * 0.3);
     const wounded = dead * 2.6 * (1 - n.health / 400);
     st.dead += dead; st.wounded += wounded; n.dead += dead; n.wounded += wounded;
     n.pop = Math.max(1000, n.pop - dead);
     n.mil.active = Math.max(1000, n.mil.active - dead - wounded * 0.5);
     if (n.mob > 0 && n.mil.reserve > 0) { const fill = Math.min(n.mil.reserve * 0.02, dead + wounded * 0.5); n.mil.reserve -= fill; n.mil.active += fill; }
     // 備蓄の消費（制裁・占領で輸入が細ると早く減る）
-    const use = (st.stance === 'push' ? 0.4 : st.stance === 'defend' ? 0.2 : 0.28) / nw;
-    const imp = s.sanctions.some((x) => x.to === n.id) ? 0.04 : 0.13;
-    n.stock.fuel = clamp(n.stock.fuel - use + imp, 0, 12); n.stock.arms = clamp(n.stock.arms - use + imp * (0.4 + n.tech / 150), 0, 12);
+    // 装備の損耗（機種別。配備数の割合。失った分の一部は修理に回る）
+    const lost = applyLosses(s, n, clamp(inten * fo.loss * (foe / tot) * 2 * 2.4, 0, 0.06), fo.th);
+    for (const id in lost) (st.eq ??= {})[id] = (st.eq[id] ?? 0) + lost[id];
+    if (st.id === s.player) monthLost = Object.values(lost).reduce((a, b) => a + b, 0);
+    const use = fo.use / nw;
+    const imp = (s.sanctions.some((x) => x.to === n.id) ? 0.04 : 0.13) * liftF(s, n);
+    n.stock.fuel = clamp(n.stock.fuel - use * fuelLoad(s, n) + imp, 0, 12); n.stock.arms = clamp(n.stock.arms - use + imp * (0.4 + n.tech / 150), 0, 12);
     n.stock.med = clamp(n.stock.med - use * 0.5 + imp, 0, 12);
     // 住民：戦場になった地域（自国の領土で支配が争われている）
     const M = mods(s, n);
@@ -387,10 +472,17 @@ export function warMonth(s: NationState, w: War) {
     // 戦争疲弊
     const deadShare = (dead / Math.max(1, n.pop)) * 1e4;
     const short = Math.min(n.stock.fuel, n.stock.arms, n.stock.food) < 1.5 ? 1 : 0;
-    const add = 0.55 + n.mob * 0.5 + deadShare * 1.2 + short + occ * 0.9 + (n.infl > 0.06 ? 0.3 : 0) + (st.side === 'atk' && st.id === A ? (1 - w.just) * 0.35 : 0) - (st.id === D && defOnOwn ? 0.2 : 0) + M.exh * 0.02 + (st.stance === 'push' ? 0.2 : st.stance === 'defend' ? -0.1 : 0);
+    const add = 0.55 + n.mob * 0.5 + deadShare * 1.2 + short + occ * 0.9 + (n.infl > 0.06 ? 0.3 : 0) + (st.side === 'atk' && st.id === A ? (1 - w.just) * 0.35 : 0) - (st.id === D && defOnOwn ? 0.2 : 0) + M.exh * 0.02 + (fo.use > 0.34 ? 0.2 : fo.use < 0.23 ? -0.1 : 0);
     n.exh = clamp(n.exh + Math.max(0.15, add), 0, 100);
   }
-  w.months.push({ m: s.m, score: w.score, why });
+  // プレイヤーの国から見た実際の計算値（翌月の「何が変わったか」の表示に使う）
+  let k: Record<string, number> | undefined;
+  const pst = sideOf(w, s.player);
+  if (pst) {
+    const P = N(s, s.player), mine = pst.side === 'atk' ? fa : fd, foe = pst.side === 'atk' ? fd : fa, r2 = (v: number) => Math.round(v * 100) / 100;
+    k = { f: r2(mine / (foe || 1)), eq: r2(FO[s.player].eq), av: r2(P.arm ? avgAvail(s, P) : 1), am: r2(P.stock.arms), fu: r2(P.stock.fuel), mo: r2(P.mil.morale), ex: r2(P.exh), ls: monthLost, dp: Math.round(deployable(P)), oc: s.ctrl.filter((c, p) => c === s.player && s.owner[p] !== s.player).length - s.ctrl.filter((c, p) => c !== s.player && s.owner[p] === s.player).length };
+  }
+  w.months.push({ m: s.m, score: w.score, why, d: Math.round(delta * 100) / 100, k });
   if (w.months.length > 60) w.months.splice(0, w.months.length - 60);
   if (Math.sign(Math.round(before / 25)) !== Math.sign(Math.round(w.score / 25)) && Math.abs(w.score) >= 25) news(s, `${w.name}：${w.score > 0 ? leaderName(s, w, 'atk') : leaderName(s, w, 'def')}が優勢に`, 'war', 2);
 }

@@ -7,6 +7,7 @@ import { applyTension, bi } from './tension';
 import { breakTreaty, conference, envoy, liftSanction, mediate, proposeTreaty, sanction, summit, ultimatum } from './diplomacy';
 import { declareBlocks, declareWar, demandTerms, emptyTerms, endWar, expectedJoiners, hasDispute, peaceWill, proposePeace, requestVote, setMobilization, startTruce } from './war';
 import { makeLeader } from './setup';
+import { autoProcure, autoMilResearch } from './arms/prod';
 import type { Nation, NationState, War } from './types';
 
 /** 宣戦の見込みの比較（同盟国の参戦の見込みを含めた戦力比） */
@@ -198,6 +199,8 @@ export function aiMonth(s: NationState) {
     if (!n.alive) continue;
     aiBudget(s, n);
     aiPolitics(s, n);
+    // 兵器の調達と軍事研究（プレイヤーと同じ予算・研究枠・在庫の規則。国ごとに3か月に1回）
+    if ((s.m + s.nations.indexOf(n)) % 3 === 0) { autoProcure(s, n); autoMilResearch(s, n); }
     const ws = warsOf(s, n.id);
     if (ws.length) for (const w of ws) { if (w.end === null && n.alive) aiWar(s, n, w); }
     else { if (n.mob > 0 && n.mobTo === n.mob) setMobilization(s, n.id, (n.mob - 1) as 0 | 1); aiPeace(s, n); }

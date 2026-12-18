@@ -69,6 +69,45 @@ export interface Nation {
   one: Record<string, number>;
   lastWar: number;
   decl: number[];
+  /** 兵器（v37）：機種ごとの保有・配備・修理、発注、調達の枠。旧セーブは読み込み時に1回だけ作る */
+  arm?: NationArm;
+}
+
+/** 機種ごとの保有（n＝保有・dep＝配備・rep＝修理中。予備＝n−dep−rep）。src＝r 資料の集計値からの配分・e ゲーム推定・b 開始後に調達 */
+export interface ArmHold { n: number; dep: number; rep: number; src?: 'r' | 'e' | 'b'; up?: number; ref?: number; c?: number; cr?: number }
+export interface ArmOrder {
+  id: number; m: string; qty: number; done: number;
+  /** 済んだ作業（円）・生産の準備の残り月・優先度（小さいほど先）・完了後も続ける・輸入元・止めている・止まっている理由 */
+  prog: number; wait: number; pri: number; cont: boolean; imp?: string; pause: boolean; why: string; start: number;
+  /** up＝改修（qty は対象の数）・置き換える旧機種 */
+  kind?: 'up'; repl?: string; paid: number;
+}
+export interface NationArm {
+  inv: Record<string, ArmHold>;
+  orders: ArmOrder[];
+  /** 防衛予算のうち調達に回せる繰越（すでに歳出に計上済みの額。国庫とは別） */
+  fund: number;
+  /** 整備の水準（0.3〜1。維持費が足りないと下がる） */
+  rdy: number;
+  /** 自動管理：調達・配備と補充。国庫からも払う */
+  auto: { buy: boolean; dep: boolean }; tre: boolean;
+  /** 累計の損耗（機種 → 数）と、直近の月の収支（表示用） */
+  lost: Record<string, number>;
+  last?: { up: number; need: number; add: number; spent: number; cap: number };
+  /** 初期装備を作った版（旧セーブの移行は1回だけ） */
+  v: number;
+}
+/** 戦線ごとの指示（相手国ごと）。sh＝配分（合計1以下）・st＝方針・ai＝委任 */
+export interface FrontOrder { sh: number; st: WarStance; ai: boolean }
+export type AutoPlan = 'bal' | 'mil' | 'eco';
+export interface AutoState {
+  on: boolean; plan: AutoPlan;
+  /** 固定した項目（"tax:income"・"bud:edu"・"res"＝研究枠・"build"）。自動運営は触らない */
+  lock: Record<string, boolean>;
+  /** 月報（自動で行ったことと理由。直近12か月） */
+  rep: { m: number; items: { t: string; why: string }[] }[];
+  /** 復興の委任 */
+  recon?: boolean;
 }
 
 export interface Fin {
@@ -81,7 +120,11 @@ export interface Sanction { from: string; to: string; start: number }
 export interface Repar { id: number; from: string; to: string; perM: number; left: number; war: number }
 export interface Dispute { prov: number; by: string }
 
-export interface WarSide { id: string; side: 'atk' | 'def'; joined: number; stance: WarStance; cost: number; dead: number; wounded: number; displaced: number; civ: number }
+export interface WarSide {
+  id: string; side: 'atk' | 'def'; joined: number; stance: WarStance; cost: number; dead: number; wounded: number; displaced: number; civ: number;
+  /** v37：機種別の損耗（累計）・戦線ごとの指示（プレイヤーが決めたときだけ） */
+  eq?: Record<string, number>; fr?: Record<string, FrontOrder>;
+}
 export interface PeaceTerms {
   kind: 'white' | 'terms' | 'surrender';
   /** 割譲する地域（provの番号 → 受け取る国） */
@@ -99,7 +142,8 @@ export interface War {
   /** 一時停戦の期限（月。null は戦闘中） */
   truce: number | null; truceBreaks: number;
   talks: { m: number; by: string; text: string; ok: boolean; why: string[] }[];
-  months: { m: number; score: number; why: string[] }[];
+  /** d＝その月の変化（攻撃側基準）。k＝プレイヤーの国から見た実際の計算値（主因の表示に使う。プレイヤーが参加する戦争だけ） */
+  months: { m: number; score: number; why: string[]; d?: number; k?: Record<string, number> }[];
   reactions: { id: string; act: string; why: string }[];
   endKind?: string; terms?: PeaceTerms; achieved?: number;
 }
@@ -128,6 +172,8 @@ export interface NationSetup {
   leader?: Partial<Pick<Leader, 'name' | 'age' | 'sex' | 'bg' | 'party'>>;
   sandbox?: { funds?: number; aiAggr?: number; easyWar?: boolean; disasters?: number };
   tutorial?: boolean;
+  /** 内政の自動運営の方針（省くと手動。新規開始の画面は「均衡」を標準にする） */
+  auto?: AutoPlan | false;
 }
 
 export interface NationState {
@@ -158,4 +204,8 @@ export interface NationState {
   tut: { step: number; done: boolean; rival?: string } | null;
   over: null | { kind: string; m: number };
   fav: string[];
+  /** v37：内政の自動運営（無ければ手動）・独自設計・画面の状態（選択中の戦争・自動で戦争画面を開いた戦争） */
+  auto?: AutoState;
+  des?: Record<string, { id: string; name: string; base: string; by: string; mods: string[]; m: number; st: 'proto' | 'eval' | 'ready'; left: number }>;
+  ui?: { war?: number; opened?: number[]; warn?: Record<string, number> };
 }

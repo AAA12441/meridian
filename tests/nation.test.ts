@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { NationSim } from '../src/engine/nation/sim';
 import { N, activeWars, addTreaty, alive, atWar, pk, sideOf, treaty, warsOf } from '../src/engine/nation/core';
 import { applyTension, bi, tensionMonthly } from '../src/engine/nation/tension';
-import { NATIONS, NDEF, NIDX, PROV_N, INIT_TREATIES, PROJECTORS, provArea, worldMap, provsOf, nameSet } from '../src/engine/nation/data';
+import { NATIONS, NDEF, NIDX, PROV_N, INIT_TREATIES, PROJECTORS, provArea, worldMap, provsOf, nameSet, partiesFor, PARTIES } from '../src/engine/nation/data';
 import { declareBlocks, declareWar, declarePreview, emptyTerms, endWar, joinScore, actOf, proposePeace, requestVote, separatePeace, startTruce, validateTerms, breakTruce, allyRespond } from '../src/engine/nation/war';
 import { breakTreaty, mediate, sanction, summit, ultimatum } from '../src/engine/nation/diplomacy';
 import { warStats } from '../src/engine/nation/ai';
@@ -540,4 +540,24 @@ describe('長期', () => {
     console.log(`1000年 ${(performance.now() - t0).toFixed(0)}ms セーブ ${(size / 1024).toFixed(0)}KB 戦争 ${JSON.stringify(warStats(sim.s))} 生存 ${alive(sim.s).length}`);
     expect(size).toBeLessThan(2_000_000);
   }, 1_800_000);
+});
+
+describe('指導者の政党（国ごと）', () => {
+  test('選んだ国と政体の政党が候補になる（日本の政党が他国に残らない）', () => {
+    expect(partiesFor('JP', 'parl')).toContain('自由民主党');
+    expect(partiesFor('US', 'pres')).toEqual(expect.arrayContaining(['民主党', '共和党']));
+    expect(partiesFor('US', 'pres')).not.toContain('自由民主党');
+    expect(partiesFor('CN', 'oneparty')).toEqual(['中国共産党']);
+    expect(partiesFor('SA', 'amon')).toEqual(['無所属']);
+    // 政党の初期データがない国は一般的な名前
+    const none = NATIONS.find((n) => n.gov === 'parl' && partiesFor(n.id, 'parl') === PARTIES);
+    expect(none).toBeTruthy();
+  });
+  test('プレイヤーとAIの指導者の政党は、その国の候補から選ばれる', () => {
+    const sim = mk('US', 3);
+    expect(partiesFor('US', sim.me.gov)).toContain(sim.me.leader.party);
+    for (const n of sim.s.nations) expect(partiesFor(n.id, n.gov)).toContain(n.leader.party);
+    const de = mk('DE', 3, { leader: { party: '自由民主党' } });
+    expect(de.me.leader.party).not.toBe('自由民主党'); // 他国の政党を渡しても、その国の候補に直す
+  });
 });

@@ -1,7 +1,7 @@
 // 国家運営モード：専用の画面の枠（上部の常設表示・左の8分野・中央・右の報告・下のニュース・判断の画面）
 // 人生モード・無限モードの画面（下部ナビ・サイドバー・チャット・判断カード・検索）は、このモードでは描かない
 import { useEffect, useState } from 'preact/hooks';
-import { Pause, Play, FastForward, Save, LogOut, PanelRight, Newspaper, LayoutDashboard, Landmark, Coins, Users, FlaskConical, Handshake, Shield, BarChart3, AlertTriangle, BookOpen, X } from 'lucide-preact';
+import { Pause, Play, FastForward, Save, LogOut, PanelRight, Newspaper, Landmark, Handshake, Shield, BarChart3, AlertTriangle, BookOpen, X, Swords, Radar } from 'lucide-preact';
 import { N, activeWars, sideOf, nm } from '../../engine/nation/core';
 import { stageOf } from '../../engine/nation/content';
 import { advice, voices } from '../../engine/nation/view';
@@ -17,20 +17,28 @@ import { FinancePage } from './pages/Finance';
 import { PeoplePage } from './pages/People';
 import { BuildPage } from './pages/Build';
 import { DiplomacyPage } from './pages/Diplomacy';
-import { SecurityPage } from './pages/Security';
 import { StatsPage } from './pages/Stats';
+import { WarPage } from './pages/War';
+import { ArmsPage } from './pages/Arms';
+import { InteriorPage } from './pages/Interior';
+import { currentWar } from '../../engine/nation/warview';
 
+/** v37：ナビは5項目（参戦しているあいだだけ先頭に「戦争」）。以前の画面の URL はそのまま使える */
 export const CATS = [
-  { k: 'home', name: '概要', icon: LayoutDashboard }, { k: 'domestic', name: '内政', icon: Landmark }, { k: 'finance', name: '財政・産業', icon: Coins }, { k: 'people', name: '国民', icon: Users },
-  { k: 'build', name: '技術・建設', icon: FlaskConical }, { k: 'dip', name: '外交', icon: Handshake }, { k: 'security', name: '安全保障', icon: Shield }, { k: 'stats', name: '統計・歴史', icon: BarChart3 },
+  { k: 'home', name: '司令部', icon: Radar }, { k: 'arms', name: '軍備', icon: Shield }, { k: 'dip', name: '外交', icon: Handshake }, { k: 'interior', name: '内政', icon: Landmark }, { k: 'stats', name: '記録', icon: BarChart3 },
 ] as const;
+const WAR_CAT = { k: 'war', name: '戦争', icon: Swords } as const;
+/** 以前の分野（URL は残す）→ いまのナビの項目 */
+const LEGACY: Record<string, string> = { security: 'arms', domestic: 'interior', finance: 'interior', people: 'interior', build: 'interior' };
+const LEGACY_NAME: Record<string, string> = { domestic: '政策・閣僚・選挙', finance: '税・予算・国債', people: '国民', build: '技術・建設' };
 export const go = (p: string) => navigate(`/nation/play/${p}`);
 export const href = (p: string) => hrefOf(`/nation/play/${p}`);
 
 export function Shell({ path }: { path: string[] }) {
   nrev.value;
   const s = sim!.s, n = N(s, s.player);
-  const cat = path[0] === 'war' ? 'security' : CATS.some((c) => c.k === path[0]) ? path[0] : 'home';
+  const page = path[0] === 'war' || LEGACY[path[0]] || CATS.some((c) => c.k === path[0]) ? path[0] : 'home';
+  const cat = LEGACY[page] ?? page;
   const [right, setRight] = useState(false);
   const [exit, setExit] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
@@ -42,6 +50,18 @@ export function Shell({ path }: { path: string[] }) {
   const showPend = pend && later !== pend.id;
   const lastNews = s.news[s.news.length - 1];
   const stopped = !sim!.canAdvance();
+  const cats = wars.length ? [WAR_CAT, ...CATS] : CATS;
+  // 参戦が決まったら、必須の判断を済ませたあとに戦争の画面を一度だけ開く（以後は強制的に戻さない）
+  const newWar = !s.pending.length ? wars.find((w) => !(s.ui?.opened ?? []).includes(w.id)) : undefined;
+  useEffect(() => {
+    if (!newWar) return;
+    const ui = (s.ui ??= {});
+    (ui.opened ??= []).push(newWar.id);
+    if (ui.opened.length > 40) ui.opened.splice(0, ui.opened.length - 40);
+    ui.war = newWar.id;
+    go(`war/${newWar.id}`);
+  }, [newWar?.id]);
+  const warHref = () => { const w = currentWar(s); return href(w ? `war/${w.id}` : 'war'); };
   // 空白キー：1か月進める／自動進行を止める（入力欄・確認の画面では効かない）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -59,14 +79,14 @@ export function Shell({ path }: { path: string[] }) {
     setExit(false); closeNation(); navigate('/nation');
   };
   return (
-    <div class={cls('nshell', wars.length > 0 && 'war', right && 'right-open')}>
+    <div class={cls('nshell', wars.length > 0 && 'war', right && 'right-open', page === 'war' && 'focus')}>
       <header class="ntop">
-        <a class="ntop-id" href={href('home')} title="概要へ"><Flag n={n} size={24} /><span><b>{n.name}</b><small>{ymText(s.m)}{wars.length ? '・戦時' : s.wd >= 60 ? '・危機' : ''}</small></span></a>
+        <a class="ntop-id" href={href('home')} title="司令部へ"><Flag n={n} size={24} /><span><b>{n.name}</b><small>{ymText(s.m)}{wars.length ? '・戦時' : s.wd >= 60 ? '・危機' : ''}</small></span></a>
         <div class="ntop-stats" role="group" aria-label="国の状況">
-          <a href={href('finance')} class="ntop-s"><span>国庫</span><b class="num">{money(n.treasury)}</b></a>
+          <a href={href('interior')} class="ntop-s"><span>国庫</span><b class="num">{money(n.treasury)}</b></a>
           <a href={href('finance')} class="ntop-s"><span>月の収支</span><b class={cls('num', bal >= 0 ? 'up' : 'down')}>{smoney(bal)}</b></a>
-          <a href={href('people')} class="ntop-s"><span>人口</span><b class="num">{people(n.pop)}</b></a>
-          <a href={href('domestic')} class="ntop-s"><span>支持率</span><b class={cls('num', n.approval < 40 && 'down')}>{n.approval.toFixed(0)}%</b></a>
+          <a href={href('people')} class="ntop-s ntop-pop"><span>人口</span><b class="num">{people(n.pop)}</b></a>
+          <a href={href('interior')} class="ntop-s"><span>支持率</span><b class={cls('num', n.approval < 40 && 'down')}>{n.approval.toFixed(0)}%</b></a>
           <a href={href('dip')} class="ntop-s"><span>世界緊張度</span><b class="num">{s.wd.toFixed(0)}<small>{stageOf(s.wd).mark}{stageOf(s.wd).name}</small></b></a>
         </div>
         <div class="ntop-time" role="group" aria-label="時間の操作">
@@ -86,18 +106,22 @@ export function Shell({ path }: { path: string[] }) {
       {nprogress.value && <div class="nprog" role="progressbar" aria-valuemin={0} aria-valuemax={nprogress.value.total} aria-valuenow={nprogress.value.done}><i style={{ width: `${(nprogress.value.done / nprogress.value.total) * 100}%` }} /></div>}
       {wars.length > 0 && <div class="nwarbar" role="status"><AlertTriangle aria-hidden="true" /><span>戦時：</span>{wars.map((w) => <a href={href(`war/${w.id}`)}>{w.name}（{s.m - w.start}か月目{w.truce !== null ? '・停戦中' : ''}）</a>)}<span class="sub">戦争疲弊 {n.exh.toFixed(0)}</span></div>}
       <nav class="nnav" aria-label="分野">
-        {CATS.map((c) => <a href={href(c.k)} class={cls('nnav-i', cat === c.k && 'on')} aria-current={cat === c.k ? 'page' : undefined}><c.icon aria-hidden="true" /><span>{c.name}</span>{c.k === 'security' && wars.length > 0 && <i class="ndot" />}</a>)}
+        {cats.map((c) => <a href={c.k === 'war' ? warHref() : href(c.k)} class={cls('nnav-i', cat === c.k && 'on', c.k === 'war' && 'war')} aria-current={cat === c.k ? 'page' : undefined} data-nav={c.k}><c.icon aria-hidden="true" /><span>{c.name}</span>{c.k === 'war' && wars.length > 1 && <i class="ncount">{wars.length}</i>}</a>)}
       </nav>
       <main class="nmain" id="nmain">
         {s.tut && !s.tut.done && <Tutorial />}
-        {cat === 'home' && <HomePage />}
-        {cat === 'domestic' && <DomesticPage sub={path[1]} />}
-        {cat === 'finance' && <FinancePage />}
-        {cat === 'people' && <PeoplePage id={path[1]} />}
-        {cat === 'build' && <BuildPage />}
-        {cat === 'dip' && <DiplomacyPage id={path[1]} sub={path[2]} />}
-        {cat === 'security' && <SecurityPage warId={path[0] === 'war' ? Number(path[1]) : undefined} />}
-        {cat === 'stats' && <StatsPage sub={path[1]} />}
+        {LEGACY_NAME[page] && <p class="ncrumb"><a href={href('interior')}>内政</a> <span aria-hidden="true">›</span> 詳細設定：{LEGACY_NAME[page]}</p>}
+        {page === 'home' && <HomePage />}
+        {page === 'war' && <WarPage id={path[1]} tab={path[2]} />}
+        {page === 'arms' && <ArmsPage tab={path[1]} sub={path[2]} />}
+        {page === 'security' && <ArmsPage tab="stock" />}
+        {page === 'interior' && <InteriorPage />}
+        {page === 'domestic' && <DomesticPage sub={path[1]} />}
+        {page === 'finance' && <FinancePage />}
+        {page === 'people' && <PeoplePage id={path[1]} />}
+        {page === 'build' && <BuildPage />}
+        {page === 'dip' && <DiplomacyPage id={path[1]} sub={path[2]} />}
+        {page === 'stats' && <StatsPage sub={path[1]} />}
       </main>
       <aside class="nright" aria-label="報告・要対応・国民の声">
         <button class="icon-btn nright-x" onClick={() => setRight(false)} aria-label="閉じる"><X /></button>
@@ -112,7 +136,7 @@ export function Shell({ path }: { path: string[] }) {
       {newsOpen && <NewsModal onClose={() => setNewsOpen(false)} />}
       {gloss && <NModal title="用語の説明" onClose={() => setGloss(false)} wide><dl class="ngloss">{GLOSSARY.map(([k, v]) => <div><dt>{k}</dt><dd>{v}</dd></div>)}</dl></NModal>}
       {exit && <NModal title="保存していない変更があります" onClose={() => setExit(false)} foot={<><button class="btn" data-safe onClick={() => setExit(false)}>キャンセル</button><button class="btn" onClick={() => leave(false)}>保存せず移動</button><button class="btn gold" onClick={() => leave(true)}>保存して移動</button></>}><p>国家運営の入口に戻ります。保存せずに移動すると、最後に保存した時点に戻ります（念のため、いまの状態は世代バックアップに残します）。</p></NModal>}
-      <div class="ntoasts" role="status" aria-live="polite">{ntoasts.value.map((t) => <div class={`ntoast ${t.tone}`}><b>{t.text}</b>{t.why?.map((w) => <small>{w}</small>)}</div>)}</div>
+      <div class="ntoasts" role="status" aria-live="polite">{ntoasts.value.map((t) => <div class={`ntoast ${t.tone}`} onClick={() => { ntoasts.value = ntoasts.value.filter((x) => x.id !== t.id); }} title="押すと閉じます"><b>{t.text}</b>{t.why?.map((w) => <small>{w}</small>)}</div>)}</div>
       {tabInactive.value && <div class="nov"><div class="nmodal"><div class="nmodal-b"><h2>別のタブで開かれています</h2><p class="small">このタブでは時間の進行と保存を止めました。</p><button class="btn gold" onClick={() => location.reload()}>このタブで続ける</button></div></div></div>}
     </div>
   );

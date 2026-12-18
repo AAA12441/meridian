@@ -1,4 +1,4 @@
-// v36 国家運営モードのブラウザ確認（iPhone幅・パソコン幅）
+// v36〜v37 国家運営モードのブラウザ確認（iPhone幅・パソコン幅）
 // 使い方: npx vite preview --port 4173 & node scripts/e2e_nation.mjs http://localhost:4173/ [/tmp/shots]
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -49,10 +49,11 @@ for (const [W, H, PICK, ME, FOE] of [[1280, 900, 'イラン', 'IR', 'AM'], [390,
   await pg.click('.nnew-foot .btn.gold'); await pg.waitForTimeout(900);
   check(`${t} 専用の画面が出る`, await pg.locator('.nshell').count() === 1);
   check(`${t} 上部に国庫・収支・人口・支持率・世界緊張度`, await pg.locator('.ntop-s').count() === 5);
-  check(`${t} 分野が8つ`, await pg.locator('.nnav-i').count() === 8);
+  check(`${t} ナビは5項目（司令部・軍備・外交・内政・記録）`, await pg.locator('.nnav-i').count() === 5 && (await pg.locator('.nnav').innerText()).replace(/\s+/g, '') === '司令部軍備外交内政記録', await pg.locator('.nnav').innerText());
+  check(`${t} 新しいゲームは内政がおまかせ（均衡）で始まる`, await S(() => window.__nation.s.auto?.on === true && window.__nation.s.auto.plan === 'bal'));
   const tick1 = await S(() => window.__game.s.tick);
   check(`${t} 国家運営中は本編の時間が止まる`, tick1 - tick0 <= 1, `${tick0}→${tick1}`);
-  for (const k of ['home', 'domestic', 'finance', 'people', 'build', 'dip', 'security', 'stats', 'stats-rank', 'stats-hist', 'stats-leaders', 'stats-wars']) {
+  for (const k of ['home', 'arms', 'arms-own', 'arms-buy', 'arms-tech', 'arms-stock', 'arms-book', 'interior', 'war', 'domestic', 'finance', 'people', 'build', 'dip', 'security', 'stats', 'stats-rank', 'stats-hist', 'stats-leaders', 'stats-wars']) {
     await go(`nation-play-${k}`, 350);
     check(`${t} ${k} が出て横にはみ出さない`, await pg.locator('.nmain .panel').count() > 0 && await noOverflow());
     await shot(k, true);
@@ -122,7 +123,8 @@ for (const [W, H, PICK, ME, FOE] of [[1280, 900, 'イラン', 'IR', 'AM'], [390,
   check(`${t} 二国間緊張度が +40（上限100）`, Math.abs(after.bi - Math.min(100, before.bi + 40)) < 0.01, `${before.bi.toFixed(1)}→${after.bi.toFixed(1)}`);
   check(`${t} 世界緊張度が上がる`, after.wd > before.wd, `${before.wd.toFixed(1)}→${after.wd.toFixed(1)}`);
   check(`${t} 宣戦の緊張の記録は1件・速報1件`, after.tl === 1 && after.big >= 1, JSON.stringify(after));
-  check(`${t} 戦争の専用画面へ移る`, (await pg.evaluate(() => location.hash)).includes(`war-${after.id}`) && await pg.locator('.nwar').count() === 1);
+  check(`${t} 戦争の専用画面へ移る`, (await pg.evaluate(() => location.hash)).includes(`war-${after.id}`) && await pg.locator('.nwarpage').count() === 1);
+  check(`${t} 参戦中はナビの先頭に「戦争」`, await pg.locator('.nnav-i').count() === 6 && (await pg.locator('.nnav-i').first().innerText()).includes('戦争'));
   check(`${t} 戦時の帯が出る`, await pg.locator('.nwarbar').count() === 1);
   await shot('war', true);
   const bks = await pg.evaluate(async () => { const r = indexedDB.open('meridian-nation'); return await new Promise((res) => { r.onsuccess = () => { const db = r.result; const names = [...db.objectStoreNames]; const tx = db.transaction(names[0]); const q = tx.objectStore(names[0]).getAllKeys(); q.onsuccess = () => res(q.result.map(String)); }; r.onerror = () => res([]); }); });
@@ -137,10 +139,12 @@ for (const [W, H, PICK, ME, FOE] of [[1280, 900, 'イラン', 'IR', 'AM'], [390,
   check(`${t} 毎月、戦況・戦費・被害が進む`, w3.end !== null || (w3.months >= 3 && w3.cost > 0 && w3.dead > 0 && w3.exh > 0), JSON.stringify(w3));
   await shot('war3', true);
   if (w3.end === null) {
-    // 方針の変更
+    // 方針の変更（戦線・部隊のタブ）
+    await go(`nation-play-war-${after.id}-front`, 300);
     await pg.locator('.nstances .ngoal').nth(0).click(); await pg.waitForTimeout(150);
     check(`${t} 方針を変えられる`, await pg.evaluate(([id, a]) => window.__nation.s.wars.find((x) => x.id === id).sides.find((q) => q.id === a).stance, [after.id, me]) === 'defend');
-    // 一時停戦の提案（相手しだい）
+    // 一時停戦の提案（相手しだい。停戦・講和のタブ）
+    await go(`nation-play-war-${after.id}-peace`, 300);
     await pg.click('.nact .btn:has-text("一時停戦を提案")'); await pg.waitForTimeout(300);
     const tr = await pg.evaluate((id) => { const w = window.__nation.s.wars.find((x) => x.id === id); return { truce: w.truce, talks: w.talks.length }; }, after.id);
     check(`${t} 停戦の提案が記録され、理由つきで結果が出る`, tr.talks >= 1 && await pg.locator('.ntoast').count() >= 1, JSON.stringify(tr));
@@ -149,7 +153,7 @@ for (const [W, H, PICK, ME, FOE] of [[1280, 900, 'イラン', 'IR', 'AM'], [390,
     await month(1);
     if (await pg.evaluate((id) => window.__nation.s.wars.find((x) => x.id === id).end === null, after.id)) {
       await pg.evaluate(() => { const s = window.__nation.s; for (const k of Object.keys(s.cd)) if (k.startsWith('peace:')) delete s.cd[k]; });
-      await go(`nation-play-war-${after.id}`, 300);
+      await go(`nation-play-war-${after.id}-peace`, 300);
       // 条件付きの講和の画面
       await pg.click('.nact .btn:has-text("条件付きの講和を提案")'); await pg.waitForTimeout(250);
       check(`${t} 講和の条件を組める（相手の見込みつき）`, await pg.locator('.nmodal .nimpact').count() === 1);
@@ -196,7 +200,11 @@ for (const [W, H, PICK, ME, FOE] of [[1280, 900, 'イラン', 'IR', 'AM'], [390,
   await go('nation-play-home', 200);
   await pg.click('.ntop-sys .icon-btn[aria-label^="保存"]'); await pg.waitForTimeout(500);
   const sv = await S(() => ({ m: window.__nation.s.m, tre: window.__nation.me.treasury, wars: window.__nation.s.wars.length, p: window.__nation.s.player }));
-  await pg.reload(); await pg.waitForTimeout(1800);
+  const tr = Date.now();
+  await pg.reload();
+  // 194か国のセーブの読み込みは端末の速さで時間が変わるので、固定の待ち時間でなく読み込みの完了を待つ
+  await pg.waitForFunction(() => !!window.__nation, null, { timeout: 20_000 }).catch(() => {});
+  console.log(`  再読み込みから復元まで ${Date.now() - tr}ms`);
   const ld = await S(() => window.__nation ? ({ m: window.__nation.s.m, tre: window.__nation.me.treasury, wars: window.__nation.s.wars.length, p: window.__nation.s.player }) : null);
   check(`${t} 再読み込みしても同じ状態で続けられる`, JSON.stringify(sv) === JSON.stringify(ld), `${JSON.stringify(sv)} / ${JSON.stringify(ld)}`);
   // 自動進行は画面を離れると止まる
