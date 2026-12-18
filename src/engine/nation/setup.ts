@@ -1,6 +1,6 @@
 // 国家運営モード：新しい世界を作る（同じシードなら同じ世界）
 import { SeededRng } from '../rng';
-import { NATIONS, NDEF, NIDX, PROV_N, INIT_DISPUTES, INIT_TREATIES, INIT_TENSION, LEADER_BG, PARTIES, JOBS, MINISTER_POSTS, TERM, REGION_IDS, dist, personName, provNation, worldMap } from './data';
+import { NATIONS, NDEF, NIDX, PROV_N, INIT_DISPUTES, INIT_TREATIES, INIT_TENSION, LEADER_BG, partiesFor, JOBS, MINISTER_POSTS, TERM, REGION_IDS, dist, personName, provNation, worldMap } from './data';
 import { WORLD_MAP } from '../wx/world/registry';
 import { ORGS } from '../wx/world/orgs';
 import { BUDGETS, NDIFF } from './content';
@@ -16,7 +16,7 @@ export function makeLeader(s: NationState, since: number, bg?: string, id = s.pl
   const b = bg ?? pickR(s, Object.keys(LEADER_BG));
   const base = LEADER_BG[b];
   const sk = (d: number) => clamp(Math.round(40 + rnd(s) * 30 + d), 5, 95);
-  return { name: personName(id, sex === 'f', (a) => pickR(s, a)), age: 42 + rndInt(s, 26), sex, bg: b, party: pickR(s, PARTIES), skill: { econ: sk(base.econ), dip: sk(base.dip), mil: sk(base.mil), adm: sk(base.adm) }, since, hue: rndInt(s, 360) };
+  return { name: personName(id, sex === 'f', (a) => pickR(s, a)), age: 42 + rndInt(s, 26), sex, bg: b, party: pickR(s, partiesFor(id, s.nations.find((x) => x.id === id)?.gov ?? NDEF[id]?.gov ?? 'parl')), skill: { econ: sk(base.econ), dip: sk(base.dip), mil: sk(base.mil), adm: sk(base.adm) }, since, hue: rndInt(s, 360) };
 }
 
 export function newNationState(setup: NationSetup): NationState {
@@ -96,7 +96,7 @@ export function newNationState(setup: NationSetup): NationState {
   if (L.name) me.leader.name = L.name;
   if (L.age) me.leader.age = clamp(Math.round(L.age), 25, 90);
   if (L.sex) me.leader.sex = L.sex;
-  if (L.party) me.leader.party = L.party;
+  if (L.party && partiesFor(me.id, me.gov).includes(L.party)) me.leader.party = L.party;
   if (me.leader.bg === 'citizen') me.approval = clamp(me.approval + 5, 0, 100);
   if (me.leader.bg === 'military') { me.mil.train = clamp(me.mil.train + 6, 0, 100); for (const b of m.reach[me.id]) s.threat[NIDX[b]][NIDX[me.id]] = clamp(s.threat[NIDX[b]][NIDX[me.id]] + 6, 0, 100); }
   if (TERM[me.gov]) me.nextElect = TERM[me.gov];

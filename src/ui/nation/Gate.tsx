@@ -1,7 +1,7 @@
 // 国家運営モード：入口（新規開始・続きから・セーブ管理・チュートリアル・遊び方・実績・国家記録・設定・戻る）
 import { useEffect, useState } from 'preact/hooks';
 import { Play, Plus, HardDrive, GraduationCap, BookOpen, Award, ScrollText, Settings, ArrowLeft, Copy, Trash2, Pencil, History, Landmark } from 'lucide-preact';
-import { NATIONS, NDEF, GOV_NAME, LEADER_BG, PARTIES, REGIONS, NATION_DATA_NOTE, INIT_TREATY_NOTE } from '../../engine/nation/data';
+import { NATIONS, NDEF, GOV_NAME, LEADER_BG, PARTIES, partiesFor, REGIONS, NATION_DATA_NOTE, INIT_TREATY_NOTE } from '../../engine/nation/data';
 import { ACHIEVEMENTS, NDIFF } from '../../engine/nation/content';
 import type { GovType, NDifficulty, NationSetup } from '../../engine/nation/types';
 import type { BackupMeta } from '../../engine/nation/store';
@@ -76,11 +76,14 @@ function NewGame({ tutorial }: { tutorial?: boolean }) {
   const [busy, setBusy] = useState(false);
   const d = NDEF[id];
   const used = slotList.value[slot - 1];
+  // 政党の候補は選んだ国と政体で変わる（前の国の政党が残っていたら、その国の先頭の政党にする）
+  const parties = partiesFor(id, custom.gov || d.gov);
+  const party = parties.includes(leader.party) ? leader.party : parties[0];
   const flagEdited = !!(custom.c1 || custom.c2 || custom.sym >= 0);
   const flag = { id, flagEdited, c1: custom.c1 || d.c1, c2: custom.c2 || d.c2, sym: custom.sym >= 0 ? custom.sym : d.sym };
   const go = async () => {
     if (busy) return; setBusy(true);
-    const setup: NationSetup = { seed, player: id, diff, tutorial, custom: { name: custom.name.trim() || undefined, capital: custom.capital.trim() || undefined, cur: custom.cur.trim() || undefined, c1: custom.c1 || undefined, c2: custom.c2 || undefined, sym: custom.sym >= 0 ? custom.sym : undefined, gov: custom.gov || undefined }, leader: { ...leader, name: leader.name.trim() || undefined }, sandbox: diff === 'sandbox' ? sb : undefined };
+    const setup: NationSetup = { seed, player: id, diff, tutorial, custom: { name: custom.name.trim() || undefined, capital: custom.capital.trim() || undefined, cur: custom.cur.trim() || undefined, c1: custom.c1 || undefined, c2: custom.c2 || undefined, sym: custom.sym >= 0 ? custom.sym : undefined, gov: custom.gov || undefined }, leader: { ...leader, party, name: leader.name.trim() || undefined }, sandbox: diff === 'sandbox' ? sb : undefined };
     await startNation(setup, slot, (custom.name.trim() || d.name).slice(0, 24));
   };
   return (
@@ -136,7 +139,7 @@ function NewGame({ tutorial }: { tutorial?: boolean }) {
             <label>名前<input value={leader.name} maxLength={16} placeholder="空欄なら自動" onInput={(e) => setLeader({ ...leader, name: (e.target as HTMLInputElement).value })} /></label>
             <label>年齢<input type="number" min={25} max={85} value={leader.age} onInput={(e) => setLeader({ ...leader, age: Number((e.target as HTMLInputElement).value) || 50 })} /></label>
             <label>性別<select value={leader.sex} onChange={(e) => setLeader({ ...leader, sex: (e.target as HTMLSelectElement).value as 'm' | 'f' })}><option value="f">女性</option><option value="m">男性</option></select></label>
-            <label>政党<select value={leader.party} onChange={(e) => setLeader({ ...leader, party: (e.target as HTMLSelectElement).value })}>{PARTIES.map((p) => <option value={p}>{p}</option>)}</select></label>
+            <label>政党<select value={party} onChange={(e) => setLeader({ ...leader, party: (e.target as HTMLSelectElement).value })}>{parties.map((p) => <option value={p}>{p}</option>)}</select></label>
             <label class="nform-wide">経歴<select value={leader.bg} onChange={(e) => setLeader({ ...leader, bg: (e.target as HTMLSelectElement).value })}>{Object.entries(LEADER_BG).map(([k, v]) => <option value={k}>{v.name}</option>)}</select></label>
             <p class="small nform-wide">{LEADER_BG[leader.bg].note}<br /><span class="sub">能力への補正：経済 {sg(LEADER_BG[leader.bg].econ)}・外交 {sg(LEADER_BG[leader.bg].dip)}・軍事 {sg(LEADER_BG[leader.bg].mil)}・行政 {sg(LEADER_BG[leader.bg].adm)}</span></p>
           </div></section>
