@@ -15,7 +15,7 @@ export const STAND_NAME = ['大幅に劣勢', '劣勢', 'やや劣勢', '拮抗'
 export const STAND_MARK = ['▼▼▼', '▼▼', '▼', '＝', '▲', '▲▲', '▲▲▲'];
 /** lv：−3〜3 */
 export function standing(sc: number): { lv: number; name: string; mark: string } {
-  const a = Math.abs(sc), k = a >= STAND_AT[2] ? 3 : a >= STAND_AT[1] ? 2 : a >= STAND_AT[0] ? 1 : 0, lv = sc < 0 ? -k : k;
+  const a = Math.abs(sc), k = a >= STAND_AT[2] ? 3 : a >= STAND_AT[1] ? 2 : a >= STAND_AT[0] ? 1 : 0, lv = k === 0 ? 0 : sc < 0 ? -k : k;
   return { lv, name: STAND_NAME[lv + 3], mark: STAND_MARK[lv + 3] };
 }
 /** 自国から見た値に直す（防衛側は符号を反転）。当事国でなければ攻撃側基準のまま */

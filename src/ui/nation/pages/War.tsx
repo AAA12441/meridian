@@ -134,8 +134,8 @@ function MyWar({ w, tab }: { w: War; tab: string }) {
         </section>
         <aside class={cls('nwar-side', sheet && (front || sel.prov !== null) && 'open')} aria-label="選んだ戦線と地域">
           <button class="icon-btn nwar-side-x" onClick={() => setSheet(false)} aria-label="パネルを閉じる（地図の位置と選択は残ります）"><X /></button>
-          {sel.prov !== null && <ProvInfo p={sel.prov} />}
           {front ? <FrontPanel w={w} f={front} total={fronts.reduce((a, x) => a + x.sh, 0)} /> : tab === 'front' ? <section class="panel"><div class="panel-body"><p class="small sub">地図の ◆ か、下の一覧から戦線を選ぶと、担当する部隊・補給・増援・指揮の方針がここに出ます。</p></div></section> : null}
+          {sel.prov !== null && <ProvInfo p={sel.prov} />}
           {tab === 'ov' && <Outlook w={w} />}
         </aside>
       </div>}
