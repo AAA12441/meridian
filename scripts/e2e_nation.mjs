@@ -196,7 +196,11 @@ for (const [W, H, PICK, ME, FOE] of [[1280, 900, 'イラン', 'IR', 'AM'], [390,
   await go('nation-play-home', 200);
   await pg.click('.ntop-sys .icon-btn[aria-label^="保存"]'); await pg.waitForTimeout(500);
   const sv = await S(() => ({ m: window.__nation.s.m, tre: window.__nation.me.treasury, wars: window.__nation.s.wars.length, p: window.__nation.s.player }));
-  await pg.reload(); await pg.waitForTimeout(1800);
+  const tr = Date.now();
+  await pg.reload();
+  // 194か国のセーブの読み込みは端末の速さで時間が変わるので、固定の待ち時間でなく読み込みの完了を待つ
+  await pg.waitForFunction(() => !!window.__nation, null, { timeout: 20_000 }).catch(() => {});
+  console.log(`  再読み込みから復元まで ${Date.now() - tr}ms`);
   const ld = await S(() => window.__nation ? ({ m: window.__nation.s.m, tre: window.__nation.me.treasury, wars: window.__nation.s.wars.length, p: window.__nation.s.player }) : null);
   check(`${t} 再読み込みしても同じ状態で続けられる`, JSON.stringify(sv) === JSON.stringify(ld), `${JSON.stringify(sv)} / ${JSON.stringify(ld)}`);
   // 自動進行は画面を離れると止まる

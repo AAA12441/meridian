@@ -505,6 +505,13 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   .span-5, .span-7, .span-8, .span-9 { grid-column: span 12; }
   .tb-stat.opt { display: none; }
 }
+/* サイドバーが出る幅のうち狭いほう（901〜1100px。大きいスマホの横向き・小さいタブレット）：上部バーが本文の幅を超えて横にはみ出さないよう詰める */
+@media (min-width: 901px) and (max-width: 1100px) {
+  .topbar-inner { padding: 0 14px; }
+  .tb-total { min-width: 0; flex: none; max-width: 200px; padding-right: 12px; }
+  .tb-clock { gap: 6px; padding-left: 10px; }
+  .clock-day { display: none; }
+}
 @media (max-width: 900px) {
   :root { --top: 56px; }
   .app { grid-template-columns: 1fr; }
