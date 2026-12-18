@@ -375,13 +375,13 @@ const holdF = (st: WarStance) => (st === 'defend' ? 1.25 : st === 'hold' ? 1 : s
 const lossF = (st: WarStance) => (st === 'push' ? 1.3 : st === 'defend' ? 0.75 : st === 'ceasefire' ? 0.7 : 1);
 
 /** 占領の順番：係争地 → 攻める側に近い地域 */
-function provOrder(s: NationState, of: string, from: string, target: number | null): number[] {
+export function provOrder(s: NationState, of: string, from: string, target: number | null): number[] {
   const m = worldMap(), f = NDEF[from];
   const ps = provsOf(of).filter((p) => s.owner[p] === of);
   ps.sort((p, q) => (p === target ? -1 : q === target ? 1 : Math.hypot(m.px[p] - f.x, m.py[p] - f.y) - Math.hypot(m.px[q] - f.x, m.py[q] - f.y)));
   return ps;
 }
-const occCount = (sc: number) => (sc >= 80 ? 3 : sc >= 50 ? 2 : sc >= 25 ? 1 : 0);
+export const occCount = (sc: number) => (sc >= 80 ? 3 : sc >= 50 ? 2 : sc >= 25 ? 1 : 0);
 
 export function warMonth(s: NationState, w: War) {
   if (w.end !== null) return;
