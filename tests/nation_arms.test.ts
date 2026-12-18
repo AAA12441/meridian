@@ -5,7 +5,7 @@ import { NationSim, migrateNation } from '../src/engine/nation/sim';
 import { N, activeWars, sideOf, warsOf } from '../src/engine/nation/core';
 import { NATIONS, NDEF } from '../src/engine/nation/data';
 import { NG_ISO } from '../src/engine/nation/geo_gen';
-import { declareWar, emptyTerms, endWar, frontPlan, proposePeace, separatePeace, startTruce, breakTruce, joinAlly as _j } from '../src/engine/nation/war';
+import { declareWar, emptyTerms, endWar, frontPlan, proposePeace, separatePeace, startTruce, breakTruce } from '../src/engine/nation/war';
 import { packNation, unpackNation } from '../src/engine/nation/store';
 import { NATION_SAVE_VERSION } from '../src/engine/nation/setup';
 import { ARM, ARM_MODELS, ARM_USERS, NATION_ARMS, ROLES, isCombat, pickReasons, unitCost } from '../src/engine/nation/arms/catalog';
@@ -16,7 +16,6 @@ import { STAND_AT, STAND_NAME, currentWar, frontViews, nextMonth, standing, warR
 import { issues, planPreview } from '../src/engine/nation/auto';
 import { RESEARCH } from '../src/engine/nation/content';
 import type { NationState, War } from '../src/engine/nation/types';
-void _j;
 
 const mk = (player = 'JP', seed = 7, extra = {}) => NationSim.create({ seed, player, diff: 'normal', ...extra });
 function run(sim: NationSim, months: number) {
