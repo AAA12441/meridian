@@ -3,6 +3,8 @@
 import { NDEF, TERM, provsOf, dist } from './data';
 import { BUDGETS, TAXES, TUNE } from './content';
 import { N, activeWars, alive, clamp, mods, rnd, sanctioned, sideOf, tradeDep, upkeep, warsOf, worldGdp, MOB_SHARE } from './core';
+import { costF } from './war';
+import { syncEquip } from './arms/force';
 import type { Nation, NationState } from './types';
 
 export const perCap = (n: Nation) => n.gdp / Math.max(1, n.pop);
@@ -30,7 +32,7 @@ export function revenueYear(s: NationState, n: Nation, tax = n.tax): { total: nu
 }
 /** 税の重さ（成長・幸福への影響の元。標準の税率との差） */
 const taxDrag = (n: Nation) => (n.tax.income - 0.2) * 0.05 + (n.tax.corp - 0.25) * 0.06 + (n.tax.cons - 0.1) * 0.06 + (n.tax.tariff - 0.06) * 0.05 + (n.tax.asset - 0.1) * 0.015;
-const taxPain = (n: Nation) => Math.max(-6, (n.tax.income - 0.2) * 45 + (n.tax.cons - 0.1) * 70 + (n.tax.sin - 0.2) * 6);
+export const taxPain = (n: Nation) => Math.max(-6, (n.tax.income - 0.2) * 45 + (n.tax.cons - 0.1) * 70 + (n.tax.sin - 0.2) * 6);
 
 /** その国の経済が受けている制裁の重さ（制裁している国への貿易依存の合計 0〜） */
 export const sanctionHit = (s: NationState, id: string) => s.sanctions.filter((x) => x.to === id).reduce((a, x) => a + tradeDepRaw(s, id, x.from), 0);
@@ -51,7 +53,7 @@ export function warCostMonth(s: NationState, n: Nation): { total: number; per: R
   let total = 0;
   for (const w of ws) {
     const st = sideOf(w, n.id)!;
-    const k = w.truce !== null ? 0.4 : st.stance === 'push' ? 1.3 : st.stance === 'defend' ? 0.85 : 1;
+    const k = w.truce !== null ? 0.4 : costF(s, w, st);
     const c = (n.gdp / 12) * (TUNE.warCost + TUNE.warCostMob * n.mob) * k / ws.length;
     per[w.id] = c; total += c;
   }
@@ -140,7 +142,8 @@ export function economyMonth(s: NationState, n: Nation) {
   n.stability += (stabT - n.stability) * 0.06;
   // ── 軍（予算に応じて装備と訓練が上下する。平時は備蓄が戻る）
   const dq = n.bud.defense / 0.02;
-  n.mil.equip += (clamp(100 * (1 - Math.exp(-dq * 1.1)) * (0.55 + n.tech / 220) + M.def, 5, 98) - n.mil.equip) * 0.02;
+  // 装備の指数：機種別の保有があれば、配備した稼働数から決まる（arms/force.ts）。防衛予算は維持費と調達の枠として効く（arms/prod.ts）
+  if (n.arm) syncEquip(s, n); else n.mil.equip += (clamp(100 * (1 - Math.exp(-dq * 1.1)) * (0.55 + n.tech / 220) + M.def, 5, 98) - n.mil.equip) * 0.02;
   n.mil.train += (clamp(38 + 32 * Math.sqrt(dq) + (n.leader.skill.mil - 50) * 0.15, 10, 96) - n.mil.train) * 0.02;
   n.mil.morale += (clamp(35 + n.approval * 0.4 - n.exh * 0.35 + (rally ? 12 : 0), 5, 98) - n.mil.morale) * 0.12;
   const cap = 6 + (n.built.depot ?? 0) * 3;

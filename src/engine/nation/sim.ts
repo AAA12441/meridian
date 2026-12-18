@@ -8,8 +8,14 @@ import { aiMonth } from './ai';
 import { bi, tensionMonthly, applyTension, relationsMonthly, frictionMonthly } from './tension';
 import { acceptUltimatum, signTreaty, type Demand, type Res } from './diplomacy';
 import { allyRespond, breakTruce, demandTerms, emptyTerms, endWar, peaceWill, proposePeace, setMobilization, startTruce, warMonth, type AllyAct } from './war';
-import { makeLeader, newNationState } from './setup';
-import type { Nation, NationSetup, NationState, PeaceTerms, Pending, StatRow, TreatyKind } from './types';
+import { makeLeader, newNationState, NATION_SAVE_VERSION } from './setup';
+import { armsMonth, autoProcure, autoMilResearch, cancelOrder, placeOrder, placeRefit, scrap, setDeployed, genCap, type OrderOpts } from './arms/prod';
+import { ensureArms } from './arms/init';
+import { ARM, ROLES, unitCost } from './arms/catalog';
+import { DESIGN_MODS, armOf, touchArms } from './arms/force';
+import { autoMonth, issues, planTargets, PLAN_NAME } from './auto';
+import { setFrontOrder } from './war';
+import type { AutoPlan, FrontOrder, Nation, NationSetup, NationState, PeaceTerms, Pending, StatRow, TreatyKind } from './types';
 
 const ok = (msg: string): Res => ({ ok: true, msg });
 const no = (msg: string): Res => ({ ok: false, msg });
@@ -32,7 +38,8 @@ export class NationSim {
     if (!this.canAdvance()) return false;
     setWorldGdpCache(s);
     // ② 政策・研究・建設
-    for (const n of alive(s)) progress(s, n);
+    for (const n of alive(s)) { progress(s, n); armsMonth(s, n); }
+    designs(s);
     // ③ 戦況と被害
     for (const w of activeWars(s)) warMonth(s, w);
     // ④ 経済・財政（全国家に同じ式。各国の計算は自国の状態と世界の指標だけを読む）
@@ -41,7 +48,7 @@ export class NationSim {
     // ⑤ 復興
     for (const n of alive(s)) reconMonth(s, n);
     // ⑥ 国民生活・政治・出来事（プレイヤーの国）
-    if (this.me.alive) playerMonth(s);
+    if (this.me.alive) { playerMonth(s); autoMonth(s); if (this.me.arm?.auto.buy) autoProcure(s, this.me); }
     // ⑦ AIの判断
     aiMonth(s);
     // ⑧ 緊張度の継続変化
@@ -212,6 +219,67 @@ export class NationSim {
     hist(s, `${n.name}の指導者として歴史を引き継ぐ`, 'leader');
     return ok(`${n.name}で続けます`);
   }
+  // ───── 軍備（v37）：発注・改修・配備・売却・委任。どれも自国だけ
+  armOrder(id: string, qty: number, o: OrderOpts = {}): Res { return placeOrder(this.s, this.me, id, qty, o); }
+  armRefit(id: string): Res { return placeRefit(this.s, this.me, id); }
+  armCancel(oid: number): Res { return cancelOrder(this.s, this.me, oid); }
+  armPause(oid: number): Res { const o = this.me.arm?.orders.find((x) => x.id === oid); if (!o) return no('その発注はありません'); o.pause = !o.pause; return ok(o.pause ? '一時停止しました' : '再開しました'); }
+  armPri(oid: number, dir: -1 | 1): Res {
+    const os = this.me.arm?.orders ?? [], i = os.findIndex((x) => x.id === oid), j = i + dir;
+    if (i < 0 || j < 0 || j >= os.length) return no('これ以上動かせません');
+    [os[i], os[j]] = [os[j], os[i]]; os.forEach((o, k) => { o.pri = k + 1; });
+    return ok('優先順位を変えました');
+  }
+  armDeploy(id: string, dep: number): Res { return setDeployed(this.s, this.me, id, dep); }
+  armScrap(id: string, qty: number, sell: boolean): Res { return scrap(this.s, this.me, id, qty, sell); }
+  armAuto(k: 'buy' | 'dep' | 'tre', on: boolean): Res { const a = this.me.arm; if (!a) return no('軍備がありません'); if (k === 'tre') a.tre = on; else a.auto[k] = on; return ok(on ? '委任しました' : '手動に戻しました'); }
+  /** 独自設計：自国が生産できる機種を基本型に、方針（2つまで）を選んで試作する。別の id で保存し、元の機種や在庫は変えない */
+  designCheck(base: string, modsK: string[]): { ok: boolean; why: string; cost: number; months: number } {
+    const b = ARM[base], n = this.me;
+    if (!b || b.generic || ROLES[b.role].pw <= 0) return { ok: false, why: '基本型にできない機種です', cost: 0, months: 0 };
+    if (!(n.arm?.inv[base]?.n) && b.gen > genCap(n, b.dom)) return { ok: false, why: '保有しているか、国内で生産できる機種だけを基本型にできます', cost: 0, months: 0 };
+    if (!modsK.length || modsK.length > 2 || modsK.some((k) => !DESIGN_MODS[k]) || new Set(modsK).size !== modsK.length) return { ok: false, why: '設計の方針を1〜2個選んでください', cost: 0, months: 0 };
+    if (modsK.includes('power') && genCap(n, b.dom) < Math.min(5, b.gen + 1) && b.gen < 5) return { ok: false, why: '「火力・任務の強化」には、その領域の軍事研究が1段階先まで必要です', cost: 0, months: 0 };
+    return { ok: true, why: '', cost: unitCost(b) * 12, months: 8 + b.gen * 3 };
+  }
+  design(base: string, name: string, modsK: string[]): Res {
+    const c = this.designCheck(base, modsK), s = this.s, n = this.me;
+    if (!c.ok) return no(c.why);
+    name = name.trim().slice(0, 24);
+    if (!name) return no('名称を入れてください');
+    if (Object.values(s.des ?? {}).some((d) => d.name === name) || Object.values(ARM).some((m) => m.name === name)) return no('同じ名前の機種があります');
+    if (c.cost > n.treasury) return no('試作の費用を払う国庫が足りません');
+    pay(n, c.cost, 'armsdesign');
+    const id = `d${++s.ids}`;
+    (s.des ??= {})[id] = { id, name, base, by: n.id, mods: modsK, m: s.m, st: 'proto', left: c.months };
+    hist(s, `独自設計「${name}」（${ARM[base].name}のゲーム独自改良型）の試作を開始`, 'arms', id);
+    return ok(`「${name}」の試作を始めました（試作と評価で${c.months}か月）`);
+  }
+  // ───── 戦線の指示（v37）。自国が参加している戦争だけ（エンジン側でも検証する）
+  setFront(warId: number, enemy: string, o: Partial<FrontOrder>): Res {
+    const w = activeWars(this.s).find((x) => x.id === warId);
+    if (!w || !sideOf(w, this.s.player)) return no('この戦争に参加していません');
+    return setFrontOrder(this.s, w, this.s.player, enemy, o);
+  }
+  // ───── 内政の自動運営（v37）
+  setAutoPlan(on: boolean, plan?: AutoPlan): Res {
+    const s = this.s;
+    const a = (s.auto ??= { on: false, plan: 'bal', lock: {}, rep: [] });
+    a.on = on; if (plan) a.plan = plan;
+    hist(s, on ? `内政を自動運営に（方針「${PLAN_NAME[a.plan]}」）` : '内政を手動に戻した', 'policy');
+    return ok(on ? `内政をおまかせにしました（方針「${PLAN_NAME[a.plan]}」）` : '内政を手動に戻しました');
+  }
+  setLock(k: string, on: boolean): Res { const a = (this.s.auto ??= { on: false, plan: 'bal', lock: {}, rep: [] }); if (on) a.lock[k] = true; else delete a.lock[k]; return ok(on ? '固定しました（自動運営は変更しません）' : '固定を外しました'); }
+  /** 問題への推奨策を適用する（既存の操作を呼ぶだけ） */
+  fixIssue(id: string): Res {
+    const s = this.s, n = this.me, it = issues(s).find((x) => x.id === id);
+    if (!it) return no('その問題はすでに解消しています');
+    if (id === 'deficit') { const t = planTargets(s, n, s.auto?.plan ?? 'bal'); for (const k in t.bud) if (!s.auto?.lock[`bud:${k}`]) n.bud[k] = t.bud[k]; for (const k in t.tax) if (!s.auto?.lock[`tax:${k}`]) n.tax[k] = t.tax[k]; hist(s, '予算と税を方針の目標に合わせた', 'policy'); return ok('予算と税を方針の目標に合わせました'); }
+    if (id === 'stock') { let r: Res = ok(''); for (const k of ['food', 'med'] as const) if (n.stock[k] < 2) r = this.buyStock(k, 2); return r.ok ? ok('備蓄を積み増しました') : r; }
+    if (id === 'recon') { const prov = provsOf(n.id).filter((p) => s.owner[p] === n.id && s.ctrl[p] === n.id).sort((x, y) => s.dmg[y] - s.dmg[x])[0]; return prov === undefined ? no('建設できる地域がありません') : this.startBuild('house', prov); }
+    if (id.startsWith('pol:')) return this.enactPolicy(id.slice(4));
+    return no('適用できません');
+  }
   toggleFav(id: string) { const f = this.s.fav; const i = f.indexOf(id); if (i >= 0) f.splice(i, 1); else f.push(id); }
   setDelegate(post: string, on: boolean) { const mn = this.s.ministers.find((x) => x.post === post); if (mn) mn.deleg = on; }
 }
@@ -229,6 +297,12 @@ function prune(s: NationState) {
 export function migrateNation(s: NationState) {
   s.fav ??= []; s.cd ??= {}; s.auth ??= {}; s.ach ??= {}; s.rank ??= []; s.statsY ??= []; s.leaders ??= [];
   for (const n of s.nations) { n.one ??= {}; n.built ??= {}; n.build ??= []; n.res ??= {}; n.pol ??= {}; n.decl ??= []; }
+  // v37（形式3）：兵器の保有が無い国に、いまの装備の指数・兵力に合う初期装備を1回だけ割り当てる（すでにあれば何もしない＝増殖しない）。
+  // 内政は従来の手動のまま（s.auto を作らない）。調達は従来どおり自動で続くように委任にしておく
+  for (const n of s.nations) if (!n.arm && n.alive) { ensureArms(s, n, true); n.arm!.auto.buy = true; }
+  s.ui ??= {};
+  if ((s.v ?? 2) < NATION_SAVE_VERSION) s.v = NATION_SAVE_VERSION;
+  touchArms();
 }
 
 function progress(s: NationState, n: Nation) {
@@ -245,6 +319,17 @@ function progress(s: NationState, n: Nation) {
     if (n.id === s.player) { news(s, `${provName(b.prov)}の${BLD[b.id].name}が完成`, 'eco', 2, n.id); hist(s, `${provName(b.prov)}の${BLD[b.id].name}が完成`, 'build', b.id); }
   }
   n.build = n.build.filter((x) => x.left > 0);
+}
+
+/** 独自設計の試作・評価（毎月）。終わると生産できる */
+function designs(s: NationState) {
+  for (const id in s.des ?? {}) {
+    const d = s.des![id];
+    if (d.st === 'ready') continue;
+    if (--d.left > 0) { if (d.st === 'proto' && d.left <= 4) { d.st = 'eval'; if (d.by === s.player) news(s, `独自設計「${d.name}」の試作機が完成し、評価に入った`, 'war', 1, d.by); } continue; }
+    d.st = 'ready'; touchArms();
+    if (d.by === s.player) { news(s, `独自設計「${d.name}」の評価が終わり、量産できるようになった`, 'war', 2, d.by); hist(s, `独自設計「${d.name}」が量産可能に`, 'arms', id); }
+  }
 }
 
 function closeLeader(s: NationState, why: string) {

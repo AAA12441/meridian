@@ -5,10 +5,11 @@ import { WORLD_MAP } from '../wx/world/registry';
 import { ORGS } from '../wx/world/orgs';
 import { BUDGETS, NDIFF } from './content';
 import { clamp, pk, q2, rnd, rndInt, pickR, N } from './core';
+import { ensureArms } from './arms/init';
 import type { Leader, Nation, NationSetup, NationState, Fin } from './types';
 
-/** 2：実在の国（v36.1）。1 は架空の24か国の世界（読み込めないので、画面で知らせる） */
-export const NATION_SAVE_VERSION = 2;
+/** 3：兵器の機種別の保有・戦線の指示・内政の自動運営（v37。2 からは読み込み時に足す）。2：実在の国（v36.1）。1 は架空の24か国の世界（読み込めないので、画面で知らせる） */
+export const NATION_SAVE_VERSION = 3;
 const emptyFin = (tre: number): Fin => ({ prev: tre, rev: 0, exp: 0, borrow: 0, repay: 0, fundNet: 0, parts: {} });
 
 export function makeLeader(s: NationState, since: number, bg?: string, id = s.player): Leader {
@@ -111,6 +112,11 @@ export function newNationState(setup: NationSetup): NationState {
   s.ach.first = 0;
   s.hist.push({ m: 0, t: `${me.leader.name}が${me.name}の指導者に就任`, kind: 'leader' });
   s.news.push({ m: 0, t: `${me.name}で新しい政権が発足。${def.issue}への対応が問われる`, cat: 'pol', lv: 2, who: me.id });
+  // v37：機種別の保有装備（全国家）。プレイヤーの国は調達を自分で決める（委任は軍備の画面で）。内政の自動運営は開始時の指定
+  for (const n of s.nations) ensureArms(s, n, false);
+  me.arm!.auto.buy = false;
+  if (setup.auto) s.auto = { on: true, plan: setup.auto, lock: {}, rep: [] };
+  s.ui = {};
   if (setup.tutorial) {
     // チュートリアル：隣国との危機を交渉でしずめる
     const rival = m.reach[me.id].slice().sort((a, b) => (s.bi[pk(me.id, b)] ?? 0) - (s.bi[pk(me.id, a)] ?? 0))[0];

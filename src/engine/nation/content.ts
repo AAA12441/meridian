@@ -106,8 +106,9 @@ export const POLICIES: PolicyDef[] = [
 ];
 export const POL: Record<string, PolicyDef> = Object.fromEntries(POLICIES.map((p) => [p.id, p]));
 
-export interface ResearchDef { id: string; name: string; field: string; months: number; need?: string; fx: Mods; note: string }
+export interface ResearchDef { id: string; name: string; field: string; months: number; need?: string; fx: Mods; note: string; /** 軍事研究：生産できる世代の上限を上げる領域（inf・land・air・sea）と、そのほかの効果 */ mil?: { d?: 'inf' | 'land' | 'air' | 'sea'; fac?: number; rdy?: number; intel?: number } }
 const R = (id: string, name: string, field: string, months: number, fx: Mods, note: string, need?: string): ResearchDef => ({ id, name, field, months, need, fx, note });
+const M = (id: string, name: string, months: number, mil: NonNullable<ResearchDef['mil']>, note: string, need?: string): ResearchDef => ({ id, name, field: '軍事', months, need, fx: {}, note, mil });
 export const RESEARCH: ResearchDef[] = [
   R('med1', '感染症の監視網', '医療', 24, { health: 3 }, '流行を早く見つける'),
   R('med2', '再生医療', '医療', 48, { health: 5, pop: 0.0005 }, '寿命が延びる', 'med1'),
@@ -125,6 +126,19 @@ export const RESEARCH: ResearchDef[] = [
   R('tra1', '自動運転', '交通', 42, { growth: 0.002, infra: 2 }, '', 'ai1'),
   R('spa1', '人工衛星', '宇宙', 48, { tech: 3, def: 2, dip: 2 }, '', 'com1'),
   R('edu1', '遠隔教育', '教育', 18, { edu: 3 }, '地方の教育の差が縮まる', 'com1'),
+  // 軍事研究（v37）：その領域で国内生産できる世代の上限を1つ上げる。研究しただけでは戦力は増えない（生産して配備した分だけ）
+  M('mi1', '歩兵装備の近代化', 18, { d: 'inf' }, '歩兵装備：生産できる世代 +1'),
+  M('mi2', '次世代の個人装備', 30, { d: 'inf' }, '歩兵装備：生産できる世代 +1', 'mi1'),
+  M('ml1', '装甲と火砲の改良', 24, { d: 'land' }, '車両・火砲：生産できる世代 +1'),
+  M('ml2', '次世代の戦闘車両', 42, { d: 'land' }, '車両・火砲：生産できる世代 +1', 'ml1'),
+  M('ma1', '航空機の電子機器', 30, { d: 'air' }, '航空：生産できる世代 +1'),
+  M('ma2', '次世代の航空機', 54, { d: 'air' }, '航空：生産できる世代 +1', 'ma1'),
+  M('ms1', '艦艇の戦闘システム', 30, { d: 'sea' }, '海上：生産できる世代 +1'),
+  M('ms2', '次世代の艦艇', 54, { d: 'sea' }, '海上：生産できる世代 +1', 'ms1'),
+  M('mu1', '無人機と偵察', 24, { intel: 0.5 }, '偵察・哨戒の効果 +50%（情報の精度と戦力の補正）'),
+  M('mu2', '衛星と電子戦', 42, { intel: 0.5 }, '偵察・哨戒の効果 さらに +50%。相手の戦力の推定幅が狭まる', 'mu1'),
+  M('mg1', '整備と補給の標準化', 24, { rdy: 0.05 }, '整備の水準 +5%'),
+  M('mg2', '生産技術の改良', 30, { fac: 0.25 }, '兵器の生産能力 +25%', 'mg1'),
 ];
 export const RES: Record<string, ResearchDef> = Object.fromEntries(RESEARCH.map((p) => [p.id, p]));
 
@@ -141,7 +155,16 @@ export const BUILDS: BuildDef[] = [
   { id: 'shelter', name: '避難施設', cost: 0.002, months: 12, upkeep: 0.0002, fx: { exh: -5 }, max: 2, note: '戦時の住民の被害と疲弊を抑える' },
   { id: 'depot', name: '備蓄基地', cost: 0.002, months: 12, upkeep: 0.0003, fx: { def: 2 }, max: 2, note: '備蓄の上限が3か月分ふえる' },
   { id: 'house', name: '住宅団地', cost: 0.003, months: 18, upkeep: 0.0002, fx: { happy: 2 }, max: 3, note: '避難民の帰還が進む' },
+  // 軍需の施設（v37）：その領域の生産能力を1つにつき +60%。整備・補給施設は整備の水準 +5%
+  { id: 'arsenal', name: '軍需工場', cost: 0.0015, months: 12, upkeep: 0.0002, fx: {}, max: 3, note: '歩兵装備の生産能力 +60%' },
+  { id: 'vehfac', name: '車両工場', cost: 0.0025, months: 18, upkeep: 0.0003, fx: {}, max: 3, note: '車両・火砲の生産能力 +60%' },
+  { id: 'airfac', name: '航空機工場', cost: 0.004, months: 24, upkeep: 0.0004, fx: {}, max: 3, note: '航空の生産能力 +60%' },
+  { id: 'shipyard', name: '造船所', cost: 0.005, months: 30, upkeep: 0.0004, fx: {}, max: 3, note: '海上の生産能力 +60%' },
+  { id: 'maint', name: '整備・補給施設', cost: 0.002, months: 12, upkeep: 0.0003, fx: {}, max: 2, note: '整備の水準 +5%（稼働率が上がる）' },
 ];
+/** 軍需の施設（軍備の画面にまとめて出す） */
+export const MIL_BUILDS = ['arsenal', 'vehfac', 'airfac', 'shipyard', 'maint', 'depot'];
+export const FAC_OF: Record<string, string> = { inf: 'arsenal', land: 'vehfac', air: 'airfac', sea: 'shipyard' };
 export const BLD: Record<string, BuildDef> = Object.fromEntries(BUILDS.map((p) => [p.id, p]));
 
 export interface EventDef { id: string; name: string; p: number; cool: number; cond?: string; body: string; opts: { k: string; label: string; note: string; cost?: number; fx: Mods & { dmg?: number; tre?: number } }[] }

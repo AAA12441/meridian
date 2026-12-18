@@ -3,7 +3,7 @@
 import { NATION_SAVE_VERSION } from './setup';
 import { migrateNation } from './sim';
 import { N } from './core';
-import type { NationState } from './types';
+import type { ArmHold, Nation, NationArm, NationState } from './types';
 
 export const NATION_SLOTS = 3;
 // 評価の表（194×194が3つ）は 0.01 刻みの値なので、100倍した16ビット整数の並びを base64 にして詰める（元の値に戻る）
@@ -19,10 +19,31 @@ export function unpackMatrix(t: string): number[][] {
   const a = new Int16Array(u.buffer, u.byteOffset, n * n);
   return Array.from({ length: n }, (_, r) => Array.from(a.subarray(r * n, r * n + n), (v) => v / 100));
 }
+const r3 = (v?: number) => (v ? String(Math.round(v * 1000) / 1000) : '');
+export function packInv(inv: NationArm['inv']): string {
+  return Object.entries(inv).map(([id, h]) => [id, h.n, h.dep, h.rep || '', h.src ?? '', h.up || '', h.ref || '', r3(h.c), r3(h.cr)].join(',').replace(/,+$/, '')).join(';');
+}
+export function unpackInv(t: string): NationArm['inv'] {
+  const o: NationArm['inv'] = {};
+  if (!t) return o;
+  for (const row of t.split(';')) {
+    const f = row.split(',');
+    const h: ArmHold = { n: Number(f[1]) || 0, dep: Number(f[2]) || 0, rep: Number(f[3]) || 0 };
+    if (f[4]) h.src = f[4] as ArmHold['src'];
+    if (f[5]) h.up = Number(f[5]); if (f[6]) h.ref = Number(f[6]); if (f[7]) h.c = Number(f[7]); if (f[8]) h.cr = Number(f[8]);
+    o[f[0]] = h;
+  }
+  return o;
+}
 export function packNation(s: NationState): string {
   const { op, trust, threat, ...rest } = s;
   // AIの国の決算の内訳は毎月作り直すので保存しない（合計は残す）
-  rest.nations = s.nations.map((n) => (n.id === s.player ? n : { ...n, fin: { ...n.fin, parts: {} } }));
+  // 兵器の保有は「機種id,保有,配備,修理中,出どころ,改修,改修の残り,端数,端数」の並びに詰める（静的なカタログは保存しない）
+  rest.nations = s.nations.map((n) => {
+    const o = n.id === s.player ? { ...n } : { ...n, fin: { ...n.fin, parts: {} } };
+    if (n.arm) o.arm = { ...n.arm, inv: packInv(n.arm.inv) as unknown as NationArm['inv'] };
+    return o;
+  });
   return JSON.stringify({ k: 'meridian-nation', v: NATION_SAVE_VERSION, s: rest, mx: { op: packMatrix(op), trust: packMatrix(trust), threat: packMatrix(threat) } });
 }
 /** 旧い世界（v1：架空の24か国）のセーブ。実在の国の世界とは国の並びが違うので続きを遊べない */
@@ -39,6 +60,7 @@ export function unpackNation(raw: string): NationState {
     for (const k of Object.keys(st)) { out[k] = st[k]; if (k === 'nations') { out.op = unpackMatrix(o.mx.op); out.trust = unpackMatrix(o.mx.trust); out.threat = unpackMatrix(o.mx.threat); } }
     st = out;
   }
+  for (const n of (st.nations ?? []) as Nation[]) if (n.arm && typeof n.arm.inv === 'string') n.arm.inv = unpackInv(n.arm.inv as unknown as string);
   migrateNation(st as unknown as NationState);
   return st as unknown as NationState;
 }
