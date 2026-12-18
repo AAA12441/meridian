@@ -118,14 +118,19 @@ export function cancelOrder(s: NationState, n: Nation, oid: number): ARes {
 export const cancelLoss = (s: NationState, o: ArmOrder) => { const m = armOf(s, o.m); if (!m) return 0; return o.kind === 'up' ? o.prog : Math.max(0, o.prog - o.done * unitCost(m) * (o.imp ? IMPORT_MARKUP : 1)); };
 
 // ───── 配備・売却・廃棄
-export function crewFree(s: NationState, n: Nation) { return n.mil.active + n.mil.reserve * [0, 0.4, 0.9][n.mob] - fvOf(s, n).crew; }
+/** 動かせる人員の残り。歩兵装備は「持たせる人数」が兵の数まで、車両・航空・艦艇は兵の半分までを乗員・整備に回せる（ゲームの単純化） */
+export const CREW_SHARE = 0.5;
+export function crewFree(s: NationState, n: Nation, d?: Dom) {
+  const men = n.mil.active + n.mil.reserve * [0, 0.4, 0.9][n.mob], fv = fvOf(s, n);
+  return d === 'inf' ? men - fv.crewInf : men * CREW_SHARE - fv.crew;
+}
 export function setDeployed(s: NationState, n: Nation, id: string, dep: number): ARes {
   const h = n.arm!.inv[id], m = armOf(s, id);
   if (!h || !m) return no('保有していません');
   dep = clamp(Math.floor(dep), 0, h.n - h.rep);
   const add = dep - h.dep;
   if (add > 0 && isCombat(m)) {
-    const free = crewFree(s, n), need = add * ROLES[m.role].crew;
+    const free = crewFree(s, n, m.dom), need = add * ROLES[m.role].crew;
     if (need > free) { const can = Math.max(0, Math.floor(free / ROLES[m.role].crew)); if (can <= 0) return no('動かす人員が足りません（動員するか、ほかの装備を予備に回してください）'); dep = h.dep + can; }
   }
   h.dep = dep;
@@ -240,7 +245,7 @@ function deployNew(s: NationState, n: Nation, o: ArmOrder, h: ArmHold, made: num
   if (isCombat(m)) {
     // 置き換え：旧機種を同じ数だけ予備に回して人員を空ける
     if (o.repl) { const old = n.arm!.inv[o.repl]; if (old) old.dep = Math.max(0, old.dep - made); touchArms(n); }
-    can = Math.min(made, Math.max(0, Math.floor(crewFree(s, n) / ROLES[m.role].crew)));
+    can = Math.min(made, Math.max(0, Math.floor(crewFree(s, n, m.dom) / ROLES[m.role].crew)));
   }
   h.dep = Math.min(h.n - h.rep, h.dep + can);
 }

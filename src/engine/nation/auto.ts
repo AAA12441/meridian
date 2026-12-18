@@ -113,6 +113,25 @@ export function autoMonth(s: NationState) {
   }
 }
 
+/** 復興の委任（終戦後にワンタップで任せる。内政の自動運営がオフでも動く）。公共事業の予算を少しずつ上げ、被害の大きい地域に住宅団地を建てる。被害が直ったら自分で終わる */
+export function reconMonthAuto(s: NationState) {
+  const a = s.auto;
+  if (!a?.recon) return;
+  const n = N(s, s.player);
+  if (!n.alive) return;
+  const dmg = avgDmg(s, n.id);
+  if (dmg <= 0.5 && n.displaced < n.pop * 0.0005) { a.recon = false; say(s, '復興の委任を終了', '被害が直り、避難した人が戻ったため'); return; }
+  if (warsOf(s, n.id).some((w) => w.truce === null)) return;
+  if (!locked(s, 'bud:infra') && !a.on) {
+    const want = Math.min(0.05, Math.max(n.bud.infra, 0.026)), cur = n.bud.infra;
+    if (want > cur + 0.0002) { n.bud.infra = Math.min(want, cur + 0.002); say(s, `公共事業・防災予算 ${(cur * 100).toFixed(1)}% → ${(n.bud.infra * 100).toFixed(1)}%`, '復興の委任'); }
+  }
+  if (!locked(s, 'build') && s.m % 3 === 0 && n.build.length < 2 && (n.built.house ?? 0) + n.build.filter((x) => x.id === 'house').length < BLD.house.max && BLD.house.cost * n.gdp <= n.treasury * 0.5) {
+    const prov = ownProvs(s, n.id).filter((p) => s.ctrl[p] === n.id).sort((x, y) => s.dmg[y] - s.dmg[x])[0];
+    if (prov !== undefined && s.dmg[prov] > 3) { pay(n, BLD.house.cost * n.gdp, 'build'); n.build.push({ id: 'house', prov, left: BLD.house.months }); say(s, `${provName(prov)}で${BLD.house.name}の建設を開始`, '復興の委任'); hist(s, `${provName(prov)}で${BLD.house.name}の建設を開始（復興の委任）`, 'build', 'house'); }
+  }
+}
+
 // ───── 対応が必要な問題（最大3件）と推奨策
 export interface Issue { id: string; lv: 2 | 3; t: string; fix: string; cost: number; effect: string; go: string }
 export function issues(s: NationState): Issue[] {

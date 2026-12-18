@@ -2,7 +2,8 @@
 import { signal } from '@preact/signals';
 import { NationSim } from '../../engine/nation/sim';
 import { NationSaves, browserKV, packNation, type NationMeta, type BackupMeta } from '../../engine/nation/store';
-import type { NationSetup } from '../../engine/nation/types';
+import type { NationSetup, WarGoal } from '../../engine/nation/types';
+import { declareWar } from '../../engine/nation/war';
 import type { Res } from '../../engine/nation/diplomacy';
 import { navigate, route, tabInactive } from '../store';
 
@@ -131,5 +132,9 @@ export function setAuto(ms: number) {
 /** 国家運営から離れるとき：時間の進行を止め、購読を解く。保存は呼び出し側が決める */
 export function detachNation() { stopAuto(); nprogress.value = null; }
 export function closeNation() { detachNation(); sim = null; bump(); }
-if (typeof location !== 'undefined' && location.search.includes('debug')) Object.defineProperty(window, '__nation', { get: () => sim, configurable: true });
+if (typeof location !== 'undefined' && location.search.includes('debug')) {
+  Object.defineProperty(window, '__nation', { get: () => sim, configurable: true });
+  // ブラウザ確認用（?debug のときだけ）：ほかの国どうし・相手からの宣戦を起こす、描き直す
+  Object.defineProperty(window, '__nationDbg', { value: { war: (a: string, b: string, goal: WarGoal = 'demand') => { sim!.s.auth[`${a}:${b}`] = sim!.s.m + 1; const r = declareWar(sim!.s, a, b, goal); bump(); return { ok: r.ok, msg: r.msg }; }, bump }, configurable: true });
+}
 export const inNation = () => route.value === '/nation' || route.value.startsWith('/nation/');

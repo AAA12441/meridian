@@ -13,7 +13,7 @@ import { armsMonth, autoProcure, autoMilResearch, cancelOrder, placeOrder, place
 import { ensureArms } from './arms/init';
 import { ARM, ROLES, unitCost } from './arms/catalog';
 import { DESIGN_MODS, armOf, touchArms } from './arms/force';
-import { autoMonth, issues, planTargets, PLAN_NAME } from './auto';
+import { autoMonth, reconMonthAuto, issues, planTargets, PLAN_NAME } from './auto';
 import { setFrontOrder } from './war';
 import type { AutoPlan, FrontOrder, Nation, NationSetup, NationState, PeaceTerms, Pending, StatRow, TreatyKind } from './types';
 
@@ -48,7 +48,7 @@ export class NationSim {
     // ⑤ 復興
     for (const n of alive(s)) reconMonth(s, n);
     // ⑥ 国民生活・政治・出来事（プレイヤーの国）
-    if (this.me.alive) { playerMonth(s); autoMonth(s); if (this.me.arm?.auto.buy) autoProcure(s, this.me); }
+    if (this.me.alive) { playerMonth(s); autoMonth(s); reconMonthAuto(s); if (this.me.arm?.auto.buy) autoProcure(s, this.me); }
     // ⑦ AIの判断
     aiMonth(s);
     // ⑧ 緊張度の継続変化
@@ -88,6 +88,8 @@ export class NationSim {
     n.tax[k] = clamp(v, 0, t.max);
     const d = n.tax[k] - old;
     if (d > 0.005) n.approval = clamp(n.approval - d * 60, 0, 100); else if (d < -0.005) n.approval = clamp(n.approval - d * 25, 0, 100);
+    // 自動運営中に自分で変えた項目は固定する（自動運営は固定した項目を変えない）
+    if (this.s.auto?.on && Math.abs(d) > 1e-6) this.s.auto.lock[`tax:${k}`] = true;
     if (Math.abs(d) > 0.004) hist(this.s, `${t.name}を${(old * 100).toFixed(1)}%から${(n.tax[k] * 100).toFixed(1)}%へ`, 'policy');
     return ok('税率を変更しました');
   }
@@ -95,6 +97,7 @@ export class NationSim {
     if (!BUDGETS.some((b) => b.k === k)) return no('科目がありません');
     const n = this.me, old = n.bud[k];
     n.bud[k] = clamp(v, 0, 0.15);
+    if (this.s.auto?.on && Math.abs(n.bud[k] - old) > 1e-6) this.s.auto.lock[`bud:${k}`] = true;
     if (Math.abs(n.bud[k] - old) > 0.001) hist(this.s, `${BUDGETS.find((b) => b.k === k)!.name}予算をGDP比${(old * 100).toFixed(1)}%から${(n.bud[k] * 100).toFixed(1)}%へ`, 'policy');
     return ok('予算を変更しました');
   }
@@ -269,6 +272,10 @@ export class NationSim {
     hist(s, on ? `内政を自動運営に（方針「${PLAN_NAME[a.plan]}」）` : '内政を手動に戻した', 'policy');
     return ok(on ? `内政をおまかせにしました（方針「${PLAN_NAME[a.plan]}」）` : '内政を手動に戻しました');
   }
+  /** 復興の委任（公共事業の予算と住宅の建設だけ。宣戦・講和・動員は決めない） */
+  setRecon(on: boolean): Res { const a = (this.s.auto ??= { on: false, plan: 'bal', lock: {}, rep: [] }); a.recon = on; hist(this.s, on ? '復興を委任した' : '復興の委任をやめた', 'policy'); return ok(on ? '復興を任せました（公共事業の予算と住宅の建設。被害が直ったら自動で終わります）' : '復興の委任をやめました'); }
+  /** 選択中の戦争（画面の表示用。戦況には関わらない） */
+  pickWar(id: number) { (this.s.ui ??= {}).war = id; }
   setLock(k: string, on: boolean): Res { const a = (this.s.auto ??= { on: false, plan: 'bal', lock: {}, rep: [] }); if (on) a.lock[k] = true; else delete a.lock[k]; return ok(on ? '固定しました（自動運営は変更しません）' : '固定を外しました'); }
   /** 問題への推奨策を適用する（既存の操作を呼ぶだけ） */
   fixIssue(id: string): Res {

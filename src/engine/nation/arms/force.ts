@@ -73,12 +73,13 @@ export function availOf(n: Nation, m: ArmModel, up = 0): AvailWhy {
 export const misOf = (m: ArmModel, up = 0) => Math.min(100, m.mis + 3 * up);
 
 export interface DomStat { units: number; dep: number; oper: number; pts: number; fill: number; idx: number; q: number; mob: number; prot: number }
-export interface ForceView { dom: Record<Dom, DomStat>; lift: number; intel: number; upNeed: number; crew: number }
+/** crew＝車両・航空・艦艇を動かす人員。crewInf＝歩兵装備を持たせる人数（千人分×1000） */
+export interface ForceView { dom: Record<Dom, DomStat>; lift: number; intel: number; upNeed: number; crew: number; crewInf: number }
 /** 領域ごとの保有・配備・稼働・戦力点・充足・指数。状態は変えない */
 export function forceView(s: NationState | null, n: Nation): ForceView {
   const z = (): DomStat => ({ units: 0, dep: 0, oper: 0, pts: 0, fill: 0, idx: 0, q: 0, mob: 0, prot: 0 });
   const dom: Record<Dom, DomStat> = { inf: z(), land: z(), air: z(), sea: z() };
-  let lift = 0, intel = 0, upNeed = 0, crew = 0;
+  let lift = 0, intel = 0, upNeed = 0, crew = 0, crewInf = 0;
   const a = n.arm;
   if (a) for (const id in a.inv) {
     const h = a.inv[id], m = armOf(s, id);
@@ -86,7 +87,7 @@ export function forceView(s: NationState | null, n: Nation): ForceView {
     const role = ROLES[m.role], d = dom[m.dom];
     const av = availOf(n, m, h.ref ?? 0).rate, oper = h.dep * av;
     upNeed += (h.dep + (h.n - h.dep) * 0.35) * unitUpkeep(m);
-    crew += h.dep * role.crew;
+    if (m.dom === 'inf') crewInf += h.dep * role.crew; else crew += h.dep * role.crew;
     d.units += h.n;
     if (role.sup === 'lift') lift += oper * (m.mis / 100) * (m.role === 'util' ? 0.02 : 1);
     if (role.sup === 'intel') intel += oper * (m.mis / 100);
@@ -101,7 +102,7 @@ export function forceView(s: NationState | null, n: Nation): ForceView {
     d.idx = 100 * (1 - Math.exp(-1.6 * d.fill));
     if (d.pts > 0) { d.q /= d.pts; d.mob /= d.pts; d.prot /= d.pts; } else { d.q = 0; d.mob = 50; d.prot = 50; }
   }
-  return { dom, lift: lift / k, intel: intel / k, upNeed, crew };
+  return { dom, lift: lift / k, intel: intel / k, upNeed, crew, crewInf };
 }
 /** 装備の指数（0〜100）。戦域の重みで領域の指数を合わせる */
 export function equipFrom(fv: ForceView, id: string, th: Theater = 'gen'): number {

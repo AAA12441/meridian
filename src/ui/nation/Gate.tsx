@@ -1,9 +1,12 @@
 // 国家運営モード：入口（新規開始・続きから・セーブ管理・チュートリアル・遊び方・実績・国家記録・設定・戻る）
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Play, Plus, HardDrive, GraduationCap, BookOpen, Award, ScrollText, Settings, ArrowLeft, Copy, Trash2, Pencil, History, Landmark } from 'lucide-preact';
 import { NATIONS, NDEF, GOV_NAME, LEADER_BG, PARTIES, partiesFor, REGIONS, NATION_DATA_NOTE, INIT_TREATY_NOTE } from '../../engine/nation/data';
 import { ACHIEVEMENTS, NDIFF } from '../../engine/nation/content';
-import type { GovType, NDifficulty, NationSetup } from '../../engine/nation/types';
+import type { AutoPlan, GovType, NDifficulty, NationSetup } from '../../engine/nation/types';
+import { newNationState } from '../../engine/nation/setup';
+import { NATION_ARMS, ARM, ARM_COL_NAME } from '../../engine/nation/arms/catalog';
+import { PlanCards } from './pages/Interior';
 import type { BackupMeta } from '../../engine/nation/store';
 import { navigate, hrefOf, settings, setSettings } from '../store';
 import { cls } from '../format';
@@ -74,6 +77,9 @@ function NewGame({ tutorial }: { tutorial?: boolean }) {
   const [sb, setSb] = useState({ funds: 1, aiAggr: 1, easyWar: false, disasters: 1 });
   const [seed] = useState(() => Math.floor(Math.random() * 2 ** 31));
   const [busy, setBusy] = useState(false);
+  // 内政の進め方：新しいゲームは自動運営が標準（均衡）。見通しは、同じ設定で作った仮の状態から計算する（保存しない）
+  const [auto, setAuto] = useState<AutoPlan | 'off'>('bal');
+  const preview = useMemo(() => (step === 2 ? newNationState({ seed, player: id, diff, sandbox: diff === 'sandbox' ? sb : undefined }) : null), [step === 2, id, diff, sb.funds]);
   const d = NDEF[id];
   const used = slotList.value[slot - 1];
   // 政党の候補は選んだ国と政体で変わる（前の国の政党が残っていたら、その国の先頭の政党にする）
@@ -83,7 +89,7 @@ function NewGame({ tutorial }: { tutorial?: boolean }) {
   const flag = { id, flagEdited, c1: custom.c1 || d.c1, c2: custom.c2 || d.c2, sym: custom.sym >= 0 ? custom.sym : d.sym };
   const go = async () => {
     if (busy) return; setBusy(true);
-    const setup: NationSetup = { seed, player: id, diff, tutorial, custom: { name: custom.name.trim() || undefined, capital: custom.capital.trim() || undefined, cur: custom.cur.trim() || undefined, c1: custom.c1 || undefined, c2: custom.c2 || undefined, sym: custom.sym >= 0 ? custom.sym : undefined, gov: custom.gov || undefined }, leader: { ...leader, party, name: leader.name.trim() || undefined }, sandbox: diff === 'sandbox' ? sb : undefined };
+    const setup: NationSetup = { seed, player: id, diff, tutorial, custom: { name: custom.name.trim() || undefined, capital: custom.capital.trim() || undefined, cur: custom.cur.trim() || undefined, c1: custom.c1 || undefined, c2: custom.c2 || undefined, sym: custom.sym >= 0 ? custom.sym : undefined, gov: custom.gov || undefined }, leader: { ...leader, party, name: leader.name.trim() || undefined }, sandbox: diff === 'sandbox' ? sb : undefined, auto: auto === 'off' ? false : auto };
     await startNation(setup, slot, (custom.name.trim() || d.name).slice(0, 24));
   };
   return (
@@ -117,6 +123,7 @@ function NewGame({ tutorial }: { tutorial?: boolean }) {
               <div><dt>予備役</dt><dd>{d.milNone ? '―' : `${people(d.milRes)}${d.milEst ? '（推定）' : ''}`}</dd></div>
               {d.orgs.length > 0 && <div><dt>国際組織</dt><dd>{d.orgs.join('・')}</dd></div>}
               {d.res.length > 0 && <div><dt>資源</dt><dd>{d.res.join('・')}</dd></div>}
+              {NATION_ARMS[id] && <div><dt>装備（収録候補）</dt><dd>{NATION_ARMS[id].guard ? '警備中心（警備・救難の装備だけ。戦力には数えません）' : NATION_ARMS[id].cols.map((c, i) => (c.length ? `${ARM_COL_NAME[i]}：${c.slice(0, 2).map((k) => ARM[k]?.name).join('・')}${c.length > 2 ? ' ほか' : ''}` : '')).filter(Boolean).join('／')}</dd></div>}
             </dl>
             <p class="tiny sub">{NATION_DATA_NOTE}{d.q === 'E' ? 'この国の統計の一部はゲームの推定値です。' : ''}</p>
             <p class="tiny sub">{INIT_TREATY_NOTE}。現実の国どうしの対立や領土問題は開始時に入れていません（ゲーム中の出来事で生まれます）。</p>
@@ -155,6 +162,11 @@ function NewGame({ tutorial }: { tutorial?: boolean }) {
               <label>災害の頻度（倍率）<input type="number" min={0} max={3} step={0.1} value={sb.disasters} onInput={(e) => setSb({ ...sb, disasters: Number((e.target as HTMLInputElement).value) })} /></label>
               <label class="row" style={{ gap: 8 }}><input type="checkbox" checked={sb.easyWar} onChange={(e) => setSb({ ...sb, easyWar: (e.target as HTMLInputElement).checked })} />宣戦に議会の可決を求めない</label>
             </div>}
+          </div></section>
+          <section class="panel"><div class="panel-head"><h2>内政の進め方</h2><span class="tiny sub">あとで「内政」からいつでも変えられます</span></div><div class="panel-body">
+            <p class="small">予算・税・民生の研究・建設を、選んだ方針で自動で調整します。宣戦・参戦・動員・講和は自動では決めません。</p>
+            {preview && <PlanCards s={preview} cur={auto === 'off' ? null : auto} on={false} onPick={setAuto} />}
+            <label class="ncheck" style={{ marginTop: 8 }}><input type="checkbox" checked={auto === 'off'} onChange={() => setAuto(auto === 'off' ? 'bal' : 'off')} /> 自動運営を使わず、すべて自分で決める（手動）</label>
           </div></section>
           <section class="panel"><div class="panel-head"><h2>保存先</h2></div><div class="panel-body">
             <div class="seg" role="group" aria-label="保存先">{[1, 2, 3].map((n) => <button class={slot === n ? 'on' : ''} aria-pressed={slot === n} onClick={() => setSlot(n)}>国家{n}{slotList.value[n - 1] ? '（使用中）' : '（空き）'}</button>)}</div>

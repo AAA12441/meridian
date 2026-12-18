@@ -196,3 +196,111 @@ html[data-theme='light'] {
 .nnew-side { display: grid; gap: 8px; min-width: 0; } .nnew-filter { display: flex; gap: 6px; flex-wrap: wrap; } .nnew-filter input { flex: 1 1 140px; min-width: 0; } .nnew-filter select { flex: 0 1 auto; }
 .nnew-side .nnew-list { max-height: min(62vh, 560px); overflow: auto; padding-right: 2px; }
 .nnews-fic { flex: 0 0 auto; align-self: center; font-size: 10px; color: var(--sub); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; margin-left: 6px; white-space: nowrap; }
+
+/* ───── v37：戦争を中心にした画面（ナビ5項目・戦況の地図・軍備・内政の簡略化） */
+.nnav-i.war { color: var(--down); font-weight: 700; } .nnav-i.war.on { background: var(--down-dim); color: var(--down); box-shadow: inset 3px 0 0 var(--down); }
+.ncount { font-style: normal; font-size: 10px; min-width: 16px; height: 16px; line-height: 16px; text-align: center; border-radius: 8px; background: var(--down); color: var(--bg); margin-left: auto; }
+.ncrumb { margin: 0 0 8px; font-size: 12px; color: var(--sub); }
+.ntoast { pointer-events: auto; cursor: pointer; }
+.nstats-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.nseg-wrap { flex-wrap: wrap; }
+.ntable-wrap { overflow-x: auto; max-width: 100%; }
+.ntable td small, .nlog small { display: block; font-size: 11px; line-height: 1.35; }
+.nchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ntag.pos { background: var(--up-dim, var(--nsoft)); color: var(--up); }
+.nfield { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 13px; margin: 6px 0; } .nfield select, .nfield input { min-width: 0; width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: var(--r-1); background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; }
+
+.nwarpage, .narms { display: grid; gap: 12px; min-width: 0; }
+.nwar-switch { display: flex; flex-wrap: wrap; gap: 6px; } .nwar-switch .chip { text-decoration: none; display: inline-flex; align-items: center; }
+.nstand { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 11px; color: var(--sub); margin-bottom: 10px; }
+.nstand-b { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; height: 30px; }
+.nstand-b i { position: relative; border-radius: 3px; opacity: .32; font-style: normal; }
+.nstand-b .s0 { background: var(--nt4); } .nstand-b .s1 { background: var(--nt3); } .nstand-b .s2 { background: var(--nt2); } .nstand-b .s3 { background: var(--nnone); } .nstand-b .s4 { background: var(--ndef); } .nstand-b .s5 { background: var(--nme); } .nstand-b .s6 { background: var(--nally); }
+.nstand-b i.on { opacity: 1; outline: 2px solid var(--text); outline-offset: 1px; z-index: 1; }
+.nstand-l { grid-column: 1 / -1; text-align: center; font-size: 15px; color: var(--text); }
+.nwar-score { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 6px 22px; align-items: end; } .nwar-score > div { display: flex; flex-direction: column; } .nwar-score p { margin: 0; }
+.nwar-big { font-size: 26px; line-height: 1.1; }
+.nwar-causes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 13px; } .nwar-causes li { display: flex; gap: 6px; } .nwar-causes li.pos span { color: var(--up); font-weight: 700; } .nwar-causes li.neg span { color: var(--down); font-weight: 700; }
+.nwar-warns { display: grid; gap: 6px; margin-top: 10px; }
+.nwarn { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 10px; border-radius: var(--r-1); border: 1px solid var(--warn); background: var(--warn-dim); font-size: 13px; } .nwarn.lv3 { border-color: var(--down); background: var(--down-dim); } .nwarn svg { width: 16px; height: 16px; color: var(--warn); } .nwarn.lv3 svg { color: var(--down); }
+.ntabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.ntabs a { padding: 9px 14px; min-height: 40px; display: inline-flex; align-items: center; white-space: nowrap; font-size: 13px; color: var(--sub); text-decoration: none; border-bottom: 3px solid transparent; }
+.ntabs a.on { color: var(--accent); font-weight: 700; border-bottom-color: var(--accent); } .ntabs a:hover { color: var(--text); }
+.nwar-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 12px; align-items: start; }
+.nwar-side { display: grid; gap: 12px; min-width: 0; } .nwar-side-x { display: none; }
+.nwmap-wrap { position: relative; }
+.nwmap { width: 100%; display: block; aspect-ratio: 1.6 / 1; border-radius: var(--r-1); background: var(--nsea); touch-action: none; cursor: grab; user-select: none; }
+.nwmap:active { cursor: grabbing; }
+.nwmap-ctl { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; flex-direction: column; gap: 4px; } .nwmap-ctl .icon-btn { background: var(--panel); border: 1px solid var(--line-2); width: 40px; height: 40px; }
+.nwmap-n .nmap-c { stroke: var(--bg); } .nwmap-n:not(.in) .nmap-c { opacity: .55; }
+.nwmap-p { cursor: pointer; } .nwmap-p:focus-visible { outline: none; } .nwmap-p:hover rect:first-child, .nwmap-p:focus-visible rect:first-child { filter: brightness(1.15); }
+.nwmap-disp, .nwmap-sel { pointer-events: none; }
+.nwmap-f { cursor: pointer; } .nwmap-f path { fill: var(--panel); stroke: var(--text); } .nwmap-f.on path { fill: var(--warn-dim); stroke: var(--warn); } .nwmap-f:focus-visible { outline: none; } .nwmap-f:focus-visible path { stroke: var(--accent); }
+.nwmap-fhit { fill: transparent; } .nwmap-fx { text-anchor: middle; fill: var(--text); font-weight: 700; pointer-events: none; }
+.nwmap-leg i.nleg-hatch { background: repeating-linear-gradient(45deg, var(--text) 0 2px, transparent 2px 4px); border: 1px solid var(--line-2); }
+.nwmap-leg i.nleg-disp { background: none; border: 2px solid var(--warn); } .nwmap-leg i.nleg-front { background: var(--panel); border: 1px solid var(--text); transform: rotate(45deg); border-radius: 0; }
+.nwmap-leg i.nleg-dot { background: radial-gradient(circle, var(--text) 35%, transparent 40%); border: 1px solid var(--line-2); }
+.nfront-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .nfront-chips .chip { display: inline-flex; align-items: center; gap: 4px; }
+.nunits td:first-child { min-width: 120px; }
+.nprov .panel-body { padding-block: 8px; }
+
+.narm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.narm { border: 1px solid var(--line); border-radius: var(--r-2); padding: 10px; display: grid; gap: 6px; min-width: 0; background: var(--panel); } .narm.open { grid-column: 1 / -1; border-color: var(--accent); }
+.narm header { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; } .narm header a { color: var(--text); text-decoration: none; font-size: 14px; }
+.narm-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; } .narm-nums > div { display: flex; flex-direction: column; padding: 4px 6px; background: var(--panel-2); border-radius: var(--r-1); min-width: 0; } .narm-nums span { font-size: 10px; color: var(--sub); } .narm-nums b { font-size: 13px; } .narm-nums small { font-size: 10px; color: var(--sub); margin-left: 3px; font-weight: 400; }
+.narm.open .narm-nums { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.narm p { margin: 0; } .narm-acts { gap: 6px; } .narm-more { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.nmstats { display: grid; gap: 4px; } .nmstats > div { display: grid; grid-template-columns: 44px minmax(60px, 140px) 34px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 12px; } .nmstats small { font-size: 11px; }
+.norders { display: grid; gap: 6px; } .norder { display: grid; grid-template-columns: minmax(140px, 1.2fr) minmax(120px, 1fr) auto; gap: 6px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-1); font-size: 13px; } .norder small { display: block; font-size: 11px; } .norder > small { grid-column: 1 / -1; } .norder-p { display: grid; gap: 2px; }
+.norder-new { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 4px; display: grid; gap: 6px; justify-items: start; } .norder-new .nkv, .norder-new .nslider { width: 100%; } .norder-new input[type='number'] { min-height: 36px; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: var(--r-1); background: var(--panel-2); color: var(--text); font-family: var(--mono); max-width: 160px; }
+.ncands tr.on { background: var(--nsoft); } .ncands tr.off { opacity: .6; } .ncands input[type='checkbox'] { width: 20px; height: 20px; }
+.nidea { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--text); text-decoration: none; } .nidea small { display: block; font-size: 11px; } .nidea:last-of-type { border-bottom: 0; }
+.nmods { display: grid; gap: 4px; margin: 6px 0; }
+.narms-note { margin: 0; }
+.nbook-f { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .nbook-f input { flex: 1 1 160px; min-width: 0; } .nbook-f select { flex: 1 1 130px; min-width: 0; max-width: 100%; }
+.nbook-nat { padding: 8px 10px; background: var(--panel-2); border-radius: var(--r-1); margin-bottom: 8px; } .nbook-nat p { margin: 0 0 4px; } .nbook-l { display: inline-block; margin: 0 8px 2px 0; }
+.nbook-list { list-style: none; margin: 0 0 8px; padding: 0; } .nbook-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); } .nbook-list li.on { background: var(--nsoft); }
+.nbook-list a { flex: 1; min-width: 0; padding: 8px 4px; color: var(--text); text-decoration: none; font-size: 13px; } .nbook-list small { display: block; font-size: 11px; }
+.nbook-users { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; max-height: 180px; overflow-y: auto; }
+.ntag.st-dep { background: var(--nsoft); color: var(--accent); } .ntag.st-dom, .ntag.st-res { color: var(--up); } .ntag.st-imp { color: var(--warn); } .ntag.st-no, .ntag.st-gone { opacity: .8; }
+.nbook-d { position: sticky; top: 0; align-self: start; }
+
+.nplans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.nplan { display: grid; gap: 4px; text-align: left; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r-2); background: var(--panel); color: var(--text); cursor: pointer; font: inherit; min-width: 0; align-content: start; }
+.nplan.on { border-color: var(--accent); background: var(--nsoft); box-shadow: inset 0 0 0 1px var(--accent); } .nplan b { font-size: 15px; display: flex; gap: 6px; align-items: center; } .nplan small { color: var(--sub); font-size: 12px; line-height: 1.45; }
+.nplan dl { margin: 4px 0 0; display: grid; gap: 2px; } .nplan dl div { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; } .nplan dt { color: var(--sub); } .nplan dd { margin: 0; font-weight: 700; }
+.nkpi .nstat-v { font-size: 20px; }
+.nissue { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--line-2); border-left: 4px solid var(--warn); border-radius: var(--r-1); margin-bottom: 8px; font-size: 13px; } .nissue.lv3 { border-left-color: var(--down); }
+.nlinks { display: grid; gap: 6px; } .nlink { display: grid; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-1); color: var(--text); text-decoration: none; min-height: 44px; } .nlink:hover { background: var(--panel-2); } .nlink small { color: var(--sub); font-size: 11px; }
+.nrecon { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; }
+.nhot { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; } .nhot li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; font-size: 13px; } .nhot a { color: var(--text); text-decoration: none; } .nhot small { grid-column: 1 / -1; font-size: 11px; }
+.nhq-acts { gap: 8px; margin-top: 10px; }
+
+/* 戦争の画面：地図を広く使うため、右の報告は引き出しにする（広い画面でも） */
+.nshell.focus { grid-template-columns: 172px minmax(0, 1fr); grid-template-areas: 'top top' 'prog prog' 'war war' 'nav main' 'nav news'; }
+.nshell.focus .nright { position: fixed; top: 0; right: 0; bottom: 0; width: min(340px, 92vw); z-index: 60; transform: translateX(100%); transition: transform .2s var(--ux-ease, ease); box-shadow: var(--shadow-2); padding-top: 48px; }
+.nshell.focus.right-open .nright { transform: none; } .nshell.focus .nright-x { display: inline-flex; position: absolute; top: 8px; right: 8px; } .nshell.focus .nright-t { display: inline-flex; }
+@media (max-width: 1180px) { .nwar-main { grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); } }
+@media (max-width: 980px) {
+  .nwar-main { grid-template-columns: minmax(0, 1fr); }
+  /* スマホ・縦長：選んだ戦線と地域は下から開くパネル。閉じても地図の位置と選択は残る */
+  .nwar-side.open { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; max-height: min(64vh, 560px); overflow-y: auto; background: var(--bg); border-top: 2px solid var(--accent); border-radius: 14px 14px 0 0; padding: 40px 8px calc(10px + env(safe-area-inset-bottom)); box-shadow: var(--shadow-2); }
+  .nwar-side.open .nwar-side-x { display: inline-flex; position: absolute; top: 2px; right: 6px; }
+}
+@media (max-width: 820px) {
+  .nshell.focus { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'top' 'prog' 'war' 'main' 'news' 'nav'; }
+  .ntoasts { top: 6px; bottom: auto; left: 8px; right: 8px; max-width: none; } .ntoasts .ntoast:nth-last-child(n + 3) { display: none; }
+  .ntop-pop { display: none; }
+  .nplans { grid-template-columns: 1fr; }
+  .nwar-score { grid-template-columns: 1fr 1fr; } .nwar-score p { grid-column: 1 / -1; } .nwar-big { font-size: 22px; }
+  .norder { grid-template-columns: 1fr; } .narm.open .narm-nums { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .nmstats > div { grid-template-columns: 40px minmax(50px, 1fr) 30px; } .nmstats small { grid-column: 1 / -1; }
+  .nbook-d { position: static; } .narm-cards { grid-template-columns: 1fr; }
+  .nwarn { grid-template-columns: auto minmax(0, 1fr); } .nwarn .btn { grid-column: 1 / -1; justify-self: start; }
+  .ntabs a { padding: 8px 10px; }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  /* 横向きのスマホ（844×390 など）：地図を低くして、情報を横に並べる */
+  .nwmap { aspect-ratio: 2.6 / 1; } .nwar-side.open { left: auto; width: min(52vw, 420px); top: 0; max-height: none; border-radius: 0; border-top: 0; border-left: 2px solid var(--accent); }
+  .nstand-b { height: 24px; }
+}
