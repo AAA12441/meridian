@@ -86,7 +86,7 @@ function Groups() {
                 </tr>))}</tbody>
             </table></div>
           ) : <Empty>まだ親会社と子会社の関係はありません。月日が進むと、会社どうしの買収や子会社の設立で生まれます。</Empty>}
-          <p class="tiny sub">巨大企業グループの条件：支配する会社{MEGA.kids}社以上・{MEGA.ctys}か国以上か{MEGA.inds}業種以上・グループ外部への売上{MEGA.rev / 1e12}兆円以上。支配は議決権の過半数（子会社が持つ株も合算）で判定し、グループ内の取引の売上は消しています。</p>
+          <p class="tiny sub">巨大企業グループの条件：支配する会社{MEGA.kids}社以上・{MEGA.ctys}か国以上か{MEGA.inds}業種以上・グループ外部への売上が世界の上場企業の売上合計の{(MEGA.share * 100).toFixed(1)}%以上。支配は議決権の過半数（子会社が持つ株も合算）で判定し、グループ内の取引の売上は消しています。</p>
         </div>
       </section>
       <section class="panel">

@@ -305,7 +305,7 @@ function integrate(sim: CorpSim, d: Deal) {
   const b = entOf(st, d.buyer), t = entOf(st, d.tgt);
   if (!b || !t || t.st !== 'active') { d.st = 'done'; return; }
   addCash(g, b, -(d.cost ?? 0));
-  const okP = 0.65 + (b.style === t.style ? 0.1 : 0) + (b.ind === t.ind ? 0.1 : 0) - (sim.groupSize(b.id) > 8 ? 0.1 : 0);
+  const okP = 0.7 + (b.style === t.style ? 0.08 : 0) + (b.ind === t.ind ? 0.08 : 0) - (sim.groupSize(b.id) > 12 ? 0.06 : 0);
   const good = rnd(st, 'ds') < okP;
   const co = companyOf(g, t);
   if (good) {

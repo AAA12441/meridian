@@ -212,3 +212,4 @@ html.sheet-open { overflow: hidden; }
 .zz-post p { margin: 4px 0; overflow-wrap: anywhere; }
 .zz-post svg { vertical-align: -2px; }
 .zz textarea { width: 100%; box-sizing: border-box; }
+.zz-feed, .cg-tree { list-style: none; padding-left: 0; margin: 0; }

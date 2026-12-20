@@ -71,6 +71,7 @@ export class CorpSim implements Extension {
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const P = this.prof;
     const tm = (k: string, f: () => unknown) => { if (!P) { f(); return; } const a = performance.now(); f(); P[k] = (P[k] ?? 0) + performance.now() - a; };
+    tm('fix', () => this.reconcile());
     tm('deals', () => stepDeals(this, day));
     tm('counter', () => maybeCounter(this));
     tm('strategy', () => stepStrategy(this, day));
@@ -231,7 +232,10 @@ export class CorpSim implements Extension {
     const co = companyOf(g, t);
     if (!co) return false;
     const fl = Math.max(0, sharesOut(g, t) - Object.values(this.st.own[t.id] ?? {}).reduce((a, h) => a + h.sh, 0) - playerSh(g, t));
-    const n = Math.floor(Math.min(fl, sharesOut(g, t) * 0.15));
+    // 少数出資は、グループ全体の持分が3分の1未満にとどまる範囲だけ（少しずつ買い増して支配に至らない）
+    const room = Math.max(0, sharesOut(g, t) * 0.33 - this.groupPct(e.id, t.id) * sharesOut(g, t));
+    // 市場に出回る株（流通株）は発行済の35%以上を残す（多くの会社が少しずつ買って市場から株が消えないように）
+    const n = Math.floor(Math.min(fl - sharesOut(g, t) * 0.35, sharesOut(g, t) * 0.15, room));
     if (n <= 0) return false;
     const px = co.price * 1.02;
     const f = fin(g, e);
@@ -365,6 +369,23 @@ export class CorpSim implements Extension {
     this.st.stat.hold++;
     hist(e, this.day, `持株会社体制へ移行（株式移転・交換比率1対1、既存株主の持分は変わらない）`);
     this.news(`${old}が持株会社体制へ`, `${nm}に商号を変え、事業会社を傘下に置きます。株式は1対1で移るので、株主の持分と株数は変わりません。`, 1, 'neu', null, [e]);
+  }
+
+  /** 発行済株式数が減ったとき（自社株買い・消却・併合の端数）に、法人の保有の合計が発行済を超えないよう比例で減らす。
+   *  減った分は会社が市場から買い戻した株として扱う（保有の簿価は比例で減らし、現金は動かさない） */
+  reconcile() {
+    const st = this.st, g = this.g;
+    for (const [t, tab] of Object.entries(st.own)) {
+      const e = entOf(st, t);
+      if (!e || e.st !== 'active') { delete st.own[t]; continue; }
+      const out = sharesOut(g, e);
+      const sum = Object.values(tab).reduce((a, h) => a + h.sh, 0) + playerSh(g, e);
+      if (sum <= out) continue;
+      const k = Math.max(0, (out - playerSh(g, e)) / Math.max(1, sum - playerSh(g, e)));
+      for (const [o, h] of Object.entries(tab)) { const n = Math.floor(h.sh * k); h.cost *= n / Math.max(1, h.sh); h.sh = n; if (n <= 0) delete tab[o]; }
+      if (!Object.keys(tab).length) delete st.own[t];
+      this.dirty();
+    }
   }
 
   // ===================== 既存の処理からの連絡 =====================
@@ -535,6 +556,12 @@ export class CorpSim implements Extension {
 
   // ===================== 画面・アドバイザー・SNS 用の読み取り（状態を変えない） =====================
   /** 支配関係のある法人グループの一覧（頂点ごと。メンバー2社以上） */
+  /** 世界の上場企業の売上合計（巨大企業グループの条件の分母。1日1回だけ計算） */
+  private _tot = { d: -1, v: 1 };
+  totalRev(): number {
+    if (this._tot.d !== this.day) this._tot = { d: this.day, v: this.g.s.companies.reduce((a, c) => a + (c.status !== 'delisted' ? c.revenue : 0), 0) };
+    return this._tot.v;
+  }
   groups(): GroupView[] {
     const c = this.ctrl(), st = this.st;
     const roots = new Set<string>();
@@ -567,7 +594,7 @@ export class CorpSim implements Extension {
     const ids = new Set(ms.map((m) => m.id));
     for (const k of st.con) if (ids.has(k.from) && ids.has(k.to)) intra += k.qty * k.px;
     const rf = fin(g, root);
-    return { root: rootId, nm: root.nm, style: STYLE_NAME[root.style], members: rows, rev: rev - intra, intra, op, net: net - nciNet, nciNet, emp, cap: rf.cap, gw, ctys: [...ctys], inds: [...inds], depth: Math.max(...ms.map((m) => m.depth)), mega: megaCheck(rows.length, ctys.size, inds.size, rev - intra) };
+    return { root: rootId, nm: root.nm, style: STYLE_NAME[root.style], members: rows, rev: rev - intra, intra, op, net: net - nciNet, nciNet, emp, cap: rf.cap, gw, ctys: [...ctys], inds: [...inds], depth: Math.max(...ms.map((m) => m.depth)), mega: megaCheck(rows.length, ctys.size, inds.size, rev - intra, this.totalRev()) };
   }
 }
 
@@ -576,10 +603,12 @@ export interface GroupMember { id: string; nm: string; depth: number; parent?: s
 export interface GroupView { root: string; nm: string; style: string; members: GroupMember[]; rev: number; intra: number; op: number; net: number; nciNet: number; emp: number; cap: number; gw: number; ctys: string[]; inds: string[]; depth: number; mega: { ok: boolean; why: string } }
 
 /** 巨大企業グループの条件（画面に明示する）：支配する会社6社以上・2か国以上または3業種以上・グループ外部売上5兆円以上 */
-export const MEGA = { kids: 6, ctys: 2, inds: 3, rev: 5e12 };
-export function megaCheck(n: number, ctys: number, inds: number, rev: number) {
-  const ok = n >= MEGA.kids && (ctys >= MEGA.ctys || inds >= MEGA.inds) && rev >= MEGA.rev;
-  return { ok, why: `支配する会社${n}社（条件${MEGA.kids}社以上）・${ctys}か国・${inds}業種（${MEGA.ctys}か国以上か${MEGA.inds}業種以上）・外部売上${(rev / 1e12).toFixed(1)}兆円（${MEGA.rev / 1e12}兆円以上）` };
+/** 巨大企業グループの条件（画面に明示する）。売上は物価と経済の成長で増えるので、世界の上場企業の売上合計に対する割合で決める */
+export const MEGA = { kids: 8, ctys: 3, inds: 4, share: 0.015 };
+export function megaCheck(n: number, ctys: number, inds: number, rev: number, total: number) {
+  const sh = rev / Math.max(1, total);
+  const ok = n >= MEGA.kids && (ctys >= MEGA.ctys || inds >= MEGA.inds) && sh >= MEGA.share;
+  return { ok, why: `支配する会社${n}社（条件${MEGA.kids}社以上）・${ctys}か国・${inds}業種（${MEGA.ctys}か国以上か${MEGA.inds}業種以上）・外部売上${(rev / 1e12).toFixed(1)}兆円＝世界の上場企業の売上合計の${(sh * 100).toFixed(1)}%（${(MEGA.share * 100).toFixed(1)}%以上）` };
 }
 import { econ } from './core';
 export function econOf(sim: CorpSim, a: string, t: string) { return econ(sim.g, sim.ctrl(), a, t); }
