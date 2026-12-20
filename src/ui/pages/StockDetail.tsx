@@ -12,7 +12,7 @@ import { bidAsk, dayChange, dayTime, eps, fairValue, limitState, marketCap, per,
 import type { Candle, Company, OrderType, Side } from '../../engine/types';
 import { game, hrefOf, navigate, rev, settings, toast, toggleFavorite } from '../store';
 import { StockChart, type ChartMarker } from '../components/charts';
-import { Dots, Empty, FlashNum } from '../components/common';
+import { Dots, Empty, FlashNum, useKept } from '../components/common';
 import { CoLogo } from '../components/wx/CompanyLogo';
 import { Flag } from '../components/wx/Flag';
 import { COUNTRY_MAP, INDUSTRY_MAP, STAGE_NAME } from '../../engine/wx';
@@ -160,9 +160,19 @@ function OrderPanel({ c }: { c: Company }) {
             </>
           )}
         </div>
+        {(() => {
+          // 送信の前に分かる不足は先に知らせる（最終的な判定は注文のときにエンジンがもう一度行う）
+          const need = side === 'buy' ? (type === 'market' ? q?.total ?? 0 : reserve) : 0;
+          if (side === 'buy' && qty > 0 && need > g.s.cash) {
+            const maxQ = type === 'market' ? g.maxBuyQty(c.id, g.s.cash) : g.maxReserveQty(c.id, type, price > 0 ? price : ask, g.s.cash);
+            return <div class="order-warn" role="status">現金が {yen(Math.ceil(need - g.s.cash))} 足りません。{maxQ > 0 && <button class="link" onClick={() => setQty(String(maxQ))}>買える最大の{fq(maxQ)}株にする</button>}</div>;
+          }
+          if (side === 'sell' && qty > avail) return <div class="order-warn" role="status">売却できるのは {fq(avail)}株までです。<button class="link" onClick={() => setQty(String(avail))}>{fq(avail)}株にする</button></div>;
+          return null;
+        })()}
         <div class="form-err" role="alert">{err}</div>
         <button class={cls('btn lg block', side === 'buy' ? 'buy' : 'sell')} onClick={submit} disabled={busy || c.status === 'delisted' || !(qty > 0) || (type !== 'market' && !(price > 0))}>
-          {type === 'market' ? (side === 'buy' ? '成行で買う' : '成行で売る') : `${type === 'limit' ? '指値' : '逆指値'}で${side === 'buy' ? '買い' : '売り'}注文を出す`}
+          {type === 'market' ? `${qty > 0 ? `${fq(qty)}株を` : ''}${side === 'buy' ? '成行で買う' : '成行で売る'}` : `${qty > 0 ? `${fq(qty)}株・` : ''}${type === 'limit' ? '指値' : '逆指値'}で${side === 'buy' ? '買い' : '売り'}注文を出す`}
         </button>
         <p class="tiny mute">手数料 {(g.feeFor(1e9) / 1e9 * 100).toFixed(2)}%（最低{yen(g.feeFor(0))}）・スプレッド {pctPlain(spreadRate(c, g.s.economy), 2)}。平均出来高 {short(g.avgVolume(c))}株/日に対して大きな注文ほど価格が不利になります。値幅制限 ±{px(priceLimit(c.prevClose))}円。</p>
       </div>
@@ -211,8 +221,9 @@ function Position({ c }: { c: Company }) {
 export function StockDetail({ id }: { id: string }) {
   rev.value;
   const c = game.company(id);
-  const [period, setPeriod] = useState('3m');
-  const [mode, setMode] = useState<'candle' | 'line'>('candle');
+  // チャートの期間と形は、銘柄を移っても・戻っても同じにする
+  const [period, setPeriod] = useKept<string>('sd:period', '3m');
+  const [mode, setMode] = useKept<'candle' | 'line'>('sd:mode', 'candle');
   const [ma, setMa] = useState(true);
   const [showRsi, setRsi] = useState(true);
   const [showMacd, setMacd] = useState(false);

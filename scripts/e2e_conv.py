@@ -12,7 +12,7 @@ with sync_playwright() as p:
     errs=[]
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.on('console', lambda m: errs.append(m.text) if m.type=='error' and 'fonts.g' not in m.text else None)
-    cash = lambda: num(pg.locator('.tb-stat').nth(0).locator('.value').inner_text())
+    cash = lambda: num(pg.locator('.gb-m').nth(0).locator('b').inner_text())
     pg.goto(URL+'#conv'); pg.wait_for_timeout(1200)
     pg.click('button[aria-label="一時停止"]')
     pg.screenshot(path='shots/cv_empty.png')
@@ -86,11 +86,11 @@ with sync_playwright() as p:
     pg.screenshot(path='shots/cv_dashboard.png')
     # セーブ・ロード
     pg.click('button[aria-label="一時停止"]'); pg.wait_for_timeout(9000)
-    t0 = pg.locator('.tb-total .value').inner_text()
+    t0 = pg.locator('.gb-m-total b').inner_text()
     pg.reload(); pg.wait_for_timeout(1500)
     pg.evaluate("location.hash='conv-stores'"); pg.wait_for_timeout(800)
     rows2 = pg.locator('section:has-text("店舗ランキング") table tbody tr').count()
-    check(rows2 == 2 and pg.locator('.tb-total .value').inner_text() == t0, f'リロード後も店舗と資産が維持 {t0}')
+    check(rows2 == 2 and pg.locator('.gb-m-total b').inner_text() == t0, f'リロード後も店舗と資産が維持 {t0}')
     # モバイル
     m = b.new_context(viewport={'width':390,'height':844}, is_mobile=True, has_touch=True).new_page()
     m.add_init_script("localStorage.setItem('meridian.audio', JSON.stringify({asked:true,titleScreen:false,muteAll:true}))")

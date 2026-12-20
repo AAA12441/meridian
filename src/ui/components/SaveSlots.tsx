@@ -4,7 +4,7 @@ import { HardDrive, Play, Plus, Trash2, Check, Wallet, X, Globe } from 'lucide-p
 import { game, rev, slotNow, startPicker, startInSlot, switchSlot, saveNow, toast, tabInactive, settings, setSettings } from '../store';
 import { slotInfos, deleteSlot, SLOT_COUNT, type SlotMeta } from '../../engine/save';
 import { START_OPTIONS, DIFFICULTY, RANKS } from '../../engine/data';
-import { cls, gameDate, shortYen } from '../format';
+import { cls, gameDate, shortYen, yen } from '../format';
 import type { Difficulty } from '../../engine/types';
 import { Modal } from './common';
 
@@ -26,7 +26,7 @@ export function SlotPanel() {
   useEffect(() => { void reload(); }, [cur]);
   const go = async (n: number) => { setBusy(true); try { await switchSlot(n); } finally { setBusy(false); } };
   return (
-    <section class="panel span-12">
+    <section class="panel span-12" id="set-save">
       <div class="panel-head"><h2><HardDrive />セーブデータ（3枠）</h2><span class="tiny sub">いま遊んでいるのはセーブ{cur}</span></div>
       <div class="panel-body">
         <div class="slots">
@@ -39,7 +39,8 @@ export function SlotPanel() {
                 <div class="slot-head"><b>セーブ{n}</b>{on && <span class="slot-now"><Check />プレイ中</span>}</div>
                 {infos === null ? <p class="small sub">読み込み中…</p> : m ? (
                   <dl class="slot-kv">
-                    <div><dt>総資産</dt><dd class="num">{shortYen(on ? game.totalAssets() : m.total)}</dd></div>
+                    <div><dt>モード</dt><dd>{m.mode === 'lifetime' ? '人生モード（読み込むと無限モードで続きから）' : '無限モード'}</dd></div>
+                    <div><dt>純資産</dt><dd class="num" title={yen(Math.round(on ? game.totalAssets() : m.total))}>{shortYen(on ? game.totalAssets() : m.total)}</dd></div>
                     <div><dt>日付</dt><dd>{on ? (() => { const g2 = gameDate(game.day); return `${g2.year}年目 ${g2.month}月${g2.dom}日`; })() : `${gd!.year}年目 ${gd!.month}月${gd!.dom}日`}</dd></div>
                     <div><dt>開始資金</dt><dd>{startName(on ? game.s.startCash ?? 1e6 : m.start)}・{DIFFICULTY[on ? game.s.difficulty : m.diff]?.name}</dd></div>
                     <div><dt>称号</dt><dd>{RANKS[on ? game.s.rankIndex : m.rank]?.name ?? '—'}</dd></div>
@@ -59,10 +60,11 @@ export function SlotPanel() {
       </div>
       {del !== null && (
         <Modal title={`セーブ${del}を削除しますか？`} onClose={() => setDel(null)}>
-          <p>この枠の資産・保有株・履歴・実績はすべて消え、元に戻せません。</p>
+          {(() => { const m = infos?.[del - 1]; const gd = m ? gameDate(m.day) : null; return m && gd ? <p class="small">対象：<b>セーブ{del}</b>（{gd.year}年目 {gd.month}月{gd.dom}日・純資産 {shortYen(m.total)}・最終保存 {when(m.savedAt)}）</p> : null; })()}
+          <p>この枠の資産・保有株・履歴・実績はすべて消え、元に戻せません。いま遊んでいるセーブ{cur}には影響しません。</p>
           <div class="row" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
             <button class="btn" onClick={() => setDel(null)}>やめる</button>
-            <button class="btn danger" onClick={async () => { const n = del; setDel(null); await deleteSlot(n); toast(`セーブ${n}を削除しました`, 'neu'); void reload(); }}>削除する</button>
+            <button class="btn danger" onClick={async () => { const n = del; setDel(null); await deleteSlot(n); toast(`セーブ${n}を削除しました`, 'neu'); void reload(); }}>セーブ{del}を削除する</button>
           </div>
         </Modal>
       )}

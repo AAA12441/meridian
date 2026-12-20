@@ -107,6 +107,12 @@ export function NationPage({ iso }: { iso: string }) {
         </div>
         <button class={cls('btn sm', fav && 'gold')} aria-pressed={fav} onClick={() => toggleFav(iso)}><Star />{fav ? 'お気に入り' : 'お気に入りに追加'}</button>
       </div>
+      {/* v41.1：同じ国の政治・選挙、世界情勢・軍事力、銘柄へ（どこから入っても同じ国に着く） */}
+      <nav class="row wrap nation-links" aria-label="この国の関連情報" style={{ gap: 6 }}>
+        {game.s.wx?.pol?.c?.[iso] && <a class="chip" href={hrefOf(`/politics/c/${iso}`)}>政治・選挙<ArrowRight /></a>}
+        <a class="chip" href={hrefOf(`/world/geo/mil/${iso}`)}>軍事力・情勢<ArrowRight /></a>
+        <button class="chip" onClick={() => { setKept('stocks.cty', iso); navigate('/stocks/countries'); }}>この国の銘柄<ArrowRight /></button>
+      </nav>
       <nav class="wx-tabs" aria-label="国の情報">{TABS.map(([k, l]) => <button class={cls(tab === k && 'on')} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>{l}</button>)}</nav>
       {tab === 'ov' && <NOverview v={v} />}
       {tab === 'eco' && <NEconomy v={v} />}

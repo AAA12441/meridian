@@ -14,16 +14,16 @@ import { SOLO_DEFS } from '../engine/solo';
 import { nameOf } from '../engine/politics/people/sim';
 import { officeTitle } from '../engine/politics/people/rules';
 
-export type HitKind = 'feature' | 'holding' | 'stock' | 'country' | 'person' | 'news' | 'firm' | 'solo' | 'job' | 'course' | 'cert' | 'setting';
+export type HitKind = 'feature' | 'holding' | 'stock' | 'country' | 'person' | 'party' | 'group' | 'news' | 'firm' | 'solo' | 'job' | 'course' | 'cert' | 'setting';
 export const KIND_LABEL: Record<HitKind, string> = {
-  feature: '機能', holding: '保有資産', stock: '銘柄', country: '国・地域', person: '政治家', news: 'ニュース', firm: '自分の会社', solo: '個人事業', job: '職業', course: '講座', cert: '資格', setting: '設定',
+  feature: '機能', holding: '保有資産', stock: '銘柄', country: '国・地域', person: '政治家', party: '政党', group: '企業グループ', news: 'ニュース', firm: '自分の会社', solo: '個人事業', job: '職業', course: '講座', cert: '資格', setting: '設定',
 };
 /** 絞り込みのタブ（すべて・機能・銘柄・国・ニュース・仕事と学習） */
 export const FILTERS: { id: string; label: string; kinds: HitKind[] | null }[] = [
   { id: 'all', label: 'すべて', kinds: null },
   { id: 'feature', label: '機能', kinds: ['feature', 'setting'] },
-  { id: 'stock', label: '銘柄・保有', kinds: ['holding', 'stock', 'firm'] },
-  { id: 'country', label: '国・政治家', kinds: ['country', 'person'] },
+  { id: 'stock', label: '銘柄・会社', kinds: ['holding', 'stock', 'firm', 'group'] },
+  { id: 'country', label: '国・政治', kinds: ['country', 'person', 'party'] },
   { id: 'news', label: 'ニュース', kinds: ['news'] },
   { id: 'work', label: '仕事・学習', kinds: ['job', 'course', 'cert', 'solo'] },
 ];
@@ -62,12 +62,14 @@ const SETTING_ENTRIES: [string, string, string][] = [
   ['表示の詳しさ（初心者向け・詳細）', '初心者 詳細 表示 かんたん 上級', '/more'],
   ['お気に入り・ショートカットの編集', 'お気に入り ショートカット 並べ替え 編集', '/more'],
   ['ホームの表示を編集', 'ホーム カード 表示 並べ替え', '/'],
+  ['セーブ枠の切り替え・新しいゲーム', 'セーブ 枠 スロット 切り替え 新規 はじめから 読み込み ロード', '/settings'],
+  ['左のメニューを折りたたむ（PC）', 'サイドバー メニュー 折りたたみ 広げる', '/more'],
 ];
 
 let cache: { key: string; list: Entry[] } | null = null;
 function entries(g: Game): Entry[] {
   const s = g.s;
-  const key = `${s.seed}:${g.day}:${s.companies.length}:${s.lco?.c.length ?? 0}:${s.news[0]?.id ?? 0}:${g.firm?.st.firms.length ?? 0}:${Object.keys(s.holdings).length}`;
+  const key = `${s.seed}:${g.day}:${Object.keys(s.wx?.pol?.p ?? {}).length}:${s.companies.length}:${s.lco?.c.length ?? 0}:${s.news[0]?.id ?? 0}:${g.firm?.st.firms.length ?? 0}:${Object.keys(s.holdings).length}`;
   if (cache && cache.key === key) return cache.list;
   const out: Entry[] = [];
   const add = (e: Omit<Entry, 'a' | 'b'> & { extra?: string }) => out.push({ ...e, a: norm(e.title), b: norm(`${e.sub ?? ''} ${e.extra ?? ''}`) });
@@ -92,6 +94,16 @@ function entries(g: Game): Entry[] {
     if (!p || p.s === 'u') continue;
     add({ kind: 'person', title: nameOf(p), sub: `${WORLD.find((d) => d.iso === iso)?.name ?? iso}・${officeTitle(iso, o as 'hos')}`, path: `/politics/p/${p.i}`, flag: flagEmoji(iso), extra: officeTitle(iso, o as 'hos'), boost: o === 'cb' ? 0 : 1 });
   }
+  // v41.1：政党（主要な政党。ゲーム内で生まれた政党も）・企業グループ（頂点の会社）
+  const pol = s.wx?.pol;
+  if (pol) for (const pt of Object.values(pol.p)) {
+    if (pt.bloc) continue;
+    const cn = WORLD.find((d) => d.iso === pt.iso)?.name ?? pt.iso;
+    add({ kind: 'party', title: pt.ja, sub: `${cn}・政党${pt.abbr ? `（${pt.abbr}）` : ''}・支持率 ${pt.sup.toFixed(1)}%（ゲーム内）`, path: `/politics/c/${pt.iso}`, flag: flagEmoji(pt.iso), extra: `${pt.abbr} ${pt.name ?? ''} ${cn} 政党 選挙`, boost: Math.min(2, pt.sup / 20) });
+  }
+  try {
+    for (const gr of (g.corp?.groups() ?? []).slice(0, 200)) add({ kind: 'group', title: gr.nm, sub: `企業グループ・${gr.mega?.ok ? '巨大企業グループ' : '会社のまとまり'}`, path: `/groups/g/${gr.root}`, extra: 'グループ 子会社 親会社 持株会社 買収', boost: gr.mega?.ok ? 2 : 0.5 });
+  } catch { /* 企業グループがないときは飛ばす */ }
   for (const n of s.news.slice(0, 120)) add({ kind: 'news', title: n.title, sub: `${Math.floor(n.day / 240) + 1}年目 ${Math.floor((n.day % 240) / 20) + 1}月${(n.day % 20) + 1}日${n.importance >= 2 ? '・重要' : ''}`, path: n.companies[0] && g.company(n.companies[0]) ? `/stock/${n.companies[0]}` : '/news', extra: n.body.slice(0, 80), boost: n.importance });
   for (const f of g.firm?.st.firms ?? []) add({ kind: 'firm', title: f.name, sub: f.state === 'active' ? '経営中の会社' : '過去の会社', path: `/firm/${f.id}`, extra: f.desc, boost: f.state === 'active' ? 7 : 0 });
   for (const d of SOLO_DEFS) add({ kind: 'solo', title: d.name, sub: '個人事業', path: '/solo', extra: d.desc, boost: 1 });

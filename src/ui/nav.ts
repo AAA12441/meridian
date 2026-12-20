@@ -34,7 +34,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/inbox', label: '通知', icon: Bell, desc: '重要度ごとの通知の一覧', tier: 1, keys: 'お知らせ 受信箱 メッセージ' },
   ] },
   { id: 'stocks', section: 'invest', label: '株式', items: [
-    { path: '/stocks/search', label: '銘柄検索', icon: Search, desc: '約780銘柄を名前・ティッカーで探す', tier: 1, keys: '株 銘柄 会社 企業 検索 探す' },
+    { path: '/stocks/search', label: '銘柄検索', icon: Search, desc: '約780銘柄を名前・ティッカーで探す', tier: 1, keys: '株 銘柄 会社 企業 検索 探す 株を探す 株を買う' },
     { path: '/market', label: '株式市場', icon: CandlestickChart, desc: '指数・値動き・売買・IPO', tier: 1, keys: '相場 マーケット 指数 売買 取引 株価 チャート 板' },
     { path: '/stocks', label: '株式投資のトップ', icon: LayoutGrid, desc: '検索・スクリーナー・ランキングの入口', sub: true, tier: 3, keys: '株 投資' },
     { path: '/stocks/fav', label: 'お気に入り銘柄', icon: Star, desc: '登録した銘柄の一覧', keys: 'ウォッチリスト 監視 注目' },
@@ -63,14 +63,14 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/funds/sim', label: '積立シミュレーター', icon: Calculator, sub: true, tier: 3, desc: '積立の将来の目安', keys: 'シミュレーション 複利 将来' },
   ] },
   { id: 'firm', section: 'biz', label: '事業・経営', items: [
-    { path: '/firm', label: '会社経営', icon: Factory, desc: '経営中の会社と対応が必要な問題', tier: 1, keys: '会社 企業 経営 社長 法人 事業 施設 拠点 工場 店舗 設備 投資 人事 上場 M&A' },
+    { path: '/firm', label: '会社経営', icon: Factory, desc: '経営中の会社と対応が必要な問題', tier: 1, keys: '会社 企業 経営 社長 法人 事業 施設 拠点 工場 店舗 設備 投資 人事 上場 M&A 会社を買う 買収' },
     { path: '/solo', label: '個人事業', icon: StoreIcon, desc: '少ない元手で始める小さな商売', tier: 1, keys: '副業 商売 屋台 小さな事業 自営' },
-    { path: '/firm/new', label: '会社を設立', icon: Rocket, desc: '業種・資本金・資金調達を決めて設立', tier: 1, keys: '起業 創業 設立 スタートアップ 会社を作る' },
+    { path: '/firm/new', label: '会社を設立', icon: Rocket, desc: '業種・資本金・資金調達を決めて設立', tier: 1, keys: '起業 創業 設立 スタートアップ 会社を作る 会社を始める' },
     { path: '/bank/corp', label: '法人融資', icon: Banknote, desc: '会社の借入・返済', keys: '会社の借入 融資 運転資金 銀行' },
   ] },
   { id: 'career', section: 'biz', label: 'キャリア', items: [
     { path: '/career', label: '仕事・キャリア', icon: BriefcaseBusiness, desc: '勤務先・給与・転職', tier: 1, keys: '仕事 就職 勤務 会社員 職業 キャリア 年収' },
-    { path: '/career/jobs', label: '求人検索', icon: Search, desc: '応募できる求人と条件', tier: 1, keys: '求人 転職 就職 応募 採用 職探し ハローワーク' },
+    { path: '/career/jobs', label: '求人検索', icon: Search, desc: '応募できる求人と条件', tier: 1, keys: '求人 転職 就職 応募 採用 職探し ハローワーク 仕事を探す' },
     { path: '/career/roadmap', label: 'キャリアロードマップ', icon: Route, desc: '目標の職業までの講座・資格・転職の道すじ', tier: 1, keys: '目標 計画 道すじ 将来 なりたい' },
     { path: '/career/pay', label: '給与・生活費', icon: Receipt, desc: '給与明細と個人の支出', keys: '給料 月給 手取り 税金 社会保険 生活費 家計' },
     { path: '/career/gigs', label: '副業案件', icon: Laptop, desc: '空き時間の単発の仕事', sub: true, tier: 2, keys: '副業 フリーランス 案件 単発 バイト' },
@@ -97,7 +97,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/world/rank', label: '世界経済ランキング', icon: Trophy, desc: 'GDP・成長率・人口などの順位', keys: 'ランキング 順位 GDP 人口' },
     { path: '/world/geo', label: '世界情勢', icon: Siren, desc: '社会不安・外交・制裁・紛争・和平と復興（架空の出来事）', tier: 1, keys: '世界情勢 情勢 地政学 紛争 戦争 デモ ストライキ 社会不安 制裁 外交 関係 和平 停戦 復興 政治危機 内戦 緊張' },
     { path: '/themes', label: '経済テーマ', icon: ScrollText, desc: '世界経済と株式市場の出来事を予兆から決着まで追う（架空）', tier: 2, keys: 'テーマ 案件 出来事 予兆 続報 決着 公開買付け TOB 株主総会 優待 株主割当 増資 分割 併合 指数 採用 上場 IPO テンバガー 粉飾 救済' },
-    { path: '/groups', label: '企業グループ', icon: Building2, desc: '会社どうしの買収・子会社・持株会社・商品・技術・国の盛衰（架空）', tier: 2, keys: '企業グループ グループ 財閥 コングロマリット 子会社 孫会社 親会社 持株会社 ホールディングス 買収 M&A 公開買付け TOB 合併 再編 連結 のれん 商品 製品 供給網 サプライチェーン 技術 AI 脱炭素 核融合 宇宙 国の興亡 台頭 衰退 経済連合 通貨統合' },
+    { path: '/groups', label: '企業グループ', icon: Building2, desc: '会社どうしの買収・子会社・持株会社・商品・技術・国の盛衰（架空）', tier: 2, keys: '会社を買う 会社を買収 企業を買う 企業グループ グループ 財閥 コングロマリット 子会社 孫会社 親会社 持株会社 ホールディングス 買収 M&A 公開買付け TOB 合併 再編 連結 のれん 商品 製品 供給網 サプライチェーン 技術 AI 脱炭素 核融合 宇宙 国の興亡 台頭 衰退 経済連合 通貨統合' },
     { path: '/z', label: 'Z（SNS）', icon: AtSign, desc: 'ゲーム内SNS：ニュース・噂・予想の投稿（架空のアカウント）', tier: 2, keys: 'SNS Z ツイート 投稿 噂 うわさ タイムライン フォロー 予想 インフルエンサー 公式アカウント' },
     { path: '/politics', label: '政治・選挙', icon: Vote, desc: '各国の政権・議会・選挙・政策', tier: 1, keys: '政治 選挙 政党 議会 国会 政権 内閣 首相 大統領 連立 与党 野党 支持率 法案 政策 解散 総選挙 政治家 指導者 後継者 派閥 党首 歴代 公約 マニフェスト 連立合意 公約追跡 公約比較 有権者 組閣' },
     { path: '/bank/cb', label: '中央銀行', icon: Landmark, desc: '政策金利と金融政策', keys: '日銀 中銀 政策金利 金融政策 利上げ 利下げ' },
@@ -178,7 +178,7 @@ export const DEEP_LINKS: (NavItem & { parent: string })[] = [
 export const SECTIONS: { id: SectionId; label: string; path: string; desc: string }[] = [
   { id: 'home', label: 'ホーム', path: '/', desc: '資産と対応が必要な事項' },
   { id: 'invest', label: '投資', path: '/hub/invest', desc: '株式・投資信託・銀行・不動産' },
-  { id: 'biz', label: '仕事', path: '/hub/biz', desc: '会社経営・個人事業・キャリア・学習' },
+  { id: 'biz', label: '仕事・経営', path: '/hub/biz', desc: '会社経営・個人事業・キャリア・学習' },
   { id: 'world', label: '世界', path: '/hub/world', desc: '世界経済・為替・ニュース' },
   { id: 'more', label: 'メニュー', path: '/more', desc: 'すべての機能・検索・お気に入り' },
 ];

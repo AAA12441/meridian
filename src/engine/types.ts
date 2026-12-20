@@ -263,6 +263,8 @@ export interface Settings {
   lowPower?: boolean;
   /** v27：銀行の画面の初心者向けの説明・経営のヒント（初期値はオン） */
   bankTips?: boolean;
+  /** v41.1：一時停止から再開するときの速さ（止める直前の速さ。無いときは通常） */
+  resume?: GameSpeed;
 }
 
 /** 時間の速さ（0＝一時停止）。1倍速で1ティック1.5秒 */

@@ -85,9 +85,14 @@ export function SettingsPage() {
 
   return (
     <div class="stack">
-      <div class="page-head"><div><h1>設定</h1><p>サウンド・演出・ゲーム進行・セーブデータを管理します</p></div></div>
+      <div class="page-head"><div><h1>設定・セーブデータ</h1><p>見た目・時間の進み方・通知・操作の補助・セーブデータを管理します</p></div></div>
+      <nav class="chips-row set-jump" aria-label="設定の項目">
+        {[['set-view', '表示と通知'], ['set-motion', '演出・操作の補助'], ['set-sound', 'サウンド'], ['set-save', 'セーブデータ'], ['set-danger', 'ニューゲーム・初期化']].map(([id, l]) => (
+          <button class="chip" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: settings.value.reduceMotion ? 'auto' : 'smooth', block: 'start' })}>{l}</button>
+        ))}
+      </nav>
       <div class="grid g-12">
-        <section class="panel span-12">
+        <section class="panel span-12" id="set-view">
           <div class="panel-head"><h2><SlidersHorizontal />表示と通知</h2></div>
           <div class="panel-body">
             <Row title="画面のテーマ" desc="ライト（基本）・ダーク・端末の設定に合わせる。カジノ・宝くじ・競馬は暗い配色のままです">
@@ -109,13 +114,13 @@ export function SettingsPage() {
         </section>
         <UiSection />
         <ChatSettingsSection />
-        <section class="panel span-6">
+        <section class="panel span-6" id="set-sound">
           <div class="panel-head"><h2><Volume2 />サウンド</h2></div>
           <div class="panel-body">
             <AudioPanel />
           </div>
         </section>
-        <section class="panel span-6">
+        <section class="panel span-6" id="set-motion">
           <div class="panel-head"><h2><SlidersHorizontal />演出とアクセシビリティ</h2></div>
           <div class="panel-body">
             <Row title="税金を計算する（特定口座・源泉徴収あり）" desc="株の売却益と配当に20.315%の税金がかかり、同じ年の損失と通算して還付されます"><Toggle checked={game.taxState().on} onChange={(v) => game.setTax(v)} label="税金を計算する" /></Row>
@@ -132,8 +137,26 @@ export function SettingsPage() {
             </Row>
           </div>
         </section>
+        <SlotPanel />
         <section class="panel span-6">
-          <div class="panel-head"><h2><RotateCcw />ニューゲーム</h2></div>
+          <div class="panel-head"><h2><HardDrive />セーブデータの書き出し・読み込み（セーブ{slotNow.value}）</h2></div>
+          <div class="panel-body">
+            <p class="small sub">進行は15秒ごと（時間を止めて何もしていない間は省略）と、画面を閉じる・切り替える時にブラウザ内（ローカルストレージとIndexedDB）へ自動保存されます。ブラウザを閉じている間は市場の時間も止まります。保存のたびに1つ前のデータをバックアップし、破損時は自動で復元します。</p>
+            <div class="row wrap" style={{ marginTop: 12 }}>
+              <button class="btn" onClick={doExport}><Download />書き出す（JSON）</button>
+              <button class="btn" onClick={() => file.current?.click()}><Upload />読み込む</button>
+              <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void doImport(f); (e.target as HTMLInputElement).value = ''; }} />
+            </div>
+            <div class="row wrap" style={{ marginTop: 8 }}>
+              <button class="btn sm ghost" onClick={async () => { await saveNow(); setText(exportSave()); setTextMode('export'); }}>テキストで書き出す</button>
+              <button class="btn sm ghost" onClick={() => { setText(''); setTextMode('import'); }}>テキストから読み込む</button>
+            </div>
+            {err && <p class="form-err" style={{ marginTop: 8 }}>{err}</p>}
+            <p class="tiny mute" style={{ marginTop: 10 }}>アプリ v{__APP_VERSION__}（{__BUILT_AT__} ビルド）・データ形式バージョン {game.s.version}・シード {game.s.seed}</p>
+          </div>
+        </section>
+        <section class="panel span-12 set-danger" id="set-danger">
+          <div class="panel-head"><h2><RotateCcw />ニューゲーム・初期化（元に戻せない操作）</h2></div>
           <div class="panel-body">
             <p class="small sub" style={{ marginBottom: 10 }}>いま遊んでいるセーブ{slotNow.value}の進行を破棄して始めます（ほかの枠で始めるときは下の「セーブデータ（3枠）」から）。難易度で手数料・値動きの激しさ・危機の起こりやすさが変わります。現在：{DIFFICULTY[game.s.difficulty].name}</p>
             <div class="field" style={{ marginBottom: 10 }}>
@@ -156,25 +179,10 @@ export function SettingsPage() {
                 </div>
               ))}
             </div>
-          </div>
-        </section>
-        <SlotPanel />
-        <section class="panel span-6">
-          <div class="panel-head"><h2><HardDrive />セーブデータの書き出し・読み込み（セーブ{slotNow.value}）</h2></div>
-          <div class="panel-body">
-            <p class="small sub">進行は15秒ごと（時間を止めて何もしていない間は省略）と、画面を閉じる・切り替える時にブラウザ内（ローカルストレージとIndexedDB）へ自動保存されます。ブラウザを閉じている間は市場の時間も止まります。保存のたびに1つ前のデータをバックアップし、破損時は自動で復元します。</p>
-            <div class="row wrap" style={{ marginTop: 12 }}>
-              <button class="btn" onClick={doExport}><Download />書き出す（JSON）</button>
-              <button class="btn" onClick={() => file.current?.click()}><Upload />読み込む</button>
-              <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void doImport(f); (e.target as HTMLInputElement).value = ''; }} />
-              <button class="btn danger" onClick={() => setConfirm({ kind: 'reset' })}>初期化する</button>
+            <div class="row wrap" style={{ marginTop: 12, gap: 8, alignItems: 'center' }}>
+              <button class="btn danger" onClick={() => setConfirm({ kind: 'reset' })}>セーブ{slotNow.value}を初期化する</button>
+              <span class="tiny sub">ホームの表示やメニューの並びだけを戻すときは、ここではなく「ホームの表示を編集」「メニューとお気に入り」の「既定に戻す」を使ってください（セーブデータは消えません）。</span>
             </div>
-            <div class="row wrap" style={{ marginTop: 8 }}>
-              <button class="btn sm ghost" onClick={async () => { await saveNow(); setText(exportSave()); setTextMode('export'); }}>テキストで書き出す</button>
-              <button class="btn sm ghost" onClick={() => { setText(''); setTextMode('import'); }}>テキストから読み込む</button>
-            </div>
-            {err && <p class="form-err" style={{ marginTop: 8 }}>{err}</p>}
-            <p class="tiny mute" style={{ marginTop: 10 }}>アプリ v{__APP_VERSION__}（{__BUILT_AT__} ビルド）・データ形式バージョン {game.s.version}・シード {game.s.seed}</p>
           </div>
         </section>
       </div>

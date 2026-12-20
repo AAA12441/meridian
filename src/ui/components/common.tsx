@@ -180,3 +180,5 @@ export function useKept<T>(key: string, init: T): [T, (v: T) => void] {
 }
 /** 別の画面から、残す状態を先に決めておく（例：国の画面から「この国の銘柄」を開く） */
 export function setKept(key: string, v: unknown) { kept.set(key, v); }
+/** 残している状態があるか */
+export function hasKept(key: string) { return kept.has(key); }

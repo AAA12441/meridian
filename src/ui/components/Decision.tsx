@@ -5,9 +5,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   AlertTriangle, Award, Briefcase, Building2, Coins, Factory, FileSignature, FlaskConical, Globe, Handshake, Landmark, Leaf, MessagesSquare,
-  Pause, Rocket, Store, Tag, TrendingDown, Users, Wallet, ChevronRight, X, Check, Minus, Plus, Info,
+  Pause, Rocket, Store, Tag, TrendingDown, Users, Wallet, ChevronRight, X, Check, Minus, Plus, Info, CalendarClock,
 } from 'lucide-preact';
-import { game, decisionsAll, decisionsBlocking, decisionMinimized, openDecision, refreshDecisions, navigate, rev } from '../store';
+import { game, decisionsAll, decisionsBlocking, decisionMinimized, openDecision, refreshDecisions, navigate, rev, route } from '../store';
 import { DCAT_NAME, type Decision, type Outcome } from '../../engine/decide';
 import { cls, gameDate } from '../format';
 import { play } from '../../audio/sounds';
@@ -39,6 +39,8 @@ export function DecisionHost() {
 /** 画面をたたんでいる間の帯（時間が止まっていることを常に示す） */
 function PausedBar() {
   const n = decisionsBlocking.value.length;
+  // ホームでは最上部に同じ内容を出すので、帯は出さない（同じ案件を何か所でも強調しない）
+  if (route.value === '/') return null;
   return (
     <button class="dq-bar" onClick={() => { decisionMinimized.value = false; play('ui.modal_open'); }} aria-label={`判断待ち${n}件。時間を止めています。判断の画面を開く`}>
       <Pause /><span><b>判断待ち {n}件</b>・時間を止めています</span><span class="dq-bar-go">選ぶ<ChevronRight /></span>
@@ -101,6 +103,14 @@ function DecisionView({ card, blocking, onDone }: { card: Decision; blocking: bo
               </button>
             ))}
           </div>
+          {(() => {
+            // 期限と、期限までに選ばなかったときの扱い（保存される出来事だけ。時間を止めている間は期限は近づかない）
+            const c = card as Decision & { until?: number; dflt?: string };
+            if (c.until === undefined) return null;
+            const left = Math.max(0, c.until - game.day);
+            const d = c.dflt ? c.choices.find((x) => x.id === c.dflt) : null;
+            return <div class="dq-deadline"><CalendarClock aria-hidden="true" /><span>回答の期限：{dateLabel(c.until)}（あと{left}日）{blocking ? '・選ぶまで時間は止まっています' : ''}{d ? `。期限までに選ばないと「${d.label}」として扱います` : ''}</span></div>;
+          })()}
           {card.advice && <div class="dq-advice"><MessagesSquare /><div><b>アドバイザー</b><p>{card.advice}</p><span class="tiny sub">見立てであり、結果を約束するものではありません</span></div></div>}
           {more && <div class="dq-more tiny sub">選択肢の結果には不確実な部分があります。「見込み」と書かれた値は予想です。判断の記録は「通知」の画面で確認できます。</div>}
         </div>

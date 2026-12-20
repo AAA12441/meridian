@@ -485,6 +485,7 @@ export function loadSettings(): Settings {
       const OLD_SPEED: Record<number, number> = { 0.5: 1, 4: 5, 8: 10, 16: 10 };
       if (OLD_SPEED[s.speed as number] !== undefined) s.speed = OLD_SPEED[s.speed as number] as typeof s.speed;
       if (s.speed !== 0 && !(SPEEDS as readonly number[]).includes(s.speed)) s.speed = 1; // 不正な値（手で書き換えた等）は1倍速に
+      if (s.resume !== undefined && !(SPEEDS as readonly number[]).includes(s.resume)) delete s.resume; // v41.1：再開の速さ（無い・不正なら通常）
       return s;
     }
   } catch { /* noop */ }

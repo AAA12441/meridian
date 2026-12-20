@@ -57,8 +57,11 @@ export function StocksHub() {
 }
 
 /** 銘柄の一覧（60件ずつ表示） */
-function RowTable({ rows, metric, empty }: { rows: StockRow[]; metric?: { label: string; f: (r: StockRow) => string }; empty?: string }) {
-  const [limit, setLimit] = useState(60);
+function RowTable({ rows, metric, empty, keep }: { rows: StockRow[]; metric?: { label: string; f: (r: StockRow) => string }; empty?: preact.ComponentChildren; keep?: string }) {
+  // 表示した件数は画面を離れても残す（詳細から戻ったとき、同じ行の位置に戻れるように）
+  const [limitK, setLimitK] = useKept<number>(`rows:${keep ?? ''}`, 60);
+  const [limitL, setLimitL] = useState(60);
+  const [limit, setLimit] = keep ? [limitK, setLimitK] : [limitL, setLimitL];
   const favs = settings.value.favorites;
   const held = game.s.holdings;
   if (!rows.length) return <Empty>{empty ?? '条件に合う銘柄が見つかりません。'}</Empty>;
@@ -76,7 +79,7 @@ function RowTable({ rows, metric, empty }: { rows: StockRow[]; metric?: { label:
             const fav = favs.includes(r.id);
             const h = (held[r.id]?.shares ?? 0) > 0;
             return (
-              <tr class="click" key={r.id} onClick={() => goRow(r)}>
+              <tr class="click" key={r.id} id={`row-${r.id}`} tabIndex={0} aria-label={`${r.name}（${r.ticker}）の詳細を開く`} onClick={() => goRow(r)} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); goRow(r); } }}>
                 <td><button class={cls('icon-btn', fav && 'fav-on')} aria-label={fav ? 'お気に入りから外す' : 'お気に入りに追加'} aria-pressed={fav} onClick={(e) => { e.stopPropagation(); toggleFavorite(r.id); }}><Star fill={fav ? 'currentColor' : 'none'} /></button></td>
                 <td><div class="sym"><RowLogo r={r} /><div style={{ minWidth: 0 }}>
                   <div class="tk"><span aria-hidden="true">{flagEmoji(r.iso)}</span> {r.ticker}{h && <span class="tag pos" style={{ marginLeft: 6 }}>保有</span>}{r.distressed && <span class="tag neg" style={{ marginLeft: 6 }}>経営危機</span>}</div>
@@ -107,24 +110,34 @@ const Head = ({ title, sub }: { title: string; sub?: string }) => (
   <div class="page-head"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div></div>
 );
 
-const memo: { q: string; sort: string } = { q: '', sort: 'cap' };
-/** 銘柄検索（全銘柄）。preset='fav' はお気に入り */
+const memo: { q: string; sort: string; scope: 'all' | 'held' | 'fav' } = { q: '', sort: 'cap', scope: 'all' };
+/** 銘柄検索（全銘柄）。preset='fav' はお気に入り。全件・保有・お気に入りを切り替えられる（検索語・並び順・切り替えは画面を離れても残す） */
 export function StockSearch({ preset }: { preset?: 'fav' } = {}) {
   rev.value;
   const [q, setQ0] = useState(memo.q);
   const [sort, setSort0] = useState(memo.sort);
+  const [scope0, setScope0] = useState<'all' | 'held' | 'fav'>(preset === 'fav' ? 'fav' : memo.scope);
+  const scope = preset === 'fav' ? 'fav' : scope0;
   const setQ = (v: string) => { memo.q = v; setQ0(v); };
   const setSort = (v: string) => { memo.sort = v; setSort0(v); };
+  const setScope = (v: 'all' | 'held' | 'fav') => { memo.scope = v; setScope0(v); };
   const favs = settings.value.favorites;
-  let rows = rowsNow();
-  if (preset === 'fav') rows = rows.filter((r) => favs.includes(r.id));
+  const held = game.s.holdings;
+  const all = rowsNow();
+  const rows = scope === 'fav' ? all.filter((r) => favs.includes(r.id)) : scope === 'held' ? all.filter((r) => (held[r.id]?.shares ?? 0) > 0) : all;
   const hits = useMemo(() => {
     const base = q.trim() ? screen(rows, { q }) : rows;
     return sort === 'name' ? [...base].sort((a, b) => a.ticker.localeCompare(b.ticker)) : rankRows(base, sort, base.length);
   }, [rows, q, sort]);
+  const nHeld = all.filter((r) => (held[r.id]?.shares ?? 0) > 0).length;
+  const sortName = sort === 'name' ? 'ティッカー順' : RANKINGS.find((r) => r.id === sort)?.label ?? '';
+  const scopeName = scope === 'fav' ? 'お気に入り' : scope === 'held' ? '保有中' : '全銘柄';
   return (
     <div class="stack">
-      <Head title={preset === 'fav' ? 'お気に入り' : '銘柄検索'} sub={preset === 'fav' ? `${rows.length}銘柄（☆で追加・解除）` : `全${rows.length}銘柄（詳しい銘柄＋標準銘柄）`} />
+      <Head title={preset === 'fav' ? 'お気に入り' : '銘柄検索'} sub={scope === 'all' && !q.trim() ? `全${hits.length}銘柄・${sortName}（詳しい銘柄＋標準銘柄）` : `${scopeName}${q.trim() ? `から「${q.trim()}」で絞り込み` : ''} ${hits.length}件・${sortName}`} />
+      {!preset && <div class="seg" role="group" aria-label="表示する銘柄">
+        {([['all', `全件 ${all.length}`], ['held', `保有 ${nHeld}`], ['fav', `お気に入り ${favs.length}`]] as const).map(([k, l]) => <button class={cls(scope === k && 'on')} aria-pressed={scope === k} onClick={() => setScope(k)}>{l}</button>)}
+      </div>}
       <div class="row wrap" style={{ gap: 8 }}>
         <div class="search" style={{ width: 'min(320px, 100%)' }}>
           <Search />
@@ -137,7 +150,12 @@ export function StockSearch({ preset }: { preset?: 'fav' } = {}) {
           </select>
         </label>
       </div>
-      <section class="panel"><RowTable rows={hits} empty={preset === 'fav' ? '銘柄の☆を押すとお気に入りに追加できます。' : undefined} /></section>
+      <section class="panel"><RowTable rows={hits} keep={`search:${scope}:${q}:${sort}`} empty={
+        q.trim() || scope !== 'all'
+          ? <div class="stack" style={{ gap: 8, alignItems: 'center' }}><span>{q.trim() ? `「${q.trim()}」に一致する銘柄は${scopeName}にありません。` : scope === 'held' ? 'まだ株を持っていません。' : '銘柄の☆を押すとお気に入りに追加できます。'}</span>
+              <span class="row" style={{ gap: 8 }}>{q.trim() && <button class="btn sm" onClick={() => setQ('')}>検索語を消す</button>}{scope !== 'all' && !preset && <button class="btn sm" onClick={() => setScope('all')}>全銘柄から探す</button>}</span></div>
+          : undefined
+      } /></section>
     </div>
   );
 }

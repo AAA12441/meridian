@@ -87,3 +87,26 @@ describe('横断検索', () => {
     expect((performance.now() - t0) / 50).toBeLessThan(15);
   });
 });
+
+// v41.1：目的の言葉・政党で探せる。下部ナビの名前は320px幅でも切れない長さ
+describe('v41.1 検索と下部ナビ', () => {
+  const feat = (q: string) => searchAll(g, q).filter((h) => h.kind === 'feature' || h.kind === 'setting').map((h) => h.path);
+  it('目的の言葉で機能が見つかる', () => {
+    expect(feat('選挙')).toContain('/politics');
+    expect(feat('会社を買う')).toContain('/groups');
+    expect(feat('セーブ')).toContain('/settings');
+    expect(feat('SNS')).toContain('/z');
+    expect(feat('Z')).toContain('/z');
+    expect(feat('ｚ')).toContain('/z'); // 全角でも
+    expect(feat('株を探す')).toContain('/stocks/search');
+    expect(feat('仕事を探す')).toContain('/career/jobs');
+  });
+  it('政党を種類つきで探せる', () => {
+    const pt = Object.values(g.s.wx!.pol!.p).find((p) => p.iso === 'JP' && !p.bloc)!;
+    const hits = searchAll(g, pt.ja);
+    expect(hits.some((h) => h.kind === 'party' && h.path === '/politics/c/JP')).toBe(true);
+  });
+  it('下部ナビの名前は5文字以内（320px幅で1つ64px）', () => {
+    for (const s of SECTIONS) expect([...s.label].length).toBeLessThanOrEqual(5);
+  });
+});

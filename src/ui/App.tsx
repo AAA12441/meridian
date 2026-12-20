@@ -4,11 +4,12 @@ import {
   Pause, Play, Spade, Club, Dice5, Menu, Crown, Store as StoreIcon, ShoppingBasket, Boxes, Users, Wrench, Building2, PieChart,
   Landmark, Diamond, ArrowUpDown, Building, Ticket, Flag, CalendarDays, PiggyBank, BriefcaseBusiness, GraduationCap,
   Search, Receipt, Laptop, BookOpen, Network, Award, Globe, Coins, Gem, Repeat, GitCompare, Wallet, ChevronRight, ChevronDown, MessagesSquare,
+  Bell, X, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-preact';
 import { RANKS } from '../engine/data';
 import { SPEEDS, type GameSpeed } from '../engine/types';
 import { CYCLES } from '../engine/data';
-import { decisionsBlocking, skipProgress, skipToNextMonth, skipLabel } from './store';
+import { decisionsBlocking, decisionMinimized, openDecision, skipProgress, skipToNextMonth, skipLabel, timeStatus, resumeSpeedOf, speedName, inboxUnread, decisionsAll } from './store';
 import { startCasinoSession } from './casinoSession';
 import { game, rev, route, navigate, hrefOf, settings, setSettings, toasts, dismissToast, rankUp, bankrupt, newGame, tabInactive } from './store';
 import { CountUp, Modal, isMobile } from './components/common';
@@ -70,15 +71,15 @@ import { GroupsApp } from './pages/groups';
 import { ZApp } from './pages/z';
 import { ElectionLive } from './pages/politics/live';
 import { Factory, ChevronLeft, SkipForward } from 'lucide-preact';
-import { ALL_ITEMS, NAV_GROUPS, SECTIONS, activeItem, itemsOf, parentOf, sectionOf, titleOf, type NavItem, type SectionId } from './nav';
+import { ALL_ITEMS, NAV_GROUPS, SECTIONS, activeItem, itemByPath, itemsOf, parentOf, sectionOf, tierOf, titleOf, type NavItem, type SectionId } from './nav';
 import { MorePage } from './pages/More';
 import { InvestHub, BizHub, WorldHub } from './pages/Hubs';
 import { PageBar, SearchButton, SearchHost, Sheet, lastIn, useSearchKey } from './components/Launcher';
-import { recordUse } from './prefs';
+import { recordUse, setUi, uiPrefs } from './prefs';
 import { featureOf } from './nav';
 import { InboxPage } from './pages/Inbox';
 import { HelpPage } from './pages/Help';
-import { backable, homeAlerts, inboxUnread, themeNow } from './store';
+import { backable, homeAlerts, themeNow } from './store';
 
 function BrandMark() {
   return (
@@ -97,35 +98,72 @@ function Sidebar() {
   const orders = game.s.orders.length;
   const unread = game.advisor.unread();
   const inbox = inboxUnread.value;
+  const rail = uiPrefs.value.side === 'rail';
   const [openSub, setOpenSub] = useState<Record<string, boolean>>({});
   const act = activeItem(ALL_ITEMS, cur);
+  const favs = uiPrefs.value.favs.map((p) => itemByPath(p)).filter(Boolean).slice(0, 6) as NavItem[];
+  const link = (it: NavItem, extra?: string) => (
+    <a href={hrefOf(it.path)} class={cls('nav-item', it.sub && 'nav-sub', extra, act === it.path && 'active')} aria-current={act === it.path ? 'page' : undefined} onClick={() => sfx.play('click')} title={rail ? it.label : undefined} aria-label={rail ? it.label : undefined}>
+      <it.icon /><span class="nav-lbl">{it.label}</span>
+      {it.path === '/portfolio' && orders > 0 && <span class="badge" title="未約定の注文">{orders}</span>}
+      {it.path === '/advisor' && unread > 0 && <span class="badge dot" title="アドバイザーからの未読の通知">{unread}</span>}
+      {it.path === '/inbox' && inbox > 0 && <span class="badge dot" title="未読の重要な通知">{inbox}</span>}
+    </a>
+  );
+  // 折りたたみ（細い帯）：分類ごとの主な機能のアイコンだけ。現在地の機能は必ず出す
+  if (rail) {
+    const main = NAV_GROUPS.flatMap((g) => g.items.filter((it) => tierOf(it) === 1));
+    const here = act && !main.some((it) => it.path === act) ? ALL_ITEMS.find((it) => it.path === act) : null;
+    return (
+      <nav class="side rail" aria-label="メインメニュー（折りたたみ）">
+        <a class="brand" href={hrefOf('/')} aria-label="MERIDIAN ホーム"><BrandMark /></a>
+        <button class="icon-btn side-toggle" onClick={() => setUi({ side: 'full' })} aria-label="メニューを広げる" title="メニューを広げる"><PanelLeftOpen /></button>
+        <div class="side-search"><SearchButton /></div>
+        {here && link(here, 'here')}
+        {main.map((it) => link(it))}
+      </nav>
+    );
+  }
   return (
     <nav class="side" aria-label="メインメニュー">
-      <a class="brand" href={hrefOf('/')}>
-        <BrandMark />
-        <div><div class="brand-name">MERIDIAN</div><div class="brand-sub">経済シミュレーション</div></div>
-      </a>
+      <div class="side-top">
+        <a class="brand" href={hrefOf('/')}>
+          <BrandMark />
+          <div><div class="brand-name">MERIDIAN</div><div class="brand-sub">経済シミュレーション</div></div>
+        </a>
+        <button class="icon-btn side-toggle" onClick={() => setUi({ side: 'rail' })} aria-label="メニューを折りたたむ" title="メニューを折りたたむ"><PanelLeftClose /></button>
+      </div>
       <div class="side-search"><SearchButton big /></div>
-      {NAV_GROUPS.map((g) => {
-        const main = g.items.filter((it) => !it.sub);
-        const sub = g.items.filter((it) => it.sub);
-        const subOn = sub.some((it) => it.path === act);
-        const open = openSub[g.id] ?? subOn;
-        const link = (it: NavItem) => (
-          <a href={hrefOf(it.path)} class={cls('nav-item', it.sub && 'nav-sub', act === it.path && 'active')} aria-current={act === it.path ? 'page' : undefined} onClick={() => sfx.play('click')}>
-            <it.icon />{it.label}
-            {it.path === '/portfolio' && orders > 0 && <span class="badge" title="未約定の注文">{orders}</span>}
-            {it.path === '/advisor' && unread > 0 && <span class="badge dot" title="アドバイザーからの未読の通知">{unread}</span>}
-            {it.path === '/inbox' && inbox > 0 && <span class="badge dot" title="未読の重要な通知">{inbox}</span>}
-          </a>
-        );
+      {favs.length > 0 && <>
+        <div class="nav-group">お気に入り</div>
+        {favs.map((it) => link(it, 'nav-fav'))}
+      </>}
+      {/* 分類ごとの機能：いまいる分類だけ広げる（ほかは見出しを押すと開く） */}
+      {SECTIONS.map((sec) => {
+        const groups = NAV_GROUPS.filter((g) => g.section === sec.id);
+        const here = sectionOf(cur) === sec.id;
+        const open = openSub[`sec:${sec.id}`] ?? here;
+        const n = groups.reduce((a, g) => a + g.items.length, 0);
         return (
-          <>
-            <div class="nav-group">{g.label}</div>
-            {main.map(link)}
-            {sub.length > 0 && <button class="nav-more" aria-expanded={open} onClick={() => setOpenSub({ ...openSub, [g.id]: !open })}>{open ? <ChevronDown /> : <ChevronRight />}{open ? '閉じる' : `ほか${sub.length}件`}</button>}
-            {open && sub.map(link)}
-          </>
+          <div class={cls('side-sec', here && 'here')}>
+            <button class="side-sec-h" aria-expanded={open} onClick={() => setOpenSub({ ...openSub, [`sec:${sec.id}`]: !open })}>
+              {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}<span>{sec.label}</span><small>{n}</small>
+            </button>
+            {open && groups.map((g) => {
+              const main = g.items.filter((it) => !it.sub);
+              const sub = g.items.filter((it) => it.sub);
+              const subOn = sub.some((it) => it.path === act);
+              const subOpen = openSub[g.id] ?? subOn;
+              return (
+                <>
+                  {groups.length > 1 && <div class="nav-group">{g.label}</div>}
+                  {main.map((it) => link(it))}
+                  {sub.length > 0 && <button class="nav-more" aria-expanded={subOpen} onClick={() => setOpenSub({ ...openSub, [g.id]: !subOpen })}>{subOpen ? <ChevronDown /> : <ChevronRight />}{subOpen ? '閉じる' : `ほか${sub.length}件`}</button>}
+                  {subOpen && sub.map((it) => link(it))}
+                </>
+              );
+            })}
+          </div>
         );
       })}
       <div class="side-foot">ゲーム内の架空通貨のみを使用します。換金はできません。</div>
@@ -133,78 +171,165 @@ function Sidebar() {
   );
 }
 
-function TopBar() {
+/** 資産の内訳（上部の「現金・純資産」を押すと開く）。短縮した金額の正確な値もここで確かめられる */
+function MoneySheet({ onClose }: { onClose: () => void }) {
   rev.value;
-  const g = game;
-  const s = g.s;
+  const g = game, s = g.s;
   const total = g.totalAssets();
-  const stock = g.stockValue();
-  const inv = g.investmentPL();
-  const rank = RANKS[s.rankIndex];
-  const next = RANKS[s.rankIndex + 1];
-  const prog = next ? Math.max(0, Math.min(1, (total - rank.min) / (next.min - rank.min))) : 1;
-  const day = g.day;
-  const gd = gameDate(day);
+  const rank = RANKS[s.rankIndex], next = RANKS[s.rankIndex + 1];
   const fun = s.stats.casinoNet + g.lottery.stats().net + g.racing.stats().net;
-  const stats: [string, string, string, boolean?][] = [
-    ['現金残高', yen(s.cash), ''],
-    ['株式評価額', yen(stock), ''],
-    ['投資信託', yen(Math.round(g.funds.assets())), ''],
-    ['国債・金', yen(Math.round(g.bondValue() + g.goldValue())), '', true],
-    ['不動産評価額', yen(g.estate.assets()), '', true],
-    ['負債', g.liabilities() > 0 ? `−${yen(Math.round(g.liabilities()))}` : yen(0), g.liabilities() > 0 ? 'down' : '', true],
-    ['投資損益', signedYen(inv), tone(inv)],
-    ['娯楽損益', signedYen(Math.round(fun)), tone(fun)],
-    ['月給（額面）', g.career.st.job ? yen(g.career.monthlyPay()) : '—', '', true],
-    ['店舗事業損益', signedYen(Math.round(s.conv.cumOpProfit)), tone(s.conv.cumOpProfit)],
-    ['店舗評価額', yen(g.bizValue()), '', true],
-    ['累計利益', yen(s.stats.cumProfit), 'up', true],
-    ['累計損失', yen(s.stats.cumLoss), 'down', true],
-    ['過去最高資産', yen(s.stats.peakAssets), '', true],
+  const inv = g.investmentPL();
+  const debt = g.liabilities();
+  const rows: [string, string, string?][] = [
+    ['使える現金', yen(s.cash)],
+    ...(s.reservedCash > 0 ? [['注文・申込で拘束中', yen(Math.round(s.reservedCash))] as [string, string]] : []),
+    ['株式評価額', yen(Math.round(g.stockValue()))],
+    ['投資信託', yen(Math.round(g.funds.assets()))],
+    ['国債・金', yen(Math.round(g.bondValue() + g.goldValue()))],
+    ['不動産評価額', yen(Math.round(g.estate.assets()))],
+    ['預金', yen(Math.round(g.bank.depositTotal()))],
+    ['負債', debt > 0 ? `−${yen(Math.round(debt))}` : yen(0), debt > 0 ? 'down' : ''],
   ];
   return (
-    <header class="topbar">
-      <div class="topbar-inner">
-        <div class="tb-total">
-          <div class="label">純資産 <span class="rank-chip" title={next ? `次のランク「${next.name}」まで ${yen(next.min - total)}` : '最高ランク'}>{rank.name}</span></div>
-          <div class="value" title={yen(total)}><CountUp value={total} format={(v) => (isMobile.value ? fitYen(v, 1e6) : yen(v))} /></div>
-          <div class="tb-cash" title={`現金 ${yen(s.cash)}`}>現金 <b class="num">{fitYen(s.cash, 1e6)}</b></div>
-          <div class="rank-bar" aria-hidden="true"><i style={{ width: `${prog * 100}%` }} /></div>
-        </div>
-        <div class="tb-stats">
-          {stats.map(([l, v, t, opt]) => (
-            <div class={cls('tb-stat', opt && 'opt')}><span class="label">{l}</span><span class={cls('value', t)}>{v}</span></div>
-          ))}
-        </div>
-        <div class="tb-mobile">
-          <span class="mono tb-date">{gd.year}年目 {gd.month}月{gd.dom}日</span><span class={cls('tb-sp', speedState().cls)}>{speedState().text}</span>
-        </div>
-        <div class="tb-clock">
-          <div class="clock-day" title={`ゲーム開始から ${elapsedLabel(day)} 経過（1年＝12か月・1か月＝20営業日）`}>
-            <span class="cd-ym"><b>{gd.year}</b>年目 <b>{gd.month}</b>月</span>
-            <span class="cd-d">{gd.dom}日（{gd.wd}）・{CYCLES[s.economy.state].name}</span>
-            <span class={cls('cd-sp', speedState().cls)}>{speedState().text}</span>
-          </div>
-          <SearchButton />
-          <span class="tb-mute"><MuteButton /></span>
-          <SpeedControl />
+    <Sheet label="資産の内訳" title="資産の内訳" onClose={onClose}>
+      <div class="gb-msheet">
+        <div class="gb-ms-total"><span class="label">純資産（資産 − 負債）</span><b class="num">{yen(Math.round(total))}</b>
+          <span class="small sub">ランク「{rank.name}」{next ? `・次の「${next.name}」まであと ${shortYen(next.min - total)}` : '・最高ランク'}</span></div>
+        <dl class="gb-ms-list">{rows.map(([l, v, t]) => <div><dt>{l}</dt><dd class={cls('num', t)}>{v}</dd></div>)}</dl>
+        <dl class="gb-ms-list">
+          <div><dt>投資損益（確定・含み・配当）</dt><dd class={cls('num', tone(inv))}>{signedYen(inv)}</dd></div>
+          <div><dt>娯楽の損益</dt><dd class={cls('num', tone(fun))}>{signedYen(Math.round(fun))}</dd></div>
+          {g.career.st.job && <div><dt>月給（額面）</dt><dd class="num">{yen(g.career.monthlyPay())}</dd></div>}
+          <div><dt>過去最高の純資産</dt><dd class="num">{yen(Math.round(s.stats.peakAssets))}</dd></div>
+        </dl>
+        <div class="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <a class="btn sm" href={hrefOf('/portfolio')} onClick={onClose}>保有資産</a>
+          <a class="btn sm" href={hrefOf('/bank')} onClick={onClose}>銀行</a>
+          <a class="btn sm" href={hrefOf('/history')} onClick={onClose}>取引履歴</a>
         </div>
       </div>
+    </Sheet>
+  );
+}
+
+/** 時間の状態のしるし。判断待ちは判断の画面を開き、翌月までの進行は中止できる（押せる状態だけボタンにする） */
+function TimeChip({ compact }: { compact?: boolean }) {
+  const st = timeStatus();
+  const label = compact ? st.short : st.text;
+  const klass = cls('gb-chip', `k-${st.kind}`);
+  const icon = st.kind === 'run' || st.kind === 'skip' ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />;
+  if (st.kind === 'decision') return <button class={klass} onClick={() => { decisionMinimized.value = false; openDecision.value = null; }} aria-label={`${st.text}。判断の画面を開く`}>{icon}<span>{label}</span><ChevronRight aria-hidden="true" /></button>;
+  if (st.kind === 'skip') return <button class={klass} onClick={() => skipToNextMonth()} aria-label={`${st.text}。押すと中止`}>{icon}<span>{label}</span><span class="gb-chip-x">中止</span></button>;
+  if (st.kind === 'inactive') return <button class={klass} onClick={() => location.reload()} aria-label={`${st.text}。このタブで続ける`}>{icon}<span>{label}</span><span class="gb-chip-x">このタブで続ける</span></button>;
+  return <span class={klass} role="status" title={st.text}>{icon}<span>{label}</span></span>;
+}
+
+/** 通知のボタン（どの画面からも1回で通知の一覧へ） */
+function NotifyButton() {
+  const n = inboxUnread.value;
+  return (
+    <a class="icon-btn gb-bell" href={hrefOf('/inbox')} aria-label={n ? `通知（未読 ${n}件）` : '通知'} title="通知">
+      <Bell aria-hidden="true" />{n > 0 && <span class="gb-badge" aria-hidden="true">{n > 99 ? '99+' : n}</span>}
+    </a>
+  );
+}
+
+/**
+ * 上部のゲームバー（v41.1）。いつ・時間が進んでいるか（止まっている理由）・速さ・使える現金と純資産・検索・通知を常に1段で示す。
+ * 狭い画面では、日付と時間の状態・再開/停止を優先し、速さの全候補と資産の内訳は押すと開く
+ */
+function TopBar() {
+  rev.value;
+  const g = game, s = g.s;
+  const gd = gameDate(g.day);
+  const total = g.totalAssets();
+  const [money, setMoney] = useState(false);
+  const [pick, setPick] = useState(false);
+  const mob = isMobile.value;
+  const st = timeStatus();
+  const when = `${gd.year}年目 ${gd.month}月${gd.dom}日（${gd.wd}）`;
+  return (
+    <header class="topbar gbar">
+      <div class="gb-inner">
+        {mob ? (
+          <button class="gb-when" onClick={() => setPick(true)} aria-haspopup="dialog" aria-label={`${when}。${st.text}。時間の速さを選ぶ`}>
+            <span class="gb-date"><b>{gd.month}月{gd.dom}日</b><small>{gd.year}年目</small></span>
+            <span class={cls('gb-st', `k-${st.kind}`)}>{st.short}<ChevronDown aria-hidden="true" /></span>
+          </button>
+        ) : (
+          <div class="gb-when" title={`ゲーム開始から ${elapsedLabel(g.day)} 経過（1年＝12か月・1か月＝20日）`}>
+            <span class="gb-date"><b>{gd.year}年目 {gd.month}月{gd.dom}日</b><small>（{gd.wd}）・{CYCLES[s.economy.state].name}</small></span>
+            <TimeChip />
+          </div>
+        )}
+        {!mob && <SpeedControl />}
+        <span class="gb-sp" />
+        <button class="gb-money" onClick={() => setMoney(true)} aria-haspopup="dialog" aria-label={`使える現金 ${yen(s.cash)}、純資産 ${yen(Math.round(total))}。資産の内訳を見る`}>
+          <span class="gb-m"><small>現金</small><b class="num">{mob ? shortYen(s.cash) : fitYen(s.cash, 1e10)}</b></span>
+          <span class="gb-m gb-m-total"><small>純資産</small><b class="num"><CountUp value={total} format={(v) => (mob ? shortYen(v) : fitYen(v, 1e10))} /></b></span>
+        </button>
+        <SearchButton />
+        <NotifyButton />
+        {!mob && <span class="tb-mute"><MuteButton /></span>}
+        {mob && <PrimaryTimeButton />}
+      </div>
+      {money && <MoneySheet onClose={() => setMoney(false)} />}
+      {pick && <SpeedSheet onClose={() => setPick(false)} />}
     </header>
+  );
+}
+
+/** スマホの時間の主ボタン：停止中は再開、進行中は停止、判断待ちは「回答」、翌月までの進行中は中止 */
+function PrimaryTimeButton() {
+  const st = timeStatus();
+  const sp = settings.value.speed;
+  if (st.kind === 'decision') return <button class="gb-tbtn k-decision" onClick={() => { decisionMinimized.value = false; }} aria-label={`${st.text}。判断の画面を開く`}><span>回答</span></button>;
+  if (st.kind === 'skip') return <button class="gb-tbtn k-skip" onClick={() => skipToNextMonth()} aria-label={`${st.text}。押すと中止`}><X aria-hidden="true" /></button>;
+  if (st.kind === 'inactive' || st.kind === 'start') return <button class="gb-tbtn" disabled aria-label={st.text}><Pause aria-hidden="true" /></button>;
+  return sp === 0
+    ? <button class="gb-tbtn k-play" onClick={() => setSettings({ speed: resumeSpeedOf() })} aria-label={`再開（${speedName(resumeSpeedOf())}）`} title={`再開（${speedName(resumeSpeedOf())}）`}><Play aria-hidden="true" /></button>
+    : <button class="gb-tbtn" onClick={() => setSettings({ speed: 0 })} aria-label="一時停止" title="一時停止"><Pause aria-hidden="true" /></button>;
+}
+
+/** 速さを選ぶシート（スマホ）。いまの速さと再開したときの速さを分けて示す */
+function SpeedSheet({ onClose }: { onClose: () => void }) {
+  rev.value;
+  const sp = settings.value.speed;
+  const st = timeStatus();
+  const held = st.kind === 'decision';
+  const sk = skipProgress.value;
+  return (
+    <Sheet label="時間の速さ" title="時間の速さ" onClose={onClose}>
+      <p class="gb-sheet-st"><TimeChip /></p>
+      <div class="speed-sheet" role="group" aria-label="時間の速さ">
+        {([0, ...SPEEDS] as GameSpeed[]).map((v) => (
+          <button class={cls('speed-opt', sp === v && 'on')} aria-pressed={sp === v} aria-label={v === 0 ? '一時停止' : `${v}倍速`} onClick={() => { setSettings({ speed: v }); onClose(); }}>
+            <b>{v === 0 ? '一時停止' : v === 1 ? '通常（1倍）' : `${v}倍速`}</b>
+            <small class="sub">{v === 0 ? `再開すると${speedName(resumeSpeedOf())}` : `1日 約${+(12 / v).toFixed(1)}秒`}</small>
+          </button>
+        ))}
+      </div>
+      <button class="btn block" style={{ marginTop: 10 }} disabled={held && sk === null} onClick={() => { onClose(); skipToNextMonth(); }}>
+        <SkipForward />{sk !== null ? `翌月までの進行を中止（${Math.round(sk * 100)}%）` : '翌月の1日まで進める'}
+      </button>
+      {held && <p class="small sub" style={{ marginTop: 8 }}>判断待ちの出来事があるため止まっています。<button class="link" onClick={() => { onClose(); decisionMinimized.value = false; }}>判断の画面を開く</button></p>}
+      {st.kind === 'hold' && <p class="small sub" style={{ marginTop: 8 }}>確認の画面を閉じると、時間はまた進みます。</p>}
+    </Sheet>
   );
 }
 
 const speedLabel = (v: number) => `${v}x`;
 
-/** 時間の速さ（停止・1・2・5・10・20倍）と「翌月まで進める」。上部バーに常に表示する。判断待ちのときは「判断待ち」を示し、ボタンで止めた状態とは区別する */
+/** 時間の速さ（PC）：停止・1・2・5・10・20倍と「翌月まで進める」。判断待ちのときは赤で示し、ボタンで止めた状態と区別する */
 function SpeedControl() {
   rev.value;
   const sp = settings.value.speed;
   const held = decisionsBlocking.value.length > 0;
-  const [pickOpen, setPickOpen] = useState(false);
   const pick = (v: GameSpeed) => { setSettings({ speed: v }); };
   const btn = (v: GameSpeed) => (
-    <button class={cls(sp === v && 'on', held && v !== 0 && sp === v && 'held', v === 20 && 'x20')} onClick={() => pick(v)} aria-pressed={sp === v} aria-label={v === 0 ? '一時停止' : `${v}倍速`} title={v === 0 ? '一時停止' : v === 1 ? '通常の速さ（1日 約12秒）' : `${v}倍速（1日 約${+(12 / v).toFixed(1)}秒）`}>
+    <button class={cls(sp === v && 'on', held && v !== 0 && sp === v && 'held', v === 20 && 'x20')} onClick={() => pick(v)} aria-pressed={sp === v}
+      aria-label={v === 0 ? (sp === 0 ? `一時停止中（再開すると${speedName(resumeSpeedOf())}）` : '一時停止') : `${v}倍速`}
+      title={v === 0 ? `一時停止（再開すると${speedName(resumeSpeedOf())}）` : v === 1 ? '通常の速さ（1日 約12秒）' : `${v}倍速（1日 約${+(12 / v).toFixed(1)}秒）`}>
       {v === 0 ? <Pause /> : v === 1 ? <Play /> : speedLabel(v)}
     </button>
   );
@@ -212,45 +337,11 @@ function SpeedControl() {
   const skip = (
     <button class={cls('skip', sk !== null && 'on')} disabled={held && sk === null} onClick={() => skipToNextMonth()} aria-pressed={sk !== null}
       aria-label={sk !== null ? `${skipLabel.value || '翌月'}まで進めています（${Math.round(sk * 100)}%）。押すと中止` : '翌月の1日まで進める'} title={held ? '判断待ちのため進められません' : sk !== null ? '押すと中止します' : '翌月の1日まで時間をまとめて進めます（判断待ちの出来事が起きたら止まります）'}>
-      {sk !== null ? `${Math.round(sk * 100)}%` : <><SkipForward /><span class="lbl">翌月</span></>}
+      {sk !== null ? <>中止 {Math.round(sk * 100)}%</> : <><SkipForward /><span class="lbl">翌月</span></>}
     </button>
   );
-  const label = `時間の速さ（いま${held ? '判断待ちで停止中' : sp === 0 ? '停止中' : `${sp}倍速`}）`;
-  // スマホ：一時停止・通常・速さの選択（シート）・翌月の4つだけを並べ、押し間違いを防ぐ（v28）
-  if (isMobile.value) return (
-    <>
-      <div class={cls('speed speed-m', held && 'is-held')} role="group" aria-label={label}>
-        {sp === 0
-          ? <button class="on" onClick={() => pick(resumeSpeed)} aria-pressed="true" aria-label={`再開（${resumeSpeed === 1 ? '通常の速さ' : `${resumeSpeed}倍速`}）`} title="再開"><Play /></button>
-          : <button class={cls(held && 'held')} onClick={() => { resumeSpeed = sp; pick(0); }} aria-pressed="false" aria-label="一時停止" title="一時停止"><Pause /></button>}
-        <button class={cls('speed-pick', sp > 1 && 'on')} onClick={() => setPickOpen(true)} aria-haspopup="dialog" aria-label={`速さを選ぶ（いま${sp > 1 ? `${sp}倍速` : sp === 0 ? '停止中' : '通常'}）`}>{sp > 1 ? `${sp}x` : '1x'}<ChevronDown /></button>
-        {skip}
-      </div>
-      {pickOpen && (
-        <Sheet label="時間の速さ" title="時間の速さ" onClose={() => setPickOpen(false)}>
-          <div class="speed-sheet" role="group" aria-label="時間の速さ">
-            {([0, ...SPEEDS] as GameSpeed[]).map((v) => (
-              <button class={cls('speed-opt', sp === v && 'on')} aria-pressed={sp === v} aria-label={v === 0 ? '一時停止' : `${v}倍速`} onClick={() => { if (v > 0) resumeSpeed = v; pick(v); setPickOpen(false); }}>
-                <b>{v === 0 ? '一時停止' : v === 1 ? '通常（1倍）' : `${v}倍速`}</b><small class="sub">{v === 0 ? '時間を止める' : `1日 約${+(12 / v).toFixed(1)}秒`}</small>
-              </button>
-            ))}
-          </div>
-          <button class="btn block" style={{ marginTop: 10 }} disabled={held && sk === null} onClick={() => { setPickOpen(false); skipToNextMonth(); }}><SkipForward />翌月の1日まで進める</button>
-          {held && <p class="small sub" style={{ marginTop: 8 }}>判断待ちの出来事があるため止まっています。ホームの「対応が必要な事項」から選んでください。</p>}
-        </Sheet>
-      )}
-    </>
-  );
+  const label = `時間の速さ（いま${held ? '判断待ちで停止中' : sp === 0 ? '停止中' : speedName(sp)}）`;
   return <div class={cls('speed', held && 'is-held')} role="group" aria-label={label}>{btn(0)}{SPEEDS.map(btn)}{skip}</div>;
-}
-
-/** スマホの再開ボタンで戻す速さ（止める直前の速さ） */
-let resumeSpeed: GameSpeed = 1;
-/** 現在の速さの表示（判断待ち・停止中・n倍速） */
-function speedState(): { text: string; cls: string } {
-  if (decisionsBlocking.value.length) return { text: '判断待ち', cls: 'held' };
-  const sp = settings.value.speed;
-  return sp === 0 ? { text: '停止中', cls: 'stop' } : { text: sp === 1 ? '通常' : `${sp}倍速`, cls: 'run' };
 }
 
 const SEC_ICON: Record<SectionId, any> = { home: LayoutDashboard, invest: CandlestickChart, biz: Factory, world: Globe, more: Menu };
@@ -268,8 +359,8 @@ function BottomNav() {
         const Icon = SEC_ICON[it.id];
         const on = sec === it.id;
         return (
-          <a href={hrefOf(it.path)} class={cls(on && 'on')} aria-current={on ? 'page' : undefined} onClick={(e) => { e.preventDefault(); sfx.play('click'); navigate(it.path); }}>
-            <span class="bn-ico"><Icon />{it.id === 'home' && alerts > 0 && <span class="bn-badge" aria-label={`対応が必要な事項 ${alerts}件`}>{alerts > 9 ? '9+' : alerts}</span>}</span>{it.label}
+          <a href={hrefOf(it.path)} class={cls(on && 'on')} aria-current={on ? 'page' : undefined} aria-label={`${it.label}（${it.desc}）${it.id === 'home' && alerts > 0 ? `・対応が必要な事項 ${alerts}件` : ''}`} onClick={(e) => { e.preventDefault(); sfx.play('click'); navigate(it.path); }}>
+            <span class="bn-ico" aria-hidden="true"><Icon />{it.id === 'home' && alerts > 0 && <span class="bn-badge">{alerts > 9 ? '9+' : alerts}</span>}</span><span class="bn-lbl" aria-hidden="true">{it.label}</span>
           </a>
         );
       })}
@@ -280,7 +371,7 @@ function BottomNav() {
 function Toasts() {
   return (
     <div class="toasts" role="status" aria-live="polite">
-      {toasts.value.map((t) => {
+      {(isMobile.value ? toasts.value.slice(-2) : toasts.value).map((t) => {
         // 高さを抑える：見出しは2行まで＋下に1行（株価への影響の見込み、無ければ種類）と「詳細へ」を並べる。
         // 影響の補足はニュース画面で見られる。「重要ニュース」の文字は影響があるときは省く
         const go = t.go && <span class="toast-go" aria-hidden="true">詳細<ChevronRight /></span>;
@@ -341,6 +432,8 @@ function SwipeToast({ t, body }: { t: (typeof toasts.value)[number]; body: preac
 function RankUp() {
   const idx = rankUp.value;
   if (idx === null) return null;
+  // 判断の画面と重ねない（判断を済ませてから出す）
+  if ((decisionsBlocking.value.length && !decisionMinimized.value) || openDecision.value) return null;
   const r = RANKS[idx];
   const next = RANKS[idx + 1];
   return (
@@ -477,7 +570,7 @@ export function App() {
   const [Dev, setDev] = useState<null | (() => preact.JSX.Element)>(null);
   useEffect(() => { if (import.meta.env.DEV) import('./debug/DevPanel').then((m) => setDev(() => m.DevPanel)); }, []);
   return (
-    <div class="app">
+    <div class={cls('app', uiPrefs.value.side === 'rail' && 'side-rail')}>
       <Sidebar />
       <div class="main">
         <TopBar />
