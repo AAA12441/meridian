@@ -1,4 +1,5 @@
 import type { GameState } from './types';
+import { rivalsOn } from './features';
 
 export interface Achievement {
   id: string;
@@ -56,7 +57,7 @@ export const ACHIEVEMENTS: Achievement[] = [
 ];
 
 // ===== v31：ライバル・資産家ランキング・人間関係（参加中だけ。旧セーブで参加時にすでに満たしていたものは s.rv.atJoin に記録し、画面で区別する） =====
-const rv = (s: GameState) => (s.rv && s.rv.list.length ? s.rv : null);
+const rv = (s: GameState) => (rivalsOn() && s.rv && s.rv.list.length ? s.rv : null);
 const relCount = (s: GameState, f: (r: NonNullable<GameState['rv']>['list'][number]) => boolean) => (rv(s)?.list.filter(f).length ?? 0);
 const rvA = (s: GameState, k: string) => rv(s)?.ach[k] ?? 0;
 export const RIVAL_ACHIEVEMENTS: Achievement[] = [

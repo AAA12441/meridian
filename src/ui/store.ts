@@ -1,9 +1,7 @@
 import { CONV_ENABLED } from '../engine/features';
 import { computed, signal } from '@preact/signals';
 import { newsImpact, type NewsImpact } from '../engine/newsImpact';
-import { Game, newState, startBirthLifetime, type GameEvent } from '../engine/game';
-import type { GameMode, GoalId } from '../engine/lifetime/types';
-import { carryCopy } from '../engine/lifetime/carry';
+import { Game, newState, type GameEvent } from '../engine/game';
 import { RANKS } from '../engine/data';
 import { slotInfos as slotInfosFn, loadGame, loadSettings, saveGame, saveLocalSync, saveSettings, clearSave, serialize, deserialize, setCloudStore, hasCloud, currentSlot, setSlot } from '../engine/save';
 import { connectCloud } from './cloud';
@@ -262,32 +260,26 @@ export function startLoop() {
 /** 「翌月まで進める」の実行中か（進めた割合 0〜1。null は実行していない） */
 export const skipProgress = signal<number | null>(null);
 let skipCancel = false;
-/** v33：早送りの行き先（翌月・次の節目・次の誕生日）。人生モードでは画面に「何日進むか・次の予定」を先に出す */
-export type SkipKind = 'month' | 'milestone' | 'birthday';
+/** 早送りの行き先の表示（翌月の1日） */
 export const skipLabel = signal<string>('');
-export function skipTarget(kind: SkipKind, g: Game = game): { day: number; label: string } {
-  const d = g.day;
-  if (kind === 'month' || !g.life?.on) return { day: (Math.floor(d / DAYS_PER_MONTH) + 1) * DAYS_PER_MONTH, label: '翌月の1日' };
-  if (kind === 'birthday') return { day: Math.min(g.life.nextBirthday(d), g.life.endDay()), label: `${g.life.age(d) + 1}歳の誕生日` };
-  return g.life.nextMilestone(d);
+export function skipTarget(g: Game = game): { day: number; label: string } {
+  return { day: (Math.floor(g.day / DAYS_PER_MONTH) + 1) * DAYS_PER_MONTH, label: '翌月の1日' };
 }
 /** 次の月の1日まで時間をまとめて進める（v26.3）。判断待ち・確認の画面・別のタブでの操作では止まる。もう一度呼ぶと中止 */
-export function skipToNextMonth() { skipTo('month'); }
+export function skipToNextMonth() { skipTo(); }
 /**
  * 時間をまとめて進める（v33）。通常と同じ Game.step() を小分けに実行する（経済の計算を省かない・ティックを書き換えない）。
  * 判断待ち・確認の画面・別のタブ・枠の切り替え・人生の完結で止まる。人生モードの誕生日は設定で止められる。もう一度呼ぶと中止
  */
-export function skipTo(kind: SkipKind) {
+export function skipTo() {
   if (skipProgress.value !== null) { skipCancel = true; return; }
   if (tabInactive.value || startPicker.value || game.frozen()) return;
   const g = game;
   const startTick = g.s.tick;
-  const tg = skipTarget(kind, g);
+  const tg = skipTarget(g);
   const target = tg.day * TICKS_PER_DAY;
   if (target <= startTick) return;
-  const stopBday = kind !== 'birthday' && !!g.s.lt?.stopBirthday && g.life?.on;
-  const bday = stopBday ? g.life.nextBirthday() * TICKS_PER_DAY : Infinity;
-  const end = Math.min(target, bday);
+  const end = target;
   skipCancel = false;
   skipProgress.value = 0;
   skipLabel.value = tg.label;
@@ -300,9 +292,7 @@ export function skipTo(kind: SkipKind) {
       while (g.s.tick < end && performance.now() - t0 < 30) {
         const before = g.s.tick;
         g.step();
-        if (g.s.tick === before) { skipCancel = true; break; } // 判断待ち・完結で止まった
-        // 人生の重大な判断（資金不足など）が出たら止める
-        if (g.life?.on && g.s.lt?.ask.some((a) => a.sev === 'major')) { skipCancel = true; break; }
+        if (g.s.tick === before) { skipCancel = true; break; } // 判断待ちで止まった
       }
     } finally { queueMicrotask(() => { stepping = false; }); }
     if (skipCancel || g.s.tick >= end) { finish(); return; }
@@ -456,24 +446,21 @@ export function navigate(path: string) {
   recordUse(featureOf(path));
 }
 
-/** 新しいゲーム。mode を省くと、いま遊んでいる枠と同じモード（再スタートで黙って切り替えない） */
-export async function newGame(difficulty: Difficulty, scenario?: string, startCash = game?.s.startCash ?? START_CASH, mode: GameMode = game?.mode ?? 'endless', goal: GoalId = 'free') {
+/** 新しいゲーム（v38：人生モード・国家運営モードの終了で、遊び方は無限モードだけ） */
+export async function newGame(difficulty: Difficulty, scenario?: string, startCash = game?.s.startCash ?? START_CASH) {
   const st = newState(difficulty, undefined, scenario, startCash);
-  // v34：人生モードは0歳から（本人の所持金0円・出生家庭は専用の乱数で抽選して保存。開始資金の選択はない）
-  if (mode === 'lifetime') startBirthLifetime(st);
   attach(new Game(st));
   rankUp.value = null;
   bankrupt.value = false;
   await saveNow();
   const sc = scenario && scenario !== 'standard' ? SCENARIOS.find((x) => x.id === scenario)?.name : '';
-  if (mode === 'lifetime') toast(`セーブ${currentSlot()}で人生モードの新しいゲームを開始しました（0歳から・難易度：${difficulty === 'easy' ? 'やさしい' : difficulty === 'hard' ? 'むずかしい' : 'ふつう'}）`, 'gold');
-  else toast(`セーブ${currentSlot()}で無限モードの新しいゲームを開始しました（開始資金 ${START_OPTIONS.find((o) => o.cash === startCash)?.name ?? `${(startCash / 1e4).toLocaleString()}万円`}・難易度：${difficulty === 'easy' ? 'やさしい' : difficulty === 'hard' ? 'むずかしい' : 'ふつう'}${sc ? `・${sc}` : ''}）`, 'gold');
+  toast(`セーブ${currentSlot()}で新しいゲームを開始しました（開始資金 ${START_OPTIONS.find((o) => o.cash === startCash)?.name ?? `${(startCash / 1e4).toLocaleString()}万円`}・難易度：${difficulty === 'easy' ? 'やさしい' : difficulty === 'hard' ? 'むずかしい' : 'ふつう'}${sc ? `・${sc}` : ''}）`, 'gold');
   navigate('/');
 }
 
 export async function resetSave() {
   await clearSave();
-  await newGame(game.s.difficulty, undefined, game.s.startCash ?? START_CASH, game.mode);
+  await newGame(game.s.difficulty, undefined, game.s.startCash || START_CASH);
 }
 
 // ===== セーブの3枠（v17） =====
@@ -498,37 +485,13 @@ export async function switchSlot(n: number): Promise<boolean> {
   return true;
 }
 /** 指定した枠で新しいゲームを始める（その枠の進行は上書きされる） */
-export async function startInSlot(n: number, startCash: number, difficulty: Difficulty = 'normal', scenario?: string, mode: GameMode = 'endless', goal: GoalId = 'free') {
+export async function startInSlot(n: number, startCash: number, difficulty: Difficulty = 'normal', scenario?: string) {
   if (tabInactive.value) return;
   if (n !== currentSlot()) { await saveGame(game.s, true); setSlot(n); }
   slotNow.value = n;
   startPicker.value = null;
   if (!settings.value.realNotice) setSettings({ realNotice: true });
-  await newGame(difficulty, scenario, startCash, mode, goal);
-}
-
-/**
- * v33：完結した人生を、別の空き枠に写して無限モードで続ける（元の完結枠は残す）。
- * 写しは現金・資産・会社・注文・負債・世界の時刻・乱数をそのまま引き継ぎ、純資産が一致しないときは確定しない
- */
-export async function carryToEndless(n: number): Promise<{ ok: boolean; error?: string }> {
-  if (tabInactive.value || n === currentSlot()) return { ok: false, error: '別の空き枠を選んでください' };
-  const infos = await slotInfosFn();
-  if (infos[n - 1]) return { ok: false, error: `セーブ${n}は使われています。空き枠を選ぶか、枠の管理で空けてください（自動では上書きしません）` };
-  const r = carryCopy(game);
-  if (!r.ok || !r.state) return { ok: false, error: r.error };
-  await saveGame(game.s, true);
-  const prev = currentSlot();
-  setSlot(n);
-  const g2 = new Game(r.state);
-  if (Math.abs(g2.totalAssets() - r.nw) > 1) { setSlot(prev); return { ok: false, error: '引継ぎ前後で純資産が一致しなかったため、写しを確定しませんでした' }; }
-  attach(g2);
-  slotNow.value = n;
-  rankUp.value = null; bankrupt.value = false;
-  await saveNow();
-  toast(`セーブ${n}に写して、無限モードで続けます（元の人生の記録はセーブ${prev}に残っています）`, 'gold');
-  navigate('/');
-  return { ok: true };
+  await newGame(difficulty, scenario, startCash);
 }
 
 export function exportSave(): string { return serialize(game.s); }
@@ -545,6 +508,3 @@ export { saveTimer, hasCloud };
 
 // 動作確認用（URLに ?debug を付けた時のみ）
 if (typeof location !== 'undefined' && location.search.includes('debug')) { Object.defineProperty(window, '__game', { get: () => game }); Object.defineProperty(window, '__rev', { get: () => rev.value }); Object.defineProperty(window, '__ready', { get: () => ready.value }); Object.defineProperty(window, '__toast', { value: toast }); }
-
-/** 人生モードの段階（変わったときだけ画面の切り替えに知らせる）：none・kid（0〜17歳）・main・done（80歳で完結） */
-export const lifePhase = computed(() => { rev.value; const l = game?.life; return !l?.on ? 'none' : l.isChild() ? 'kid' : game.s.lt?.done ? 'done' : 'main'; });

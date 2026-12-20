@@ -193,15 +193,13 @@ export function SettingsPage() {
         <Modal title={confirm.kind === 'new' ? 'ニューゲームを始めますか？' : 'セーブデータを初期化しますか？'} onClose={() => setConfirm(null)}>
           {confirm.kind === 'new' && (
             <div class="wx-confirm">
-              <div><span class="sub small">遊び方</span><b>{game.mode === 'lifetime' ? '人生モード（0歳から・所持金0円）' : '無限モード'}</b></div>
-              {game.mode !== 'lifetime' && <div><span class="sub small">開始資金</span><b>{START_OPTIONS.find((o) => o.cash === startCash)?.name}</b></div>}
+              <div><span class="sub small">開始資金</span><b>{START_OPTIONS.find((o) => o.cash === startCash)?.name}</b></div>
               <div><span class="sub small">難易度</span><b>{DIFFICULTY[confirm.d].name}</b></div>
               <div><span class="sub small">シナリオ</span><b>{SCENARIOS.find((x) => x.id === scenario)?.name}</b></div>
               <p class="tiny sub">{SCENARIOS.find((x) => x.id === scenario)?.desc}</p>
             </div>
           )}
-          <p>現在の資産・保有株・履歴・実績はすべて消え、元に戻せません。必要なら先にセーブデータを書き出してください。{confirm.kind !== 'new' && `初期化後も${game.mode === 'lifetime' ? '人生モード' : '無限モード'}のまま始まります。`}</p>
-          {confirm.kind === 'new' && <p class="tiny sub">遊び方はいまの枠と同じです。別の遊び方は「セーブデータ（3枠）」の「新しく始める」で選べます。</p>}
+          <p>現在の資産・保有株・履歴・実績はすべて消え、元に戻せません。必要なら先にセーブデータを書き出してください。</p>
           <div class="row" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
             <button class="btn" onClick={() => setConfirm(null)}>やめる</button>
             <button class="btn gold" onClick={async () => { const c = confirm; setConfirm(null); if (c.kind === 'new') await newGame(c.d, scenario, startCash); else await resetSave(); }}>{confirm.kind === 'new' ? '始める' : '初期化する'}</button>

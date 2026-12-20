@@ -8,6 +8,9 @@ import { SeededRng } from '../src/engine/rng';
 import { carryCopy } from '../src/engine/lifetime/carry';
 import { LIFE_DAYS, LIFE_MONTHS, KID_DAYS, MAIN_MONTHS } from '../src/engine/lifetime/types';
 import type { GameState } from '../src/engine/types';
+import { testFlags } from '../src/engine/features';
+// v38：人生モードは終了した（画面から始められず、読み込むと無限モードに切り替わる）。この試験は残っているエンジンの処理を確かめるため、有効のときと同じに動かす
+testFlags.life = true;
 
 const step = (g: Game, days: number) => { for (let i = 0; i < 8 * days; i++) g.step(); };
 const mkLife = (seed = 5, goal: Parameters<typeof startLifetime>[1] = 'free', cash?: number) => {

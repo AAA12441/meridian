@@ -9,7 +9,7 @@ import { collectDecisions, resolveDecision, detectDaily, askPromotion, noticeLay
 import { ACHIEVEMENTS } from './achievements';
 import { DAILY_BUY_SHARE, DAILY_SELL_SHARE, DAYS_PER_QUARTER, DAYS_PER_YEAR, TAX_RATE, DIFFICULTY, MAX_OWNERSHIP, RANKS, TRADE_UNIT, START_CASH, TICKS_PER_DAY, rankIndexFor } from './data';
 import { ConvSim, newConvState, type ConvHost } from './conv/sim';
-import { convOn } from './features';
+import { convOn, lifeOn } from './features';
 import { ensureJp, stepJp, type JpHost } from './jackpot';
 import { ensureCw, stepCasinoWorld } from './casinoWorld';
 import { denyReason, ensureCPlay, onDebit, onSettle } from './casinoPlay';
@@ -368,6 +368,17 @@ export class Game implements ConvHost {
     for (const p of [...state.pendingCasino]) this.casinoResolve(p.id, true);
     // v20.2：コンビニ経営の終了。店舗が残っているセーブは、通常の売却と同じ計算で全店を売って現金にする
     if (!convOn()) this.closeConvBusiness();
+    // v38：人生モードの終了。人生モードのセーブは、読み込んだときに無限モードへ切り替える（2回目以降は何もしない）
+    if (!lifeOn()) this.closeLifetimeMode();
+  }
+
+  /** v38：人生モードを終了する（ユーザーの指示）。人生モードのセーブを無限モードに切り替え、ニュースで知らせる */
+  closeLifetimeMode(): { kid: boolean; money: number } | null {
+    const r = this.life?.endMode();
+    if (!r) return null;
+    const body = `人生モードは終了しました。このセーブは無限モードとして続きます。現金・資産・会社・借入はそのままです${r.kid ? `（子ども時代の貯金と独立祝い ${Math.round(r.money).toLocaleString('ja-JP')}円を現金に移しました）` : ''}${(this.s.lt?.arrears ?? 0) > 0 || (this.s.lt?.loan?.bal ?? 0) > 0 ? '。生活費の未払い・奨学金の残高は負債として残り、毎月返済します' : ''}。`;
+    pushNews(this.s, { title: '人生モードを終了しました', body, importance: 2, tone: 'neu', sectors: [], companies: [], kind: 'macro' });
+    return r;
   }
 
   private cwHostCache: JpHost | null = null;
