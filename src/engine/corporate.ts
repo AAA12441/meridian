@@ -69,7 +69,7 @@ export function freshCompanyId(s: GameState): string {
 
 const listedCos = (s: GameState) => s.companies.filter((c) => c.status === 'listed' && !c.action);
 
-function newName(s: GameState, r: Rng, sector: SectorId): { ticker: string; name: string; desc: string } {
+export function newName(s: GameState, r: Rng, sector: SectorId): { ticker: string; name: string; desc: string } {
   const used = new Set(s.companies.map((c) => c.ticker).concat(s.delistedLog.map((d) => d.ticker), s.ipos.map((i) => i.company.ticker)));
   const usedName = new Set(s.companies.map((c) => c.name).concat(s.ipos.map((i) => i.company.name)));
   for (let k = 0; k < 40; k++) {

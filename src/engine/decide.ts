@@ -502,6 +502,8 @@ function crisisCard(g: Game, c: Crisis): Decision | null {
     return d;
   }
   if (c.kind.startsWith('vc')) return vcCardOf(g, c, d);
+  // v39：テーマ（株主総会・公開買付け・株主割当・配当の受取方法など）。保存したときの選択肢をそのまま出す
+  if (c.kind === 'th') return g.th ? g.th.cardOf(c, d) : null;
   if (c.kind === 'indep') {
     if (!g.career.st.job) return null;
     d.choices = [
@@ -689,6 +691,7 @@ function runCrisis(g: Game, c: Crisis, choice: string): Outcome {
   const ng = (text: string): Outcome => ({ ok: false, text, tone: 'neg' });
   switch (c.kind) {
     case 'rv': case 'rvs': case 'rvjoin': return g.rivals ? g.rivals.runCrisis(c, choice) : ok('確認しました');
+    case 'th': return g.th ? g.th.runCrisis(c, choice) : ok('確認しました');
     case 'fcash': case 'fwarn': {
       const f = g.firm.firm(String(c.data.fid));
       if (!f) return ok('会社はすでにありません');

@@ -7,6 +7,10 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { Game, newState } from '../src/engine/game';
 import { deserialize, serialize } from '../src/engine/save';
 import { SeededRng } from '../src/engine/rng';
+import { testFlags } from '../src/engine/features';
+
+// v39：この試験は「人生モードの導入で無限モードが変わっていない」ことを見る。v39 のテーマは無限モードを意図して変えるので止めて比べる
+testFlags.themesOff = true;
 
 function hire(g: Game) {
   const c = g.career as any;

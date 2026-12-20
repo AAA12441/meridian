@@ -47,6 +47,8 @@ export interface Company {
   action?: CorpAction;
   /** プレイヤーが経営する会社（firm の id）。上場後の財務は会社のシミュレーションから同期する */
   pf?: string;
+  /** v39：テーマ（S01〜S100）の企業ごとの状態（自己株式・売買単位・呼値・売買停止・優待など）。必要な企業だけ */
+  tc?: import('./themes/types').ThCo;
   /** 上場日（新規上場銘柄のみ） */
   listedDay?: number;
   offerPrice?: number;
@@ -127,6 +129,8 @@ export interface NewsItem {
   cat?: import('./wx/types').NewsCat;
   /** v32：世界情勢の出来事の id（詳細画面へのリンク） */
   geo?: number;
+  /** v39：テーマの案件ID（案件の詳細画面へのリンク） */
+  th?: number;
   countries?: import('./wx/types').CountryId[];
   /** v18：関係する国・地域（ISO。追加の国を含む） */
   isos?: string[];
@@ -304,6 +308,8 @@ export interface GameState {
   bank?: import('./bank/types').BankState;
   /** v29：ベンチャー投資・未上場株式（旧セーブには VentureSim が開始前の会社をつくって追加する） */
   vc?: import('./vc/types').VcState;
+  /** v39：世界経済100・株式市場100テーマ（無限モードだけ） */
+  th?: import('./themes/types').ThState;
   /** v31：ライバルAI・資産家ランキング・人間関係（セーブ v37） */
   rv?: import('./rivals/types').RivalState;
   gold?: import('./gold').GoldState;

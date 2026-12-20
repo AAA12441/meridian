@@ -53,6 +53,8 @@ import { changeCycle } from './news';
 import { BankSim } from './bank/sim';
 import type { NpcBank } from './bank/types';
 import { noticeBankDefault, noticeBankFail, noticeBankRisk, noticeVc } from './decide';
+import { ThemeSim } from './themes/sim';
+import { haltedOf, lotOf, tickSize } from './themes/ops';
 import { VentureSim } from './vc/sim';
 import { RivalSim } from './rivals/sim';
 import { LifetimeSim, newBirthLifetime, newLifetime } from './lifetime/sim';
@@ -65,7 +67,7 @@ import { tagCompany } from './wx/seed';
 import { detailOf } from './wx/world/registry';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 41;
+export const SAVE_VERSION = 42;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;
@@ -186,6 +188,8 @@ export class Game implements ConvHost {
   bank!: BankSim;
   /** v29：ベンチャー投資・未上場株式 */
   vc!: VentureSim;
+  /** v39：世界経済100・株式市場100テーマ（無限モードだけ動く。乱数は独自） */
+  th?: ThemeSim;
   /** v31：ライバルAI・資産家ランキング・人間関係 */
   rivals!: RivalSim;
   /** v33：人生モード（20歳〜80歳）。無限モードでは状態を作らず、何もしない */
@@ -336,6 +340,8 @@ export class Game implements ConvHost {
     // v33：人生モード（s.mode が 'lifetime' のときだけ動く。旧セーブ・無限モードは何も追加しない）
     this.life = new LifetimeSim(this, this.host);
     this.life.ensure();
+    // v39：世界経済100・株式市場100テーマ（旧セーブには空の状態を足すだけ。過去の出来事の続編は起こさない）
+    this.th = new ThemeSim(this);
     // 資産の内訳の推移（v11）：旧セーブは今日から記録を始める
     this.s.assetMix ??= [];
     // G1・グランプリの開催日は、競馬場のある街のにぎわいでコンビニの客足が少し増える
@@ -695,7 +701,8 @@ export class Game implements ConvHost {
         return [...out];
       },
       bumpGold: (x) => { const gd = goldState(g.s, g.rng, g.day); gd.price *= Math.exp(Math.max(-0.1, Math.min(0.1, x))); },
-      bumpYield: (dy) => { const b = bondState(g.s); for (const k of [1, 2, 3, 5, 10, 20, 30]) b.shock[k] = (b.shock[k] ?? 0) + dy * (0.5 + Math.min(k, 10) / 20); },
+      bumpYield: (dy) => g.bumpYield(dy),
+      themeFx: (a, w, day) => g.th?.addWorld(a, w, day),
       homeCrisis: () => changeCycle(g.s, 'crisis', g.rng),
       netWorth: () => g.totalAssets(),
       stockValue: () => g.stockValue(),
@@ -705,6 +712,9 @@ export class Game implements ConvHost {
       listForeign: (cty: CountryId, ind: IndustryId) => { const c = makeForeignListing(g.s, g.wx.rng, cty, ind, g.wx.fx(cty)); if (c) g.reindex(); return c; },
     };
   }
+
+  /** 国債利回りへの波及（%ポイント。世界経済・テーマから） */
+  bumpYield(dy: number) { const b = bondState(this.s); for (const k of [1, 2, 3, 5, 10, 20, 30]) b.shock[k] = (b.shock[k] ?? 0) + dy * (0.5 + Math.min(k, 10) / 20); }
 
   /** 株式分割：1株をn株に。保有株・平均取得単価（総額は不変）・注文・チャートをあわせて調整する */
   splitStock(c: Company, n: number) {
@@ -831,6 +841,7 @@ export class Game implements ConvHost {
     if (this.vc) x.push(this.vc);
     if (this.rivals) x.push(this.rivals);
     if (this.life && this.s.lt) x.push(this.life);
+    if (this.th) x.push(this.th);
     return x;
   }
   extCalendar(from: number, to: number): CalEvent[] { return this.exts().flatMap((x) => x.calendar(from, to)); }
@@ -949,10 +960,11 @@ export class Game implements ConvHost {
     const c = this.byId.get(id);
     if (!c) return { dayBuy: 0, daySell: 0, own: 0, buyable: 0, sellable: 0 };
     const f = this.flowToday();
-    const unit = (x: number) => Math.max(0, Math.floor(x / TRADE_UNIT) * TRADE_UNIT);
-    const dayBuy = Math.max(TRADE_UNIT, unit(this.avgVolume(c) * DAILY_BUY_SHARE));
-    const daySell = Math.max(TRADE_UNIT, unit(this.avgVolume(c) * DAILY_SELL_SHARE));
-    const own = Math.max(TRADE_UNIT, unit(c.shares * MAX_OWNERSHIP));
+    const U = lotOf(c);
+    const unit = (x: number) => Math.max(0, Math.floor(x / U) * U);
+    const dayBuy = Math.max(U, unit(this.avgVolume(c) * DAILY_BUY_SHARE));
+    const daySell = Math.max(U, unit(this.avgVolume(c) * DAILY_SELL_SHARE));
+    const own = Math.max(U, unit(c.shares * MAX_OWNERSHIP));
     const held = (this.s.holdings[id]?.shares ?? 0) + this.s.orders.filter((o) => o.companyId === id && o.side === 'buy').reduce((a, o) => a + o.qty, 0);
     const buyable = Math.max(0, Math.min(dayBuy - (f.buy[id] ?? 0), unit(own - held)));
     const sellable = Math.max(0, daySell - (f.sell[id] ?? 0));
@@ -968,8 +980,12 @@ export class Game implements ConvHost {
       const lock = this.vc.lockedShares(c.id);
       if (lock > 0 && qty > h.shares - h.reserved - lock + (fromOrder ? qty : 0)) return `上場前から持っている${lock.toLocaleString()}株はロックアップ期間中のため、あと${Math.max(1, (this.s.vc?.lock[c.id]?.until ?? 0) - this.day)}日は売れません`;
     }
-    const oddLot = side === 'sell' && h && qty === h.shares - h.reserved + (fromOrder ? qty : 0) && qty % TRADE_UNIT !== 0;
-    if (qty % TRADE_UNIT !== 0 && !oddLot) return `株式は${TRADE_UNIT}株単位（単元株）で売買します`;
+    // v39：売買停止中（テーマの特別気配・不正の調査・市場全体の停止）は約定しない
+    const hl = haltedOf(c, this.s.tick, this.s.th?.hall);
+    if (hl) return hl;
+    const U = lotOf(c);
+    const oddLot = side === 'sell' && h && qty === h.shares - h.reserved + (fromOrder ? qty : 0) && qty % U !== 0;
+    if (qty % U !== 0 && !oddLot) return `この銘柄は${U}株単位（売買単位）で売買します`;
     const L = this.limits(c.id);
     if (side === 'buy') {
       const own = (h?.shares ?? 0) + qty + (fromOrder ? 0 : this.s.orders.filter((o) => o.companyId === c.id && o.side === 'buy').reduce((a, o) => a + o.qty, 0));
@@ -1041,13 +1057,14 @@ export class Game implements ConvHost {
   maxBuyQty(id: string, budget: number): number {
     const c = this.byId.get(id);
     if (!c || budget <= 0) return 0;
-    let lo = 0, hi = Math.min(Math.floor(this.limits(id).buyable / TRADE_UNIT), Math.floor(budget / c.price / TRADE_UNIT) + 1);
+    const U = lotOf(c);
+    let lo = 0, hi = Math.min(Math.floor(this.limits(id).buyable / U), Math.floor(budget / c.price / U) + 1);
     while (lo < hi) {
       const mid = Math.ceil((lo + hi) / 2);
-      const q = this.quote(id, 'buy', mid * TRADE_UNIT);
+      const q = this.quote(id, 'buy', mid * U);
       if (q && q.total <= budget) lo = mid; else hi = mid - 1;
     }
-    return lo * TRADE_UNIT;
+    return lo * U;
   }
 
   private applyImpact(c: Company, side: Side, impact: number) {
@@ -1061,7 +1078,7 @@ export class Game implements ConvHost {
     if (last) { last.c = c.price; last.h = Math.max(last.h, c.price); last.l = Math.min(last.l, c.price); }
   }
 
-  private recordClose(realized: number) {
+  recordClose(realized: number) {
     const st = this.s.stats;
     st.realizedStock += realized;
     st.tradesClosed++;
@@ -1134,7 +1151,7 @@ export class Game implements ConvHost {
     if (h && h.shares <= 0 && h.reserved <= 0) delete this.s.holdings[id];
   }
 
-  private pushTrade(c: Company, side: Side, qty: number, price: number, fee: number, orderType: OrderType, realized?: number) {
+  pushTrade(c: Company, side: Side, qty: number, price: number, fee: number, orderType: OrderType, realized?: number) {
     this.s.trades.unshift({ id: this.s.nextId++, tick: this.s.tick, day: this.day, companyId: c.id, ticker: c.ticker, side, qty, price, fee, orderType, realized });
     // アドバイザーの提案で買った株の売却は、どの画面から売っても担当者の成績に反映する（この時点で保有株数は減らした後）
     if (side === 'sell' && realized !== undefined) this.advisor?.onSell(c.id, qty, orderType === 'delist' ? qty : (this.s.holdings[c.id]?.shares ?? 0) + qty, realized);
@@ -1156,7 +1173,9 @@ export class Game implements ConvHost {
     if (!c || c.status !== 'listed') return { ok: false, error: 'この銘柄には予約注文を出せません' };
     if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: '数量は1株以上の整数で入力してください' };
     if (!(price > 0) || !Number.isFinite(price)) return { ok: false, error: '価格を正しく入力してください' };
-    if (qty % TRADE_UNIT !== 0 && !(side === 'sell' && qty === this.availableShares(id))) return { ok: false, error: `株式は${TRADE_UNIT}株単位（単元株）で売買します` };
+    if (qty % lotOf(c) !== 0 && !(side === 'sell' && qty === this.availableShares(id))) return { ok: false, error: `この銘柄は${lotOf(c)}株単位（売買単位）で売買します` };
+    // v39：呼値を細分化した銘柄（S65）は、値段を刻みにそろえる（近い刻みへ）
+    if (c.tc?.tick) { const t = tickSize(c, price); price = Math.max(t, Math.round(price / t) * t); }
     if (side === 'buy') {
       const L = this.limits(id);
       const held = (this.s.holdings[id]?.shares ?? 0) + this.s.orders.filter((o) => o.companyId === id && o.side === 'buy').reduce((a, o) => a + o.qty, 0);
@@ -1191,12 +1210,14 @@ export class Game implements ConvHost {
   maxReserveQty(id: string, type: 'limit' | 'stop', price: number, budget: number): number {
     if (!(price > 0)) return 0;
     const L = this.limits(id);
-    let lo = 0, hi = Math.min(Math.floor(Math.min(L.dayBuy, L.buyable + (this.flowToday().buy[id] ?? 0)) / TRADE_UNIT), Math.floor(budget / price / TRADE_UNIT) + 1);
+    const co = this.byId.get(id);
+    const U = co ? lotOf(co) : TRADE_UNIT;
+    let lo = 0, hi = Math.min(Math.floor(Math.min(L.dayBuy, L.buyable + (this.flowToday().buy[id] ?? 0)) / U), Math.floor(budget / price / U) + 1);
     while (lo < hi) {
       const mid = Math.ceil((lo + hi) / 2);
-      if (this.reserveFor(id, type, mid * TRADE_UNIT, price) <= budget) lo = mid; else hi = mid - 1;
+      if (this.reserveFor(id, type, mid * U, price) <= budget) lo = mid; else hi = mid - 1;
     }
-    return lo * TRADE_UNIT;
+    return lo * U;
   }
 
   cancelOrder(orderId: number, silent = false): Result {
@@ -1209,7 +1230,7 @@ export class Game implements ConvHost {
     return { ok: true };
   }
 
-  private releaseOrder(o: PendingOrder) {
+  releaseOrder(o: PendingOrder) {
     const s = this.s;
     if (o.side === 'buy') {
       s.reservedCash -= o.reservedCash;
@@ -1226,6 +1247,8 @@ export class Game implements ConvHost {
     for (const o of [...s.orders]) {
       const c = this.byId.get(o.companyId);
       if (!c || c.status === 'delisted') { s.orders = s.orders.filter((x) => x !== o); this.releaseOrder(o); continue; }
+      // v39：売買停止中の銘柄は約定させない（注文は残す）
+      if (haltedOf(c, s.tick, s.th?.hall)) continue;
       const { bid, ask } = bidAsk(c, s.economy);
       let fire = false;
       if (o.type === 'limit') fire = o.side === 'buy' ? ask <= o.price : bid >= o.price;
@@ -1499,8 +1522,10 @@ export class Game implements ConvHost {
             if ((neg && (held || big)) || (ev.k !== 'up' && big)) pushNews(s, { title: `${c.name}（${c.ticker}）が${EV_NAME[ev.k]}`, body: `${whyText(ev)}。年間の1株配当は ${ev.prev.toFixed(2)} から ${ev.dps.toFixed(2)} に。`, importance: big ? 2 : 1, tone: neg ? 'neg' : 'pos', sectors: [c.sector], companies: [c.id], kind: 'company' });
           }
         }
-        const per = dv.dps / dv.freq;
-        const sp = dv.sp ?? 0;
+        // v39：借入の財務条件を割った企業（S79）は解消まで配当を止める
+        const ban = (c.tc?.divBan ?? -1) > day;
+        const per = ban ? 0 : dv.dps / dv.freq;
+        const sp = ban ? 0 : dv.sp ?? 0;
         dv.sp = undefined;
         const base = Math.floor(day / DIV_MONTH) * DIV_MONTH;
         dv.next = per > 0 || sp > 0 ? { ex: base + DOM.ex, pay: base + DOM.pay, per, ...(sp > 0 ? { sp } : {}) } : undefined;
@@ -1536,6 +1561,25 @@ export class Game implements ConvHost {
       book.paidKeys.push(e.k);
       if (book.paidKeys.length > 400) book.paidKeys.splice(0, book.paidKeys.length - 400);
       if (e.amt <= 0) continue;
+      // v39：決済制限で送金が止まった配当（S49）は原通貨で記録して後で1回だけ入金。株式で受け取る選択（S48）は株を交付
+      const alt = this.th?.onDivPay({ ...e, cty: e.cty ?? 'mizuho' });
+      if (alt === 'hold') continue;
+      if (alt && alt.shares > 0) {
+        const c = this.byId.get(e.cid);
+        const h = c ? (s.holdings[e.cid] ??= { shares: 0, reserved: 0, cost: 0 }) : undefined;
+        if (c && h) {
+          h.shares += alt.shares; h.cost += alt.shares * alt.px;
+          this.th!.ops.issue(c, alt.shares, alt.px, { cash: false, scale: false });
+          this.pushTrade(c, 'buy', alt.shares, alt.px, 0, 'ipo');
+          this.emit({ type: 'notice', text: `${e.nm}の配当を株式${alt.shares.toLocaleString()}株で受け取りました（端数${Math.floor(e.amt - alt.shares * alt.px).toLocaleString()}円は現金）`, tone: 'gold', cid: e.cid });
+          const rest = Math.floor(e.amt - alt.shares * alt.px);
+          s.stats.dividends += e.amt; s.stats.cumProfit += e.amt;
+          this.applyTax(e.amt);
+          if (rest > 0) { s.cash += rest; this.ledger('dividend', `配当金（株式で受取の端数）：${e.tk}`, rest); }
+          this.logDiv({ d: day, k: e.k, cid: e.cid, tk: e.tk, nm: e.nm, sh: e.sh, per: e.per, gross: e.amt, tax: 0, src: 'stock', cty: e.cty, sec: e.sec });
+          continue;
+        }
+      }
       s.cash += e.amt;
       this.ledger('dividend', `配当金：${e.tk}${e.sp ? '（特別配当を含む）' : ''}`, e.amt);
       const tax = this.applyTax(e.amt);
@@ -1798,6 +1842,8 @@ export class Game implements ConvHost {
   /** 上場廃止。理由に応じて保有株を精算する */
   private delist(c: Company, reason: DelistReason = 'bankrupt') {
     const s = this.s;
+    // v39：破綻で上場廃止になる企業の請求権（清算後の残余財産 S50）を、その時点の保有株で記録する
+    if (reason === 'bankrupt') this.th?.onDelist(c, s.holdings[c.id]?.shares ?? 0);
     if (c.price * c.shares > 5e11 || s.holdings[c.id]?.shares) this.wx?.record(reason === 'bankrupt' ? 'bankrupt' : 'merger', `${c.name}（${c.ticker}）が${REASON_NAME[reason]}で上場廃止`, reason === 'bankrupt' ? 'neg' : 'neu', { company: c.id, country: (c.cty ?? 'mizuho') as CountryId });
     const before = marketIndex(s);
     const a = c.action;

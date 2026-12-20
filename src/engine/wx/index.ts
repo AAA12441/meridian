@@ -128,6 +128,8 @@ export interface WxHost {
   listForeign(cty: CountryId, ind: IndustryId): Company | null;
   /** v18：プレイヤーが事業・投資をしている国（ISO） */
   activeCountries?(): string[];
+  /** v39：世界経済100テーマの効果を受け皿へ（乱数なし・上限つき） */
+  themeFx?(acc: EvAcc, w: WxState, day: number): void;
 }
 
 export function newWx(seed: number, day: number, scenario = 'standard'): WxState {
@@ -301,6 +303,8 @@ export class WorldEconomy {
     // テンプレート方式のイベント（日常ニュース〜歴史的。連鎖は時間差で起きる）
     const flow = ensureFlow(w, this.s.seed ?? 1, day);
     for (const fs of flowDay(w, flow, day, this.acc, this.flowHost())) this.onFlowStart(fs, day);
+    // v39：世界経済100テーマ（効果は受け皿へ。テーマ側は独自の乱数で進む）
+    if (!w.quiet) this.h.themeFx?.(this.acc, w, day);
     // v18：追加の国・地域の出来事と国際組織（効果は詳細国の受け皿と資源にも届く）
     const lite = ensureLite(w, this.s.seed ?? 1, day);
     this.extraDemand = {};
