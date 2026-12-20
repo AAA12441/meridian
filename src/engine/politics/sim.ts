@@ -16,6 +16,8 @@ import { GOV_KIND_NAME, clamp, colorOf, govLabel, newPol, policyOf, wantOf } fro
 import type { Chamber, ElRec, Gov, Law, Party, PCountry, PEv, PolState } from './types';
 import { NO_CTX, ensurePeople, pplBegin, pplCongressChange, pplDay, pplEnd, pplOnCoalitionExit, pplOnCongress, pplOnElection, pplOnGov, pplOnLaw, pplOnLeadership, pplOnMerge, pplOnPartyEnd, pplOnPres, pplOnSplit, pplRng, tiltFor, type PplCtx } from './people/sim';
 import { regimeOf } from './people/rules';
+import { agBudget, agDay, agEffects, agOnElection, agOnGov, agOnLaw, agShift, agTurnout, ensureAg } from './agenda/sim';
+import { instX } from './agenda/inst';
 
 const MONTH = 20, YEAR = 240, WEEK = 5;
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -51,6 +53,8 @@ export function ensurePol(w: WxState, seed: number, day: number, econ: (iso: str
   st.fx ??= {}; st.feed ??= []; st.sent ??= {}; st.top ??= [];
   // v30.1：政治家（旧セーブは読み込んだ日に作る）
   if (!st.pp) ensurePeople(st, seed, Math.max(day, st.last), econ);
+  // v41：政党・公約・選挙と経済（旧セーブは読み込んだ日から。過去の公約は作らない）
+  ensureAg(st, seed, Math.max(day, st.last));
   return st;
 }
 
@@ -97,6 +101,8 @@ function notify(st: PolState, h: PolHost, day: number, iso: string, kind: NoteKi
 
 // ========================= 政治家（v30.1）との連携 =========================
 let PCTX: PplCtx | null = null;
+/** v41：agenda のフックに渡す（polDay の間だけ） */
+let AGH: PolHost | null = null;
 /** 政治家の処理に渡す道具（記録・通知・経済の指標） */
 function makeCtx(st: PolState, h: PolHost, day: number, V: () => Map<string, CountryView>): PplCtx {
   return {
@@ -125,6 +131,7 @@ export function polDay(w: WxState, st: PolState, day: number, h: PolHost): void 
   const rel = day - st.start;
   if (rel % MONTH === 0 || !st.top.length) refreshTop(st, V());
   PCTX = makeCtx(st, h, day, V);
+  AGH = h;
   if (st.pp) pplBegin(st.pp);
   try {
   if (st.gq?.length) { const q = st.gq.splice(0); for (const x of q) geoRequest(st, x, day, r, h, V()); if (!st.gq.length) delete st.gq; }
@@ -145,8 +152,10 @@ export function polDay(w: WxState, st: PolState, day: number, h: PolHost): void 
   }
   stepLaws(w, st, day, r, h, V);
   if (st.pp) pplDay(st.pp, st, day, PCTX);
+  if (st.ag) agDay(st, day, h, V);
   } finally { if (st.pp) pplEnd(); PCTX = null; }
   applyEffects(w, st, day, h);
+  if (st.ag) agEffects(st, day, h);
   if (rel % MONTH === 0) for (const k of Object.keys(st.sent)) if (st.sent[k] < day - YEAR * 2) delete st.sent[k];
   st.rs = r.s;
 }
@@ -175,7 +184,7 @@ function econScore(pc: PCountry, v: CountryView | undefined): number {
 function weekly(st: PolState, pc: PCountry, day: number, r: SeededRng, V: Map<string, CountryView>) {
   const v = V.get(pc.iso);
   const e = econScore(pc, v);
-  pc.mood = clamp(pc.mood + (50 + e + (pc.gm ?? 0) - pc.mood) * 0.12, 3, 97);
+  pc.mood = clamp(pc.mood + (50 + e + (pc.gm ?? 0) + (pc.ah ?? 0) - pc.mood) * 0.12, 3, 97);
   const yrs = (day - pc.gov.since) / YEAR;
   const honey = Math.max(0, 10 - yrs * 10);
   const fatigue = Math.min(12, yrs * 1.6);
@@ -200,6 +209,8 @@ function weekly(st: PolState, pc: PCountry, day: number, r: SeededRng, V: Map<st
   const lsys = lowerOf(pc)?.sys;
   const squeeze = lsys === 'fp' || lsys === 'bv' ? 0.2 : lsys === 'tr' || lsys === 'av' ? 0.1 : lsys === 'mp' ? 0.06 : 0;
   const rank = new Map([...ps].sort((a, b) => b.sup - a.sup).map((p, i) => [p.id, i]));
+  // v41：公約と家計の実績による支持の押し上げ（乱数なし・上限つき。選挙の日に二度足さない）
+  const ash = agShift(st, pc, ps, v);
   // 目標の支持＝基礎的な支持×（政権の評価・世論との近さ・党の結束）。支持はそこへ少しずつ近づく（際限なく偏らない）
   const att = ps.map((p) => {
     const resp = p.id === lead ? 1 : gov.has(p.id) ? 0.5 : sup.has(p.id) ? 0.2 : 0;
@@ -210,6 +221,7 @@ function weekly(st: PolState, pc: PCountry, day: number, r: SeededRng, V: Map<st
     x -= (1 - p.coh) * 0.4;
     // 小選挙区中心の国では、勝ち目の薄い小政党の票が大きな政党に流れやすい（死票を避ける投票）
     if (squeeze && rank.get(p.id)! >= 2) x -= squeeze * 1.5;
+    if (ash) x += ash[p.id] ?? 0;
     return Math.exp(x);
   });
   const tot = att.reduce((a, x) => a + x, 0) || 1;
@@ -403,6 +415,7 @@ function endGov(st: PolState, pc: PCountry, day: number, why: string, V: Map<str
 }
 function startGov(st: PolState, pc: PCountry, day: number, g: Partial<Gov> & { parties: string[] }, V: Map<string, CountryView>, why: string) {
   const prevLead = pc.gov.parties[0];
+  const prevParties = [...pc.gov.parties];
   const changed = !!prevLead && g.parties[0] !== prevLead && !pc.gov.parties.includes(g.parties[0]);
   Object.assign(pc.gov, g);
   pc.gov.since = day;
@@ -418,6 +431,7 @@ function startGov(st: PolState, pc: PCountry, day: number, g: Partial<Gov> & { p
     if (st.pp?.ew) { delete st.pp.ew[pc.iso]; if (!Object.keys(st.pp.ew).length) delete st.pp.ew; }
     pplOnGov(st.pp, st, pc, day, changed ? `${why}（政権交代）` : why, endWhy, ctxOf());
   }
+  if (st.ag && AGH) agOnGov(st, pc, day, prevParties, AGH, () => V);
   return changed;
 }
 /** 政権が変わっても、実施中の政策はすぐには変わらない（新しい法案が成立して初めて動く）。方針だけ少し寄せる */
@@ -549,8 +563,9 @@ function runChamberElection(st: PolState, pc: PCountry, ch: Chamber, day: number
   const el: ElRec = {
     id: st.nid++, d: day, k: ch.k === 'up' ? 'up' : rerun ? 'rerun' : snap ? 'snap' : 'lo', ch: ch.k,
     r: vs.map((x) => [x.id, x.v, seats[x.id] ?? 0, (seats[x.id] ?? 0) - (prev[x.id] ?? 0)] as [string, number, number, number]).filter((x) => x[1] >= 1 || x[2] > 0).map((x) => [x[0], r1(x[1]), x[2], x[3]] as [string, number, number, number]),
-    turnout: Math.round(50 + r.next() * 28), maj: seats[top] >= maj ? top : null, change: false, surprise: 0, note: '',
+    turnout: 0, maj: seats[top] >= maj ? top : null, change: false, surprise: 0, note: '',
   };
+  { const x = r.next(); el.turnout = agTurnout(st, pc, x, V.get(pc.iso)) ?? Math.round(50 + x * 28); }
   // 選挙での敗北は党の結束を弱める
   for (const p of ps) {
     const d0 = (prev[p.id] ?? 0), d1 = seats[p.id] ?? 0;
@@ -561,6 +576,7 @@ function runChamberElection(st: PolState, pc: PCountry, ch: Chamber, day: number
   }
   pc.els.push(el);
   trimEls(st, pc);
+  if (st.ag) agOnElection(st, pc, el, h);
   const kindName = ch.k === 'up' ? `${ch.name}選挙${part < 1 ? '（一部改選）' : ''}` : rerun ? '再選挙' : snap ? '解散総選挙' : `${ch.name}選挙`;
   const desc = el.r.filter((x) => x[2] > 0).slice(0, 4).map((x) => `${nameOf(st, x[0])}${x[2]}`).join('・') || '政党別の内訳は不明（間接選挙・無所属中心）';
   // 政権の行方（議院内閣制の下院・総選挙）
@@ -655,6 +671,7 @@ function runPresElection(st: PolState, pc: PCountry, day: number, r: SeededRng, 
   const el: ElRec = { id: st.nid++, d: day, k: 'pres', r: cands.map((x) => [x.id, r1(Math.max(0, x.v) / tot * 100), x.id === win.id ? 1 : 0, 0] as [string, number, number, number]), turnout: Math.round(50 + r.next() * 30), maj: win.id, change: changed, surprise: 0, note: `${nameOf(st, win.id)}の候補が当選${round2 ? '（決選投票）' : ''}` };
   pc.els.push(el);
   trimEls(st, pc);
+  if (st.ag) agOnElection(st, pc, el, h);
   pc.gov.pres = win.id;
   pc.gov.hosName = pc.feat.includes('R') || pc.feat.includes('S') ? '' : pc.gov.hosName;
   if (pc.feat.includes('R')) {
@@ -752,16 +769,18 @@ function budget(st: PolState, pc: PCountry, day: number, r: SeededRng, h: PolHos
   const y = Math.floor((day - st.start) / YEAR);
   if (pc.budgetY === y || (day - st.start) % YEAR < MONTH * 9) return;
   pc.budgetY = y;
-  if (pc.comp < 2 || pc.talks) return;
+  if (pc.comp < 2 || pc.talks) { if (st.ag) agBudget(st, pc, day, !pc.talks, V); return; }
   const lo = lowerOf(pc);
-  if (!lo) return;
+  if (!lo) { if (st.ag) agBudget(st, pc, day, true, V); return; }
   const own = seatsOf(pc, pc.gov.parties) + seatsOf(pc, pc.gov.support);
   const minority = own < majorityOf(lo.n - lo.vac);
   const divided = pc.feat.includes('R') && seatsOf(pc, pc.gov.pres ? [pc.gov.pres] : []) < majorityOf(lo.n);
   const up = pc.ch.find((c) => c.k === 'up' && c.power === 's');
-  const twisted = up ? seatsOf(pc, pc.gov.parties, 'up') < majorityOf(up.n - up.vac) : false;
+  // v41：予算を下院だけで成立できる国（日本の衆議院の優越など）では上院のねじれは予算の成立に影響しない
+  const twisted = up && instX(pc).bud === 'both' ? seatsOf(pc, pc.gov.parties, 'up') < majorityOf(up.n - up.vac) : false;
   const pFail = 0.01 + (minority ? 0.18 : 0) + (divided ? 0.12 : 0) + (twisted ? 0.05 : 0) + (pc.appr < 30 ? 0.05 : 0);
-  if (r.next() >= pFail) return;
+  if (r.next() >= pFail) { if (st.ag) agBudget(st, pc, day, true, V); return; }
+  if (st.ag) agBudget(st, pc, day, false, V);
   pc.unc = clamp(pc.unc + 0.3, 0, 1);
   pc.appr = clamp(pc.appr - 4, 4, 92);
   pc.pulse = { stk: -0.01, fx: -0.004, ind: {} };
@@ -809,13 +828,16 @@ function congress(st: PolState, pc: PCountry, day: number, r: SeededRng, h: PolH
   const lead = st.p[pc.gov.parties[0]];
   const x = r.next();
   if (pc.feat.includes('O') && lead) {
+    // v41：党大会の偶然の路線の移動と指導者の補正は、agenda の指導部の計画（8分野の優先度→計画の改定→予算）にまとめる。
+    // 乱数の使い方は変えない（同じ数を引く）が、agenda があるときは党の位置と実施中の政策を直接は動かさない
     const shift = gauss(r) * 0.25;
-    lead.p = [r1(clamp(lead.p[0] + shift, -2, 2)), lead.p[1], r1(clamp(lead.p[2] + gauss(r) * 0.15, -2, 2)), r1(clamp(lead.p[3] + 0.05, 0, 2)), lead.p[4]];
+    const s2 = gauss(r) * 0.15;
+    if (!st.ag) lead.p = [r1(clamp(lead.p[0] + shift, -2, 2)), lead.p[1], r1(clamp(lead.p[2] + s2, -2, 2)), r1(clamp(lead.p[3] + 0.05, 0, 2)), lead.p[4]];
     const change = st.pp ? pplCongressChange(st.pp, st, pc, day, x) : x < 0.3;
     if (change) { pc.gov.leaders++; pc.gov.hogName = ''; pc.gov.hosName = ''; }
     const tl = tiltFor(st, pc.iso);
-    pc.pol = blendPolicy(pc.pol, vecOf(lead.p, lead.id).map((v, i) => v + (tl?.[i] ?? 0)), 0.35);
-    log(st, pc, day, 'congress', `${lead.abbr}の党大会。${change ? '指導部が交代し、' : ''}経済政策の路線を${shift > 0.1 ? '市場重視の方向へ' : shift < -0.1 ? '国家主導の方向へ' : 'おおむね維持'}（競争的な選挙は行われない）`, change ? 2 : 1, 'neu');
+    if (!st.ag) pc.pol = blendPolicy(pc.pol, vecOf(lead.p, lead.id).map((v, i) => v + (tl?.[i] ?? 0)), 0.35);
+    log(st, pc, day, 'congress', `${lead.abbr}の党大会。${change ? '指導部が交代し、' : ''}${st.ag ? '経済政策の路線は指導部の計画の改定と予算で決まる' : `経済政策の路線を${shift > 0.1 ? '市場重視の方向へ' : shift < -0.1 ? '国家主導の方向へ' : 'おおむね維持'}`}（競争的な選挙は行われない）`, change ? 2 : 1, 'neu');
     if (st.pp) pplOnCongress(st.pp, st, pc, day, change, ctxOf());
     else if (change) notify(st, h, day, pc.iso, 'change', `${pc.iso}:cong:${day}`, `${ctyName(pc.iso)}：党大会で指導部が交代`, 'neu');
   } else if (pc.gov.kind === 'monarch') {
@@ -1097,12 +1119,24 @@ function vote(st: PolState, pc: PCountry, law: Law, def: LawDef, r: SeededRng): 
   let pass = a.yes > a.no;
   let yesUp: number | null = null, noUp: number | null = null;
   const up = pc.ch.find((c) => c.k === 'up' && c.power === 's' && c.sys !== 'ap');
+  const X = instX(pc);
   if (up && pass) {
     const b = tally(up);
     yesUp = b.yes; noUp = b.no;
     if (b.yes <= b.no) {
-      // 下院の再可決（3分の2）で成立できる国（日本など）
-      pass = pc.iso === 'JP' && a.yes >= (a.yes + a.no) * 2 / 3;
+      // v41：国ごとの制度。下院の再可決（日本は出席の3分の2）・下院の議決で成立（ドイツの異議法律・英国の引き延ばしの後）。できない国は不成立
+      pass = X.ovr !== null && a.yes >= (a.yes + a.no) * X.ovr && a.yes > a.no;
+    }
+  }
+  // v41：大統領の拒否権（大統領制）。大統領の陣営が反対する法案は拒否され、両院の再可決（3分の2など）が必要
+  if (pass && X.veto && pc.feat.includes('R') && pc.gov.pres && !law.sp.includes(pc.gov.pres)) {
+    const P = st.p[pc.gov.pres];
+    if (P && vecOf(P.p, P.id)[i] * def.dir < -10) {
+      law.veto = 1;
+      const okLo = a.yes >= (a.yes + a.no) * X.veto.ovr;
+      const okUp = yesUp === null || noUp === null || yesUp >= (yesUp + noUp) * X.veto.ovr;
+      pass = okLo && okUp;
+      if (pass) law.vo = 1;
     }
   }
   const close = !pass && a.yes >= (a.yes + a.no) * 0.42;
@@ -1118,13 +1152,16 @@ function stepLaws(w: WxState, st: PolState, day: number, r: SeededRng, h: PolHos
     if ((law.st === 'debate' || law.st === 'vote') && day >= law.dv) {
       if (pc.talks || pc.gov.kind === 'caretaker') { law.dv = day + MONTH; continue; }
       let res: ReturnType<typeof vote>;
-      if (pc.comp === 0 || pc.gov.kind === 'junta' || pc.gov.kind === 'monarch' || pc.gov.kind === 'party') res = { pass: r.next() < 0.92, yes: 0, no: 0, yesUp: null, noUp: null, close: false };
+      if (law.ex) res = { pass: true, yes: 0, no: 0, yesUp: null, noUp: null, close: false }; // 予算・行政措置・規制当局の決定（議会の採決は不要）
+      else if (pc.comp === 0 || pc.gov.kind === 'junta' || pc.gov.kind === 'monarch' || pc.gov.kind === 'party') res = { pass: r.next() < 0.92, yes: 0, no: 0, yesUp: null, noUp: null, close: false };
       else res = vote(st, pc, law, def, r);
       law.yes = res.yes; law.no = res.no; law.yesUp = res.yesUp; law.noUp = res.noUp;
       if (res.pass) {
         law.st = 'passed';
         law.de = day + Math.round(def.lag[0] + r.next() * (def.lag[1] - def.lag[0]));
         law.du = law.de + Math.round(def.years * YEAR * (0.75 + r.next() * 0.5));
+        if (law.m) agOnLaw(st, law, 'passed', day, h, V());
+        if (law.veto) agOnLaw(st, law, 'veto', day, h, V());
         const major = MAJOR_LAWS.has(def.id);
         if (major && st.pp) pplOnLaw(st.pp, pc, def.id);
         log(st, pc, day, 'passed', `「${def.name}」が成立${law.amend ? '（修正のうえ）' : ''}。${Math.round((law.de - day) / MONTH)}か月後に施行`, major ? 2 : 1, 'neu');
@@ -1134,9 +1171,11 @@ function stepLaws(w: WxState, st: PolState, day: number, r: SeededRng, h: PolHos
       } else if (res.close && law.amend === 0) {
         // 修正案：規模を小さくして再審議
         law.amend = 0.4; law.size = r2(law.size * 0.6); law.st = 'debate'; law.dv = day + MONTH;
+        if (law.m) agOnLaw(st, law, 'amend', day, h, V());
         log(st, pc, day, 'amend', `「${def.name}」は賛成が足りず、規模を縮小した修正案で再審議`, 1, 'neu');
       } else {
         law.st = 'failed';
+        if (law.m) agOnLaw(st, law, 'failed', day, h, V());
         log(st, pc, day, 'failed', `「${def.name}」は否決（賛成${res.yes}・反対${res.no}）`, MAJOR_LAWS.has(def.id) ? 2 : 1, 'neg');
       }
       continue;
@@ -1144,11 +1183,13 @@ function stepLaws(w: WxState, st: PolState, day: number, r: SeededRng, h: PolHos
     if (law.st === 'passed' && day >= law.de) {
       law.st = 'active';
       enact(w, st, pc, law, def, day, h);
+      if (law.m) agOnLaw(st, law, 'active', day, h, V());
       continue;
     }
     if (law.st === 'active' && day >= law.du) {
       law.st = 'ended';
       unregister(w, law, def, h);
+      if (law.m) agOnLaw(st, law, 'ended', day, h, V());
     }
   }
   // 古い法案の整理（否決・終了したものは主要国は直近6件、それ以外は2件だけ残す）
@@ -1329,4 +1370,4 @@ function geoExit(st: PolState, pc: PCountry, id: string, day: number, h: PolHost
 }
 
 /** 試験用（画面・ゲームからは使わない） */
-export const _internals = { vote, enact, applyEffects, stepLaws, runChamberElection, formed, addLaw };
+export const _internals = { vote, enact, applyEffects, stepLaws, runChamberElection, formed, addLaw, budget };

@@ -140,6 +140,8 @@ export interface PCountry {
   pulse: { stk: number; fx: number; ind: Record<string, number> } | null;
   /** v32 世界情勢：支持率の目標・生活満足度への押し下げ（社会不安・外交・疲弊。毎日作り直す。積み上げない） */
   gx?: number; gm?: number;
+  /** v41：家計の実績の評価による生活満足度の目標の押し上げ（agenda の週次で作り直す） */
+  ah?: number;
   /** 最後の選挙の勝者などの集計（画面用の短い説明） */
   note: string;
 }
@@ -209,6 +211,10 @@ export interface Law {
   reg: boolean;
   /** 国民投票で決まった */
   byRef?: boolean;
+  /** v41：公約・連立合意・指導部の施策（agenda の Measure の id）。ex：議会の採決が不要（予算・行政措置・規制当局）。opp：議会の多数派（大統領の野党）の法案 */
+  m?: number; ex?: 1; opp?: 1;
+  /** v41：大統領の拒否権（vo：議会が再可決した） */
+  veto?: 1; vo?: 1;
 }
 
 /** 開票速報の演出（画面用。最新の主要国の選挙1件） */
@@ -240,5 +246,7 @@ export interface PolState {
   pp?: import('./people/types').PeopleState;
   /** v32 世界情勢からの依頼（政権危機・政府の対応）。次の日の polDay が制度に合った形で処理する */
   gq?: GeoReq[];
+  /** v41：政党・公約・選挙と経済（agenda/types.ts） */
+  ag?: import('./agenda/types').AgState;
 }
 export interface GeoReq { iso: string; k: 'crisis' | 'law' | 'reshuffle' | 'resign' | 'snap' | 'early' | 'realign'; law?: string; sev: number; why: string; d: number; ev?: number }

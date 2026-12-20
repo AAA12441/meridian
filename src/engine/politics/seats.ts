@@ -126,7 +126,9 @@ export function allocate(iso: string, sys: string, c: Cand[], n: number, rnd: Ra
       const elig = c.filter((x) => x.v >= thr || (dist0[x.id] ?? 0) >= 3);
       const pr = sainte(elig, m, 0);
       seats = {};
-      for (const x of c) seats[x.id] = Math.max(pr[x.id] ?? 0, dist0[x.id] ?? 0);
+      // ドイツ（2023年の改正）：第2票の配分を超えた小選挙区の当選は議席にならない（第2票の裏付け）。超過議席を作らない
+      if (iso === 'DE') for (const x of c) seats[x.id] = pr[x.id] ?? 0;
+      else for (const x of c) seats[x.id] = Math.max(pr[x.id] ?? 0, dist0[x.id] ?? 0);
       break;
     }
     default: seats = dhondt(c, m, thr);
