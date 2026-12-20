@@ -97,7 +97,7 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/world/rank', label: '世界経済ランキング', icon: Trophy, desc: 'GDP・成長率・人口などの順位', keys: 'ランキング 順位 GDP 人口' },
     { path: '/world/geo', label: '世界情勢', icon: Siren, desc: '社会不安・外交・制裁・紛争・和平と復興（架空の出来事）', tier: 1, keys: '世界情勢 情勢 地政学 紛争 戦争 デモ ストライキ 社会不安 制裁 外交 関係 和平 停戦 復興 政治危機 内戦 緊張' },
     { path: '/themes', label: '経済テーマ', icon: ScrollText, desc: '世界経済と株式市場の出来事を予兆から決着まで追う（架空）', tier: 2, keys: 'テーマ 案件 出来事 予兆 続報 決着 公開買付け TOB 株主総会 優待 株主割当 増資 分割 併合 指数 採用 上場 IPO テンバガー 粉飾 救済' },
-    { path: '/groups', label: '企業グループ', icon: Building2, desc: '会社どうしの買収・子会社・持株会社・商品・技術・国の盛衰（架空）', tier: 1, keys: '企業グループ グループ 財閥 コングロマリット 子会社 孫会社 親会社 持株会社 ホールディングス 買収 M&A 公開買付け TOB 合併 再編 連結 のれん 商品 製品 供給網 サプライチェーン 技術 AI 脱炭素 核融合 宇宙 国の興亡 台頭 衰退 経済連合 通貨統合' },
+    { path: '/groups', label: '企業グループ', icon: Building2, desc: '会社どうしの買収・子会社・持株会社・商品・技術・国の盛衰（架空）', tier: 2, keys: '企業グループ グループ 財閥 コングロマリット 子会社 孫会社 親会社 持株会社 ホールディングス 買収 M&A 公開買付け TOB 合併 再編 連結 のれん 商品 製品 供給網 サプライチェーン 技術 AI 脱炭素 核融合 宇宙 国の興亡 台頭 衰退 経済連合 通貨統合' },
     { path: '/z', label: 'Z（SNS）', icon: AtSign, desc: 'ゲーム内SNS：ニュース・噂・予想の投稿（架空のアカウント）', tier: 2, keys: 'SNS Z ツイート 投稿 噂 うわさ タイムライン フォロー 予想 インフルエンサー 公式アカウント' },
     { path: '/politics', label: '政治・選挙', icon: Vote, desc: '各国の政権・議会・選挙・政策', tier: 1, keys: '政治 選挙 政党 議会 国会 政権 内閣 首相 大統領 連立 与党 野党 支持率 法案 政策 解散 総選挙 政治家 指導者 後継者 派閥 党首 歴代' },
     { path: '/bank/cb', label: '中央銀行', icon: Landmark, desc: '政策金利と金融政策', keys: '日銀 中銀 政策金利 金融政策 利上げ 利下げ' },

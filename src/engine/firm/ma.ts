@@ -79,6 +79,8 @@ export function launchDeal(sim: FirmSim, f: Firm, p: DealPlan): Res {
   if (p.cid && p.pct < 0.5 && !p.hostile) return { ok: false, error: '子会社化には50%を超える取得が必要です' };
   const q = dealQuote(sim, f, p);
   if (!q) return { ok: false, error: '対象が見つかりません' };
+  // v40：競争の審査（NPC 同士の買収と同じ基準）
+  if (p.cid) { const no = sim.h.corpReview?.(f.id, p.cid); if (no) return { ok: false, error: `競争当局の審査で認められない見込みです：${no}` }; }
   if (!q.okFunds) return { ok: false, error: `資金が足りません（現金 ${(q.cash / 1e8).toFixed(1)}億円／使える ${(q.cap.cash / 1e8).toFixed(1)}億円、借入 ${(q.debt / 1e8).toFixed(1)}億円／上限 ${(q.cap.debt / 1e8).toFixed(1)}億円）` };
   if (q.total > f.value * 1.5 + q.cap.total && sim.votePct(f) < 2 / 3 && !sim.vote(f, `大型買収（${q.name}・${(q.total / 1e8).toFixed(0)}億円）`, true, 0.1).pass) return { ok: false, error: '株主総会で大型買収が否決されました' };
   // 現金分は買付期間中、会社の口座から分けて確保する（不成立なら戻す）

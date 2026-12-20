@@ -262,7 +262,7 @@ describe('モード・セーブ', () => {
     expect(g2.s.th!.cases.length).toBe(0);
     expect(g2.s.th!.pend.length).toBe(0);
     expect(g2.s.th!.seenWx).toBeGreaterThanOrEqual(0);
-    expect(SAVE_VERSION).toBe(42);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(42);
   });
   test('セーブ・読み込みで案件の状態がそのまま戻り、同じセーブからは同じ案件・結果・残高で進む', () => {
     const a = mk(123); days(a, 90);

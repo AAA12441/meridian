@@ -468,6 +468,7 @@ export class Game implements ConvHost {
         if (g.s.holdings[c.id]?.shares) g.emit({ type: 'notice', text: `保有中の${c.name}に${REASON_SHORT.tob}が発表されました`, tone: 'gold', cid: c.id });
       },
       split: (c, n) => g.splitStock(c, n),
+      corpReview: (fid, cid) => g.corp?.reviewPlayer(fid, cid) ?? null,
       wxShock: (x) => g.wx?.externalShock(x),
       conv: {
         stores: () => g.s.conv.stores.length,

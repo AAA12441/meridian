@@ -42,6 +42,7 @@ export function styleFor(c: Company): { style: Style; risk: number } {
   return { style, risk };
 }
 
+import { metrics } from '../firm/model';
 // ===================== 法人台帳 =====================
 
 // 法人ID → 法人の索引（状態には保存しない。法人は追加だけで、ID は変わらないので件数が変わったら作り直す）
@@ -103,6 +104,11 @@ export function fin(g: Game, e: Ent): Fin {
   if (e.p) {
     const v = privValue(e.p);
     return { rev: e.p.rev, m: e.p.m, g: e.p.g, cash: e.p.cash, debt: e.p.debt, eq: e.p.eq, sh: e.p.sh, px: v / Math.max(1, e.p.sh), cap: v, listed: false, emp: e.p.emp };
+  }
+  // プレイヤーの会社（審査のシェアの計算用。売上は直近12か月）
+  if (e.fid) {
+    const f = g.s.firm?.firms.find((x) => x.id === e.fid);
+    if (f && f.state === 'active') { const m = metrics(f); return { rev: m.rev, m: m.rev > 0 ? m.op / m.rev : 0, g: 0, cash: f.cash, debt: 0, eq: 0, sh: 1, px: 0, cap: 0, listed: false, emp: f.emp }; }
   }
   return { rev: 0, m: 0, g: 0, cash: 0, debt: 0, eq: 0, sh: 1, px: 0, cap: 0, listed: false, emp: 0 };
 }

@@ -19,7 +19,7 @@ import {
   MONTH, YEAR, addCash, addEq, companyOf, computeCtrl, entForCompany, entOf, fin, hash01, hist, members, moveShares, newCorp, newPrivate,
   floatSh, playerSh, rnd, rootOf, scaleHolders, sharesOut, type Ctrl,
 } from './core';
-import { stepDeals, release } from './deal';
+import { stepDeals, release, review } from './deal';
 import { maybeCounter, stepStrategy, subName, subPlan, upstreamOf, downstreamOf } from './strategy';
 import type { CorpState, Deal, Ent } from './types';
 import { STYLE_NAME } from './types';
@@ -553,6 +553,18 @@ export class CorpSim implements Extension {
     return { ok: true, text: `${p.nm}の設定を変えました（翌月の販売から反映）`, tone: 'pos' };
   }
   productQuote(a: Parameters<typeof quote>[1]) { return quote(this, a); }
+  /** プレイヤーの会社の買収の審査（NPC と同じ review。否決のときだけ理由を返す） */
+  reviewPlayer(fid: string, cid: string): string | null {
+    const c = this.g.company(cid);
+    const b = this.firmEnt(fid);
+    if (!c || !b) return null;
+    const f = this.g.s.firm?.firms.find((x) => x.id === fid);
+    if (f) { b.ind = (FIRM_IND[f.ind]?.wx ?? b.ind) as IndustryId; b.cty = 'mizuho'; }
+    const t = entForCompany(this.g, c);
+    const d: Deal = { id: 'K?', k: 'tob', buyer: b.id, tgt: t.id, px: c.price, min: 0, max: c.shares, st: 'review', d0: this.day, due: this.day, esc: 0, bor: 0, why: '', log: [] };
+    const r = review(this, d);
+    return r.v === 'no' ? r.why : null;
+  }
 
   // ===================== 画面・アドバイザー・SNS 用の読み取り（状態を変えない） =====================
   /** 支配関係のある法人グループの一覧（頂点ごと。メンバー2社以上） */
