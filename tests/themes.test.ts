@@ -264,14 +264,20 @@ describe('モード・セーブ', () => {
     expect(g2.s.th!.seenWx).toBeGreaterThanOrEqual(0);
     expect(SAVE_VERSION).toBe(42);
   });
-  test('途中でセーブ・読み込みしても、連続実行と同じ案件・結果になる', () => {
+  test('セーブ・読み込みで案件の状態がそのまま戻り、同じセーブからは同じ案件・結果・残高で進む', () => {
     const a = mk(123); days(a, 90);
-    const b = new Game(deserialize(serialize(a.s)), new SeededRng(1)); b.guardMs = 0;
-    days(a, 30); days(b, 30);
-    // 株価など本体の一部はセーブを挟むと揃わない（従来から）ので、テーマの案件の並びと段階を比べる
-    const sig = (g: Game) => JSON.stringify(g.s.th!.cases.map((k) => [k.id, k.th, k.st, k.t.co ?? k.t.c ?? '']));
-    expect(a.s.th!.cases.length).toBeGreaterThan(5);
-    expect(sig(b)).toBe(sig(a));
+    const save = serialize(a.s);
+    const b = new Game(deserialize(save), new SeededRng(1)); b.guardMs = 0;
+    // 案件・予約・発生枠・乱数の状態がそのまま戻る（小数はセーブの形式で6桁に丸められる）
+    const shape = (g: Game) => JSON.stringify({ ...g.s.th, cases: g.s.th!.cases.map((k) => [k.id, k.th, k.st, k.sd, k.until, k.root, k.h, Object.keys(k.v)]) });
+    expect(shape(b)).toBe(shape(a));
+    // 本体のセーブは数値の一部を丸めて保存する（v25 から）ので、比べるのは同じセーブから始めた2つの続き
+    const c = new Game(deserialize(save), new SeededRng(1)); c.guardMs = 0;
+    days(b, 40); days(c, 40);
+    const sig = (g: Game) => JSON.stringify(g.s.th!.cases.map((k) => [k.id, k.th, k.st, k.res ?? '', k.t.co ?? k.t.c ?? '']));
+    expect(b.s.th!.cases.length).toBeGreaterThan(5);
+    expect(sig(c)).toBe(sig(b));
+    expect(c.s.cash).toBe(b.s.cash);
   });
   test('2年間で発生枠が守られる（W 年2〜5件・S 月2〜5件＋続編の上限）', () => {
     const g = mk(5);

@@ -10,6 +10,8 @@ export interface CaseRow {
   /** 対象の表示（国・企業） */
   who: string;
   held: boolean; active: boolean;
+  /** 決着の段階に入っていて、影響が続いているだけ */
+  settled: boolean;
   /** 次の確認までの目安（日）。結果は出さない */
   next: number | null;
 }
@@ -20,10 +22,11 @@ export function caseRow(g: Game, k: ThCase): CaseRow {
   const c = k.t.co ? g.company(k.t.co) : undefined, c2 = k.t.co2 ? g.company(k.t.co2) : undefined;
   const who = [c?.name ?? (k.v.coName ? String(k.v.coName) : ''), c2?.name ?? '', k.t.c ? nameC(k.t.c) : '', k.t.c2 ? nameC(k.t.c2) : '', k.t.ind ? nameInd(k.t.ind) : ''].filter(Boolean).slice(0, 3).join('・');
   const active = k.end === undefined;
+  const settled = active && !(d.st.find((s) => s.k === k.st)?.nx?.length);
   return {
     k, d, title: k.h[k.h.length - 1]?.[2] ?? d.name, tag: tagOf(k.st), tags: k.h.map((h) => tagOf(h[1])), who,
     held: !!(c && g.s.holdings[c.id]?.shares) || !!(c2 && g.s.holdings[c2.id]?.shares),
-    active, next: active ? Math.max(1, k.until - g.day) : null,
+    active, settled, next: active ? Math.max(1, k.until - g.day) : null,
   };
 }
 

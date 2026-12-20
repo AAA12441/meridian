@@ -11,6 +11,8 @@ import { deserialize, serialize } from '../src/engine/save';
 import { testFlags } from '../src/engine/features';
 // v20.2：コンビニ経営は画面から外したが、残っている処理（店舗の計算・法人化・旧セーブの読み込み）を確かめるため、この試験だけエンジンを有効にして動かす
 testFlags.conv = true;
+// v39：終了したコンビニの長期の収益は、テーマ（v39）のない従来の経済の道筋で確かめる
+testFlags.themesOff = true;
 
 const report: Record<string, unknown> = {};
 const PLAN: [StoreTypeId, AreaId, ContractId][] = [

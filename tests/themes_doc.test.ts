@@ -30,7 +30,7 @@ test('対応表に W01〜W100・S01〜S100 がそろっている', () => {
   const p = 'docs/THEMES_200.md';
   const doc = readFileSync(p, 'utf8');
   const s = doc.indexOf('<!-- table -->'), e = doc.indexOf('<!-- /table -->');
-  if (process.env.THEMES_DOC) writeFileSync(p, `${doc.slice(0, s)}<!-- table -->\n${table()}\n${doc.slice(e)}`);
+  if ((globalThis as any).process.env.THEMES_DOC) writeFileSync(p, `${doc.slice(0, s)}<!-- table -->\n${table()}\n${doc.slice(e)}`);
   const now = readFileSync(p, 'utf8');
   for (const d of THEMES) expect(now, d.id).toContain(`| ${d.id} | ${d.name} |`);
 });

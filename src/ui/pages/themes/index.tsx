@@ -52,7 +52,7 @@ export function CaseItem({ r }: { r: CaseRow }) {
         <TagChip t={r.tag} />
         {r.held && <span class="tag pos">保有銘柄</span>}
         <b class="ellipsis" style={{ flex: '1 1 220px' }}>{r.title}</b>
-        <span class="tiny sub">{r.who}{r.active ? `・次の確認 約${r.next}日後` : `・${r.k.res ?? '終了'}`}</span>
+        <span class="tiny sub">{r.who}{r.settled ? `・決着（影響はあと約${r.next}日）` : r.active ? `・次の確認 約${r.next}日後` : `・${r.k.res ?? '終了'}`}</span>
         <ArrowRight size={14} />
       </a>
     </li>
@@ -102,7 +102,7 @@ function CaseDetail({ id }: { id: number }) {
           <div class="row wrap tiny sub" style={{ gap: '12px' }}>
             <span>対象：{r.who || '世界'}</span><span>発生方式：{r.d.kind === 'ext' ? '既存の出来事の続き' : '新しい出来事'}（{r.d.mode === 'draw' ? '条件付きの抽選' : r.d.mode === 'sched' ? '日程・契約満了' : r.d.mode === 'corp' ? '企業の決議・権利' : '先行する出来事の結果'}）</span>
             <span>原因：{k.cause ?? '—'}</span><span>開始：{dayLabel(k.d0)}</span>
-            {r.active ? <span>次の確認：約{r.next}日後</span> : <span>結末：{k.res ?? '終了'}（{dayLabel(k.end!)}）</span>}
+            {r.settled ? <span>決着：{k.res}（影響はあと約{r.next}日続きます）</span> : r.active ? <span>次の確認：約{r.next}日後</span> : <span>結末：{k.res ?? '終了'}（{dayLabel(k.end!)}）</span>}
           </div>
           {cos.length > 0 && <div class="row wrap" style={{ gap: '8px' }}>{cos.map((c) => <a class="chip" href={hrefOf(`/stock/${c!.id}`)}>{c!.name}の銘柄画面</a>)}</div>}
         </div>
@@ -111,7 +111,7 @@ function CaseDetail({ id }: { id: number }) {
         <div class="panel-head"><h2>経過</h2></div>
         <div class="panel-body">
           <ol class="th-steps">{k.h.map((h) => { const t = r.d.st.find((s) => s.k === h[1])?.tag ?? '続報'; return <li><span class="tiny sub">{dayLabel(h[0])}</span> <TagChip t={t} /> {h[2]}</li>; })}</ol>
-          {r.active && <p class="tiny sub">この先の展開はまだ決まっていません。保有銘柄に関係するときは、判断が必要になったら判断カードでお知らせします。</p>}
+          {r.active && !r.settled && <p class="tiny sub">この先の展開はまだ決まっていません。保有銘柄に関係するときは、判断が必要になったら判断カードでお知らせします。</p>}
         </div>
       </section>
       {(parent || kids.length > 0) && (
