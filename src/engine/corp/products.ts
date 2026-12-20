@@ -11,6 +11,12 @@ import type { Ent, Product } from './types';
 import type { CountryId } from '../wx/types';
 import { nominalGdp } from '../wx/model';
 
+/** 商品名に使う会社の呼び名（「ホールディングス」などを除き、長い名前は区切りの前まで） */
+export function brandOf(nm: string): string {
+  const b = nm.replace(/(ホールディングス|グループ|株式会社)$/u, '') || nm;
+  return b.length > 12 && /[・ ]/u.test(b) ? b.split(/[・ ]/u)[0] : b;
+}
+
 export const PROD_TUNE = {
   /** 外部の競合（台帳にない会社の商品）の魅力。需要が商品だけに集まらないようにする */
   outside: 1.4,
@@ -81,7 +87,7 @@ function ensureNpcProducts(sim: CorpSim) {
     const f = fin(sim.g, e);
     const q = 40 + Math.floor(hash01(`q:${e.id}`) * 40);
     const units = f.rev / Math.max(1, d.px) / 12;
-    newProduct(sim, e, { nm: `${e.nm.slice(0, 8)}の${d.item}`, ind, seg: 'mass', ctys: [e.cty as CountryId], tq: q, px: d.px * (0.9 + hash01(`px:${e.id}`) * 0.2), dev: 0, days: 0, ad: f.rev * 0.01, cap: units * 1.2, ch: 0.6, brand: e.id, lever: 0.5 }, true);
+    newProduct(sim, e, { nm: `${e.br ?? brandOf(e.nm)}の${d.item}`, ind, seg: 'mass', ctys: [e.cty as CountryId], tq: q, px: d.px * (0.9 + hash01(`px:${e.id}`) * 0.2), dev: 0, days: 0, ad: f.rev * 0.01, cap: units * 1.2, ch: 0.6, brand: e.id, lever: 0.5 }, true);
   }
 }
 
@@ -236,7 +242,7 @@ function npcDecisions(sim: CorpSim, day: number) {
 function competitor(sim: CorpSim, e: Ent, base: Product, why: string) {
   const d = IND20_MAP[base.ind as Ind20];
   const f = fin(sim.g, e);
-  const p = newProduct(sim, e, { nm: `${e.nm.slice(0, 8)}の新${d.item}`, ind: base.ind, seg: base.seg, ctys: [...base.ctys], tq: Math.min(95, base.q + 8), px: base.px * 0.95, dev: f.rev * 0.004, days: 90 + Math.floor(hash01(`${e.id}:d`) * 90), ad: f.rev * 0.004, cap: base.cap * 0.5, ch: base.ch, brand: e.id, lever: base.lever });
+  const p = newProduct(sim, e, { nm: `${e.br ?? brandOf(e.nm)}の新${d.item}`, ind: base.ind, seg: base.seg, ctys: [...base.ctys], tq: Math.min(95, base.q + 8), px: base.px * 0.95, dev: f.rev * 0.004, days: 90 + Math.floor(hash01(`${e.id}:d`) * 90), ad: f.rev * 0.004, cap: base.cap * 0.5, ch: base.ch, brand: e.id, lever: base.lever });
   hist(e, sim.day, `${p.nm}の開発を始める（${why}）`);
 }
 

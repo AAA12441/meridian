@@ -59,6 +59,8 @@ export interface Ent {
   /** 供給網・商品からの利益率・成長率の調整（月ごとに置き換える。積み上げない） */
   sadj?: number; padj?: number;
   /** 前月の商品の売上（成長率の調整の基準） */
+  /** 子会社の名前に使う呼び名（設立した親から受け継ぐ） */
+  br?: string;
   prev30?: number;
 }
 
@@ -100,6 +102,8 @@ export interface Deal {
   why: string;
   /** 審査の結果 */
   rev?: { v: 'ok' | 'cond' | 'no'; why: string };
+  /** 応募の締め切りで確定した応募（流通株の応募率・応募した法人）。決済はこれで行う */
+  tq?: { rate: number; ents: { o: string; sh: number }[] };
   /** 決着の説明 */
   res?: string;
   /** プレイヤーの応募株数（拘束中） */
@@ -198,6 +202,8 @@ export interface TechCell {
   stall: number;
   /** 段階に入った日 */
   d: number;
+  /** 研究計画の強さ（国×分野ごとに1回だけ決める当たり外れ。0.35〜2） */
+  k?: number;
 }
 
 /** 経済史の技術の記録 */

@@ -1,7 +1,8 @@
 import { test } from 'vitest';
 import { Game, newState } from '../src/engine/game';
 import { SeededRng } from '../src/engine/rng';
-test('prof', () => {
+// 処理時間の内訳（手動）：CORP_PROF=1 Y=8 npx vitest run tests/corp_prof.test.ts --silent=false
+test.skipIf((globalThis as any).process?.env?.CORP_PROF !== '1')('prof', () => {
   const g = new Game(newState('normal', 7), new SeededRng(8)); g.guardMs = 0;
   const Y = Number((globalThis as any).process?.env?.Y ?? 8);
   for (let y = 0; y < Y; y++) {

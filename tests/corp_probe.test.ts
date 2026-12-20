@@ -46,7 +46,9 @@ test.skipIf(!on)('企業グループ・SNS の長期運転', () => {
         unions: st.unions.map((u) => `${u.nm}:${u.cur}`), tech: st.era.map((e) => `${e.id}:${e.origin ?? '-'}`),
         nat: Object.values(st.nat).reduce((a: any, n: any) => { a[n.tr] = (a[n.tr] ?? 0) + 1; return a; }, {}),
         sns: { ...sns.stat },
-        wx: { g: Math.round(avgG * 100) / 100, inf: Math.round(avgI * 100) / 100, homeG: home?.growth, homeInf: home?.infl, idx: Math.round(marketIndex(g.s)), cos: g.s.companies.length },
+        wx: { g: Math.round(avgG * 100) / 100, inf: Math.round(avgI * 100) / 100, homeG: home?.growth, homeInf: home?.infl, idx: Math.round(marketIndex(g.s)), cos: g.s.companies.length,
+          // 上場企業の売上（兆円）：合計と上位3社（機能オフとの比較用）
+          coRev: Math.round(g.s.companies.filter((c) => c.status !== 'delisted').reduce((a, c) => a + c.revenue, 0) / 1e12), coTop: g.s.companies.filter((c) => c.status !== 'delisted').map((c) => c.revenue).sort((a, b) => b - a).slice(0, 3).map((v) => Math.round(v / 1e12)) },
       });
       console.log(`seed ${seed} year ${y} sec ${years[y - 1].sec} corpMs ${years[y - 1].corpMs} ents ${years[y - 1].ents} groups ${years[y - 1].groups} mega ${years[y - 1].mega} tob ${st.stat.tob}/${st.stat.tobOk} found ${st.stat.found} bank ${st.stat.bank} idx ${years[y - 1].wx.idx} g ${years[y - 1].wx.g}`);
     }

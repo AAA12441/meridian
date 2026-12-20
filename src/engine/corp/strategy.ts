@@ -28,6 +28,8 @@ export const STRAT_TUNE = {
   holdKids: 3, holdInds: 2,
   /** グループの大きさの上限（頂点の売上で決まる：4社＋売上1,000億円の10倍ごとに3社、最大30社）・新会社の設立の間隔（同じ親で日） */
   groupMin: 4, groupPerDec: 3, groupMax: 30, foundGap: YEAR / 2,
+  /** 世界の未上場の法人の数の上限（上場企業1社あたり。超えると新会社を作らない＝長期で処理が重くならない） */
+  privPerListed: 4.5,
 };
 /** グループの大きさの上限 */
 export function groupCap(rootRev: number): number {
@@ -123,12 +125,14 @@ export function decide(sim: CorpSim, e: Ent) {
     // ---- 新会社の設立 ----
     const root = rootOf(c, e.id);
     const room = members(c, root).length < groupCap(fin(g, entOf(st, root) ?? e).rev);
+    const roomNew = room && sim.privCount() < g.s.companies.length * STRAT_TUNE.privPerListed;
     const recent = e.hist.some((h) => sim.day - h.d < STRAT_TUNE.foundGap && /を設立/.test(h.t));
-    if (room && !recent && spare > f.rev * STRAT_TUNE.foundCash && f.m > 0.02) {
+    if (roomNew && !recent && spare > f.rev * STRAT_TUNE.foundCash && f.m > 0.02) {
       const capPct = STRAT_TUNE.foundCap[0] + rnd(st) * (STRAT_TUNE.foundCap[1] - STRAT_TUNE.foundCap[0]);
       const cap = Math.min(spare * 0.5, f.rev * capPct);
       const plan = sim.subPlan(e);
-      if (plan && cap > 5e8) {
+      // 子会社・孫会社は、自分と同じ国・同じ業種の会社を重ねて作らない（同じ会社の連鎖を防ぐ）
+      if (plan && cap > 5e8 && !(e.id !== root && plan.ind === e.ind && plan.cty === e.cty)) {
         const indG = (g.s.wx?.inds.find((x) => x.id === plan.ind)?.g ?? 3) / 100;
         const v = cap * (0.06 + Math.max(-0.05, indG) * 2 + (e.style === 'divers' || e.style === 'global' ? 0.06 : 0) - 0.05);
         choices.push({ k: 'found', v, t: `${INDUSTRY_MAP[plan.ind]?.name ?? plan.ind}の新会社`, run: () => sim.foundSub(e, plan.ind, plan.cty, cap, plan.why) });
@@ -232,11 +236,17 @@ function bestTarget(sim: CorpSim, e: Ent): Pick | null {
   return best;
 }
 
-function launchBuy(sim: CorpSim, e: Ent, p: Pick): boolean {
-  // 対象が子会社を持つときは、買収後のグループの大きさも上限を守る
+/** 買収後のグループが大きさの上限（＋2社）に収まるか。同じグループで進行中の案件の対象も数える */
+export function groupFits(sim: CorpSim, e: Ent, tgt: Ent): boolean {
   const c = sim.ctrl(), root = rootOf(c, e.id);
-  const after = members(c, root).length + members(c, rootOf(c, p.t.id) === p.t.id ? p.t.id : p.t.id).length;
-  if (after > groupCap(fin(sim.g, entOf(sim.st, root) ?? e).rev) + 2) return false;
+  const ms = new Set(members(c, root).map((m) => m.id));
+  const open = sim.st.deals.filter((d) => !['done', 'withdrawn', 'lapsed', 'blocked', 'failed'].includes(d.st) && ms.has(d.buyer)).reduce((a, d) => a + members(c, d.tgt).length, 0);
+  const after = ms.size + open + members(c, tgt.id).length;
+  return after <= groupCap(fin(sim.g, entOf(sim.st, root) ?? e).rev) + 2;
+}
+
+function launchBuy(sim: CorpSim, e: Ent, p: Pick): boolean {
+  if (!groupFits(sim, e, p.t)) return false;
   const d = newDeal(sim, 'tob', e, p.t, p.px, p.min, p.max, p.why);
   // 検討の期間（非公開）：公表は数日後。検討中の内容は画面・SNS に出さない
   d.due = sim.day + 3 + Math.floor(rnd(sim.st) * 8);
@@ -262,7 +272,7 @@ export function maybeCounter(sim: CorpSim) {
       if (!(e.ind === t.ind || upstreamOf(t.ind).includes(e.ind) || downstreamOf(t.ind).includes(e.ind))) continue;
       const f = fin(g, e);
       const cap = Math.max(0, f.cash - f.rev * 0.08) + Math.max(0, f.rev * Math.max(0, f.m) * DEAL_TUNE.maxLev * 0.85 - f.debt);
-      if (cap > need && f.cap > tf.cap) { rival = e; break; }
+      if (cap > need && f.cap > tf.cap && groupFits(sim, e, t)) { rival = e; break; }
     }
     if (rival) counterBid(sim, d, rival);
   }
@@ -287,12 +297,25 @@ export function subPlan(sim: CorpSim, e: Ent): { ind: IndustryId; cty: CountryId
   return { ind: e.ind, cty: e.cty, why: '既存事業の分社化・地域展開' };
 }
 
+/** 子会社の名前に使う呼び名（設立した会社から受け継ぐ。無ければ社名から「ホールディングス」などを除いたもの） */
+export function brandBase(e: Ent): string {
+  if (e.br) return e.br;
+  const b = short(e.nm);
+  return b.length > 12 && /[・ ]/u.test(b) ? b.split(/[・ ]/u)[0] : b;
+}
+
 export function subName(sim: CorpSim, e: Ent, ind: IndustryId, cty: CountryId): string {
-  const base = short(e.nm);
-  const n = sim.st.ents.filter((x) => x.nm.startsWith(base)).length;
-  const suf = SUB_SUFFIX[Math.floor(hash01(`${e.id}:${ind}:${n}`) * SUB_SUFFIX.length)];
+  // 親の名前（長すぎる名前は区切りの前まで）＋国＋業種＋接尾辞。途中で切らず、同じ名前があれば別の接尾辞・番号にする
+  const base = brandBase(e);
   const place = cty !== e.cty ? (COUNTRY_MAP[cty]?.short ?? '') : '';
-  return `${base}${place}${INDUSTRY_MAP[ind]?.name.replace(/・.*/, '') ?? ''}${suf}`.slice(0, 22);
+  const indNm = INDUSTRY_MAP[ind]?.name.replace(/・.*/, '') ?? '';
+  const used = new Set(sim.st.ents.map((x) => x.nm));
+  const k0 = Math.floor(hash01(`${e.id}:${ind}:${cty}`) * SUB_SUFFIX.length);
+  for (let i = 0; i < SUB_SUFFIX.length; i++) {
+    const nm = `${base}${place}${indNm}${SUB_SUFFIX[(k0 + i) % SUB_SUFFIX.length]}`;
+    if (!used.has(nm)) return nm;
+  }
+  for (let n = 2; ; n++) { const nm = `${base}${place}${indNm}第${n}${SUB_SUFFIX[k0]}`; if (!used.has(nm)) return nm; }
 }
 
 /** 月次の点検と四半期の判断（会社ごとに日をずらす）。返り値は判断した会社の数 */

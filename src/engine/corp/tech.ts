@@ -77,8 +77,9 @@ export function stepTech(sim: CorpSim, day: number) {
         const power = (() => { const o = w.comms.find((x) => x.id === 'crude'); return o ? Math.max(0.7, Math.min(1.2, 1.4 - o.price / o.base * 0.4)) : 1; })();
         const lead = (leaders.get(t) ?? 0) > cell.st + 1 ? 1.8 : 1;
         const corp = Math.min(1.3, 1 + eraOf(sim, t).adopters.filter((id) => st.ents.find((e) => e.id === id)?.cty === c.id).length * 0.05);
-        // 研究の進み方には当たり外れがある（月ごとのばらつき）
-        const speed = (c.tech / 60) * size * talent * power * lead * corp * (1 + policy * 0.15) / (def.yrs * 12) * (0.4 + rnd(st) * 1.2);
+        // 研究の進み方には当たり外れがある（国×分野の計画の強さと、月ごとのばらつき）
+        cell.k ??= 0.35 + rnd(st) * 1.65;
+        const speed = (c.tech / 60) * size * talent * power * lead * corp * cell.k * (1 + policy * 0.15) / (def.yrs * 12) * (0.4 + rnd(st) * 1.2);
         if (rnd(st) < def.fail / 12) {
           // 失敗・停滞：進み具合が戻る
           cell.pr = Math.max(0, cell.pr - 0.25); cell.stall += MONTH;

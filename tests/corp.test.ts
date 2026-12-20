@@ -7,8 +7,9 @@ import { testFlags } from '../src/engine/features';
 import { computeCtrl, econ, entForCompany, members, moveShares, newPrivate, rootOf, floatSh, sharesOut } from '../src/engine/corp/core';
 import { consolidate, type CMember } from '../src/engine/corp/consol';
 import { IND20, month, leverPx } from '../src/engine/corp/ind20';
-import { newDeal, publish, review } from '../src/engine/corp/deal';
+import { DEAL_TUNE, newDeal, publish, review } from '../src/engine/corp/deal';
 import { STRAT_TUNE } from '../src/engine/corp/strategy';
+import { FIRM_IND } from '../src/engine/firm/industries';
 import type { PrivFin } from '../src/engine/corp/types';
 
 const mk = (seed = 7) => { const g = new Game(newState('normal', seed), new SeededRng(seed + 1)); g.guardMs = 0; g.s.cash = 5e8; return g; };
@@ -136,6 +137,9 @@ describe('買収案件（公表 → 応募 → 審査 → 決済）', () => {
     expect(['done', 'integrate'], JSON.stringify(d.log)).toContain(d.st);
     const got = sim.st.own[t.id]?.[b.id]?.sh ?? 0;
     expect(got).toBeGreaterThan(tgt.shares * 0.5);
+    // 決済は締め切りで確定した応募で行い、下限を割って決済しない
+    expect(d.tq).toBeTruthy();
+    expect(got).toBeGreaterThanOrEqual(d.min);
     expect(computeCtrl(g).parent.get(t.id)).toBe(b.id);
     // プレイヤーの株は買付価格で売れた（按分されても受け取りは履歴と一致）
     const led1 = (g.s.ledger ?? []).reduce((a, e) => a + e.amount, 0);
@@ -162,6 +166,30 @@ describe('買収案件（公表 → 応募 → 審査 → 決済）', () => {
     expect(['ok', 'cond', 'no']).toContain(r.v);
     expect(r.why.length).toBeGreaterThan(0);
     sim.st.deals = sim.st.deals.filter((x) => x !== d);
+  });
+});
+
+describe('プレイヤーの買収の審査', () => {
+  test('プレイヤーの会社にも NPC と同じ競争の審査をかける', () => {
+    const g = mk(23);
+    days(g, 1);
+    const sim = g.corp!;
+    const cs = g.s.companies.filter((c) => c.status === 'listed' && !c.pf && (!c.cty || c.cty === 'mizuho'));
+    // 国内の上場会社と同じ業種の会社を作る
+    let same: typeof cs[number] | undefined, fi = '';
+    for (const c of cs) { const k = Object.keys(FIRM_IND).find((x) => FIRM_IND[x as keyof typeof FIRM_IND].wx === entForCompany(g, c).ind && x !== 'bank'); if (k) { same = c; fi = k; break; } }
+    expect(same).toBeTruthy();
+    const r = g.firm.found({ name: '審査商事', ind: fi as never, hq: '蒼都', capital: 3e8, founderPct: 1, emp: 12, units: 1, policy: 'stable', loan: 0, angel: 0 });
+    expect(r.ok).toBe(true);
+    const f = g.s.firm!.firms[g.s.firm!.firms.length - 1];
+    const fe = sim.firmEnt(f.id)!;
+    const other = cs.find((c) => entForCompany(g, c).ind !== fe.ind)!;
+    expect(sim.reviewPlayer(f.id, other.id)).toBeNull();
+    if (same) {
+      const keep = { ...DEAL_TUNE };
+      DEAL_TUNE.hhiBlock = -1; DEAL_TUNE.hhiDelta = -1e9;
+      try { expect(sim.reviewPlayer(f.id, same.id)).toMatch(/HHI/); } finally { Object.assign(DEAL_TUNE, keep); }
+    }
   });
 });
 

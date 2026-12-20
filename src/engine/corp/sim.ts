@@ -20,7 +20,7 @@ import {
   floatSh, playerSh, rnd, rootOf, scaleHolders, sharesOut, type Ctrl,
 } from './core';
 import { stepDeals, release, review } from './deal';
-import { maybeCounter, stepStrategy, subName, subPlan, upstreamOf, downstreamOf } from './strategy';
+import { brandBase, groupFits, maybeCounter, stepStrategy, subName, subPlan, upstreamOf, downstreamOf } from './strategy';
 import type { CorpState, Deal, Ent } from './types';
 import { STYLE_NAME } from './types';
 import { stepSupply } from './supply';
@@ -217,6 +217,7 @@ export class CorpSim implements Extension {
     const indS = g.s.wx?.inds.find((x) => x.id === ind);
     const sub = newPrivate(st, this.day, { nm: subName(this, e, ind, cty), ind, sec: e.sec, cty, style: e.style === 'divers' ? 'horiz' : e.style, risk: e.risk },
       { rev: cap * 0.5, m: -0.04, g: 0.25 + Math.max(0, (indS?.g ?? 3) / 100), cash: cap, debt: 0, eq: cap, sh: 1_000_000, emp: Math.max(10, Math.round(cap / 5e7)) });
+    sub.br = brandBase(e);
     addCash(g, e, -cap);
     moveShares(g, this.ctrl(), e.id, sub.id, 1_000_000, cap, this.day);
     this.dirty();
@@ -281,7 +282,7 @@ export class CorpSim implements Extension {
       if (rootOf(c, e.id) === rootOf(c, par.id) || e.style === 'indep') continue;
       if (!(e.ind === k.ind || upstreamOf(k.ind).includes(e.ind) || downstreamOf(k.ind).includes(e.ind))) continue;
       const f = fin(g, e);
-      if (f.cash - val > f.rev * 0.08) { buyer = e; break; }
+      if (f.cash - val > f.rev * 0.08 && groupFits(this, e, k)) { buyer = e; break; }
     }
     if (buyer) {
       // 売り手の希望（独立して続けた価値＋資金難の割引）と買い手の上限（価値＋相乗効果）の間で決まる
@@ -570,6 +571,12 @@ export class CorpSim implements Extension {
   /** 支配関係のある法人グループの一覧（頂点ごと。メンバー2社以上） */
   /** 世界の上場企業の売上合計（巨大企業グループの条件の分母。1日1回だけ計算） */
   private _tot = { d: -1, v: 1 };
+  private _priv = { d: -1, v: 0 };
+  /** 活動中の未上場の法人の数（1日1回だけ数える） */
+  privCount(): number {
+    if (this._priv.d !== this.day) this._priv = { d: this.day, v: this.st.ents.reduce((a, e) => a + (e.st === 'active' && e.p && !e.cid && !e.fid ? 1 : 0), 0) };
+    return this._priv.v;
+  }
   totalRev(): number {
     if (this._tot.d !== this.day) this._tot = { d: this.day, v: this.g.s.companies.reduce((a, c) => a + (c.status !== 'delisted' ? c.revenue : 0), 0) };
     return this._tot.v;

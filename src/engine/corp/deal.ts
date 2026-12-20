@@ -139,6 +139,11 @@ export function publish(sim: CorpSim, d: Deal): boolean {
 function tenderCount(sim: CorpSim, d: Deal) {
   const g = sim.g, st = sim.st, c = sim.ctrl();
   const t = entOf(st, d.tgt)!;
+  // 締め切りで確定した応募があれば、それを使う（決済までの株価の動き・乱数で応募が変わらない）。保有が減った分だけ減らす
+  if (d.tq) {
+    const ents = d.tq.ents.map((x) => ({ o: x.o, sh: Math.min(x.sh, st.own[d.tgt]?.[x.o]?.sh ?? 0) })).filter((x) => x.sh > 0);
+    return { floatT: Math.floor(floatSh(g, t) * d.tq.rate), ents, pl: d.pl ?? 0, rate: d.tq.rate };
+  }
   const co = companyOf(g, t);
   const prem = co ? d.px / co.price - 1 : 0.2;
   const fl = floatSh(g, t) + (d.pl ?? 0) * 0; // 流通株（プレイヤーの応募は別に数える）
@@ -182,6 +187,7 @@ function closeTender(sim: CorpSim, d: Deal) {
   if (!b || !t || b.st !== 'active' || t.st !== 'active') { release(sim, d); d.st = 'withdrawn'; d.res = '対象または買い手がなくなったため撤回'; log(d, sim.day, d.res); return; }
   if (d.k === 'tob') {
     const r = tenderCount(sim, d);
+    d.tq = { rate: r.rate, ents: r.ents };
     const tot = r.floatT + r.ents.reduce((a, x) => a + x.sh, 0) + r.pl;
     d.got = tot;
     const out = sharesOut(g, t);
@@ -231,6 +237,16 @@ function settle(sim: CorpSim, d: Deal) {
   if (d.k === 'tob') {
     const r = tenderCount(sim, d);
     const tot = Math.max(1, r.floatT + r.ents.reduce((a, x) => a + x.sh, 0) + r.pl);
+    // 審査の間に応募株が減って下限を割ったら、決済しない（不成立）
+    if (tot < d.min) {
+      release(sim, d);
+      d.st = 'lapsed'; st.stat.tobFail++;
+      d.res = `審査の間に応募株が減り、下限に届かず不成立（応募${(tot / out * 100).toFixed(1)}%・下限${(d.min / out * 100).toFixed(1)}%）`;
+      log(d, sim.day, d.res);
+      sim.news(`${b.nm}による${t.nm}株の公開買付けが不成立`, `${d.res}。拘束していた資金と応募株は返されます。`, 2, 'neg', d, [b, t]);
+      sim.tenderResult(d, false);
+      return;
+    }
     take = Math.min(tot, d.max, Math.floor(out - (st.own[t.id]?.[b.id]?.sh ?? 0)));
     const k = take / tot;   // 上限を超えた分は按分
     // 流通株：外部の株主へ支払い（ゲームの外へ出るお金）
