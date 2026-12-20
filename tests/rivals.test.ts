@@ -8,6 +8,9 @@ import { checksum, deserialize, serialize } from '../src/engine/save';
 import { sheet } from '../src/engine/rivals/accounting';
 import { score } from '../src/engine/rivals/challenge';
 import type { Rival } from '../src/engine/rivals/types';
+import { testFlags } from '../src/engine/features';
+// v38：ライバル機能は終了した（新しいゲームに人物を作らず、旧セーブは精算して止める）。この試験は残っているエンジンの処理を確かめるため、有効のときと同じに動かす
+testFlags.rivals = true;
 
 const mk = (seed: number, cash?: number) => {
   const s = newState('normal', seed);

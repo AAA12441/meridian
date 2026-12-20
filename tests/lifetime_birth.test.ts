@@ -8,6 +8,9 @@ import { BIRTH_TABLES, INCOME_TABLE, HOUSEHOLD_TABLE, ORDER_TABLE, drawBirth, pi
 import { gambleBlock, inChildhood, lifeAgeOf } from '../src/engine/lifetime/age';
 import { KID_DAYS, KID_MONTHS, BIRTH_LIFE_DAYS, MAIN_MONTHS } from '../src/engine/lifetime/types';
 import { LOTTERIES } from '../src/engine/lottery/games';
+import { testFlags } from '../src/engine/features';
+// v38：人生モードは終了した（画面から始められず、読み込むと無限モードに切り替わる）。この試験は残っているエンジンの処理を確かめるため、有効のときと同じに動かす
+testFlags.life = true;
 
 const mk = (seed = 5, diff: 'easy' | 'normal' | 'hard' = 'normal', scenario?: string) => {
   const g = new Game(startBirthLifetime(newState(diff, seed, scenario ?? 'standard')), new SeededRng(seed + 1));

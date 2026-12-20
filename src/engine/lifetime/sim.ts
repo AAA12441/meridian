@@ -234,6 +234,31 @@ export class LifetimeSim implements Extension {
     if (this.g.s.cash >= pay && this.g.payCash(pay, 'life', '奨学金（貸与）の返済')) { L.bal -= pay; L.paid += pay; if (L.bal <= 0) this.log(day, '奨学金を返し終えた', 'money', 'gold'); }
     else if (!st.marks.loanLate || day - st.marks.loanLate > LIFE_DAYS_YEAR) { st.marks.loanLate = day; this.h.notify('奨学金の返済に現金が足りず、今月は延期しました（残高は負債として残ります）', 'neg'); }
   }
+  /**
+   * v38：人生モードの終了（ユーザーの指示）。人生モードのセーブを、その場で無限モードに切り替える（1回だけ。無限モードでは何もしない）。
+   * 現金・資産・会社・注文・負債・世界の時刻・乱数はそのまま。完結した人生の引継ぎ（carry.ts）と同じく、人生専用の判断・約束・短期の仕事は止め、
+   * 生活費の未払い・奨学金の残高は負債として残して月に1回の返済だけを続ける。子ども時代（0〜17歳）のセーブは、
+   * 18歳で受け取るはずだった本人の貯金と独立祝いを1回だけ現金に移してから切り替える（取引履歴に同額）
+   */
+  endMode(): { kid: boolean; money: number } | null {
+    const st = this.st;
+    if (!st || !this.on) return null;
+    const day = this.g.day;
+    let kid = false, money = 0;
+    if (this.isChild()) {
+      kid = true;
+      const m = this.leaveMoney();
+      st.kid!.done = day;
+      if (m.sav > 0) this.g.earnCash(m.sav, 'life', '子どもの頃からの貯金（人生モードの終了）');
+      if (m.gift > 0) this.g.earnCash(m.gift, 'life', '家族からの独立祝い（人生モードの終了）');
+      money = m.total;
+    }
+    this.g.s.mode = 'endless';
+    st.carried = day;
+    st.last = Math.max(st.last, day);
+    st.ask = []; st.commits = []; st.temp = undefined;
+    return { kid, money };
+  }
   /** 実家を出る（住居費・食費が全額になる。戻ることもできる） */
   setHome(on: boolean): Res { const st = this.st; if (!st || !this.on || this.isChild()) return ng('いまは変更できません'); st.home = on; this.g.afterChange(); return ok(on ? '実家に戻りました（住居費なし・食費の一部）' : '一人暮らしを始めました（次の支払日から住居費・食費が全額になります）'); }
 

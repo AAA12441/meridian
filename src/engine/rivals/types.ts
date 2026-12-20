@@ -238,6 +238,8 @@ export interface RivalState {
   /** 実績用の記録 */
   ach: Record<string, number>;
   titles: { id: string; d: number }[];
+  /** v38：ライバル機能の終了で精算して止めた日（1回だけ） */
+  end?: number;
   fame: number;
   /** 参加の時点ですでに満たしていた実績（参加後の達成と区別する） */
   atJoin: string[];

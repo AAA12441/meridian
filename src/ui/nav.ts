@@ -2,7 +2,7 @@
 // 下部ナビは5つ：ホーム／投資（株・ファンド・銀行・不動産などお金を増やす・管理する）／仕事（会社経営・個人事業・キャリア・学習）／世界（世界経済・ニュース）／メニュー（機能ランチャー）
 // 項目の tier：1＝主要（ハブの最初に出す）、2＝ふつう、3＝専門的（初心者向け表示ではハブで折りたたむ）
 // 画面を足したら、ここの NAV_GROUPS か DEEP_LINKS に1行（keys は検索の別名）
-import { Siren, Ban, Flame, Handshake, Megaphone, Hourglass, Shield } from 'lucide-preact';
+import { Siren, Ban, Flame, Handshake, Megaphone, Shield } from 'lucide-preact';
 import {
   LayoutDashboard, CandlestickChart, Layers, Briefcase, Newspaper, Dices, CircleDot, Cherry, Trophy, History, Settings as Cog,
   Spade, Club, Dice5, Store as StoreIcon, Boxes, Factory,
@@ -32,8 +32,6 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/', label: 'ホーム', icon: LayoutDashboard, desc: '資産・対応が必要な事項・おすすめ', tier: 1, keys: 'トップ ダッシュボード 総資産 純資産' },
     { path: '/advisor', label: 'アドバイザー', icon: MessagesSquare, desc: '資産管理・売買・経営の助言', tier: 1, keys: '相談 助言 提案 AI チャット アシスタント' },
     { path: '/inbox', label: '通知', icon: Bell, desc: '重要度ごとの通知の一覧', tier: 1, keys: 'お知らせ 受信箱 メッセージ' },
-    { path: '/life', label: '人生', icon: Hourglass, desc: '人生モード：年齢・目標・家計・時間・人間関係・年表', tier: 1, keys: '人生 年齢 寿命 目標 家計 生活費 自由時間 趣味 友人 家族 結婚 パートナー 年表 振り返り 80歳' },
-    { path: '/rivals', label: 'ライバル', icon: Trophy, desc: '資産家ランキング・人間関係・対決', tier: 1, keys: 'ライバル 資産家 ランキング 順位 長者番付 富豪 人物 人間関係 交流 友人 対決 勝負 競争' },
   ] },
   { id: 'stocks', section: 'invest', label: '株式', items: [
     { path: '/stocks/search', label: '銘柄検索', icon: Search, desc: '約780銘柄を名前・ティッカーで探す', tier: 1, keys: '株 銘柄 会社 企業 検索 探す' },
@@ -125,7 +123,6 @@ export const NAV_GROUPS: NavGroup[] = [
   ] },
   { id: 'misc', section: 'more', label: '記録・設定', items: [
     { path: '/achievements', label: '実績・称号', icon: Trophy, desc: '解除した実績とランク', keys: '実績 称号 トロフィー ランク' },
-    { path: '/nation', label: '国家運営モード', icon: Landmark, desc: '架空の世界で一国を率いる（別の世界・別のセーブ）', tier: 2, keys: '国家 国家運営 外交 宣戦布告 戦争 講和 復興 緊張度 同盟 内政 財政' },
     { path: '/settings', label: '設定・セーブデータ', icon: Cog, desc: 'テーマ・音・速さ・通知・保存', tier: 1, keys: '設定 セーブ 保存 ロード 音 サウンド 音量 テーマ ダーク 通知 速さ 難易度 バックアップ 初期化' },
     { path: '/help', label: 'ヘルプ・遊び方', icon: HelpCircle, desc: '各機能の説明と最初の進め方', keys: 'ヘルプ 使い方 遊び方 説明 チュートリアル' },
   ] },
@@ -140,14 +137,6 @@ export const DEEP_LINKS: (NavItem & { parent: string })[] = [
   { path: '/world/geo/peace', label: '和平・復興', parent: '世界情勢', icon: Handshake, keys: '和平 停戦 復興 交渉' },
   { path: '/world/geo/diplo', label: '外交関係', parent: '世界情勢', icon: Users, keys: '外交 二国間 関係 同盟' },
   { path: '/world/geo/settings', label: '世界情勢の設定', parent: '世界情勢', icon: Siren, keys: '発生頻度 紛争 設定' },
-  { path: '/rivals/near', label: '身近なライバル', parent: 'ライバル', icon: Users, keys: 'ライバル 近い 順位' },
-  { path: '/rivals/list', label: 'ライバルの人物一覧', parent: 'ライバル', icon: Users, keys: '人物 資産家 一覧' },
-  { path: '/rivals/rel', label: 'ライバルとの人間関係', parent: 'ライバル', icon: Users, keys: '友人 親友 宿敵 協力 関係' },
-  { path: '/rivals/news', label: 'ライバルニュース', parent: 'ライバル', icon: Newspaper, keys: 'ライバル 動向 速報' },
-  { path: '/rivals/chart', label: 'ライバルの資産推移', parent: 'ライバル', icon: BarChart3, keys: '資産 推移 比較 グラフ' },
-  { path: '/rivals/duel', label: 'ライバルとの対決', parent: 'ライバル', icon: Swords, keys: '対決 勝負 チャレンジ 称号 名声' },
-  { path: '/rivals/mine', label: 'ライバルとの取引（持分・貸し借り）', parent: 'ライバル', icon: Wallet, keys: '共同事業 出資 貸付 借入 持分' },
-  { path: '/rivals/settings', label: 'ライバルの設定', parent: 'ライバル', icon: Cog, keys: '難易度 市場への影響 オン オフ' },
   { path: '/bank/deposit', label: '預金', parent: '銀行', icon: Wallet, desc: '普通預金・定期預金', keys: '貯金 定期 預ける 利息' },
   { path: '/bank/loan', label: 'ローン（個人）', parent: '銀行', icon: CreditCard, desc: '借りる・返す・審査', keys: '借入 借金 融資 カードローン 返済 資金不足' },
   { path: '/bank/score', label: '信用スコア', parent: '銀行', icon: Gauge, desc: 'スコアと上げ方', keys: 'クレジットスコア 信用 審査' },
@@ -194,7 +183,7 @@ const under = (cur: string, ps: string[]) => ps.some((p) => cur === p || cur.sta
 
 /** 画面がどの分類にあるか */
 export function sectionOf(cur: string): SectionId {
-  if (cur === '/' || under(cur, ['/advisor', '/inbox', '/rivals'])) return 'home';
+  if (cur === '/' || under(cur, ['/advisor', '/inbox'])) return 'home';
   if (cur === '/hub/invest') return 'invest';
   if (cur === '/hub/biz') return 'biz';
   if (cur === '/hub/world') return 'world';
@@ -257,7 +246,6 @@ export function parentOf(cur: string): { path: string; label: string } | null {
   if (p[0] === 'world' && p[1] === 'geo' && p[2] === 'mil' && p[3]) return { path: '/world/geo/mil', label: '軍事力' };
   if (p[0] === 'politics' && p[1] === 'c') return { path: '/politics', label: '政治・選挙' };
   if (p[0] === 'politics' && p[1] === 'p') return { path: '/politics', label: '政治・選挙' };
-  if (p[0] === 'rivals' && p[1] === 'p') return { path: '/rivals', label: 'ライバル' };
   return null;
 }
 

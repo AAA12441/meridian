@@ -8,7 +8,8 @@ import type { CalEvent } from '../calendar';
 import type { ExtHost, Extension } from '../ext';
 import type { Game } from '../game';
 import { SeededRng } from '../rng';
-import { pushSideNews } from '../news';
+import { pushNews, pushSideNews } from '../news';
+import { rivalsOn } from '../features';
 import type { Crisis, Decision, Outcome } from '../decide';
 import { pushCrisis, dqOf } from '../decide';
 import { FIRM_IND } from '../firm/industries';
@@ -85,14 +86,69 @@ export class RivalSim implements Extension, RCore {
     const s = h.s;
     if (!s.rv) {
       // 新しいゲームは最初から参加。旧セーブは「参加する／しない」を聞くまで止めておく（過去の再計算はしない）
-      const fresh = s.tick === 0;
+      const fresh = s.tick === 0 && rivalsOn();
       s.rv = newRivalState(s.seed, h.day, fresh);
       this.r = new SeededRng(s.rv.rs);
       if (fresh) this.seed();
+      // v38：ライバル機能の終了。新しいゲーム・旧セーブとも参加の確認を出さない
+      if (!rivalsOn()) { s.rv.ask = undefined; s.rv.end = h.day; }
     } else this.r = new SeededRng(s.rv.rs);
     const st = this.st;
     st.watch ??= []; st.chLog ??= []; st.stories ??= []; st.cool ??= {}; st.pdebt ??= []; st.pbiz ??= []; st.ach ??= {}; st.titles ??= []; st.atJoin ??= [];
     st.me.div ??= 0;
+    if (!rivalsOn()) this.close();
+  }
+
+  /**
+   * v38：ライバル機能の終了（ユーザーの指示）。1回だけ精算して止める。純資産は変えない（総資産に数えていた額をそのまま現金に）
+   * ・ライバルの事業・買い取った会社の持分、ライバルへの貸付 → 評価額・残高を現金で受け取る（取引履歴 rival）
+   * ・ライバルからの借入 → 現金から返す。足りない分は負債のまま残し、月に1回返済する（closedDebt）
+   * ・対決・判断カード・会社への提案（出資・買収）は取り下げる。ライバルの人物の記録は残すが、動かさない
+   */
+  close(): { got: number; paid: number; left: number } | null {
+    const st = this.st, g = this.g;
+    if (st.end !== undefined && !st.on && !st.ask && !st.ch) return null;
+    const had = st.on || !!st.list.length;
+    st.on = false; st.ask = undefined; st.end ??= this.day;
+    if (st.ch) { quitChallenge(this); }
+    dqOf(g).q = dqOf(g).q.filter((c) => c.kind !== 'rv' && c.kind !== 'rvs' && c.kind !== 'rvjoin');
+    if (g.firm?.st?.offers) g.firm.st.offers = g.firm.st.offers.filter((o) => !o.rv);
+    if (!had) return null;
+    const v = this.view();
+    let got = 0, paid = 0;
+    const take = (x: number, label: string) => { const a = Math.floor(x); if (a > 0) { g.earnCash(a, 'rival', label); got += a; } };
+    for (const r of st.list) {
+      for (const b of r.biz) if (b.pOwn > 0 && b.st !== 'closed') { take(Math.max(0, bizEquity(v, b)) * b.pOwn, `ライバル機能の終了：${b.nm}の持分の精算`); b.own = Math.min(1, b.own + b.pOwn); b.pOwn = 0; b.pCost = 0; }
+      for (const l of r.loans) if (l.kind === 'player' && l.bal > 0) { take(l.bal, `ライバル機能の終了：${r.nm}への貸付の返済`); l.bal = 0; }
+      r.loans = r.loans.filter((l) => l.bal > 1);
+    }
+    for (const b of st.pbiz) if (b.st !== 'closed') { take(Math.max(0, bizEquity(v, b)) * b.pOwn, `ライバル機能の終了：${b.nm}の精算`); b.pOwn = 0; b.pCost = 0; b.st = 'closed'; }
+    st.pbiz = [];
+    for (const d of st.pdebt) {
+      const r = this.rival(d.rid);
+      const x = Math.min(Math.round(d.bal), Math.floor(g.s.cash));
+      if (x > 0 && g.payCash(x, 'rival', `ライバル機能の終了：${r?.nm ?? '貸し手'}への返済`)) { d.bal -= x; paid += x; }
+    }
+    st.pdebt = st.pdebt.filter((d) => d.bal > 1);
+    const left = st.pdebt.reduce((a, d) => a + d.bal, 0);
+    const yen = (x: number) => `${Math.round(x).toLocaleString('ja-JP')}円`;
+    const parts = [got > 0 ? `持分・貸付の精算で${yen(got)}を受け取りました` : '', paid > 0 ? `借入${yen(paid)}を返済しました` : '', left > 0 ? `残りの借入${yen(left)}は負債として残り、毎月返済します` : ''].filter(Boolean);
+    pushNews(g.s, { title: 'ライバル機能を終了しました', body: `資産家ランキング・ライバルとの交流・対決は終了しました。${parts.length ? parts.join('。') + '。' : ''}純資産は変わりません。`, importance: 2, tone: 'neu', sectors: [], companies: [], kind: 'macro' });
+    return { got, paid, left };
+  }
+  /** v38：終了後に残った借入の返済（月に1回・人物は動かさない） */
+  private closedDebt(day: number) {
+    const st = this.st;
+    if (!st.pdebt.length || day <= st.lastDay) return;
+    st.lastDay = day;
+    if (day % MONTH !== 0) return;
+    for (const d of st.pdebt) {
+      const int = Math.round(d.bal * d.rate / 100 / 12);
+      const prin = Math.round(Math.min(d.bal, d.pay));
+      if (this.g.payCash(int + prin, 'rival', `${this.rival(d.rid)?.nm ?? '貸し手'}への返済（元金${man(prin)}・利息${man(int)}）`)) { d.bal -= prin; d.miss = 0; }
+      else { d.miss++; this.g.notify(`借入の返済ができませんでした（現金不足・${d.miss}回目）`, 'neg'); }
+    }
+    st.pdebt = st.pdebt.filter((d) => d.bal > 1);
   }
   /** 出来事・交流で資産が動いた（日の終わりに評価し直す） */
   dirty = false;
@@ -185,6 +241,7 @@ export class RivalSim implements Extension, RCore {
   stepTick() { /* 1日1回の処理だけ */ }
   stepDay(day: number): void {
     const st = this.st;
+    if (!rivalsOn()) { this.closedDebt(day); return; }
     if (!st.on) { if (st.ask && this.g.decisionsOn && !dqOf(this.g).q.some((c) => c.kind === 'rvjoin')) this.askJoin(); return; }
     if (day <= st.lastDay) return;
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;

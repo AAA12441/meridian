@@ -1,6 +1,6 @@
 import { Award, BarChart3, Crown, Lock, Medal } from 'lucide-preact';
 import { ACHIEVEMENTS as ALL_ACH } from '../../engine/achievements';
-import { CONV_ENABLED } from '../../engine/features';
+import { CONV_ENABLED, RIVALS_ENABLED } from '../../engine/features';
 import { RANKS } from '../../engine/data';
 import { game, rev } from '../store';
 import { cls, dayLabel, pctPlain, signedYen, tone, yen } from '../format';
@@ -11,7 +11,7 @@ export function Achievements() {
   const st = s.stats;
   const total = game.totalAssets();
   // v20.2：コンビニ経営の終了後は、まだ取っていないコンビニの実績を出さない（取った実績は残す）
-  const ACHIEVEMENTS = ALL_ACH.filter((a) => CONV_ENABLED || !a.id.startsWith('conv-') || s.achievements[a.id]);
+  const ACHIEVEMENTS = ALL_ACH.filter((a) => ((CONV_ENABLED || !a.id.startsWith('conv-')) && (RIVALS_ENABLED || !a.id.startsWith('rv-'))) || s.achievements[a.id]);
   const got = ACHIEVEMENTS.filter((a) => s.achievements[a.id]).length;
   const rows: [string, string, string?][] = [
     ['プレイ日数', `${game.day}日（${dayLabel(game.day)}）`],
@@ -69,7 +69,7 @@ export function Achievements() {
               return (
                 <div class={cls('ach', on && 'on')}>
                   <div class="ic">{on ? <Medal /> : <Lock />}</div>
-                  <div><h4>{a.name}</h4><p class="small sub">{a.desc}</p>{on && <p class="tiny gold" style={{ marginTop: 2 }}>{s.rv?.atJoin.includes(a.id) ? 'ランキングへの参加時点で達成済み' : `${Math.floor(s.achievements[a.id] / 8) + 1}日目に達成`}</p>}</div>
+                  <div><h4>{a.name}</h4><p class="small sub">{a.desc}</p>{on && <p class="tiny gold" style={{ marginTop: 2 }}>{s.rv?.atJoin?.includes(a.id) ? 'ランキングへの参加時点で達成済み' : `${Math.floor(s.achievements[a.id] / 8) + 1}日目に達成`}</p>}</div>
                 </div>
               );
             })}
