@@ -22,6 +22,8 @@ import type { Measure, Pledge } from '../src/engine/politics/agenda/types';
 import type { WxState } from '../src/engine/wx/types';
 
 const YEAR = 240;
+// 比較用：キーの順番をそろえる（保存の形から戻すと順番が変わるだけ）
+const srt = (o: unknown): unknown => Array.isArray(o) ? o.map(srt) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, srt((o as Record<string, unknown>)[k])])) : o;
 let VIEWS: CountryView[] | null = null;
 function views(): CountryView[] {
   if (!VIEWS) { const g = new Game(newState('normal', 5), new SeededRng(1)); VIEWS = viewAll(g.s.wx!); }
@@ -180,6 +182,7 @@ describe('選挙と政府', () => {
       const since = pc.gov.since;
       const day = st.start + YEAR + 200;
       pc.budgetY = undefined as never;
+      measure(st, iso, 'P16', 3, 5 * YEAR, { fund: 'bond' });
       _internals.budget(st, pc, day, { next: () => 0.04 } as never, host, V());
       return { ok: st.ag!.c[iso]?.bud?.ok, since: pc.gov.since === since, gov: pc.gov.parties[0] === gov };
     };
@@ -435,8 +438,9 @@ describe('市場の予想と保存', () => {
       for (const k of Object.keys(b.st)) delete (b.st as unknown as Record<string, unknown>)[k];
       Object.assign(b.st, back);
       a.run(120); b.run(120);
-      expect(JSON.stringify(b.st.ag), name).toBe(JSON.stringify(a.st.ag));
-      expect(JSON.stringify(b.st.laws), name).toBe(JSON.stringify(a.st.laws));
+      const A = JSON.stringify(srt(a.st.ag)), B = JSON.stringify(srt(b.st.ag));
+      if (A !== B) { let q = 0; while (q < A.length && A[q] === B[q]) q++; throw new Error(`${name}: ${A.slice(Math.max(0, q - 200), q + 80)} ||| ${B.slice(Math.max(0, q - 200), q + 80)}`); }
+      expect(JSON.stringify(srt(b.st.laws)), name).toBe(JSON.stringify(srt(a.st.laws)));
       // 二重の執行がない：施策ごとに施行の記録は1回まで
       for (const m of a.st.ag!.ms) expect(m.ev.filter((e) => /^施行/.test(e[1])).length, `${name} ${m.key}`).toBeLessThanOrEqual(1);
     }

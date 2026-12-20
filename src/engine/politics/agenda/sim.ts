@@ -26,6 +26,16 @@ const hashDay = (iso: string) => iso.charCodeAt(0) * 3 + iso.charCodeAt(1);
 const ctyName = (iso: string) => WORLD_MAP[iso]?.name ?? iso;
 /** 施行中の制度の水準の向き（施策の値1あたり。税率を下げる施策は −） */
 const LSIGN: Record<string, number> = { P01: -1, P03: -1, P05: 1, P07: -1, P10: 1, P12: -1, P18: 1, P22: 1, P26: 1, P27: -1 };
+/** 制度の水準の範囲（ゲームの設定。施策を重ねても範囲の外には出ない） */
+export const LVL_RANGE: Record<string, [number, number]> = { foodVat: [0, 25], corpTax: [10, 40], capTax: [5, 45], socIns: [5, 30], pensionAge: [60, 70], copay: [0, 50], carbon: [0, 150], tariff: [0, 40], bankCap: [8, 20], dti: [20, 60] };
+/** 水準がすでに範囲の端にあり、この向きの施策の余地がない */
+function lvlFull(c: CtyAg, def: PolicyDef): boolean {
+  if (!def.lvl) return false;
+  const R = LVL_RANGE[def.lvl];
+  if (!R) return false;
+  const now = lvlNow(c, def), sg = LSIGN[def.id] ?? def.dir;
+  return sg > 0 ? now + def.val[0] > R[1] : now - def.val[0] < R[0];
+}
 
 // ========================= 状態 =========================
 export function newAg(seed: number, day: number): AgState {
@@ -41,20 +51,29 @@ export function ensureAg(st: PolState, seed: number, day: number): AgState {
 export function ctyOf(ag: AgState, iso: string): CtyAg {
   return (ag.c[iso] ??= { P: 100, W: 100, P0: 100, W0: 100, g0: ag.last, dw: 0, dp: 0, dc: 0, hh: 0, sal: {}, ex: {}, lv: {}, fis: { cost: 0, debt: 0, fee: 0, asset: 0, tax: 0, cut: 0 } });
 }
-/** 国ごとの索引（同じ日・同じ件数の間は使い回す） */
-const IDX = new WeakMap<AgState, { k: string; pl: Map<string, Pledge[]>; ms: Map<string, Measure[]> }>();
+/** 国ごとの索引（配列が同じで件数も同じ間は使い回す。追加は push、削除は配列の作り直しなので、これで変化を見落とさない） */
+const IDX = new WeakMap<AgState, { a: Pledge[]; b: Measure[]; na: number; nb: number; pl: Map<string, Pledge[]>; ms: Map<string, Measure[]> }>();
 export function idxOf(ag: AgState): { pl: Map<string, Pledge[]>; ms: Map<string, Measure[]> } {
-  const k = `${ag.last}:${ag.nid}:${ag.pl.length}:${ag.ms.length}`;
   const hit = IDX.get(ag);
-  if (hit && hit.k === k) return hit;
+  if (hit && hit.a === ag.pl && hit.b === ag.ms && hit.na === ag.pl.length && hit.nb === ag.ms.length) return hit;
   const pl = new Map<string, Pledge[]>(), ms = new Map<string, Measure[]>();
   for (const x of ag.pl) { const a = pl.get(x.iso); if (a) a.push(x); else pl.set(x.iso, [x]); }
   for (const x of ag.ms) { const a = ms.get(x.iso); if (a) a.push(x); else ms.set(x.iso, [x]); }
-  const out = { k, pl, ms };
+  const out = { a: ag.pl, b: ag.ms, na: ag.pl.length, nb: ag.ms.length, pl, ms };
   IDX.set(ag, out);
   return out;
 }
-const lawMap = (st: PolState) => new Map(st.laws.map((l) => [l.id, l]));
+// 法律の id → 法律（配列が同じで件数も同じ間は使い回す）
+// 整理は古いものを途中から取り除き、追加は末尾に足すので、件数と末尾の id が同じなら中身も同じ
+const LMC = new WeakMap<Law[], { n: number; last: number; m: Map<number, Law> }>();
+const lawMap = (st: PolState): Map<number, Law> => {
+  const n = st.laws.length, last = n ? st.laws[n - 1].id : -1;
+  const hit = LMC.get(st.laws);
+  if (hit && hit.n === n && hit.last === last) return hit.m;
+  const m = new Map(st.laws.map((l) => [l.id, l]));
+  LMC.set(st.laws, { n, last, m });
+  return m;
+};
 function withR<T>(ag: AgState, f: (r: SeededRng) => T): T {
   const r = new SeededRng(ag.rs);
   try { return f(r); } finally { ag.rs = r.s; }
@@ -100,6 +119,7 @@ export function agDay(st: PolState, day: number, h: PolHost, V: () => Map<string
   });
 }
 const WEEKN = 5;
+const TRANSFER = new Set(['P02', 'P06', 'P07', 'P09', 'P01']);
 
 /** 週次：家計の実績（価格水準・名目所得）・内訳・争点の重み */
 function weeklyCty(st: PolState, ag: AgState, pc: PCountry, day: number, v: CountryView | undefined, h: PolHost) {
@@ -115,10 +135,13 @@ function weeklyCty(st: PolState, ag: AgState, pc: PCountry, day: number, v: Coun
   c.P = r3(c.P * Math.exp(infl / 100 * dt));
   // 名目所得：賃金は物価に遅れて追いつく。給付・減税・保険料の軽減は手取りを押し上げる
   let tr = 0;
-  for (const m of idxOf(ag).ms.get(pc.iso) ?? []) if ((m.st === 'done' || m.st === 'partial') && ['P02', 'P06', 'P07', 'P09', 'P01'].includes(m.pk)) tr += Math.abs(POLICY_MAP[m.pk].cost) * sizeOf(POLICY_MAP[m.pk], m.done ?? m.val) * 0.8;
+  for (const m of idxOf(ag).ms.get(pc.iso) ?? []) if ((m.st === 'done' || m.st === 'partial') && TRANSFER.has(m.pk)) tr += Math.abs(POLICY_MAP[m.pk].cost) * sizeOf(POLICY_MAP[m.pk], m.done ?? m.val) * 0.8;
   const wg = clamp(infl * 0.75 + clamp(v.growth, -3, 8) * 0.5 + 0.5, -5, 30) + tr;
   c.W = r3(c.W * Math.exp(wg / 100 * dt));
-  const real = ((c.W / c.W0) / (c.P / c.P0) - 1) * 100;
+  // 実質所得は「ふつうの伸び」（潜在成長の半分＋0.5%/年）と比べて評価する（景気が平常なら評価は0の近く）
+  const yrs = Math.max(0, day - c.g0) / YEAR;
+  const norm = (Math.pow(1 + (clamp(v.def.pot ?? 2, 0, 6) * 0.5 + 0.5) / 100, yrs) - 1) * 100;
+  const real = ((c.W / c.W0) / (c.P / c.P0) - 1) * 100 - norm;
   const unGap = Math.max(0, v.unemp - v.def.unemp);
   // 有権者は世界の要因・前政権からの引継ぎを一部だけ割り引く（全部は割り引かない）
   const forgive = (c.dw * 0.35 + c.dp * 0.2);
@@ -165,7 +188,7 @@ export function genPledges(st: PolState, ag: AgState, pc: PCountry, key: string,
   c.ek = key;
   const sal = c.sal && Object.keys(c.sal).length ? c.sal : salienceOf(v, 0.3, c.hh);
   const top = isTop(st, pc.iso);
-  const ps = alivePartiesOf(st, pc.iso).filter((p) => p.alive && p.sup >= 2).sort((a, b) => b.sup - a.sup).slice(0, top ? 6 : 4);
+  const ps = alivePartiesOf(st, pc.iso).filter((p) => p.alive && p.sup >= 2).sort((a, b) => b.sup - a.sup).slice(0, top ? 6 : 3);
   for (const k of Object.keys(c.ex)) if (k.includes(':pl')) delete c.ex[k];
   const sortedAll = sortedParties(st, pc.iso);
   c.ekd = +key.split(':')[2];
@@ -175,7 +198,7 @@ export function genPledges(st: PolState, ag: AgState, pc: PCountry, key: string,
     const isGov = pc.gov.parties.includes(p.id);
     const cand: [PolicyDef, number, number][] = [];
     for (const def of POLICIES) {
-      if (!needOk(def, pc, v)) continue;
+      if (!needOk(def, pc, v) || lvlFull(c, def)) continue;
       const pref = vec[DIM_IDX[def.dim]] * def.dir / 100;
       if (pref < 0.12) continue;
       // 争点の重みは向きを変えず、優先度だけを上げる。政権与党は施行中の政策の継続案を出しやすい
@@ -183,7 +206,7 @@ export function genPledges(st: PolState, ag: AgState, pc: PCountry, key: string,
       cand.push([def, s, pref]);
     }
     cand.sort((a, b) => b[1] - a[1]);
-    const want = clamp((p.sup > 20 ? 5 : p.sup > 8 ? 4 : 3) + (r.next() < 0.3 ? 1 : 0) - (snap ? 1 : 0), 3, top ? 6 : 4);
+    const want = clamp((p.sup > 20 ? 5 : p.sup > 8 ? 4 : 3) + (r.next() < 0.3 ? 1 : 0) - (snap ? 1 : 0), top ? 3 : 2, top ? 6 : 3);
     const used = new Set<string>();
     const picked: [PolicyDef, number, number][] = [];
     for (const x of cand) {
@@ -230,6 +253,8 @@ export function genPledges(st: PolState, ag: AgState, pc: PCountry, key: string,
 export function fmtVal(x: { pk: string; val: number; dur: number }): string {
   const def = POLICY_MAP[x.pk];
   if (!def) return '';
+  // GDP比0.1単位の値は GDP比の%で表示（値5 → GDP比0.5%）
+  if (def.unit.includes('GDP比0.1単位')) return `GDP比${+(x.val / 10).toFixed(2)}%${x.dur ? `・${+(x.dur / YEAR).toFixed(1)}年` : ''}`;
   const u = def.unit.startsWith('%') || def.unit.startsWith('ポイント') || def.unit.startsWith('か月') || def.unit.startsWith('歳') ? def.unit.replace(/（.*）/, '') : def.unit;
   return `${+x.val.toFixed(2)}${u}${x.dur ? `・${+(x.dur / YEAR).toFixed(1)}年` : ''}`;
 }
@@ -499,7 +524,7 @@ export function allocBudget(st: PolState, ag: AgState, pc: PCountry, day: number
     m.got = r2(got);
     items.push({ m: m.id, req, got: r2(got), fund: m.fund });
   }
-  c.bud = { y: Math.floor((day - st.start) / YEAR), d: day, ok, room: r2(room), newDebt: r2(newDebt), items: items.slice(0, 24), note: ok ? (only ? '新政権の予算措置' : '年度の予算が成立') : '予算が成立せず暫定予算' };
+  c.bud = { y: Math.floor((day - st.start) / YEAR), d: day, ok, room: r2(room), newDebt: r2(newDebt), items: items.slice(0, isTop(st, pc.iso) ? 16 : 6), note: ok ? (only ? '新政権の予算措置' : '年度の予算が成立') : '予算が成立せず暫定予算' };
   // 指導部の予算の段階
   if (c.lead) for (const s of c.lead.steps) if (s.k === 'budget' && !s.done && s.d <= day + YEAR) s.done = true;
 }
@@ -567,6 +592,8 @@ export function agOnLaw(st: PolState, law: Law, ev: 'passed' | 'failed' | 'amend
   const pc = st.c[law.iso];
   const m = law.m ? ag.ms.find((x) => x.id === law.m) : undefined;
   const c = ctyOf(ag, law.iso);
+  // 古い恒久の施策は記録を畳んである（水準の内訳だけ残る）。終了したら内訳を外す
+  if (!m && ev === 'ended' && law.m) for (const e of Object.values(c.lv)) e.by = e.by.filter((x) => x.m !== law.m);
   if (!m || !pc) return;
   const def = POLICY_MAP[m.pk];
   switch (ev) {
@@ -594,7 +621,11 @@ export function agOnLaw(st: PolState, law: Law, ev: 'passed' | 'failed' | 'amend
       if (!m.done) m.done = m.val;
       if (def?.lvl) {
         const e = (c.lv[def.lvl] ??= { base: def.base ?? 0, by: [] });
-        e.by.push({ m: m.id, v: r2((LSIGN[def.id] ?? def.dir) * m.done) });
+        const R = LVL_RANGE[def.lvl] ?? [-1e9, 1e9];
+        const now = lvlNow(c, def);
+        const dv = r2(clamp(now + (LSIGN[def.id] ?? def.dir) * m.done, R[0], R[1]) - now);
+        if (Math.abs(dv) < Math.abs((LSIGN[def.id] ?? def.dir) * m.done) - 1e-9) mlog(m, day, `水準の範囲（${R[0]}〜${R[1]}）を超える分は実施しない`);
+        if (dv) e.by.push({ m: m.id, v: dv });
         mlog(m, day, `施行。${def.name.replace(/の.*$/, '')}の水準：${lvlNow(c, def)}`);
       } else mlog(m, day, '施行');
       // 価格水準への一回の効果（転嫁率は世界の物価が高いと下がる）
@@ -676,7 +707,7 @@ function applyRepeal(st: PolState, ag: AgState, pc: PCountry, m: Measure, day: n
     mlog(m, day, `「${LAW_MAP[tgt.k]?.name ?? tgt.k}」を廃止（以後の分だけ。確定した分はそのまま）`);
   } else {
     scaleLaw(st, tgt, 1 - part, h);
-    if (tm && tdef?.lvl) { const e = c.lv[tdef.lvl]; const x = e?.by.find((b) => b.m === tm.id); if (x) x.v = r2(x.v * (1 - part)); }
+    if (tdef?.lvl && tgt.m) { const e = c.lv[tdef.lvl]; const x = e?.by.find((b) => b.m === tgt.m); if (x) x.v = r2(x.v * (1 - part)); }
     if (tm) { tm.done = r2((tm.done ?? tm.val) * (1 - part)); tm.st = 'partial'; mlog(tm, day, `見直しで${Math.round(part * 100)}%縮小`); }
     mlog(m, day, `「${LAW_MAP[tgt.k]?.name ?? tgt.k}」を${Math.round(part * 100)}%縮小`);
   }
@@ -706,7 +737,7 @@ function accrue(st: PolState, ag: AgState, day: number) {
     if (m.fund === 'tax') c.fis.tax += flow; else if (m.fund === 'cut' || m.fund === 'fund') c.fis.cut += flow; else c.fis.debt += flow;
     if (m.ctr && flow > 0) { m.ctr.spent += flow; }
   }
-  if ((day - st.start) % MONTH === 0) for (const c of Object.values(ag.c)) { c.fis.cost = r3(c.fis.cost); c.fis.tax = r3(c.fis.tax); c.fis.cut = r3(c.fis.cut); c.fis.debt = r3(c.fis.debt); }
+  if ((day - st.start) % MONTH === 0) for (const c of Object.values(ag.c)) { c.fis.tax = r3(c.fis.tax); c.fis.cut = r3(c.fis.cut); c.fis.debt = r3(c.fis.debt); c.fis.cost = r3(c.fis.tax + c.fis.cut + c.fis.debt); }
   for (const m of ag.ms) if (m.ctr) m.ctr.spent = Math.round(m.ctr.spent * 1e5) / 1e5;
 }
 
@@ -873,16 +904,21 @@ function prune(st: PolState, ag: AgState, day: number) {
     const pc = st.c[x.iso];
     return !pc || pc.talks !== null || pc.gov.parties.includes(x.party);
   });
-  for (const m of ag.ms) if (!isTop(st, m.iso) && m.ev.length > 4) m.ev.splice(1, m.ev.length - 4);
+  for (const m of ag.ms) if (!isTop(st, m.iso) && m.ev.length > 2) m.ev.splice(1, m.ev.length - 2);
   const keepEl = new Map<string, Set<string>>();
   for (const pl of ag.pl) { const s = keepEl.get(pl.iso) ?? new Set(); s.add(pl.e); keepEl.set(pl.iso, s); }
   const keep = new Set<string>();
-  for (const [iso, s] of keepEl) { const arr = [...s].sort((a, b) => +b.split(':')[2] - +a.split(':')[2]); for (const e of arr.slice(0, isTop(st, iso) ? 3 : 1)) keep.add(e); }
+  for (const [iso, s] of keepEl) { const arr = [...s].sort((a, b) => +b.split(':')[2] - +a.split(':')[2]); for (const e of arr.slice(0, isTop(st, iso) ? 2 : 1)) keep.add(e); }
   const live = new Set(ag.ms.filter((m) => !['failed', 'lapsed', 'withdrawn', 'none'].includes(m.st) || day - m.d0 < YEAR * 3).map((m) => m.pl).filter(Boolean));
   ag.pl = ag.pl.filter((x) => keep.has(x.e) || live.has(x.id));
-  ag.ms = ag.ms.filter((m) => !['failed', 'lapsed', 'withdrawn', 'none', 'done'].includes(m.st) || day - (m.du ?? m.d0) < YEAR * (isTop(st, m.iso) ? 4 : 2) || (m.st === 'done' && st.laws.some((l) => l.id === m.law)));
+  // 恒久の施策は施行から4年たてば記録を畳む（法律と水準の内訳は残る。需要の効果・契約のあるものは残す）
+  const fold = new Set<Measure>();
+  for (const m of ag.ms) if ((m.st === 'done' || m.st === 'partial') && m.de !== undefined && m.du !== undefined && m.du - m.de >= 15 * YEAR && day - m.de > 4 * YEAR && !m.dec && !m.ctr) { fold.add(m); delete ctyOf(ag, m.iso).ex[m.key]; }
+  if (fold.size) ag.ms = ag.ms.filter((m) => !fold.has(m));
+  const LA = lawMap(st);
+  ag.ms = ag.ms.filter((m) => !['failed', 'lapsed', 'withdrawn', 'none', 'done'].includes(m.st) || day - (m.du ?? m.d0) < YEAR * (isTop(st, m.iso) ? 4 : 2) || (m.st === 'done' && m.law !== undefined && LA.has(m.law)));
   const dk = new Map<string, number>();
-  for (let i = ag.deals.length - 1; i >= 0; i--) { const d = ag.deals[i]; const n = (dk.get(d.iso) ?? 0) + 1; dk.set(d.iso, n); if (n > (isTop(st, d.iso) ? 3 : 1)) ag.deals.splice(i, 1); }
+  for (let i = ag.deals.length - 1; i >= 0; i--) { const d = ag.deals[i]; const n = (dk.get(d.iso) ?? 0) + 1; dk.set(d.iso, n); if (n > (isTop(st, d.iso) ? 2 : 1)) ag.deals.splice(i, 1); }
   for (const c of Object.values(ag.c)) for (const k of Object.keys(c.ex)) if (Math.abs(c.ex[k]) < 0.01) delete c.ex[k];
 }
 

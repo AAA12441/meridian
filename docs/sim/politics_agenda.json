@@ -1,0 +1,161 @@
+{
+ "at": "2026-12-20",
+ "rows": [
+  {
+   "seed": 1,
+   "agenda": false,
+   "years": 20,
+   "msPerYear": 303,
+   "turnovers": 298,
+   "newGovs": 298,
+   "coalitionShare": 0.55,
+   "minorityShare": 0,
+   "polSaveChars": 994323,
+   "maxFx": 1.03
+  },
+  {
+   "seed": 1,
+   "agenda": true,
+   "years": 20,
+   "msPerYear": 1066,
+   "turnovers": 199,
+   "newGovs": 199,
+   "coalitionShare": 0.63,
+   "minorityShare": 0.03,
+   "polSaveChars": 2065564,
+   "maxFx": 3.3,
+   "agSaveChars": 905418,
+   "measures": {
+    "done": 991,
+    "agreed": 95,
+    "lapsed": 142,
+    "partial": 60,
+    "passed": 49,
+    "failed": 69,
+    "none": 2,
+    "bill": 13
+   },
+   "deals": 126,
+   "pledgeRecord": {
+    "made": 2758,
+    "kept": 1538,
+    "part": 432,
+    "broke": 788
+   },
+   "deliveredAvg": 0.43,
+   "fiscalCostMax": 32.19,
+   "fiscalCostMin": -12.96,
+   "levelShiftMaxAbs": 310,
+   "hhMin": -10,
+   "hhMax": 10,
+   "leaderModes": {
+    "keep": 22,
+    "fix": 5
+   }
+  },
+  {
+   "seed": 2,
+   "agenda": false,
+   "years": 20,
+   "msPerYear": 359,
+   "turnovers": 284,
+   "newGovs": 284,
+   "coalitionShare": 0.56,
+   "minorityShare": 0.01,
+   "polSaveChars": 992551,
+   "maxFx": 1.03
+  },
+  {
+   "seed": 2,
+   "agenda": true,
+   "years": 20,
+   "msPerYear": 1052,
+   "turnovers": 186,
+   "newGovs": 186,
+   "coalitionShare": 0.62,
+   "minorityShare": 0.01,
+   "polSaveChars": 2036133,
+   "maxFx": 3.3,
+   "agSaveChars": 880859,
+   "measures": {
+    "done": 939,
+    "partial": 60,
+    "agreed": 71,
+    "lapsed": 133,
+    "passed": 58,
+    "failed": 53,
+    "none": 6,
+    "bill": 4
+   },
+   "deals": 123,
+   "pledgeRecord": {
+    "made": 2736,
+    "kept": 1451,
+    "part": 436,
+    "broke": 849
+   },
+   "deliveredAvg": 0.43,
+   "fiscalCostMax": 34.17,
+   "fiscalCostMin": -7.76,
+   "levelShiftMaxAbs": 370,
+   "hhMin": -10,
+   "hhMax": 10,
+   "leaderModes": {
+    "keep": 22,
+    "fix": 5
+   }
+  },
+  {
+   "seed": 3,
+   "agenda": false,
+   "years": 20,
+   "msPerYear": 279,
+   "turnovers": 271,
+   "newGovs": 271,
+   "coalitionShare": 0.56,
+   "minorityShare": 0,
+   "polSaveChars": 985465,
+   "maxFx": 1.03
+  },
+  {
+   "seed": 3,
+   "agenda": true,
+   "years": 20,
+   "msPerYear": 971,
+   "turnovers": 172,
+   "newGovs": 172,
+   "coalitionShare": 0.6,
+   "minorityShare": 0.01,
+   "polSaveChars": 2111466,
+   "maxFx": 3.32,
+   "agSaveChars": 935738,
+   "measures": {
+    "done": 1039,
+    "partial": 59,
+    "agreed": 99,
+    "lapsed": 133,
+    "passed": 55,
+    "failed": 72,
+    "none": 9,
+    "bill": 13
+   },
+   "deals": 127,
+   "pledgeRecord": {
+    "made": 2882,
+    "kept": 1563,
+    "part": 486,
+    "broke": 833
+   },
+   "deliveredAvg": 0.45,
+   "fiscalCostMax": 31.05,
+   "fiscalCostMin": -11.89,
+   "levelShiftMaxAbs": 310,
+   "hhMin": -10,
+   "hhMax": 10,
+   "leaderModes": {
+    "keep": 22,
+    "fix": 5
+   }
+  }
+ ]
+}

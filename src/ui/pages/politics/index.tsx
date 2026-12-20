@@ -18,12 +18,14 @@ import type { Chamber, ElRec, PCountry, Party, PolState } from '../../../engine/
 import { Hemicycle, LineChart } from './charts';
 import { LeaderHistory, PeopleTab, PersonPage } from './people';
 import { Avatar } from './Avatar';
+import { Calendar, PledgeCompare, PledgeTrack } from './agenda';
 import { ageOf, nameOf } from '../../../engine/politics/people/sim';
 import '../../../styles/politics.css';
 
 export const PL_NAV: { path: string; label: string }[] = [
   { path: '/politics', label: '世界の政治' },
   { path: '/politics/elections', label: '選挙の予定・結果' },
+  { path: '/politics/cal', label: '政治カレンダー' },
   { path: '/politics/list', label: '国・地域の一覧' },
   { path: '/politics/settings', label: '通知の設定' },
 ];
@@ -203,7 +205,7 @@ function Country({ iso, sub }: { iso: string; sub?: string }) {
   const pc = st.c[iso];
   const [tab, setTab] = useKept<string>('pl.c.tab', 'parl');
   // 通知・検索から人物タブを直接開く（#politics-c-JP-people）
-  useEffect(() => { if (sub && ['parl', 'support', 'policy', 'people', 'history'].includes(sub)) setTab(sub); }, [iso, sub]);
+  useEffect(() => { if (sub && ['parl', 'support', 'pledge', 'track', 'policy', 'people', 'history'].includes(sub)) setTab(sub); }, [iso, sub]);
   const [chk, setChk] = useState<'lo' | 'up'>('lo');
   const [party, setParty] = useState<string | null>(null);
   if (!pc) return <Empty>この国・地域の政治の情報はありません</Empty>;
@@ -211,7 +213,7 @@ function Country({ iso, sub }: { iso: string; sub?: string }) {
   const nx = nextElection(pc);
   const def = instOf(iso);
   const ch = pc.ch.find((c) => c.k === chk) ?? pc.ch[0];
-  const tabs: [string, string][] = [['parl', '議会'], ['support', '支持率'], ['policy', '政策・法案'], ['people', '人物'], ['history', '履歴']];
+  const tabs: [string, string][] = [['parl', '議会'], ['support', '支持率'], ...(pc.comp === 2 ? [['pledge', '公約比較']] as [string, string][] : []), ['track', pc.comp === 2 ? '公約追跡' : '指導部・施策'], ['policy', '政策・法案'], ['people', '人物'], ['history', '履歴']];
   const lp = (id: number | null) => (id !== null && st.pp?.p[id]) || null;
   const offs = st.pp?.o[iso];
   const leadK = (k: 'hos' | 'hog' | 'sec', label: string) => {
@@ -269,6 +271,8 @@ function Country({ iso, sub }: { iso: string; sub?: string }) {
         </>
       )}
       {tab === 'support' && <Support st={st} pc={pc} onParty={setParty} />}
+      {tab === 'pledge' && pc.comp === 2 && <PledgeCompare st={st} pc={pc} />}
+      {tab === 'track' && <PledgeTrack st={st} pc={pc} />}
       {tab === 'policy' && <Policy st={st} pc={pc} />}
       {tab === 'people' && <PeopleTab st={st} pc={pc} />}
       {tab === 'history' && <History st={st} pc={pc} onParty={setParty} />}
@@ -549,6 +553,7 @@ export function PoliticsApp({ path }: { path: string }) {
   if (parts[1] === 'c' && parts[2]) body = <Country iso={parts[2]} sub={parts[3]} />;
   else if (parts[1] === 'p' && parts[2]) body = <PersonPage id={Number(parts[2])} />;
   else if (parts[1] === 'elections') body = <Elections />;
+  else if (parts[1] === 'cal') body = <Calendar />;
   else if (parts[1] === 'list') body = <List />;
   else if (parts[1] === 'settings') body = <Settings />;
   else body = <Home />;

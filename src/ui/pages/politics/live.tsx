@@ -10,6 +10,7 @@ import { majorityOf } from '../../../engine/politics/seats';
 import { INDUSTRY_MAP } from '../../../engine/wx/industries';
 import type { ElRec, PolState } from '../../../engine/politics/types';
 import { Hemicycle } from './charts';
+import { FormationNote } from './agenda';
 
 function liveOf(): { st: PolState; el: ElRec } | null {
   if (!game.wx.ready) return null;
@@ -100,6 +101,7 @@ function LiveModal({ st, el, iso, onClose }: { st: PolState; el: ElRec; iso: str
               </div>
             )}
             {el.mkt && el.mkt.inds.length > 0 && <p class="tiny" style={{ margin: 0 }}>影響を受けやすい業界：{el.mkt.inds.slice(0, 5).map(([k, v]) => <span class={v > 0 ? 'up' : 'down'}>{INDUSTRY_MAP[k as keyof typeof INDUSTRY_MAP]?.name ?? k}{v > 0 ? '↑' : '↓'} </span>)}</p>}
+            {!pres && el.ch === 'lo' && <FormationNote st={st} iso={iso} after={el.d} />}
             <p class="tiny sub" style={{ margin: 0 }}>市場の反応は、開票前の予想との差（{Math.round(el.surprise * 100)}%）で大きさが変わります。ゲーム内の架空の選挙です。</p>
           </>
         )}
