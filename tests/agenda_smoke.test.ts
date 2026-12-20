@@ -1,0 +1,35 @@
+import { test } from 'vitest';
+import { Game, newState } from '../src/engine/game';
+import { SeededRng } from '../src/engine/rng';
+import { emptyEvAcc } from '../src/engine/wx/events';
+import { emptyAcc } from '../src/engine/wx/model';
+import { viewAll } from '../src/engine/wx/world/lite';
+import { newPol } from '../src/engine/politics/init';
+import { DEFAULT_POL_SETTINGS, polDay, type PolHost } from '../src/engine/politics/sim';
+import { ensureAg } from '../src/engine/politics/agenda/sim';
+import { packAg, unpackAg } from '../src/engine/politics/agenda/pack';
+import type { WxState } from '../src/engine/wx/types';
+test('smoke', () => {
+  const g = new Game(newState('normal', 5), new SeededRng(1));
+  const vs = viewAll(g.s.wx!);
+  const econ = (iso: string) => { const v = vs.find((x) => x.iso === iso); return (v ? [v.growth, v.infl, v.unemp, v.debt] : [0, 0, 0, 0]) as [number, number, number, number]; };
+  const st = newPol(7, 100, econ);
+  if (!(globalThis as any).process.env.NOAG) ensureAg(st, 7, 100);
+  const w = { tension: 0.3, pol: st } as unknown as WxState;
+  const host: PolHost = { views: () => vs, acc: emptyEvAcc(emptyAcc()), detail: () => undefined, lite: () => undefined, partnersOf: () => ['US'], tension: () => 0.3, recentLiteEvents: () => [], news: () => {}, notice: () => {}, homeShock: () => {}, settings: () => DEFAULT_POL_SETTINGS, live: () => {} };
+  const t0 = Date.now();
+  for (let i = 0; i < 240 * 5; i++) { host.acc = emptyEvAcc(emptyAcc()); polDay(w, st, st.last + 1, host); }
+  const ag = st.ag!; console.log("t", Date.now() - t0, JSON.stringify((globalThis as any).__T), "laws", st.laws.length, st.laws.filter((l) => l.st === "active").length); if (!ag) return;
+  const by: Record<string, number> = {};
+  for (const m of ag.ms) by[m.st] = (by[m.st] ?? 0) + 1;
+  console.log('ms', Date.now() - t0, 'pl', ag.pl.length, 'deals', ag.deals.length, 'ms', ag.ms.length, JSON.stringify(by), 'src', JSON.stringify(ag.ms.reduce((a, m) => { a[m.src] = (a[m.src] ?? 0) + 1; return a; }, {} as Record<string, number>)));
+  const jp = ag.pl.filter((x) => x.iso === 'JP');
+  console.log('JP pl', jp.length, jp.slice(0, 8).map((x) => `${x.party}:${x.pk}:${x.val}:${x.fund}:${x.cred}`).join(' | '));
+  console.log('JP deals', JSON.stringify(ag.deals.filter((d) => d.iso === 'JP').map((d) => d.note)));
+  console.log('JP ms', ag.ms.filter((m) => m.iso === 'JP').map((m) => `${m.pk}/${m.src}/${m.st}/${m.val}`).join(' | '));
+  console.log('CN lead', JSON.stringify(ag.c.CN?.lead), 'VN', JSON.stringify(ag.c.VN?.lead?.mode));
+  console.log('JP c', JSON.stringify({ ...ag.c.JP, ex: Object.keys(ag.c.JP?.ex ?? {}).length }));
+  const pk = JSON.stringify(packAg(ag)); const back = JSON.parse(pk); unpackAg(back); const srt = (o: any): any => Array.isArray(o) ? o.map(srt) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, srt(o[k])])) : o; const P = JSON.parse(pk); console.log('cJP', JSON.stringify(P.c.JP).slice(0,3000), 'cBS', JSON.stringify(P.c.BS).slice(0,1500)); console.log('pk parts', JSON.stringify(P.pl).length, JSON.stringify(P.ms).length, JSON.stringify(P.c).length, JSON.stringify(P.deals).length, JSON.stringify(P.rec ?? null).length, JSON.stringify(P.pl.slice(0,3)), JSON.stringify(P.ms.slice(0,2)), JSON.stringify(P.deals[0]).slice(0,600)); const a1 = JSON.stringify(srt(back)), a2 = JSON.stringify(srt(ag)); let q = 0; while (q < a1.length && a1[q] === a2[q]) q++; console.log('eqsorted', a1 === a2); console.log('diff', a1.slice(q - 80, q + 80), '|||', a2.slice(q - 80, q + 80));
+  console.log('packed', pk.length, 'roundtrip', JSON.stringify(back) === JSON.stringify(ag));
+  console.log('size', JSON.stringify(ag).length, 'pl', JSON.stringify(ag.pl).length, 'ms', JSON.stringify(ag.ms).length, 'c', JSON.stringify(ag.c).length, 'deals', JSON.stringify(ag.deals).length);
+}, 300000);
