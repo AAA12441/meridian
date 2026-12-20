@@ -65,7 +65,8 @@ export function liquidity(c: Company): number {
 
 export function spreadRate(c: Company, e: Economy): number {
   const vm = CYCLES[e.state].volMult;
-  return (0.0004 + c.risk * 0.0004) * (0.7 + 0.3 * vm) * (c.status === 'distressed' ? 3 : 1);
+  // v39：値付け業者の撤退（S66）・呼値の細分化（S65）でスプレッドの倍率が変わる（既定は1）
+  return (0.0004 + c.risk * 0.0004) * (0.7 + 0.3 * vm) * (c.status === 'distressed' ? 3 : 1) * (c.tc?.spr ?? 1);
 }
 
 export function bidAsk(c: Company, e: Economy): { bid: number; ask: number } {
@@ -237,6 +238,9 @@ export function stepPrices(s: GameState, rng: Rng) {
     // TOB・MBO・株式交換：買付価格（交換比率）に張り付く
     if (pin !== null) r = Math.log(pin / c.price) * 0.35 + gauss(rng) * 0.0015;
     let np = Math.max(1, c.price * Math.exp(r));
+    // v39：売買停止中（個別の停止・市場全体の停止）は値が付かない。動くはずだった分は再開後に織り込む（乱数の使い方は変えない）
+    const halted = (c.tc?.halt !== undefined && day < c.tc.halt) || (s.th?.hall !== undefined && s.tick < s.th.hall && isHome(c));
+    if (halted && pin === null) { c.pendingShock += r; np = c.price; }
     // 値幅制限（ストップ高・ストップ安）。超えた分は翌日以降に持ち越す
     if (!limitFree(c, s.tick)) {
       const [lo, hi] = limitBand(c);
@@ -246,7 +250,8 @@ export function stepPrices(s: GameState, rng: Rng) {
     c.price = np;
 
     const sharesPerTick = liquidity(c) / c.price / TICKS_PER_DAY;
-    const vol = Math.round(sharesPerTick * (0.5 + rng.next()) * (1 + Math.min(4, Math.abs(r) / Math.max(sigma, 1e-6)) * 0.35));
+    const rv = rng.next();
+    const vol = halted ? 0 : Math.round(sharesPerTick * (0.5 + rv) * (1 + Math.min(4, Math.abs(r) / Math.max(sigma, 1e-6)) * 0.35));
     c.dayVolume += vol;
     c.dayHigh = Math.max(c.dayHigh, c.price);
     c.dayLow = Math.min(c.dayLow, c.price);
