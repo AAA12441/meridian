@@ -131,6 +131,8 @@ export interface NewsItem {
   geo?: number;
   /** v39：テーマの案件ID（案件の詳細画面へのリンク） */
   th?: number;
+  /** v40：企業グループの案件ID（K番号。案件の詳細画面へのリンク） */
+  ck?: string;
   countries?: import('./wx/types').CountryId[];
   /** v18：関係する国・地域（ISO。追加の国を含む） */
   isos?: string[];
@@ -310,6 +312,10 @@ export interface GameState {
   vc?: import('./vc/types').VcState;
   /** v39：世界経済100・株式市場100テーマ（無限モードだけ） */
   th?: import('./themes/types').ThState;
+  /** v40：企業グループ・法人台帳（セーブ v43） */
+  corp?: import('./corp/types').CorpState;
+  /** v40：ゲーム内SNS「Z」 */
+  sns?: import('./sns/types').SnsState;
   /** v31：ライバルAI・資産家ランキング・人間関係（セーブ v37） */
   rv?: import('./rivals/types').RivalState;
   gold?: import('./gold').GoldState;

@@ -5,7 +5,7 @@ export const CONV_ENABLED = false;
 export const convLinked = (ind: string | undefined) => convOn() && ind === 'conv';
 /** 試験用：終了したコンビニ経営の処理（店舗の計算・法人化・旧セーブ）を確かめる試験だけ、エンジンを有効のときと同じに動かす（画面からは使わない） */
 /** 試験用の切り替え（conv：終了したコンビニの処理を動かす、life：終了した人生モードの処理を動かす、rivals：終了したライバル機能を動かす、geoOff：世界情勢を止めて従来の動きと比べる、themesOff：v39 のテーマを止めて従来の動きと比べる） */
-export const testFlags = { conv: false, life: false, rivals: false, geoOff: false, themesOff: false };
+export const testFlags = { conv: false, life: false, rivals: false, geoOff: false, themesOff: false, corpOff: false, snsOff: false };
 /** エンジンの中でコンビニ経営が動くか（画面は CONV_ENABLED だけを見る） */
 export const convOn = () => CONV_ENABLED || testFlags.conv;
 

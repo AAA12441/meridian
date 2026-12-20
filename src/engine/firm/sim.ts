@@ -41,6 +41,8 @@ export interface FirmHost {
   /** 他社によるTOB（株式市場の上場廃止の仕組みで、保有者に買付価格を払う） */
   tob(cid: string, price: number, acquirer: string, days: number): void;
   split(c: Company, n: number): void;
+  /** v40：買収の審査（NPC と同じ基準。否決なら理由） */
+  corpReview?(fid: string, cid: string): string | null;
   /** 世界経済への影響（大企業の雇用・投資・倒産）。翌日の世界経済に足す */
   wxShock(x: { gap?: number; stress?: number; ind?: Partial<Record<string, number>> }): void;
   /** v31：ライバルからの出資・買収の提案の決済（代金をライバルの現金から払えるか確かめて払う。払えなければ false）と、成立の通知 */

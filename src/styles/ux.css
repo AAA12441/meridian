@@ -202,3 +202,14 @@ html.sheet-open { overflow: hidden; }
   html .dq-bar { bottom: calc(var(--ux-tab-h) + 8px + env(safe-area-inset-bottom)); }
   html .rl2-chips { bottom: calc(var(--ux-tab-h) + env(safe-area-inset-bottom)); }
 }
+
+/* v40：企業グループ・SNS「Z」 */
+.cg-tree li { gap: 6px; align-items: center; }
+.cg-flow { list-style: none; padding: 0; margin: 0; gap: 6px; }
+.zz-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; align-items: start; }
+@media (max-width: 900px) { .zz-grid { grid-template-columns: minmax(0, 1fr); } }
+.zz-post { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.zz-post p { margin: 4px 0; overflow-wrap: anywhere; }
+.zz-post svg { vertical-align: -2px; }
+.zz textarea { width: 100%; box-sizing: border-box; }
+.zz-feed, .cg-tree { list-style: none; padding-left: 0; margin: 0; }

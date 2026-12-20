@@ -90,6 +90,7 @@ const FIRM_RULES: Record<string, string> = {
   sier: 'code', ai: 'neural', game: 'gamepad', saas: 'cloud', security: 'shield', telecom: 'tower', datacenter: 'server', robot: 'robot',
   semi: 'chip', parts: 'component', auto: 'car', food: 'bowl', logistics: 'truck', construction: 'crane', devel: 'building', solar: 'sun', power: 'bolt',
   shipping: 'ship', airline: 'plane', space: 'rocket', pharma: 'pill', bank: 'columns', securities: 'growth', insurance: 'umbrella', invest: 'growth', am: 'growth', holding: 'rings',
+  rail: 'train', hospital: 'pulse', phone: 'mesh', oil: 'flame', sports: 'crown', film: 'play',
 };
 /** 株式市場のセクター → 図柄（最後の手がかり） */
 const SECTOR_RULES: Record<string, string> = {

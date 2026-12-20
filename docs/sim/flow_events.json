@@ -21,72 +21,6 @@
   },
   "withFx": 258
  },
- "y1": {
-  "freq": {
-   "daily": 5.170833333333333,
-   "small": 1.8833333333333333,
-   "mediumPerWeek": 2.916666666666667,
-   "largePerMonth": 1.3333333333333333,
-   "historic": 0,
-   "chained": 41
-  },
-  "byCat": {
-   "energy": 191,
-   "finance": 331,
-   "disaster": 128,
-   "tech": 176,
-   "consumer": 158,
-   "society": 193,
-   "intl": 140,
-   "corporate": 478
-  },
-  "kinds": 216,
-  "msPerDay": 7.09,
-  "world": {
-   "g": 2.262962236297984,
-   "inf": 2.4944395897152956,
-   "stkCagr": 4.452359439038278,
-   "crises": 0,
-   "recessions": 2,
-   "synch": 0.178030303030303
-  },
-  "active": 114,
-  "pending": 3,
-  "arch": 2214
- },
- "y5": {
-  "freq": {
-   "daily": 5.2725,
-   "small": 1.9275,
-   "mediumPerWeek": 3.4358333333333335,
-   "largePerMonth": 1.2833333333333332,
-   "historic": 0,
-   "chained": 199
-  },
-  "byCat": {
-   "finance": 1613,
-   "energy": 941,
-   "corporate": 2472,
-   "intl": 751,
-   "tech": 920,
-   "society": 1076,
-   "disaster": 692,
-   "consumer": 752
-  },
-  "kinds": 267,
-  "msPerDay": 6.74,
-  "world": {
-   "g": 2.4262637791766384,
-   "inf": 3.152221558706332,
-   "stkCagr": 14.518100646331833,
-   "crises": 3,
-   "recessions": 13,
-   "synch": 0.21363636363636354
-  },
-  "active": 116,
-  "pending": 2,
-  "arch": 2500
- },
  "y10": {
   "freq": {
    "daily": 5.511666666666667,
@@ -107,7 +41,7 @@
    "consumer": 1593
   },
   "kinds": 269,
-  "msPerDay": 7.38,
+  "msPerDay": 7.92,
   "world": {
    "g": 2.0862871173407993,
    "inf": 2.870620993872091,
@@ -123,7 +57,7 @@
  "save": {
   "flowKB": 191,
   "newsKB": 89,
-  "saveMB": 3.55,
-  "compressedKB": 1390
+  "saveMB": 3.48,
+  "compressedKB": 1359
  }
 }

@@ -171,6 +171,7 @@ export function NewsList({ items, compact }: { items: NewsItem[]; compact?: bool
                 <span>{ago(n.day, day)}</span>
                 {n.geo !== undefined && <a class="news-ind" href={hrefOf(`/world/geo/e/${n.geo}`)}>世界情勢</a>}
                 {n.th !== undefined && <a class="news-ind" href={hrefOf(`/themes/c/${n.th}`)}>経済テーマ</a>}
+                {n.ck !== undefined && <a class="news-ind" href={hrefOf(`/groups/deal/${n.ck}`)}>買収・再編</a>}
                 {n.companies.map((id) => { const c = game.company(id); return c ? <span class="tk" role="link" tabIndex={0} onClick={() => navigate(`/stock/${id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/stock/${id}`)}>{c.ticker}</span> : null; })}
                 {(n.countries ?? []).slice(0, compact ? 1 : 3).map((id) => <a class="news-cty" href={hrefOf(`/world/country/${id}`)}><Flag spec={COUNTRY_MAP[id].flag} size={13} />{COUNTRY_MAP[id].short}</a>)}
                 {n.inds?.length ? n.inds.slice(0, compact ? 1 : 2).map((id) => <a class="news-ind" href={hrefOf(`/world/industry/${id}`)}>{INDUSTRY_MAP[id].name}</a>) : n.sectors.slice(0, compact ? 1 : 2).map((s) => <span>{SECTOR_MAP[s].name}</span>)}

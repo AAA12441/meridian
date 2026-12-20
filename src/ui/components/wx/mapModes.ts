@@ -6,9 +6,12 @@ import { marketCap } from '../../../engine/market';
 import { game } from '../../store';
 import { shortYen } from '../../format';
 import { worldMap } from './mapgen';
+import { NAT_TREND_NAME } from '../../../engine/corp/types';
 import { DIV_CSS, DIV_INV_CSS, IND_COLOR, SEQ_CSS, cho, divColor, lagValue, popFmt, seqColor, sp } from './util';
 
-export type MapMode = 'political' | 'gdp' | 'growth' | 'pop' | 'infl' | 'rate' | 'unemp' | 'stock' | 'housing' | 'industry' | 'resource' | 'trade' | 'crisis' | 'invest' | 'home';
+export type MapMode = 'political' | 'gdp' | 'growth' | 'pop' | 'infl' | 'rate' | 'unemp' | 'stock' | 'housing' | 'industry' | 'resource' | 'trade' | 'crisis' | 'invest' | 'home'
+  // v40：格付け・通貨の強さ・国の興亡・技術の普及・企業グループの本拠地・経済連合
+  | 'rating' | 'fxs' | 'trend' | 'tech' | 'groups' | 'union';
 
 export const MAP_MODES: { id: MapMode; label: string; short: string }[] = [
   { id: 'political', label: '国家・国境', short: '国境' },
@@ -26,7 +29,16 @@ export const MAP_MODES: { id: MapMode; label: string; short: string }[] = [
   { id: 'crisis', label: '経済危機', short: '危機' },
   { id: 'invest', label: '投資先', short: '投資先' },
   { id: 'home', label: '自社店舗・保有物件', short: '自社' },
+  { id: 'rating', label: '国債の格付け', short: '格付け' },
+  { id: 'fxs', label: '通貨の強さ', short: '通貨' },
+  { id: 'trend', label: '国の興亡', short: '興亡' },
+  { id: 'tech', label: '技術の普及', short: '技術' },
+  { id: 'groups', label: '企業グループの本拠地', short: 'グループ' },
+  { id: 'union', label: '経済連合・通貨統合', short: '連合' },
 ];
+const RATING = ['AAA', 'AA', 'A', 'BBB', 'BB', 'B', 'CCC', 'CC', 'C', 'D'];
+const TREND_COL: Record<string, string> = { rise: '#3f9d6e', recover: '#7cbf8e', stable: '#4a5a70', stagnant: '#b59a4a', decline: '#c0703f', crisis: '#d2384c' };
+const UNION_COL = ['#5b7fd6', '#d6a65b', '#5bd6a6', '#c45bd6', '#d65b6e', '#8fd65b', '#5bc8d6'];
 
 export type Legend =
   | { kind: 'grad'; css: string; lo: string; mid?: string; hi: string; note?: string }
@@ -139,6 +151,37 @@ export function modeInfo(mode: MapMode): ModeInfo {
       const max = Math.max(1, ...Object.values(h).map((x) => x ?? 0));
       by((c) => { const v = h[c.id] ?? 0; fill[c.id] = v > 0 ? seqColor(0.2 + 0.8 * Math.sqrt(v / max)) : '#1a2230'; val[c.id] = v > 0 ? `保有株式 ${shortYen(v)}（${game.s.companies.filter((x) => (x.cty ?? HOME) === c.id && (game.s.holdings[x.id]?.shares ?? 0) > 0).length}銘柄）` : '保有なし'; });
       return { fill, val, overlay: 'invest', legend: { kind: 'grad', css: SEQ_CSS, lo: '少ない', hi: shortYen(max), note: '保有株式の評価額（企業の所属国別・円）' } };
+    }
+    case 'rating':
+      by((c) => { fill[c.id] = divColor((4 - c.rating) / 4); val[c.id] = `国債の格付け ${RATING[Math.max(0, Math.min(9, Math.round(c.rating)))]}（ゲーム内の評価）`; });
+      return { fill, val, legend: { kind: 'grad', css: DIV_CSS, lo: '投機的', mid: 'BB〜BBB', hi: 'AAA' } };
+    case 'fxs':
+      by((c) => { const r = c.fx / COUNTRY_MAP[c.id].fx0 - 1; fill[c.id] = c.id === HOME ? '#4a5a70' : divColor(r / 0.3); val[c.id] = c.id === HOME ? '基準の通貨（円）' : `円に対して ${sp(r * 100)}（ゲーム開始から）`; });
+      return { fill, val, legend: { kind: 'grad', css: DIV_CSS, lo: '−30%', mid: '0%', hi: '+30%', note: '円に対する為替の変化（通貨高が緑）' } };
+    case 'trend': {
+      const nat = game.s.corp?.nat ?? {};
+      by((c) => { const n = nat[c.id]; fill[c.id] = n ? TREND_COL[n.tr] : '#1a2230'; val[c.id] = n ? `${NAT_TREND_NAME[n.tr]}：${n.why.slice(0, 2).join('・') || '大きな変化なし'}` : 'まだ判定していません'; });
+      return { fill, val, legend: { kind: 'cat', items: Object.entries(TREND_COL).map(([k, c]) => ({ c, l: NAT_TREND_NAME[k as keyof typeof NAT_TREND_NAME] })), note: '四半期ごとに公表された指標から判定（ゲーム内の評価）' } };
+    }
+    case 'tech': {
+      const tech = game.s.corp?.tech ?? {};
+      by((c) => { const row = tech[c.id] ?? {}; const ks = Object.values(row); const ad = ks.length ? ks.reduce((a, x) => a + (x?.ad ?? 0), 0) / 7 : 0; const lead = ks.filter((x) => (x?.st ?? 0) >= 3).length; fill[c.id] = seqColor(Math.min(1, ad / 0.6)); val[c.id] = `7分野の平均普及率 ${Math.round(ad * 100)}%・普及期以降 ${lead}分野`; });
+      return { fill, val, legend: { kind: 'grad', css: SEQ_CSS, lo: '0%', hi: '60%以上', note: 'デジタル・AI・脱炭素・自動化・宇宙・医療・核融合の普及率の平均' } };
+    }
+    case 'groups': {
+      const gs = game.corp?.groups() ?? [];
+      const by2: Partial<Record<CountryId, { n: number; rev: number; top: string }>> = {};
+      for (const gv of gs) { const cty = gv.members[0]?.cty as CountryId; const x = (by2[cty] ??= { n: 0, rev: 0, top: gv.nm }); x.n++; x.rev += gv.rev; }
+      const max = Math.max(1, ...Object.values(by2).map((x) => x!.rev));
+      by((c) => { const x = by2[c.id]; fill[c.id] = x ? seqColor(0.2 + 0.8 * Math.sqrt(x.rev / max)) : '#1a2230'; val[c.id] = x ? `企業グループ ${x.n}（最大：${x.top}）・外部売上 ${cho(x.rev / 1e12)}` : '本拠地のグループはありません'; });
+      return { fill, val, legend: { kind: 'grad', css: SEQ_CSS, lo: '少ない', hi: '多い', note: '頂点の会社がある国（グループ外部への売上の合計）' } };
+    }
+    case 'union': {
+      const us = game.s.corp?.unions ?? [];
+      poli(true);
+      us.forEach((u, i) => { for (const id of u.mem) fill[id] = UNION_COL[i % UNION_COL.length]; });
+      by((c) => { const u = us.find((x) => x.mem.includes(c.id)); val[c.id] = u ? `${u.nm}（${{ none: '関税の撤廃中', talks: '通貨統合を協議', agreed: '通貨統合に合意', delayed: '通貨統合を延期', done: '共通通貨' }[u.cur]}）` : '加盟なし'; });
+      return { fill, val, legend: { kind: 'cat', items: us.map((u, i) => ({ c: UNION_COL[i % UNION_COL.length], l: u.nm })) } };
     }
     case 'home':
       by((c) => { fill[c.id] = c.id === HOME ? '#6b5a2e' : '#1a2230'; val[c.id] = c.id === HOME ? homeSummary() : `上場企業 ${game.s.companies.filter((x) => x.cty === c.id && x.status !== 'delisted').length}社`; });

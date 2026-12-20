@@ -19,6 +19,8 @@ import { INDEX_NAME } from '../../../engine/wx/model';
 import { tagOf, TAG_INFO, relBetween, type GeoTag } from '../../../engine/wx/geopolitics/view';
 import { disLabel, relLabel } from '../../../engine/wx/geopolitics/data';
 import { GEO, GEO_OTHER, GEO_SMALL, GEO_W, GEO_H, GEO_LAT0 } from '../../../engine/wx/world/geo';
+import { COUNTRY_MAP } from '../../../engine/wx/countries';
+import { NAT_TREND_NAME } from '../../../engine/corp/types';
 
 const views = (): CountryView[] => game.wx.viewsCached();
 const byIso = (iso: string) => views().find((v) => v.iso === iso);
@@ -419,8 +421,13 @@ export function OrgsPage() {
 }
 
 // ===================== 世界地図（国境つき。Natural Earth の形を簡略化した SVG） =====================
-type MapMode = 'gdp' | 'g' | 'infl' | 'u' | 'pop' | 'stk' | 'phase' | 'mine' | 'ev' | 'geoAll' | 'geoDis' | 'geoAppr' | 'geoRel' | 'geoSanc';
-const MODES: [MapMode, string][] = [['gdp', 'GDP'], ['g', '経済成長率'], ['infl', 'インフレ率'], ['u', '失業率'], ['pop', '人口'], ['stk', '株価の騰落率'], ['phase', '景気'], ['mine', '自社の進出'], ['ev', '出来事'], ['geoAll', '世界情勢'], ['geoDis', '国民不満度'], ['geoAppr', '政府支持率'], ['geoRel', '日本との関係'], ['geoSanc', '経済制裁']];
+type MapMode = 'gdp' | 'g' | 'infl' | 'u' | 'pop' | 'stk' | 'phase' | 'mine' | 'ev' | 'geoAll' | 'geoDis' | 'geoAppr' | 'geoRel' | 'geoSanc'
+  // v40：格付け・通貨の強さ・国の興亡・技術の普及・企業グループの本拠地・経済連合
+  | 'rating' | 'fxs' | 'cgTrend' | 'cgTech' | 'cgGroup' | 'cgUnion';
+const MODES: [MapMode, string][] = [['gdp', 'GDP'], ['g', '経済成長率'], ['infl', 'インフレ率'], ['u', '失業率'], ['pop', '人口'], ['stk', '株価の騰落率'], ['phase', '景気'], ['mine', '自社の進出'], ['ev', '出来事'], ['geoAll', '世界情勢'], ['geoDis', '国民不満度'], ['geoAppr', '政府支持率'], ['geoRel', '日本との関係'], ['geoSanc', '経済制裁'], ['rating', '国債の格付け'], ['fxs', '通貨の強さ'], ['cgTrend', '国の興亡'], ['cgTech', '技術の普及'], ['cgGroup', '企業グループの本拠地'], ['cgUnion', '経済連合・通貨統合']];
+const RATING_NM = ['AAA', 'AA', 'A', 'BBB', 'BB', 'B', 'CCC', 'CC', 'C', 'D'];
+const TREND_COL: Record<string, string> = { rise: '#3f9d6e', recover: '#7cbf8e', stable: '#8a97a8', stagnant: '#c9a64a', decline: '#d07a3a', crisis: '#c0392b' };
+const UNION_COL = ['#5b7fd6', '#d6a65b', '#3fb08a', '#b05bd6', '#d65b6e', '#8fb84b', '#4bb8c8'];
 const PH_COL: Record<string, string> = { recovery: '#6fb4d6', expansion: '#3aa76d', boom: '#1f8a4c', overheat: '#e0a030', bubble: '#d0603a', slowdown: '#b9a35a', recession: '#d07a3a', depression: '#c0392b', crisis: '#8e1b2b' };
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const scale = (x: number, lo: number, hi: number) => clamp01((x - lo) / (hi - lo));
@@ -440,6 +447,10 @@ const LEGEND: Partial<Record<MapMode, { a: string; b: string; grad: string }>> =
   geoDis: { a: '20（低い）', b: '80以上（非常に高い）', grad: `linear-gradient(90deg, ${badC(0)}, ${badC(0.5)}, ${badC(1)})` },
   geoAppr: { a: '20%以下', b: '70%以上', grad: `linear-gradient(90deg, ${divC(-1, -1, 1)}, ${divC(0, -1, 1)}, ${divC(1, -1, 1)})` },
   geoRel: { a: '−60以下（敵対）', b: '+60以上（友好）', grad: `linear-gradient(90deg, ${divC(-60, -60, 60)}, ${divC(0, -60, 60)}, ${divC(60, -60, 60)})` },
+  rating: { a: '投機的（BB以下）', b: 'AAA', grad: `linear-gradient(90deg, ${divC(-1, -1, 1)}, ${divC(0, -1, 1)}, ${divC(1, -1, 1)})` },
+  fxs: { a: '円に対して−30%', b: '+30%（詳しく計算する国だけ）', grad: `linear-gradient(90deg, ${divC(-30, -30, 30)}, ${divC(0, -30, 30)}, ${divC(30, -30, 30)})` },
+  cgTech: { a: '0%', b: '60%以上（7分野の平均普及率）', grad: `linear-gradient(90deg, ${seqC(0)}, ${seqC(0.5)}, ${seqC(1)})` },
+  cgGroup: { a: '少ない', b: '多い（頂点の会社の国・外部売上）', grad: `linear-gradient(90deg, ${seqC(0)}, ${seqC(0.5)}, ${seqC(1)})` },
 };
 /** 地図を開く前に表示モードを選ぶ（世界情勢の画面から） */
 export function presetMapMode(m: 'geoAll') { mapMemo.mode = m; }
@@ -487,6 +498,17 @@ export function RealMapPage() {
     }
     return m;
   }, [rev.value, mode]);
+  // v40：企業グループ・技術・国の興亡（詳しく計算する国だけ。ほかの国は灰色）
+  const cs = game.s.corp;
+  const grp = useMemo(() => {
+    const o: Partial<Record<string, { n: number; rev: number; top: string }>> = {};
+    if (mode !== 'cgGroup' || !game.corp) return o;
+    for (const gv of game.corp.groups()) { const k = gv.members[0]?.cty; if (!k) continue; const x = (o[k] ??= { n: 0, rev: 0, top: gv.nm }); x.n++; x.rev += gv.rev; }
+    return o;
+  }, [rev.value, mode]);
+  const grpMax = Math.max(1, ...Object.values(grp).map((x) => x!.rev));
+  const fxsOf = (v: CountryView): number | null => { if (v.iso === 'JP') return 0; const d = v.detail ? COUNTRY_MAP[v.detail] : undefined; const c = v.detail ? game.s.wx?.countries.find((x) => x.id === v.detail) : undefined; return d && c ? c.fx / d.fx0 - 1 : null; };
+  const techOf = (v: CountryView): number | null => { const row = v.detail ? cs?.tech[v.detail] : undefined; if (!row) return null; return Object.values(row).reduce((a, x) => a + (x?.ad ?? 0), 0) / 7; };
   const colorOf = (v: CountryView): string => {
     switch (mode) {
       case 'gdp': return seqC(scale(Math.log10(Math.max(0.01, v.gdpUsd)), 1, 4));
@@ -503,6 +525,12 @@ export function RealMapPage() {
       case 'geoAppr': { const a = pol?.c[v.iso]?.appr; return a === undefined ? 'var(--line-2)' : divC(scale(a, 20, 70) * 2 - 1, -1, 1); }
       case 'geoRel': return v.iso === 'JP' ? 'var(--gold)' : geo ? divC(relBetween(geo, pol, 'JP', v.iso).v, -60, 60) : 'var(--line-2)';
       case 'geoSanc': return sanc[v.iso] ? (sanc[v.iso] > 0 ? badC(0.35 + sanc[v.iso] * 0.13) : 'var(--blue)') : 'var(--line-2)';
+      case 'rating': return divC((4 - v.rating) / 4, -1, 1);
+      case 'fxs': { const r = fxsOf(v); return r === null ? 'var(--line-2)' : divC(r * 100, -30, 30); }
+      case 'cgTrend': { const n = v.detail ? cs?.nat[v.detail] : undefined; return n ? TREND_COL[n.tr] : 'var(--line-2)'; }
+      case 'cgTech': { const a = techOf(v); return a === null ? 'var(--line-2)' : seqC(clamp01(a / 0.6)); }
+      case 'cgGroup': { const x = v.detail ? grp[v.detail] : undefined; return x ? seqC(0.2 + 0.8 * Math.sqrt(x.rev / grpMax)) : 'var(--line-2)'; }
+      case 'cgUnion': { const i = v.detail ? (cs?.unions ?? []).findIndex((u) => u.mem.includes(v.detail!)) : -1; return i >= 0 ? UNION_COL[i % UNION_COL.length] : 'var(--line-2)'; }
     }
   };
   const geoVal = (v: CountryView): string | null => {
@@ -511,6 +539,12 @@ export function RealMapPage() {
     if (mode === 'geoAppr') { const a = pol?.c[v.iso]?.appr; return a === undefined ? '—' : `${Math.round(a)}%`; }
     if (mode === 'geoRel') { if (v.iso === 'JP' || !geo) return '—'; const r = relBetween(geo, pol, 'JP', v.iso).v; return `${r}（${relLabel(r)}）`; }
     if (mode === 'geoSanc') return sanc[v.iso] > 0 ? `制裁の対象（段階${sanc[v.iso]}）` : sanc[v.iso] < 0 ? '制裁を実施' : '—';
+    if (mode === 'rating') return RATING_NM[Math.max(0, Math.min(9, Math.round(v.rating)))] ?? '—';
+    if (mode === 'fxs') { const r = fxsOf(v); return r === null ? '—' : v.iso === 'JP' ? '基準（円）' : `円に対して ${sp(r * 100)}`; }
+    if (mode === 'cgTrend') { const n = v.detail ? cs?.nat[v.detail] : undefined; return n ? `${NAT_TREND_NAME[n.tr]}${n.why[0] ? `（${n.why[0]}）` : ''}` : '—'; }
+    if (mode === 'cgTech') { const a = techOf(v); return a === null ? '—' : `平均普及率 ${Math.round(a * 100)}%`; }
+    if (mode === 'cgGroup') { const x = v.detail ? grp[v.detail] : undefined; return x ? `${x.n}グループ（最大：${x.top}）` : '—'; }
+    if (mode === 'cgUnion') { const u = v.detail ? (cs?.unions ?? []).find((x) => x.mem.includes(v.detail!)) : undefined; return u ? u.nm : '—'; }
     return null;
   };
   const valOf = (v: CountryView) => geoVal(v) ?? (mode === 'gdp' ? usdB(v.gdpUsd) : mode === 'g' ? sp(v.growth) : mode === 'infl' ? pp(v.infl) : mode === 'u' ? pp(v.unemp) : mode === 'pop' ? popM(v.pop) : mode === 'stk' ? (v.stk > 0 ? sp(v.stkYtd) : '市場なし') : mode === 'phase' ? PHASE_NAME[v.phase as Phase] : mode === 'mine' ? (mine.has(v.iso) ? '進出中' : v.iso === 'JP' ? '本拠地' : '—') : evIsos.has(v.iso) ? '出来事あり' : '—');
@@ -588,6 +622,8 @@ export function RealMapPage() {
         </div>
       </section>
       {lg ? <div class="rm-legend"><span class="tiny sub">{lg.a}</span><span class="rm-grad" style={{ background: lg.grad }} /><span class="tiny sub">{lg.b}</span></div>
+        : mode === 'cgTrend' ? <div class="rm-legend wrap geo-legend">{Object.entries(TREND_COL).map(([k, c]) => <span class="tiny" style={{ '--c': c } as never}><i aria-hidden="true">●</i>{NAT_TREND_NAME[k as keyof typeof NAT_TREND_NAME]}</span>)}<span class="tiny sub">詳しく計算する国だけ・四半期ごとの判定</span></div>
+        : mode === 'cgUnion' ? <div class="rm-legend wrap geo-legend">{(cs?.unions ?? []).map((u, i) => <span class="tiny" style={{ '--c': UNION_COL[i % UNION_COL.length] } as never}><i aria-hidden="true">●</i>{u.nm}</span>)}</div>
         : mode === 'geoAll' ? <div class="rm-legend wrap geo-legend">{(Object.keys(TAG_INFO) as GeoTag[]).map((k) => <span class="tiny" style={{ '--c': TAG_INFO[k].color } as never}><i aria-hidden="true">{TAG_INFO[k].icon}</i>{TAG_INFO[k].label}</span>)}</div>
         : mode === 'geoSanc' ? <div class="rm-legend wrap"><span class="tiny"><i class="rm-sw" style={{ background: badC(0.6) }} />制裁の対象（濃いほど強い）</span><span class="tiny"><i class="rm-sw" style={{ background: 'var(--blue)' }} />制裁を実施</span></div>
         : mode === 'phase' ? <div class="rm-legend wrap">{Object.entries(PH_COL).filter(([k]) => PHASE_NAME[k as Phase]).map(([k, c]) => <span class="tiny"><i class="rm-sw" style={{ background: c }} />{PHASE_NAME[k as Phase]}</span>)}</div>
