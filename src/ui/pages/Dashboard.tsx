@@ -1,6 +1,6 @@
 import { CONV_ENABLED } from '../../engine/features';
 import { useRef, useState } from 'preact/hooks';
-import { Check, ChevronDown, ChevronUp, Factory, SlidersHorizontal } from 'lucide-preact';
+import { Check, ChevronDown, ChevronUp, Factory, SlidersHorizontal, Pause } from 'lucide-preact';
 import { actionItems, openAction } from '../actions';
 import { LEVEL_NAME } from '../notify';
 import { metrics } from '../../engine/firm/model';
@@ -16,7 +16,9 @@ import { INCOME_CATS, LEDGER_CAT_NAME, type LedgerCat } from '../../engine/ledge
 import { goldAsk } from '../../engine/gold';
 import { dayChange, marketIndex } from '../../engine/market';
 import type { CycleState } from '../../engine/types';
-import { game, hrefOf, navigate, rev, settings } from '../store';
+import { game, hrefOf, navigate, rev, settings, decisionsBlocking, decisionMinimized, openDecision } from '../store';
+import { uiPrefs } from '../prefs';
+import { itemByPath } from '../nav';
 import { AssetChart, AssetMixChart, MIX_CATS, type MixKey } from '../components/charts';
 import { CountUp, Empty, Logo, Spark, isMobile } from '../components/common';
 import { NewsList } from './News';
@@ -479,37 +481,128 @@ function monthOf(cats: LedgerCat[]): number {
   return v;
 }
 
-/** 最優先の情報：日時・純資産・使える現金・前日比・本日の収支 */
-function Summary() {
-  rev.value;
+/** 純資産の増減の要因の区分（取引履歴の区分から。株・投信・国債・金・不動産の売買や預金・借入は資産の入れ替えなので数えない） */
+const WHY_GROUPS: { k: string; label: string; cats: LedgerCat[]; color: string }[] = [
+  { k: 'work', label: '給与・報酬・副業', cats: ['salary', 'bonus', 'side', 'exec'], color: '#5b8def' },
+  { k: 'inc', label: '配当・利息', cats: ['dividend', 'interest', 'rivalInc'], color: '#4fc4b4' },
+  { k: 'estate', label: '家賃と不動産の経費', cats: ['rent', 'estateOp'], color: '#2f4b8a' },
+  { k: 'biz', label: '個人事業・店舗', cats: ['solo', 'conv'], color: '#f2a65a' },
+  { k: 'fun', label: '娯楽（カジノ・宝くじ・競馬）', cats: ['casino', 'lottery', 'racing'], color: '#c9a14a' },
+  { k: 'cost', label: '生活費・税金・手数料など', cats: ['living', 'tax', 'edu', 'advisor', 'bankfee', 'vcfee', 'loan', 'life'], color: '#8a94a6' },
+];
+const HOME_RANGES = [{ k: '1d', l: '1日', n: 1 }, { k: '1m', l: '1か月', n: 20 }, { k: '1y', l: '1年', n: 240 }];
+
+/** 期間の純資産の変化と、その主な要因（記録から説明できる分だけ。説明できない差額は「未分類」と明示する） */
+export function assetChange(n: number) {
   const g = game, s = g.s;
   const total = g.totalAssets();
   const hist = s.assetHistory;
-  const prevDay = hist.length > 1 ? hist[hist.length - 2].v : (game.s.startCash ?? START_CASH);
-  const dDay = total - prevDay;
-  const flow = todayFlow();
-  const gd = gameDate(g.day);
-  const inv = g.investmentPL();
-  const firms = g.firm ? g.firm.active().filter((f) => g.firm.playerShares(f) > 0 || g.firm.votePct(f) > 0.5) : [];
-  const biz = firms.reduce((a, f) => a + metrics(f).op / 12, 0) + g.solo.dailyEstimate() * 20 + (g.career.st.job ? g.career.monthlyPay() * 0.8 : 0);
-  const bizSub = [firms.length && `会社 ${firms.length}社`, g.solo.st.biz.length && `個人事業 ${g.solo.st.biz.length}件`, g.career.st.job && '給与'].filter(Boolean).join('・') || '事業・仕事はまだありません';
+  const i = Math.max(0, hist.length - 1 - n);
+  const basePt = hist[i];
+  const base = basePt ? basePt.v : (s.startCash ?? START_CASH);
+  const fromDay = Math.max(0, g.day - n);
+  const sums: Record<string, number> = {};
+  let oldest = Infinity;
+  for (const e of s.ledger ?? []) {
+    oldest = Math.min(oldest, e.day);
+    if (e.day <= fromDay) continue;
+    const grp = WHY_GROUPS.find((x) => x.cats.includes(e.cat));
+    if (grp) sums[grp.k] = (sums[grp.k] ?? 0) + e.amount;
+  }
+  const delta = total - base;
+  const explained = Object.values(sums).reduce((a, v) => a + v, 0);
+  const partial = (s.ledger?.length ?? 0) >= 590 && oldest > fromDay + 1;
+  const rows = WHY_GROUPS.filter((x) => Math.abs(sums[x.k] ?? 0) >= 1).map((x) => ({ k: x.k, label: x.label, v: sums[x.k], color: x.color }));
+  rows.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  return { total, base, delta, rows, rest: delta - explained, partial, oldest, short: hist.length - 1 < n };
+}
+
+/** ホームの最上部（v41.1）：純資産と期間の変化・小さな推移・使える現金と拘束・負債。右に主な増減要因 */
+function HomeTop() {
+  rev.value;
+  const g = game, s = g.s;
+  const [rk, setRk] = useState<string>(() => { try { return localStorage.getItem('meridian.homeRange') || '1d'; } catch { return '1d'; } });
+  const r = HOME_RANGES.find((x) => x.k === rk) ?? HOME_RANGES[0];
+  const pick = (k: string) => { setRk(k); try { localStorage.setItem('meridian.homeRange', k); } catch { /* 表示だけ */ } };
+  const ch = assetChange(r.n);
+  const debt = g.liabilities();
+  const live = [...s.assetHistory.slice(-Math.max(2, r.n === 1 ? 20 : r.n) - 1).map((x) => x.v), ch.total];
+  const mob = isMobile.value;
+  const pctv = ch.base ? ch.delta / Math.abs(ch.base) : 0;
+  const maxAbs = Math.max(1, ...ch.rows.map((x) => Math.abs(x.v)), Math.abs(ch.rest));
   return (
-    <section class="panel home-sum span-12">
-      <div class="home-sum-date"><CalendarClock /><span>{gd.year}年目 {gd.month}月{gd.dom}日（{gd.wd}）</span><span class="tag">{CYCLES[s.economy.state].name}</span><span class="sub small">開始から{elapsedLabel(g.day)}</span></div>
-      <div class="home-sum-main">
-        <div class="home-sum-total">
-          <span class="label">純資産（資産−負債）</span>
-          <b class="num" title={yen(total)}><CountUp value={total} format={(v) => (isMobile.value ? fitYen(v, 1e10) : yen(v))} /></b>
-          <span class={cls('small num', tone(dDay), dDay > 0 ? 'sign-up' : dDay < 0 ? 'sign-down' : '')}>前日比 {signedYen(dDay)}（{pct(prevDay ? dDay / prevDay : 0)}）</span>
+    <div class="hm-top span-12">
+      <section class="panel hm-assets" aria-label="純資産と期間の変化">
+        <div class="hm-assets-head">
+          <div class="hm-total">
+            <span class="label">純資産（資産 − 負債）</span>
+            <b title={yen(Math.round(ch.total))}><CountUp value={ch.total} format={(v) => (mob ? fitYen(v, 1e10) : yen(v))} /></b>
+            <span class={cls('hm-delta', tone(ch.delta))}>{ch.delta > 0 ? '▲' : ch.delta < 0 ? '▼' : '±'} {signedYen(ch.delta)}（{pct(pctv)}）<span class="sub"> {r.k === '1d' ? '前日比' : `${r.l}前と比べて`}{ch.short ? '・記録の開始から' : ''}</span></span>
+          </div>
+          <div class="seg" role="group" aria-label="比べる期間">{HOME_RANGES.map((x) => <button class={cls(rk === x.k && 'on')} aria-pressed={rk === x.k} onClick={() => pick(x.k)}>{x.l}</button>)}</div>
         </div>
-        <div class="home-sum-kpis">
-          <a href={hrefOf('/bank')}><span class="label">使える現金</span><b class="num">{fitYen(s.cash, 1e9)}</b><small class="sub">{s.reservedCash > 0 ? `注文で拘束 ${shortYen(s.reservedCash)}` : `預金 ${shortYen(g.bank.depositTotal())}`}</small></a>
-          <a href={hrefOf('/history')}><span class="label">本日の収支</span><b class={cls('num', tone(flow))}>{signedYen(Math.round(flow))}</b><small class="sub">配当・給与・家賃・事業など</small></a>
-          <a href={hrefOf('/hub/invest')}><span class="label">投資の損益</span><b class={cls('num', tone(inv))}>{signedYen(Math.round(inv))}</b><small class="sub">株式 {shortYen(g.stockValue())}・投信 {shortYen(Math.round(g.funds.assets()))}</small></a>
-          <a href={hrefOf('/hub/biz')}><span class="label">事業・給与（月）</span><b class={cls('num', tone(biz))}>{signedYen(Math.round(biz))}</b><small class="sub">{bizSub}</small></a>
+        <HomeSpark data={live} />
+        <span class="tiny sub hm-spark-cap">推移：直近{live.length - 1}日（1日1点）</span>
+        <div class="hm-kpis">
+          <a href={hrefOf('/bank')}><span class="label">使える現金</span><b class="num" title={yen(s.cash)}>{fitYen(s.cash, 1e9)}</b><small class="sub">{`預金 ${shortYen(g.bank.depositTotal())}`}</small></a>
+          <a href={hrefOf('/portfolio')}><span class="label">注文・申込で拘束</span><b class="num">{s.reservedCash > 0 ? shortYen(Math.round(s.reservedCash)) : '0円'}</b><small class="sub">{s.orders.length ? `未約定の注文 ${s.orders.length}件` : '未約定の注文なし'}</small></a>
+          <a href={hrefOf(debt > 0 ? '/bank/loan' : '/bank')}><span class="label">負債</span><b class={cls('num', debt > 0 && 'down')}>{debt > 0 ? `−${shortYen(Math.round(debt))}` : 'なし'}</b><small class="sub">{debt > 0 ? 'ローン・未払いなど' : '借入はありません'}</small></a>
         </div>
-      </div>
-    </section>
+      </section>
+      <section class="panel hm-why" aria-label="主な増減要因">
+        <h2><ListChecks />主な増減要因（{r.l}）</h2>
+        <ul>
+          {ch.rows.slice(0, 5).map((x) => (
+            <li><span>{x.label}<div class="hm-why-bar"><i style={{ width: `${(Math.abs(x.v) / maxAbs) * 100}%`, background: x.color }} /></div></span><span class={cls('num', tone(x.v))}>{signedYen(x.v)}</span></li>
+          ))}
+          <li class="unc"><span>評価額の変化・その他（未分類）<div class="hm-why-bar"><i style={{ width: `${(Math.abs(ch.rest) / maxAbs) * 100}%`, background: 'var(--line-2)' }} /></div></span><span class={cls('num', tone(ch.rest))}>{signedYen(ch.rest)}</span></li>
+        </ul>
+        <p class="note">取引履歴から集計。株・投資信託・国債・不動産の売買、預金、借入と返済は資産の入れ替えなので数えません。株価などの値動きと、記録から説明できない差額は「未分類」に入ります。{ch.partial ? `取引履歴は直近の分（ゲーム開始から${ch.oldest + 1}日目以降）しか残っていないため、それより前の分も未分類に含みます。` : ''}</p>
+        <a class="link small" href={hrefOf('/history')}>取引履歴で確かめる<ArrowRight /></a>
+      </section>
+    </div>
+  );
+}
+
+/** 幅に合わせて伸びる小さな推移（純資産）。目安の線なので軸は出さない（詳しくは「資産推移と資産構成」のカード） */
+function HomeSpark({ data }: { data: number[] }) {
+  if (data.length < 2) return <div class="hm-spark" aria-hidden="true" />;
+  let min = Infinity, max = -Infinity;
+  for (const v of data) { if (v < min) min = v; if (v > max) max = v; }
+  const rng = max - min || 1;
+  const pts = data.map((v, i) => `${((i / (data.length - 1)) * 100).toFixed(2)},${(30 - ((v - min) / rng) * 28).toFixed(2)}`).join(' ');
+  const up = data[data.length - 1] >= data[0];
+  return (
+    <div class="hm-spark" aria-hidden="true">
+      <svg viewBox="0 0 100 32" preserveAspectRatio="none" width="100%" height="64"><polyline points={pts} fill="none" stroke={up ? 'var(--up)' : 'var(--down)'} stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" /></svg>
+    </div>
+  );
+}
+
+/** 判断待ちで止まっているとき、ホームの最上部に理由と最優先の1件を出す（ほかの場所の帯は出さない） */
+function HomePause() {
+  rev.value;
+  const b = decisionsBlocking.value;
+  if (!b.length) return null;
+  const d = b[0];
+  return (
+    <div class="span-12 home-pause" role="status">
+      <Pause aria-hidden="true" />
+      <span class="hp-t"><b>判断待ちで停止中・{b.length}件</b><small class="sub ellipsis">最優先：{d.title}</small></span>
+      <button class="btn sm gold" onClick={() => { decisionMinimized.value = false; openDecision.value = null; }}>回答する</button>
+    </div>
+  );
+}
+
+/** 続きから：最近使った機能（最大5件。ホームは除く） */
+function ContinueRow() {
+  const rec = uiPrefs.value.recent.filter((p) => p !== '/').slice(0, 5).map((p) => itemByPath(p)).filter(Boolean) as { path: string; label: string; icon: any }[];
+  if (!rec.length) return null;
+  return (
+    <nav class="span-12 hm-cont" aria-label="続きから">
+      <span class="lbl">続きから</span>
+      {rec.map((it, i) => <a class={cls(i === 0 && 'first')} href={hrefOf(it.path)}><it.icon aria-hidden="true" />{it.label}</a>)}
+    </nav>
   );
 }
 
@@ -546,7 +639,9 @@ function IncomeTiles() {
 /** 対応が必要な事項（緊急→重要→予定の順。上位だけ表示し、残りは通知の一覧へ） */
 function ActionCenter() {
   rev.value;
-  const items = actionItems(game);
+  // 時間を止めている判断はホームの最上部と判断の画面に出すので、ここでは重ねて出さない
+  const blockKeys = new Set(decisionsBlocking.value.map((d) => `decide:${d.key}`));
+  const items = actionItems(game).filter((a) => !blockKeys.has(a.go));
   // スマホでは上位3件まで（残りは「ほかN件」から通知の一覧へ）
   const top = items.slice(0, isMobile.value ? 3 : 6);
   const urgent = items.filter((x) => x.level === 'urgent').length, imp = items.filter((x) => x.level === 'important').length;
@@ -699,13 +794,17 @@ function layout() {
 
 function EditHome({ onClose }: { onClose: () => void }) {
   rev.value;
-  const { order, hidden } = layout();
-  const save = (o: string[], hd: string[]) => setSettings({ home: { order: o, hidden: hd } });
-  const move = (i: number, d: number) => { const o = [...order]; const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; save(o, hidden); };
-  const toggle = (id: string) => save(order, hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id]);
+  // 下書き：「保存」まではホームを変えない。「キャンセル」で元のまま閉じる。「既定に戻す」は下書きを最初の並びにするだけ（セーブデータには触れない）
+  const init = layout();
+  const [order, setOrder] = useState<string[]>(init.order);
+  const [hidden, setHidden] = useState<string[]>(init.hidden);
+  const move = (i: number, d: number) => { const o = [...order]; const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; setOrder(o); };
+  const toggle = (id: string) => setHidden(hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id]);
+  const reset = () => { setOrder(CARDS.map((c) => c.id)); setHidden([...DEFAULT_HIDDEN]); };
+  const save = () => { setSettings({ home: { order, hidden } }); onClose(); };
   return (
     <Modal title="ホームの表示を編集" onClose={onClose}>
-      <p class="small sub" style={{ marginBottom: 8 }}>表示するカードと順番を選べます。最上部の「純資産・現金・本日の収支」はいつも表示します。ショートカットの中身は、カードの「追加」「並べ替え」か各画面の ☆ で変えられます。</p>
+      <p class="small sub" style={{ marginBottom: 8 }}>表示するカードと順番を選んで「保存」を押してください。最上部の「純資産・期間の変化・増減要因」はいつも表示します。ショートカットの中身は、カードの「追加」「並べ替え」か各画面の ☆ で変えられます。</p>
       <div class="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}><span class="small">表示の詳しさ</span><ModeSwitch /></div>
       <ul class="home-edit">
         {order.map((id, i) => {
@@ -721,9 +820,9 @@ function EditHome({ onClose }: { onClose: () => void }) {
           );
         })}
       </ul>
-      <div class="row" style={{ justifyContent: 'space-between', marginTop: 12 }}>
-        <button class="btn sm ghost" onClick={() => setSettings({ home: undefined })}>最初の並びに戻す</button>
-        <button class="btn gold" onClick={onClose}>完了</button>
+      <div class="home-edit-foot">
+        <button class="btn sm ghost" onClick={reset} title="カードの並びと表示だけを最初の状態にします（セーブデータは消えません）">既定に戻す</button>
+        <span class="right"><button class="btn" onClick={onClose}>キャンセル</button><button class="btn gold" onClick={save}>保存</button></span>
       </div>
     </Modal>
   );
@@ -741,7 +840,9 @@ export function Dashboard() {
         <button class="btn sm ghost" onClick={() => setEdit(true)}><SlidersHorizontal />表示を編集</button>
       </div>
       <div class="grid g-12">
-        <Summary />
+        <HomePause />
+        <HomeTop />
+        <ContinueRow />
         {/* はじめての案内は、ショートカットの下（ショートカットを隠しているときは最初のカードの下） */}
         {shown.map((c, i) => <>{<div class={c.wide ? 'span-12' : 'span-6'}>{c.el()}</div>}{(c.id === 'shortcuts' || (i === 0 && !shown.some((x) => x.id === 'shortcuts'))) && <Guide />}</>)}
         {!shown.length && <Guide />}

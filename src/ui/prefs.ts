@@ -17,6 +17,8 @@ export interface UiPrefs {
   searches: string[];
   /** 提案を閉じた機能（よく使う機能の「お気に入りに追加」の提案を出さない） */
   dismissed?: string[];
+  /** v41.1：PCの左のメニュー（full＝広げる、rail＝アイコンだけの細い帯） */
+  side?: 'full' | 'rail';
 }
 
 const KEY = 'kabu-casino:ui';
@@ -34,6 +36,7 @@ function load(): UiPrefs {
         mode: p.mode === 'detail' ? 'detail' : 'basic',
         searches: Array.isArray(p.searches) ? p.searches.filter((x) => typeof x === 'string').slice(0, 6) : [],
         dismissed: Array.isArray(p.dismissed) ? p.dismissed : [],
+        side: p.side === 'rail' ? 'rail' : 'full',
       };
     }
   } catch { /* 壊れた設定は初期値で続ける */ }

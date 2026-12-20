@@ -5,7 +5,7 @@ import { Game, newState, type GameEvent } from '../engine/game';
 import { RANKS } from '../engine/data';
 import { slotInfos as slotInfosFn, loadGame, loadSettings, saveGame, saveLocalSync, saveSettings, clearSave, serialize, deserialize, setCloudStore, hasCloud, currentSlot, setSlot } from '../engine/save';
 import { connectCloud } from './cloud';
-import type { Difficulty, Settings } from '../engine/types';
+import type { Difficulty, GameSpeed, Settings } from '../engine/types';
 import { sfx } from './sfx';
 import { SCENARIOS } from '../engine/wx/scenarios';
 import { START_CASH, START_OPTIONS, TICKS_PER_DAY } from '../engine/data';
@@ -302,8 +302,41 @@ export function skipTo() {
   setTimeout(chunk, 0);
 }
 
+// ===== 時間の状態（v41.1）：止まっている理由を1つに決めて、上部バー・ホーム・読み上げで同じ表示を使う =====
+export type TimeKind = 'inactive' | 'start' | 'decision' | 'skip' | 'hold' | 'manual' | 'run';
+export interface TimeStatus {
+  kind: TimeKind;
+  /** 上部バー・読み上げの文（例：判断待ちで停止中・2件） */
+  text: string;
+  /** 狭い画面の短い表示（例：判断待ち 2件） */
+  short: string;
+  /** 進んでいるか */
+  running: boolean;
+  /** 判断待ちの件数 */
+  n?: number;
+  /** 翌月までの進み具合（0〜100） */
+  pct?: number;
+}
+/** 再開したときの速さ（止める直前の速さ） */
+export function resumeSpeedOf(): GameSpeed { const r = settings.value.resume; return r && r > 0 ? r : 1; }
+export const speedName = (v: number) => (v === 0 ? '停止' : v === 1 ? '通常' : `${v}倍速`);
+export function timeStatus(): TimeStatus {
+  if (tabInactive.value) return { kind: 'inactive', text: '別のタブで開いているため停止中', short: '別タブで停止', running: false };
+  if (startPicker.value) return { kind: 'start', text: '開始の設定中', short: '開始の設定中', running: false };
+  const n = decisionsBlocking.value.length;
+  if (n) return { kind: 'decision', text: `判断待ちで停止中・${n}件`, short: `判断待ち ${n}件`, running: false, n };
+  const sk = skipProgress.value;
+  if (sk !== null) { const p = Math.round(sk * 100); return { kind: 'skip', text: `翌月まで進行中 ${p}%`, short: `翌月まで ${p}%`, running: true, pct: p }; }
+  if (timeHold.value > 0) return { kind: 'hold', text: '確認の画面を開いているため停止中', short: '確認中で停止', running: false };
+  const sp = settings.value.speed;
+  if (sp === 0) return { kind: 'manual', text: `停止中（再開すると${speedName(resumeSpeedOf())}）`, short: '停止中', running: false };
+  return { kind: 'run', text: `${speedName(sp)}で進行中`, short: speedName(sp), running: true };
+}
+
 export function setSettings(patch: Partial<Settings>) {
   const prev = settings.value;
+  // v41.1：止める直前の速さを覚えておき、再開のときに使う
+  if (patch.speed !== undefined && patch.speed > 0 && patch.resume === undefined) patch = { ...patch, resume: patch.speed };
   settings.value = { ...prev, ...patch };
   saveSettings(settings.value);
   if (patch.speed !== undefined && patch.speed !== prev.speed) startLoop();
@@ -425,8 +458,10 @@ export async function boot() {
   // 画面ごとのスクロール位置：リンク・ボタンで進んだときは先頭から、「戻る」で戻ったときは前の位置に戻す
   document.addEventListener('click', (e) => { const a = (e.target as Element | null)?.closest?.('a[href^="#"]'); if (a) forward = true; }, true);
   window.addEventListener('hashchange', () => {
-    scrollMemo.set(route.value, window.scrollY);
     const next = hashToPath(location.hash);
+    // navigate() から来たときは、離れる画面の位置はそちらで記録済み（route は先に新しい画面になっている）
+    if (route.value !== next) scrollMemo.set(route.value, window.scrollY);
+    trackNav(next);
     route.value = next;
     backable.value = true;
     recordUse(featureOf(next));
@@ -437,9 +472,21 @@ export async function boot() {
 }
 
 const scrollMemo = new Map<string, number>();
+/** v41.1：画面の移動の記録（戻るボタンに「直前の画面」の名前を出すため。ブラウザの履歴と同じ順） */
+export const navTrail = signal<string[]>([hashToPath(location.hash)]);
+function trackNav(next: string) {
+  const t = navTrail.value;
+  if (t[t.length - 1] === next) return;
+  // 1つ前と同じなら「戻る」とみなして取り除く
+  navTrail.value = t.length > 1 && t[t.length - 2] === next ? t.slice(0, -1) : [...t, next].slice(-30);
+}
+/** 直前の画面（戻る先）。ブラウザの履歴で戻れるときだけ */
+export function prevRoute(): string | null { const t = navTrail.value; return backable.value && t.length > 1 ? t[t.length - 2] : null; }
 let forward = false;
 export function navigate(path: string) {
   const h = pathToHash(path);
+  // 離れる画面のスクロール位置を残す（戻ったときにその位置へ。v41.1：以前は記録の前に画面が切り替わり、一覧の位置が失われていた）
+  if (route.value !== path) scrollMemo.set(route.value, window.scrollY);
   forward = location.hash.slice(1) !== h;
   try { if (location.hash.slice(1) !== h) location.hash = h; } catch { /* noop */ }
   route.value = path;

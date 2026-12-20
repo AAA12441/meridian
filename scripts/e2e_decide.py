@@ -49,7 +49,7 @@ def run(W, H):
         # 10倍速で進行中に資金不足を起こす
         pg.evaluate("location.hash='home'"); pg.wait_for_timeout(300)
         if mob:  # v28：スマホは速さをシートから選ぶ
-            pg.click('.speed-pick'); pg.wait_for_timeout(200); pg.click('.speed-sheet button[aria-label="10倍速"]')
+            pg.click('.gb-when'); pg.wait_for_timeout(200); pg.click('.speed-sheet button[aria-label="10倍速"]')
         else:
             pg.click('.speed button[aria-label="10倍速"]')
         pg.evaluate(f"()=>{{const f=window.__game.firm.firm('{fid}'); f.cash=-2e6; f.ap=3e6;}}")
@@ -78,9 +78,9 @@ def run(W, H):
         check(f'{t} 決定後に結果を表示', pg.locator('.dq-result').count() > 0)
         pg.click('.dq-result .btn'); pg.wait_for_timeout(300)
         t0 = pg.evaluate('()=>window.__game.s.tick'); pg.wait_for_timeout(1200)
-        check(f'{t} 決定後は元の速さ（10倍速）で再開', pg.evaluate('()=>window.__game.s.tick') - t0 >= 3 and (pg.locator('.speed-pick:has-text("10x")').count() > 0 if mob else pg.locator('.speed button[aria-label="10倍速"][aria-pressed="true"]').count() > 0))
+        check(f'{t} 決定後は元の速さ（10倍速）で再開', pg.evaluate('()=>window.__game.s.tick') - t0 >= 3 and (pg.locator('.gb-st:has-text("10倍速")').count() > 0 if mob else pg.locator('.speed button[aria-label="10倍速"][aria-pressed="true"]').count() > 0))
         # 手動停止中に出来事 → 決定後も停止のまま
-        pg.click('.speed button[aria-label="一時停止"]')
+        pg.click('.gb-tbtn[aria-label="一時停止"]' if mob else '.speed button[aria-label="一時停止"]')
         pg.evaluate("""()=>{const g=window.__game; g.s.dq.q.push({key:'cr:9999',kind:'layoff',cat:'career',sev:'major',icon:'briefcase',title:'テストの通知',day:g.day,why:'テスト',now:'テスト',impact:'テスト',choices:[],advice:'',data:{company:'テスト'},until:g.day+10,dflt:'search'}); g.afterChange();}""")
         pg.wait_for_timeout(400)
         pg.click('.dq-choice:has-text("しばらく休む")'); pg.click('.dq-foot .btn.gold'); pg.wait_for_timeout(300); pg.click('.dq-result .btn')

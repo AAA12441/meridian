@@ -8,7 +8,7 @@ import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Search, Star, X, LayoutGrid, Clock, Sparkles, Bell, ArrowRight, History as HistoryIcon, Plus, Check, SlidersHorizontal } from 'lucide-preact';
 import { ALL_ITEMS, NAV_GROUPS, SECTIONS, featureOf, itemByPath, parentOf, sectionOf, tierOf, titleOf, type NavItem, type SectionId } from '../nav';
-import { backable, featureBadges, game, hrefOf, navigate, rev, route, searchOpen, toast, toastAct } from '../store';
+import { backable, featureBadges, game, hrefOf, navigate, prevRoute, rev, route, searchOpen, toast, toastAct } from '../store';
 import { uiPrefs, toggleFav, moveFav, restoreFav, isFav, frequent, favSuggestions, dismissSuggestion, rememberSearch, setUi } from '../prefs';
 import { FILTERS, KIND_LABEL, searchAll, type Hit } from '../search';
 import { cls } from '../format';
@@ -178,9 +178,9 @@ function SearchSheet({ initial, onClose }: { initial: string; onClose: () => voi
 export function SearchButton({ big }: { big?: boolean }) {
   return big ? (
     <button class="ux-searchbar" onClick={() => (searchOpen.value = '')} aria-label="ゲーム内を検索（機能・銘柄・国・ニュース・講座）">
-      <Search aria-hidden="true" /><span>機能・銘柄・国・講座を検索</span>
+      <Search aria-hidden="true" /><span>銘柄・機能を検索</span><kbd class="ux-kbd" aria-hidden="true">/</kbd>
     </button>
-  ) : <button class="icon-btn tb-search" onClick={() => (searchOpen.value = '')} aria-label="検索" title="検索（/ キー）"><Search /></button>;
+  ) : <button class="icon-btn tb-search" onClick={() => (searchOpen.value = '')} aria-label="検索（/ または Ctrl+K）" title="検索（/ または Ctrl+K）"><Search /></button>;
 }
 
 // ---------------------------------------------------------------- ページバー
@@ -195,7 +195,10 @@ export function PageBar() {
   const sec = sectionOf(cur);
   const secDef = SECTIONS.find((x) => x.id === sec)!;
   const par = parentOf(cur);
-  const back = par ?? { path: secDef.path, label: secDef.label };
+  // v41.1：アプリの中で移動してきたときは、直前の画面へ戻る（Z の投稿 → 銘柄 → 戻ると Z の同じ位置）。
+  // 直接開いたとき（共有したURL・お気に入り・通知）は、一覧（親の画面）か分類のハブへ
+  const prev = prevRoute();
+  const back = prev && prev !== cur ? { path: prev, label: routeLabel(prev) } : par ?? { path: secDef.path, label: secDef.label };
   // 一覧から入る詳細画面（銘柄・会社・国など）では、☆は画面の中のもの（銘柄のお気に入りなど）を使う
   const feat = par ? null : featureOf(cur);
   const fav = feat ? isFav(feat) : false;
@@ -203,7 +206,7 @@ export function PageBar() {
   return (
     <>
       <div class="pagebar">
-        <button class="pb-back" onClick={() => (backable.value && par ? history.back() : navigate(back.path))} aria-label={`${back.label}に戻る`}><ChevronLeft aria-hidden="true" /><span>{back.label}</span></button>
+        <button class="pb-back" onClick={() => (prev && prev !== cur ? history.back() : navigate(back.path))} aria-label={`${back.label}に戻る`}><ChevronLeft aria-hidden="true" /><span>{back.label}</span></button>
         <span class="pb-here" aria-hidden="true">{title !== back.label && title}</span>
         {feat && <button class={cls('icon-btn pb-fav', fav && 'on')} aria-pressed={fav} aria-label={fav ? `${title}をお気に入りから外す` : `${title}をお気に入りに追加`} onClick={() => (fav ? removeFav(feat) : addFav(feat))}><Star /></button>}
         <button class="icon-btn pb-switch" onClick={() => setSheet(true)} aria-label={`${secDef.label}のほかの機能`} aria-haspopup="dialog"><LayoutGrid /></button>
@@ -211,6 +214,18 @@ export function PageBar() {
       {sheet && <SectionSheet sec={sec} onClose={() => setSheet(false)} />}
     </>
   );
+}
+
+/** 戻る先の名前（銘柄・会社は名前、ほかは画面の名前） */
+export function routeLabel(path: string): string {
+  const p = path.split('/').filter(Boolean);
+  try {
+    if (p[0] === 'stock' && p[1]) { const c = game.company(p[1]); if (c) return c.name; }
+    if (p[0] === 'firm' && p[1] && p[1] !== 'new') { const f = game.firm?.firm(p[1]); if (f) return f.name; }
+  } catch { /* 名前が分からなければ画面の名前 */ }
+  if (path === '/') return 'ホーム';
+  if (path.startsWith('/hub/') || path === '/more') return titleOf(path);
+  return titleOf(path);
 }
 
 /** 分類のほかの機能へ移るシート（今いる画面を離れずに一覧を見る） */
@@ -410,8 +425,12 @@ export function useSearchKey() {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      // 日本語の変換中は何もしない
+      if (e.isComposing || e.keyCode === 229) return;
+      // Ctrl+K／⌘K はどこからでも（入力欄の中でも）検索を開く。「/」は入力欄の外だけ
+      const ck = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
+      if (!ck && (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey)) return;
+      if (!ck && t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (searchOpen.value !== null) return;
       e.preventDefault(); searchOpen.value = '';
     };

@@ -4,7 +4,7 @@ import { useState } from 'preact/hooks';
 import { MessageCircle, Heart, Repeat2, BadgeCheck, TrendingUp } from 'lucide-preact';
 import { game, hrefOf, rev, toast } from '../../store';
 import { cls, dayLabel } from '../../format';
-import { Empty } from '../../components/common';
+import { Empty, hasKept, setKept, useKept } from '../../components/common';
 import { ACC_KIND_NAME, POST_KIND_NAME, type SnsAccount } from '../../../engine/sns/types';
 import { SNS_TUNE } from '../../../engine/sns/sim';
 
@@ -35,7 +35,8 @@ function Shell({ children }: { children: preact.ComponentChildren }) {
 }
 
 function Home() {
-  const [tab, setTab] = useState<Tab>('all');
+  // タブは画面を離れても残す（投稿から銘柄へ移って戻ったとき、同じタブ・同じ位置に戻るため）
+  const [tab, setTab] = useKept<Tab>('z:tab', 'all');
   const sns = game.sns!;
   return (
     <div class="zz-grid">
@@ -89,15 +90,25 @@ function Compose() {
   );
 }
 
+/** 読んでいる位置を保つため、見始めたときの最新の投稿までを表示する（表示する範囲は画面を離れても残す） */
 function Feed({ f, title }: { f: Parameters<NonNullable<typeof game.sns>['timeline']>[0]; title?: string }) {
   const sns = game.sns!;
-  const rows = sns.timeline({ ...f, n: 80 });
+  const all = sns.timeline({ ...f, n: 400 });
+  const top = all.reduce((m, p) => Math.max(m, p.id), 0);
+  const pinKey = `z:pin:${JSON.stringify(f)}`;
+  // 初めて開いたときの最新の投稿を覚える（戻ってきたときは同じ範囲を表示する）
+  if (!hasKept(pinKey)) setKept(pinKey, top);
+  const [pin, setPin] = useKept<number>(pinKey, top);
+  // 閲覧中に増えた投稿は先頭に差し込まず、「新着N件」で知らせる
+  const fresh = all.filter((p) => p.id > pin).length;
+  const rows = all.filter((p) => p.id <= pin).slice(0, 80);
   return (
     <section class="panel">
       {title && <div class="panel-head"><h2>{title}</h2></div>}
+      {fresh > 0 && <div class="z-newbar"><button onClick={() => { setPin(top); window.scrollTo({ top: 0 }); }}>新着 {fresh}件を表示</button></div>}
       <div class="panel-body">
         {rows.length ? <ul class="list zz-feed">{rows.map((p) => (
-          <li class="zz-post">
+          <li class="zz-post" id={`zp-${p.id}`} key={p.id}>
             <div class="row wrap" style={{ gap: '6px', alignItems: 'center' }}>
               <a href={hrefOf(`/z/a/${p.acc.id}`)}><b>{p.acc.nm}</b></a>{p.acc.k === 'official' && <BadgeCheck size={14} aria-label="公式" />}
               <span class="tiny sub">{p.acc.h}・{ACC_KIND_NAME[p.acc.k]}・{dayLabel(p.d)}</span>
