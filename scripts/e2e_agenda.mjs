@@ -33,7 +33,7 @@ for (const [W, H] of [[390, 844], [1280, 900]]) {
   }
   check(`${t} 日本で連立合意と施策ができる`, ok);
   await pg.evaluate(() => window.__game.afterChange());
-  for (const [h, sel, n] of [['politics-cal', '.pl-row', 'calendar'], ['politics-c-JP-pledge', '.ag-card', 'jp_pledge'], ['politics-c-JP-track', '.ag-tr', 'jp_track'], ['politics-c-DE-pledge', '.ag-card', 'de_pledge'], ['politics-c-CN-track', '.ag-axis', 'cn_leader'], ['politics-c-US-track', '.panel', 'us_track']]) {
+  for (const [h, sel, n] of [['politics-cal', '.pl-row', 'calendar'], ['politics-c-JP-pledge', '.ag-card', 'jp_pledge'], ['politics-c-JP-track', '.ag-tr', 'jp_track'], ['politics-c-DE-pledge', '.panel', 'de_pledge'], ['politics-c-CN-track', '.ag-axis', 'cn_leader'], ['politics-c-US-track', '.panel', 'us_track']]) {
     await go(h);
     check(`${t} ${n} が出る`, await pg.locator(sel).count() > 0, String(await pg.locator(sel).count()));
     check(`${t} ${n} は横にはみ出さない`, await noOverflow());

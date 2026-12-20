@@ -12,7 +12,9 @@ test('国際ニュース：世界経済エンジンから定期的に発生し�
   const all = g.s.news.filter((n) => n.kind === 'world');
   console.log('world news', all.length, all.slice(0, 5).map((n) => n.title));
   expect(all.length).toBeGreaterThan(20);
-  expect(all.some((n) => n.cat === 'policy' && n.title.includes('FRB'))).toBe(true);  // アメリカの中央銀行（v18：実在の国名）
+  // アメリカの中央銀行（v18：実在の国名）。v41 で政治のニュースが増え、古いニュースは見出しだけの「過去ニュース」に移るので、そちらも探す
+  const arch: string[] = ((g.s.wx as unknown as { flow?: { arch: unknown[][] } })?.flow?.arch ?? []).map((a) => String(a[2]));
+  expect(all.some((n) => n.cat === 'policy' && n.title.includes('FRB')) || arch.some((t) => t.includes('FRB'))).toBe(true);
   expect(all.some((n) => n.data && n.data.label.includes('消費者物価'))).toBe(true); // 予想と結果のある指標
   const w = worldState(g.s);
   expect(w.fx).not.toBe(fx0);
