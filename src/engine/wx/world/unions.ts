@@ -12,8 +12,17 @@ export const USD_PEG_DETAILED: [CountryId, number][] = [['alzahra', 3.75]];
 const find = (w: WxState, id: CountryId) => w.countries.find((c) => c.id === id);
 
 /** 為替をそろえる。各国の為替の対数変化（円建て）を返す（企業の株価換算に足す） */
-export function linkCurrencies(w: WxState): [CountryId, number][] {
+export function linkCurrencies(w: WxState, extra?: CountryId[][]): [CountryId, number][] {
   const out: [CountryId, number][] = [];
+  // v40：ゲームの中で通貨統合を終えた連合（企業グループ・国の興亡の nations.ts）。同じ方法でそろえる
+  for (const mem of extra ?? []) {
+    const cs = mem.map((id) => find(w, id)).filter((c): c is NonNullable<typeof c> => !!c && !EURO_DETAILED.includes(c.id) && !USD_PEG_DETAILED.some(([p]) => p === c.id));
+    if (cs.length < 2) continue;
+    let lw = 0, wt = 0;
+    for (const c of cs) { const g = Math.max(1, nominalGdp(c)); lw += Math.log(c.fx) * g; wt += g; }
+    const common = Math.exp(lw / wt);
+    for (const c of cs) { out.push([c.id, Math.log(common / c.fx)]); c.fx = common; }
+  }
   const eu = EURO_DETAILED.map((id) => find(w, id)).filter((c): c is NonNullable<typeof c> => !!c);
   if (eu.length > 1) {
     let lw = 0, wt = 0;

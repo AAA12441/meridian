@@ -9,6 +9,8 @@ export type FirmIndId =
   | 'sier' | 'ai' | 'game' | 'saas' | 'security' | 'telecom' | 'datacenter' | 'robot'
   // 製造・インフラ
   | 'semi' | 'parts' | 'auto' | 'food' | 'logistics' | 'construction' | 'devel' | 'solar' | 'power' | 'shipping' | 'airline' | 'space' | 'pharma'
+  // v40：20業種の商品開発に合わせて追加（鉄道・病院・スマホ・石油・スポーツ・映画）
+  | 'rail' | 'hospital' | 'phone' | 'oil' | 'sports' | 'film'
   // 金融
   | 'bank' | 'securities' | 'insurance' | 'invest' | 'am'
   // 持株会社

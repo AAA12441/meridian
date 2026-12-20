@@ -130,6 +130,10 @@ export interface WxHost {
   activeCountries?(): string[];
   /** v39：世界経済100テーマの効果を受け皿へ（乱数なし・上限つき） */
   themeFx?(acc: EvAcc, w: WxState, day: number): void;
+  /** v40：企業グループ・技術・国の興亡の効果（受け皿へ。上限つき） */
+  corpFx?(acc: EvAcc, w: WxState, day: number): void;
+  /** v40：通貨統合を終えた連合（既存のユーロ圏以外） */
+  curUnions?(): CountryId[][];
 }
 
 export function newWx(seed: number, day: number, scenario = 'standard'): WxState {
@@ -228,7 +232,7 @@ export class WorldEconomy {
       this.fxRet[c.id] = lr;
     }
     // v18：共通通貨・固定相場（ユーロ圏の3か国は同じユーロ、サウジ・リヤルは米ドルに固定）。乱数は使わない
-    for (const [id, lr] of linkCurrencies(w)) this.fxRet[id] = (this.fxRet[id] ?? 0) + lr;
+    for (const [id, lr] of linkCurrencies(w, this.h.curUnions?.())) this.fxRet[id] = (this.fxRet[id] ?? 0) + lr;
     // 資源
     const ci = { worldGap: inp.worldGap, worldGrowth: inp.worldGrowth, worldInfl: inp.worldInfl, indExcess: indExcess(w), supplyShock: this.acc.comSupply, demandShock: this.acc.comDemand, tradeLoss: this.tradeLoss };
     for (const c of w.comms) stepCommodityTick(c, ci, r, TPD);
@@ -305,6 +309,7 @@ export class WorldEconomy {
     for (const fs of flowDay(w, flow, day, this.acc, this.flowHost())) this.onFlowStart(fs, day);
     // v39：世界経済100テーマ（効果は受け皿へ。テーマ側は独自の乱数で進む）
     if (!w.quiet) this.h.themeFx?.(this.acc, w, day);
+    if (!w.quiet) this.h.corpFx?.(this.acc, w, day);
     // v18：追加の国・地域の出来事と国際組織（効果は詳細国の受け皿と資源にも届く）
     const lite = ensureLite(w, this.s.seed ?? 1, day);
     this.extraDemand = {};

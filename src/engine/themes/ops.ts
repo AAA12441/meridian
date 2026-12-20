@@ -103,6 +103,7 @@ export class ThOps {
     g.funds?.onSplit(c, 1 / n);
     for (const ef of Object.values(s.etf?.f ?? {})) for (const e of ef.q) if (e[0] === c.id) { e[1] /= n; e[2] *= n; }
     g.advisor?.onSplit(c.id, 1 / n);
+    g.corp?.onSplit(c, 1 / n);
     splitDiv(c, 1 / n);
     const t = tcOf(c); t.adj = (t.adj ?? 1) / n; if (t.tr) t.tr = Math.floor(t.tr / n);
     const lk = s.vc?.lock[c.id]; if (lk) lk.sh = Math.floor(lk.sh / n);

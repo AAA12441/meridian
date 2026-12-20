@@ -1,4 +1,5 @@
 import { StockThemePanel } from './themes';
+import { StockGroupPanel } from './groups';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DividendPanel } from '../components/DividendPanel';
 import { yieldNow } from '../../engine/dividends';
@@ -321,6 +322,7 @@ export function StockDetail({ id }: { id: string }) {
             <AdviceBox ctx={{ kind: 'stock', cid: c.id }} />
         </div>
         <StockThemePanel cid={c.id} />
+        <StockGroupPanel cid={c.id} />
         <section class="panel span-6">
           <div class="panel-head"><h2><ListOrdered />板情報</h2><span class="tiny sub">売気配 {px(ba.ask)}・買気配 {px(ba.bid)}</span></div>
           <div class="panel-body"><OrderBook c={c} bid={ba.bid} ask={ba.ask} tick={game.s.tick} orders={game.s.orders} onPick={(p) => (bookPick.value = { price: p, n: Date.now() })} /></div>
