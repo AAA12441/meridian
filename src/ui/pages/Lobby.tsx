@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { BarChart3, Users } from 'lucide-preact';
 import { THEMES, computeRtp } from '../../casino/slots';
-import { CLASSICS, computeClassic } from '../../casino/classic';
+import { CLASSICS, computeClassic, type CSym } from '../../casino/classic';
 import { ROULETTE_RTP } from '../../casino/roulette';
 import { HILO_EDGE, VP_RTP } from '../../casino/poker';
 import { GAME_LIMITS, TABLE_MAP } from '../../casino/tables';
@@ -14,7 +14,8 @@ import { cls, dayLabel, tone, yen } from '../format';
 import { JackpotBoard } from '../components/Jackpot';
 import { JP_MAP, jpRtp } from '../../engine/jackpot';
 import { cwNowTotal, ensureCw, type CwGame } from '../../engine/casinoWorld';
-import { art } from '../casinoArt';
+import { art, artRev, markArtFailed } from '../casinoArt';
+import { CAB_WINDOWS, type Box } from '../casinoCabinets';
 import { isSimple } from '../display';
 import { SimpleFold } from '../components/SimpleFold';
 
@@ -56,8 +57,38 @@ const DiceArt = () => (
 );
 
 /** v26.6：テーブルゲームのカードの背景の絵・スロットの筐体の絵（無ければ従来の図） */
-const photo = (k: string) => { const u = art(`lb_${k}`); return u ? <img class="lb-art-img" src={u} alt="" loading="lazy" /> : undefined; };
-const cabinet = (k: string) => { const u = art(`cab_${k}`); return u ? <img class="lb-cab-img" src={u} alt="" loading="lazy" /> : undefined; };
+// v43.1：読み込みに失敗した絵は空白のまま残さず、従来の図に戻す（artRev が進むと描き直される）
+const photo = (k: string, ico?: string) => {
+  const u = art(`lb_${k}`);
+  if (!u) return undefined;
+  const iu = ico ? art(`lb_ico_${ico}`) : undefined;
+  return (
+    <>
+      <img class="lb-art-img" src={u} alt="" loading="lazy" onError={() => markArtFailed(`lb_${k}`)} />
+      {/* 同じ写真を使うゲームを見分ける印（ユーザー提供の絵柄シートの6行目） */}
+      {iu && <img class="lb-ico" src={iu} alt="" loading="lazy" onError={() => markArtFailed(`lb_ico_${ico}`)} />}
+    </>
+  );
+};
+const pct = (b: Box) => ({ left: `${b[0]}%`, top: `${b[1]}%`, width: `${b[2]}%`, height: `${b[3]}%` });
+/** 筐体の絵。透明に抜いた窓の後ろに、その機種の絵柄と機種名を置く（窓が空白に見えないように） */
+const cabinet = (k: string, name: string, syms: ComponentChildren[]) => {
+  const u = art(`cab_${k}`);
+  const win = CAB_WINDOWS[k];
+  if (!u || !win) return undefined;
+  const classic = win.reels.length === 3;
+  return (
+    <div class="lb-cab" data-cab={k}>
+      <div class={cls('lb-cab-box', classic ? 'classic' : 'video')} style={{ aspectRatio: `${win.w} / ${win.h}`, '--cab-r': (win.w / win.h).toFixed(4) } as never}>
+        {classic
+          ? win.reels.map((b, i) => <div class="lb-cab-win" style={pct(b)}>{syms[i]}</div>)
+          : <div class="lb-cab-win" style={pct(win.reels[0])}>{syms}</div>}
+        {win.marquee && <div class="lb-cab-marq" style={pct(win.marquee)}><span>{name}</span></div>}
+        <img class="lb-cab-img" src={u} alt="" loading="lazy" onError={() => markArtFailed(`cab_${k}`)} />
+      </div>
+    </div>
+  );
+};
 
 interface GameCard {
   path: string; name: string; kind: 'table' | 'slot'; art: ComponentChildren; bg: string;
@@ -68,6 +99,7 @@ const short = (v: number) => (v >= 1e8 ? `${(Math.round(v / 1e6) / 100).toLocale
 
 export function Lobby() {
   rev.value;
+  artRev.value;
   const simple = isSimple();
   const s = game.s;
   const st = s.stats;
@@ -77,17 +109,20 @@ export function Lobby() {
   const now = (g: CwGame, share = 1) => Math.max(0, Math.round(cw.now[g] * share));
   const vip = TABLE_MAP.vip;
   const games: GameCard[] = [
-    { path: '/casino/roulette', name: 'ルーレット', kind: 'table', art: photo('roulette') ?? <RouletteArt />, bg: 'felt', min: 100, max: vip.max, rtp: ROULETTE_RTP, vol: '賭け方しだい', rule: 'シングルゼロ。37個のポケットのどこに入るかを当てる。1点賭けは36倍', npc: now('roulette') },
-    { path: '/casino/blackjack', name: 'ブラックジャック', kind: 'table', art: photo('blackjack') ?? <CardsArt a={['A', '♠']} b={['K', '♥']} />, bg: 'felt', min: 100, max: vip.max, rtp: 0.995, vol: '低', rule: '21を超えずにディーラーより21に近づける。基本戦略のヒントあり', npc: now('blackjack') },
-    { path: '/casino/baccarat', name: 'バカラ', kind: 'table', art: photo('blackjack') ?? <CardsArt a={['9', '♣']} b={['8', '♦']} />, bg: 'wine', min: 100, max: vip.max, rtp: 0.9894, vol: '低', rule: 'プレイヤーとバンカーのどちらが9に近いかを当てる', npc: now('baccarat') },
-    { path: '/casino/dice', name: 'ダイス', kind: 'table', art: photo('poker') ?? <DiceArt />, bg: 'navy', min: 100, max: GAME_LIMITS.dice.max, rtp: 0.99, vol: '自分で決める', rule: '当選確率を2〜98%から選び、出目が範囲に入れば当たり', npc: now('dice') },
-    { path: '/casino/poker', name: 'ビデオポーカー', kind: 'table', art: photo('poker') ?? <CardsArt a={['A', '♥']} b={['K', '♥']} />, bg: 'navy', min: 100, max: GAME_LIMITS.poker.max, rtp: VP_RTP, vol: '中', rule: 'ジャックス・オア・ベター。残すカードを選んで役を作る', npc: now('poker') },
-    { path: '/casino/hilo', name: 'ハイ＆ロー', kind: 'table', art: photo('poker') ?? <CardsArt a={['7', '♣']} b={['Q', '♦']} />, bg: 'wood', min: 100, max: GAME_LIMITS.hilo.max, rtp: 1 - HILO_EDGE, vol: '自分で決める', rule: '次のカードが大きいか小さいか。当てるほど倍率が伸びる', npc: now('hilo') },
+    { path: '/casino/roulette', name: 'ルーレット', kind: 'table', art: photo('roulette', 'roulette') ?? <RouletteArt />, bg: 'felt', min: 100, max: vip.max, rtp: ROULETTE_RTP, vol: '賭け方しだい', rule: 'シングルゼロ。37個のポケットのどこに入るかを当てる。1点賭けは36倍', npc: now('roulette') },
+    { path: '/casino/blackjack', name: 'ブラックジャック', kind: 'table', art: photo('blackjack', 'blackjack') ?? <CardsArt a={['A', '♠']} b={['K', '♥']} />, bg: 'felt', min: 100, max: vip.max, rtp: 0.995, vol: '低', rule: '21を超えずにディーラーより21に近づける。基本戦略のヒントあり', npc: now('blackjack') },
+    { path: '/casino/baccarat', name: 'バカラ', kind: 'table', art: photo('blackjack', 'baccarat') ?? <CardsArt a={['9', '♣']} b={['8', '♦']} />, bg: 'wine', min: 100, max: vip.max, rtp: 0.9894, vol: '低', rule: 'プレイヤーとバンカーのどちらが9に近いかを当てる', npc: now('baccarat') },
+    { path: '/casino/dice', name: 'ダイス', kind: 'table', art: photo('poker', 'dice') ?? <DiceArt />, bg: 'navy', min: 100, max: GAME_LIMITS.dice.max, rtp: 0.99, vol: '自分で決める', rule: '当選確率を2〜98%から選び、出目が範囲に入れば当たり', npc: now('dice') },
+    { path: '/casino/poker', name: 'ビデオポーカー', kind: 'table', art: photo('poker', 'poker') ?? <CardsArt a={['A', '♥']} b={['K', '♥']} />, bg: 'navy', min: 100, max: GAME_LIMITS.poker.max, rtp: VP_RTP, vol: '中', rule: 'ジャックス・オア・ベター。残すカードを選んで役を作る', npc: now('poker') },
+    { path: '/casino/hilo', name: 'ハイ＆ロー', kind: 'table', art: photo('poker', 'hilo') ?? <CardsArt a={['7', '♣']} b={['Q', '♦']} />, bg: 'wood', min: 100, max: GAME_LIMITS.hilo.max, rtp: 1 - HILO_EDGE, vol: '自分で決める', rule: '次のカードが大きいか小さいか。当てるほど倍率が伸びる', npc: now('hilo') },
     ...CLASSICS.map((m, i): GameCard => {
       const c = computeClassic(m);
       return {
         path: `/casino/classic/${m.id}`, name: m.name, kind: 'slot', badge: m.kind === 'クラシック' ? '3リール' : `3リール・${m.kind}`, bg: 'classic',
-        art: cabinet(m.id) ?? <div class="lb-syms">{(m.id === 'fruit' ? ['CH', 'S7', 'ML'] : m.id === 'goldrush' ? ['GB', 'W', 'DI'] : ['B3', 'S7', 'B2'] as const).map((x) => <div class="lb-sym"><ClassicSymbol s={x as never} /></div>)}</div>,
+        art: (() => {
+          const xs = (m.id === 'fruit' ? ['CH', 'S7', 'ML'] : m.id === 'goldrush' ? ['GB', 'W', 'DI'] : ['B3', 'S7', 'B2']) as CSym[];
+          return cabinet(m.id, m.name, xs.map((x) => <ClassicSymbol s={x} />)) ?? <div class="lb-syms">{xs.map((x) => <div class="lb-sym"><ClassicSymbol s={x} /></div>)}</div>;
+        })(),
         min: 50, max: GAME_LIMITS.classic.max, rtp: c.rtp, vol: m.volatility, rule: `3リール・5ライン。${m.tagline}`, npc: now('classic', [0.45, 0.35, 0.2][i]),
       };
     }),
@@ -95,7 +130,7 @@ export function Lobby() {
       const r = computeRtp(t);
       return {
         path: `/casino/slots/${t.id}`, name: t.name, kind: 'slot', badge: 'プログレッシブ', jackpot: true, bg: `theme:${t.id}`,
-        art: cabinet(t.id) ?? <div class="lb-syms">{(['H1', 'W', 'H2'] as const).map((x) => <div class="lb-sym"><SlotSymbol t={t} s={x} /></div>)}</div>,
+        art: cabinet(t.id, t.name, (['H1', 'W', 'H2'] as const).map((x) => <SlotSymbol t={t} s={x} />)) ?? <div class="lb-syms">{(['H1', 'W', 'H2'] as const).map((x) => <div class="lb-sym"><SlotSymbol t={t} s={x} /></div>)}</div>,
         min: 100, max: GAME_LIMITS.slot.max, rtp: r.total - r.jackpot + jpRtp(), vol: t.volatility, rule: `5リール・20ライン・フリースピン×${t.freeMult}。${t.tagline}`, npc: now('slot', [0.28, 0.22, 0.17, 0.18, 0.15][i]),
       };
     }),

@@ -36,7 +36,7 @@
 .lb-card:hover, .lb-card:focus-visible { border-color: var(--gold); transform: translateY(-2px); outline: none; }
 .lb-card:active { transform: scale(0.985); }
 .reduce-motion .lb-card:hover, .reduce-motion .lb-card:active { transform: none; }
-.lb-art { position: relative; height: 112px; display: grid; place-items: center; overflow: hidden; border-bottom: 1px solid rgba(207, 166, 79, 0.25); }
+.lb-art { position: relative; height: 112px; --lb-art-h: 112px; display: grid; place-items: center; overflow: hidden; border-bottom: 1px solid rgba(207, 166, 79, 0.25); }
 .lb-art::after { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.08), transparent 60%); pointer-events: none; }
 .lb-art.felt { background: radial-gradient(circle at 50% 120%, #1f5a3d, #0b2016 70%); }
 .lb-art.wine { background: radial-gradient(circle at 50% 120%, #4a1d25, #170a0d 70%); }
@@ -66,7 +66,9 @@
   .lb-today > div:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
   .lb-today b { font-size: 14px; }
   .lb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .lb-art { height: 84px; }
+  .lb-art { height: 84px; --lb-art-h: 84px; }
+  .lb-ico { width: 30px; height: 30px; left: 6px; bottom: 4px; }
+  .lb-cab-marq span { font-size: 7px; }
   .lb-art svg { max-height: 74px; width: auto; }
   .lb-sym { width: 38px; height: 38px; }
   .lb-sym .symbol { width: 32px; height: 32px; }
@@ -160,7 +162,20 @@
   padding: 0 .45em; border-radius: 4px; border: 1px solid #c9a24f; background: rgba(8, 6, 4, .82); color: #f3d48a;
 }
 .lb-art-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .85; }
-.lb-cab-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 8%; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .45)); }
+/* v43.1：筐体の絵と、透明な窓の後ろに置く絵柄・機種名 */
+.lb-cab { position: absolute; inset: 0; overflow: hidden; }
+/* 看板とリールの窓（絵の上から約18%〜62%）が、左上の札と重ならずにカードの絵の欄へ入る大きさ・位置 */
+.lb-cab-box { position: absolute; left: 50%; top: 0; width: calc(var(--lb-art-h) * 1.8 * var(--cab-r)); max-width: 100%; transform: translate(-50%, -8%); }
+.lb-cab-img { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .45)); }
+.lb-cab-win { position: absolute; display: flex; align-items: center; justify-content: center; gap: 2%; overflow: hidden; }
+.lb-cab-box.classic .lb-cab-win { background: linear-gradient(180deg, #cfc8b8 0%, #fffdf7 30%, #fffdf7 70%, #cfc8b8 100%); }
+.lb-cab-box.video .lb-cab-win { background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, .14), rgba(0, 0, 0, .75) 75%); padding: 0 4%; }
+.lb-cab-win .symbol { width: 84%; height: 84%; flex: 0 1 auto; }
+.lb-cab-box.video .lb-cab-win .symbol { width: 31%; height: auto; aspect-ratio: 1; }
+.lb-cab-win .symbol-img.tagged b { display: none; }
+.lb-cab-marq { position: absolute; display: grid; place-items: center; background: radial-gradient(circle, #2a1606, #0c0703); overflow: hidden; }
+.lb-cab-marq span { font-family: Cinzel, serif; font-weight: 700; font-size: 9px; letter-spacing: .06em; color: #ffd97a; white-space: nowrap; text-shadow: 0 0 6px rgba(255, 190, 80, .7); }
+.lb-ico { position: absolute; left: 8px; bottom: 6px; width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .6)); z-index: 1; }
 .ext-img { width: 100px; height: 58px; object-fit: cover; border-radius: 6px; flex: none; }
 .dice-hero { display: flex; align-items: center; justify-content: center; gap: 14px; }
 .dice-deco { width: 52px; height: 52px; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .5)); }
@@ -168,3 +183,8 @@
 .reduce-motion .dice-deco.roll { animation: none; }
 @keyframes diceRoll { to { transform: rotate(360deg); } }
 @media (max-width: 440px) { .dice-deco { width: 36px; height: 36px; } }
+
+/* v43.1：クラシックの「空白」の止まり位置（意図的な空白）。白いリールの上でも見えるように控えめな色の印 */
+.csym-blank { color: rgba(96, 72, 36, 0.42); filter: none !important; }
+.cm-cell.win .csym-blank { animation: none; }
+.cs-blank-key { display: inline-grid; place-items: center; background: #fbf8f0; border-radius: 4px; padding: 1px; }

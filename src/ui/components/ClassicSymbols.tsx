@@ -1,7 +1,7 @@
 // v22：クラシックスロットのシンボル（ゲーム独自の図形。SVG）
 import type { CSym } from '../../casino/classic';
 import { CSYM_NAME } from '../../casino/classic';
-import { art as artUrl } from '../casinoArt';
+import { art as artUrl, artRev, markArtFailed } from '../casinoArt';
 import { cls } from '../format';
 
 const G = () => (
@@ -28,7 +28,14 @@ function Bar({ n }: { n: 1 | 2 | 3 }) {
 
 function art(s: CSym) {
   switch (s) {
-    case 'X': return <circle cx="50" cy="50" r="2" fill="rgba(255,255,255,.12)" />;
+    // v43.1：空白（ハズレの止まり位置）。白いリールの上で何もないと読み込みの失敗と見分けがつかないので、
+    // 細い線と小さなひし形の「空白の印」をはっきり描く（意図的な空白）
+    case 'X': return (
+      <g class="cs-blank-mark">
+        <path d="M14 50 H40 M60 50 H86" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+        <path d="M50 42 L58 50 L50 58 L42 50 Z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" />
+      </g>
+    );
     case 'CH': return (
       <g>
         <path d="M50 14 C46 30 36 40 30 56 M50 14 C56 30 64 42 68 54" stroke="#3f7a2a" stroke-width="3.2" fill="none" stroke-linecap="round" />
@@ -55,18 +62,19 @@ function art(s: CSym) {
 }
 
 export function ClassicSymbol({ s }: { s: CSym }) {
+  artRev.value; // 読み込みに失敗した絵柄は従来の図で描き直す
   const img = s === 'X' ? undefined : artUrl(`cl_${s}`);
   if (img) {
-    // v26.6：クラシックの絵柄（画像）。ワイルドは文字を重ねる
+    // v26.6：クラシックの絵柄（画像）。v43.1：ワイルドの絵に WILD の文字が入ったので重ねない。
+    // 読み込みに失敗したら空白のマスにせず、下の図（SVG）に切り替える
     return (
-      <span class={cls('symbol', 'csym', 'symbol-img', s === 'W' && 'tagged')} role="img" aria-label={CSYM_NAME[s]}>
-        <img src={img} alt="" draggable={false} />
-        {s === 'W' && <b>WILD</b>}
+      <span class={cls('symbol', 'csym', 'symbol-img')} role="img" aria-label={CSYM_NAME[s]} data-art={`cl_${s}`}>
+        <img src={img} alt="" draggable={false} decoding="sync" onError={() => markArtFailed(`cl_${s}`)} />
       </span>
     );
   }
   return (
-    <svg class="symbol csym" viewBox="0 0 100 100" role="img" aria-label={CSYM_NAME[s]}>
+    <svg class={cls('symbol', 'csym', s === 'X' && 'csym-blank')} viewBox="0 0 100 100" role="img" aria-label={CSYM_NAME[s]} data-sym={s}>
       <G />
       {art(s)}
     </svg>

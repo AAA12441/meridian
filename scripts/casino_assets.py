@@ -64,6 +64,18 @@ def trim(a, pad=4, th=10):
     return a[y0:y1, x0:x1]
 
 
+def drop_specks(a, frac=0.004, th=10):
+    """切り抜きで残った小さな点・線（本体から離れたごく小さい塊）を消す"""
+    lab, n = ndimage.label(a[..., 3] > th)
+    if n <= 1:
+        return a
+    sizes = ndimage.sum(np.ones_like(lab), lab, range(n + 1))
+    small = [i for i in range(1, n + 1) if sizes[i] < sizes[1:].sum() * frac]
+    out = a.copy()
+    out[..., 3][np.isin(lab, small)] = 0
+    return out
+
+
 def save(a, name, size, q=82, square=False):
     im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA')
     if square:  # 正方形の透明なキャンバスの中央に置く（リールの絵柄の大きさをそろえる）
@@ -103,7 +115,10 @@ for sheet, themes in [('slot_sheet01', ['golden', 'cyber']), ('slot_sheet02', ['
         if not t:
             continue
         for si, s in enumerate(SYMS):
-            put(trim(remove_bg(cs[ti * 12 + si])), f'slot_{t}_{s}', (128, 128), square=True, q=78)
+            # v43.1：文字（10/J/Q/K/A）の穴に残った白い背景も抜き、離れた小さな点を消す
+            letter = s in ('T', 'J', 'Q', 'K', 'A')
+            a = remove_bg(cs[ti * 12 + si], big=300) if letter else remove_bg(cs[ti * 12 + si])
+            put(trim(drop_specks(a) if letter else a), f'slot_{t}_{s}', (128, 128), square=True, q=78)
 CLASSIC = ['CH', 'LE', 'OR', 'PL', 'GR', 'ML', 'BE', 'B1', 'B2', 'B3', 'S7', 'GB']
 cs = cells(load('slot_sheet03'), 6, 4)
 for i, s in enumerate(CLASSIC):
@@ -114,6 +129,24 @@ for i, s in enumerate(['CR', 'DI', 'W']):
 for sheet, names in [('slot_cabinet01', ['golden', 'cyber', 'galaxy', 'dragon']), ('slot_cabinet02', ['wallst', 'classic7', 'fruit', 'goldrush'])]:
     for i, c in enumerate(cells(load(sheet), 2, 2)):
         put(trim(remove_bg(c, big=6000)), f'cab_{names[i]}', (220, 330), q=76)
+
+# ===== スロットの絵柄 v2（v43.1：ユーザー提供の透明背景のシート 6×9・1マス192px）=====
+# 1〜5行目：ビデオスロット5機種の H3 H2 H1 W S B（10/J/Q/K/A は上の v26.6 の絵のまま）
+# 6行目：ロビーのテーブルゲームの印、7〜9行目：クラシックの15種。9行目の4〜6マスは意図的な空白（絵がないのが正しい）
+V2 = 'slot_symbols_v2'
+if os.path.exists(os.path.join(SRC, V2 + '.png')):
+    v2 = cells(load(V2), 6, 9)
+    V2_NAMES = [f'slot_{t}_{s}' for t in ['golden', 'cyber', 'galaxy', 'dragon', 'wallst'] for s in ['H3', 'H2', 'H1', 'W', 'S', 'B']]
+    V2_NAMES += [f'lb_ico_{g}' for g in ['roulette', 'blackjack', 'baccarat', 'dice', 'poker', 'hilo']]
+    V2_NAMES += [f'cl_{s}' for s in ['CH', 'LE', 'OR', 'PL', 'GR', 'ML', 'BE', 'B1', 'B2', 'B3', 'S7', 'GB', 'CR', 'DI', 'W']]
+    V2_NAMES += [None, None, None]  # 意図的な空白のマス
+    for c, name in zip(v2, V2_NAMES):
+        filled = int((c[..., 3] > 10).sum())
+        if name is None:
+            assert filled == 0, f'{V2}: 空白のはずのマスに絵がある'
+            continue
+        assert filled > 2000, f'{V2}: {name} のマスが空（読み込みか並びの誤り）'
+        put(trim(drop_specks(c)), name, (128, 128), square=True, q=80)
 
 # ===== ルーレット =====
 put(trim(remove_bg(load('roulette_bowl'), big=20000), pad=0), 'rl_bowl', (560, 560), q=78)
