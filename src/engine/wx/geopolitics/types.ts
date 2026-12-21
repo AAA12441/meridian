@@ -166,6 +166,8 @@ export interface GeoState {
   /** v35：武力紛争の状態と被害・損失（出来事の id ごと）と、その乱数 */
   arm?: Record<number, ArmSt>;
   ars?: [number, number, number, number];
+  /** v42：戦争の目的・参加・占領と講和・領土台帳（war/） */
+  war?: import('./war/types').WarState;
 }
 
 /** 世界経済からの読み取り口 */
@@ -174,4 +176,5 @@ export interface GeoView {
   gdpUsd: number; gdpPc: number; growth: number; pot: number; infl: number; unemp: number; unemp0: number; rate: number; debt: number; deficit: number;
   expPct: number; res: string[]; inds: string[]; stab: number; rating: number; phase: string; stk: number; detail: boolean;
   /** 人口（百万人。既存の人口系列） */ pop?: number;
+  /** v42：領土の変更を反映する前の人口・GDP（領土台帳の集計用） */ pop0?: number; gdp0?: number;
 }

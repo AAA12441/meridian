@@ -1,7 +1,7 @@
 // 軍事力・武力紛争の読み取り（画面・アドバイザー用。状態を変えない。内部の乱数・予定の終わりの日は返さない）
 import type { ArmSt, GeoState, IntlEv, DomEv } from '../types';
 import { totals, CAS_KEYS } from '../armed';
-import { CELL_NAME, METRICS, METRIC_NAME, METRIC_UNIT, MI, MIL_SOURCES, NUC_POLICY_NAME, type CellSt, type MetricId } from './data';
+import { CELL_NAME, METRICS, METRIC_NAME, METRIC_UNIT, MI, MIL_SOURCES, MILEX_REF, NUC_POLICY_NAME, type CellSt, type MetricId } from './data';
 import { idxParts, refMap, type MilC, type MilState } from './mil';
 
 export type SortKey = 'total' | 'spend' | 'act' | 'res' | 'mbt' | 'ftr' | 'nav' | 'nuc';
@@ -88,7 +88,7 @@ export function milCountry(ms: MilState, iso: string) {
     };
   });
   const nucTot = c.v[MI.nucM] !== null && c.v[MI.nucR] !== null ? (c.v[MI.nucM] as number) + (c.v[MI.nucR] as number) : null;
-  return { c, ref, rows, why: milWhy(c), parts: idxParts(ms, iso, c), nucTot, spendSrc: c.sp.s === 'g' && c.hs.length <= 1 ? MIL_SOURCES.GAME : MIL_SOURCES.SIPRI_MILEX };
+  return { c, ref, rows, why: milWhy(c), parts: idxParts(ms, iso, c), nucTot, spendSrc: MILEX_REF[iso] ? MIL_SOURCES.SIPRI_MILEX : MIL_SOURCES.GAME };
 }
 
 // ============================================================ 武力紛争 ============================================================

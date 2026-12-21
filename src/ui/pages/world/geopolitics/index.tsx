@@ -1,7 +1,7 @@
 // 世界情勢（v32）：トップ・社会不安・デモ／ストライキ・外交関係・経済制裁・紛争・和平と復興・市場への影響・年表・国・出来事の詳細・設定。
 // 表示はゲーム内の状態から作る（内部の乱数・予定の終わりの日は出さない）。出来事はすべて架空。
 import { useState } from 'preact/hooks';
-import { AlertTriangle, ArrowRight, Globe, Map as MapIcon, Settings as Cog, ScrollText, Handshake, Ban, Flame, Users, LineChart, Megaphone, HeartPulse, Shield } from 'lucide-preact';
+import { AlertTriangle, ArrowRight, Globe, Map as MapIcon, Settings as Cog, ScrollText, Handshake, Ban, Flame, Users, LineChart, Megaphone, HeartPulse, Shield, Flag } from 'lucide-preact';
 import { game, hrefOf, rev, navigate } from '../../../store';
 import { cls, dayLabel, shortYen } from '../../../format';
 import { sp, pp, toneOf } from '../../../components/wx/util';
@@ -20,6 +20,8 @@ import type { DomEv, GeoEv, GeoSettings, GeoState, IntlEv } from '../../../../en
 import { govLabel } from '../../../../engine/politics/init';
 import { Flg, KTile, nationHref, presetMapMode } from '../Nations';
 import { ArmBrief, ArmDetail, MilCountry, MilRank, WarReport } from './military';
+import { CountryTerr, TerrPage, TreatyPanel, WarSummary } from './war';
+import { treatyOf } from '../../../../engine/wx/geopolitics/war/view';
 
 const G = (): GeoState | undefined => game.wx.w.geo;
 const P = () => game.wx.w.pol;
@@ -41,6 +43,7 @@ export const GEO_TABS = [
   { path: '/world/geo/conflict', label: '紛争・戦争', icon: Flame },
   { path: '/world/geo/mil', label: '軍事力', icon: Shield },
   { path: '/world/geo/peace', label: '和平・復興', icon: Handshake },
+  { path: '/world/geo/terr', label: '領土と講和', icon: Flag },
   { path: '/world/geo/market', label: '市場への影響', icon: LineChart },
   { path: '/world/geo/history', label: '歴史年表', icon: ScrollText },
   { path: '/world/geo/settings', label: '設定', icon: Cog },
@@ -62,6 +65,7 @@ export function GeoApp({ path }: { path: string }) {
   else if (sub === 'peace') page = <Peace g={g} />;
   else if (sub === 'market') page = <Market g={g} />;
   else if (sub === 'history') page = <Timeline g={g} />;
+  else if (sub === 'terr') page = <TerrPage g={g} />;
   else if (sub === 'settings') page = <GeoSettingsPage g={g} />;
   else if (sub === 'mil' && parts[3]) page = <MilCountry g={g} iso={parts[3].toUpperCase()} />;
   else if (sub === 'mil') page = <MilRank g={g} />;
@@ -321,7 +325,7 @@ function Timeline({ g }: { g: GeoState }) {
 // ============================================================ 出来事の詳細 ============================================================
 function EventDetail({ g, id }: { g: GeoState; id: number }) {
   const e = g.ev.find((x) => x.id === id);
-  if (!e) { const h = g.hist.find((x) => x.id === id); if (h?.sum) return <WarReport s={h.sum} title={h.nm} />; return h ? <section class="panel"><div class="panel-head"><h2>{h.nm}</h2></div><p class="panel-body small">{dayLabel(h.d0)}〜{dayLabel(h.d1)}・{h.out}。詳しい記録は年表に要約されています（v35 より前の出来事は旧指標のままです）。</p></section> : <Empty>この出来事の記録はありません。</Empty>; }
+  if (!e) { const h = g.hist.find((x) => x.id === id); const tr = treatyOf(g.war, id); if (h?.sum || tr) return <div class="stack">{tr && <TreatyPanel t={tr} />}{h?.sum && <WarReport s={h.sum} title={h.nm} />}</div>; return h ? <section class="panel"><div class="panel-head"><h2>{h.nm}</h2></div><p class="panel-body small">{dayLabel(h.d0)}〜{dayLabel(h.d1)}・{h.out}。詳しい記録は年表に要約されています（v35 より前の出来事は旧指標のままです）。</p></section> : <Empty>この出来事の記録はありません。</Empty>; }
   const vs = new Map(views().map((v) => [v.iso, v]));
   const pol = P();
   const sides = e.t === 'd' ? [e.iso] : [...e.a.slice(0, 2), ...e.b.slice(0, 2)];
@@ -329,6 +333,7 @@ function EventDetail({ g, id }: { g: GeoState; id: number }) {
   return (
     <div class="stack">
       <div class="page-head"><div><h1>{evTitle(e)}</h1><p>{e.t === 'd' ? CAUSE_NAME[e.cause] : e.cause}・{dayLabel(e.d0)}から</p></div></div>
+      {e.t === 'i' && <WarSummary g={g} e={e} />}
       <div class="ktiles">
         <KTile l="状態" v={e.d1 === null ? PHASE_NAME[e.ph] ?? e.ph : e.ph === 'easing' ? '制裁の緩和中' : '終結'} />
         <KTile l="規模" v={`レベル${e.lv}`} sub={`${lvName(e)}（最大 ${e.t === 'd' ? DOM_NAME[e.mx] : INTL_NAME[e.mx]}）`} />
@@ -356,6 +361,7 @@ function EventDetail({ g, id }: { g: GeoState; id: number }) {
         </section>
       )}
       {g.arm?.[e.id] && <ArmDetail g={g} e={e} />}
+      {(() => { const tr = treatyOf(g.war, e.id); return tr ? <TreatyPanel t={tr} /> : null; })()}
       {e.d1 !== null && (() => { const h = g.hist.find((x) => x.id === e.id); return h?.sum ? <WarReport s={h.sum} title={h.nm} /> : null; })()}
       <section class="panel"><div class="panel-head"><h2>主な出来事</h2></div>
         <ul class="geo-hist">{e.log.map(([d, t]) => <li><span class="tiny sub">{d - e.d0 + 1}日目</span><span class="small">{t}</span></li>)}</ul>
@@ -396,6 +402,7 @@ function CountryGeo({ g, iso }: { g: GeoState; iso: string }) {
       <section class="panel"><div class="panel-head"><h2>発生中・最近の出来事</h2></div>{x.evs.length ? <ul class="geo-list">{x.evs.map((e) => <EvRow e={e} />)}</ul> : <p class="panel-body small sub">ありません。</p>}</section>
       <section class="panel"><div class="panel-head"><h2>関連する保有資産</h2></div><div class="panel-body"><div class="ktiles"><KTile l="関連する資産" v={shortYen(ex.amount)} /><KTile l="総資産に占める割合" v={pp(ex.share * 100)} /><KTile l="保有銘柄" v={`${ex.stocks}社`} /><KTile l="事業" v={`${ex.biz}社`} /></div></div></section>
       {govs.length > 0 && <section class="panel"><div class="panel-head"><h2>過去の政権</h2><a class="tiny" href={hrefOf(`/politics/c/${iso}`)}>政治の画面へ</a></div><ul class="geo-hist">{govs.map((gv) => <li><span class="tiny sub">{dayLabel(gv.d0)}{gv.d1 !== null ? ` 〜 ${dayLabel(gv.d1)}` : ' 〜 現在'}</span><span class="small">{gv.label}{gv.end ? `（${gv.end}）` : ''}</span></li>)}</ul></section>}
+      <CountryTerr g={g} iso={iso} />
       {past.length > 0 && <section class="panel"><div class="panel-head"><h2>過去の紛争・社会不安</h2></div><ul class="geo-hist">{past.map((h) => <li><span class="tiny sub">{dayLabel(h.d0)}</span><span class="small">{h.nm}：{h.out}</span></li>)}</ul></section>}
       <div class="chips-row"><a class="chip" href={hrefOf(nationHref(iso))}>経済の詳細<ArrowRight /></a><a class="chip" href={hrefOf(`/politics/c/${iso}`)}>政治・選挙<ArrowRight /></a></div>
     </div>

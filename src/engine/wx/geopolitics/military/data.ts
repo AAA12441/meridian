@@ -50,19 +50,35 @@ export const MIL_SOURCES: Record<string, MilSource> = {
   S: { id: 'S', title: 'サンマリノ政府による国連への回答（2025年4月）', url: 'https://digitallibrary.un.org/', year: 2025, terms: '国連文書（参照のみ）', note: '儀礼組織を除外' },
   D: { id: 'D', title: 'Defense Matrix Lab（赤道ギニア・ジブチ）', url: 'https://www.defensematrixlab.com/', year: 2024, terms: '利用条件の確認前（公開前に要確認）', note: '装備区分・異なる集計' },
   F: { id: 'F', title: 'FlightGlobal World Air Forces 2025', url: 'https://www.flightglobal.com/', year: 2025, terms: '利用条件の確認前（公開前に要確認）', note: '専用攻撃機は除外' },
-  SIPRI_MILEX: { id: 'SIPRI_MILEX', title: 'SIPRI Trends in World Military Expenditure, 2025（表1）', url: 'https://www.sipri.org/databases/milex', year: 2025, terms: 'SIPRI は商用利用に許諾が必要。データベースは同梱しない（照合用の6か国のGDP比だけ）', note: '当年価格・当年為替。中国・ロシアはSIPRI推計' },
+  SIPRI_MILEX: { id: 'SIPRI_MILEX', title: 'SIPRI Trends in World Military Expenditure, 2025（表1）', url: 'https://www.sipri.org/databases/milex', year: 2025, terms: 'SIPRI は商用利用に許諾が必要。データベースの原表は同梱しない（照合用の40か国の金額とGDP比だけ）', note: '当年価格・当年為替。中国・ロシアはSIPRI推計' },
   GAME: { id: 'GAME', title: 'ゲーム内の推計', url: '', year: null, terms: '—', note: '資料がない項目をゲームが補った値。実測ではない' },
 };
 /** M 単独の値の原年（年を特定できない国は null。版年を観測年として登録しない） */
 export const M_YEAR: Record<string, number | null> = { BN: 2024, MV: 2024, TL: 2025, GM: 2025, MT: 2025, FJ: 2025, ST: null, SZ: null, KM: null, TO: null };
 
-/** 軍事支出の照合値（SIPRI 2025・十億米ドル・GDP比%）。同梱はこの6か国のGDP比だけ。ほかの国はゲーム推計 */
+/** 軍事支出の照合値（SIPRI Trends in World Military Expenditure 2025 表1：2025年暦年・当年価格・当年為替。十億米ドル・GDP比%）。
+ *  v42：上位40件を照合の起点にした（est は資料側の推計＝角括弧）。ほかの国はゲーム推計と表示する。
+ *  金額は実績の照合用で、ゲームの予算（GDP比×ゲーム内のGDP）と合算しない。戦時の突出した比率は平時の目標にしない（平時の目標は4%まで） */
 export const MILEX_REF: Record<string, { usd: number; pct: number; est: boolean }> = {
   US: { usd: 954, pct: 3.1, est: false }, CN: { usd: 336, pct: 1.7, est: true }, RU: { usd: 190, pct: 7.5, est: true },
-  DE: { usd: 114, pct: 2.3, est: false }, IN: { usd: 92.1, pct: 2.3, est: false }, JP: { usd: 62.2, pct: 1.4, est: false },
+  DE: { usd: 114, pct: 2.3, est: false }, IN: { usd: 92.1, pct: 2.3, est: false }, GB: { usd: 89.0, pct: 2.4, est: false },
+  UA: { usd: 84.1, pct: 40, est: true }, SA: { usd: 83.2, pct: 6.5, est: true }, FR: { usd: 68.0, pct: 2.0, est: false },
+  JP: { usd: 62.2, pct: 1.4, est: false }, IL: { usd: 48.3, pct: 7.8, est: false }, IT: { usd: 48.1, pct: 1.9, est: false },
+  KR: { usd: 47.8, pct: 2.6, est: false }, PL: { usd: 46.8, pct: 4.5, est: false }, ES: { usd: 40.2, pct: 2.1, est: false },
+  CA: { usd: 37.5, pct: 1.6, est: false }, AU: { usd: 35.3, pct: 1.9, est: false }, TR: { usd: 30.0, pct: 1.9, est: false },
+  NL: { usd: 28.9, pct: 2.2, est: false }, DZ: { usd: 25.4, pct: 8.8, est: false }, BR: { usd: 23.9, pct: 1.1, est: false },
+  TW: { usd: 18.2, pct: 2.1, est: false }, SG: { usd: 17.4, pct: 3.0, est: false }, NO: { usd: 17.0, pct: 3.3, est: false },
+  SE: { usd: 16.5, pct: 2.5, est: false }, ID: { usd: 15.0, pct: 1.0, est: false }, DK: { usd: 14.9, pct: 3.3, est: false },
+  BE: { usd: 14.5, pct: 2.0, est: false }, CO: { usd: 14.5, pct: 3.2, est: false }, MX: { usd: 13.6, pct: 0.7, est: false },
+  PK: { usd: 11.9, pct: 2.9, est: false }, VN: { usd: 10.5, pct: 2.2, est: false }, RO: { usd: 9.7, pct: 2.3, est: false },
+  GR: { usd: 8.4, pct: 3.0, est: false }, KW: { usd: 8.1, pct: 4.7, est: false }, FI: { usd: 8.1, pct: 2.6, est: false },
+  CH: { usd: 7.6, pct: 0.8, est: false }, IR: { usd: 7.4, pct: 2.1, est: false }, CZ: { usd: 7.1, pct: 1.8, est: false },
+  IQ: { usd: 6.4, pct: 2.4, est: false },
 };
-/** 欠測の国のGDP比：照合値のGDP比の中央値に、人口あたりの現役兵員（中央値との比）の0.4乗を掛ける（0.4〜6%に収める） */
+/** 欠測の国のGDP比：資料のある全ての国（MILEX_REF の40件）のGDP比の中央値に、人口あたりの現役兵員（中央値との比）の0.4乗を掛ける（0.4〜6%に収める） */
 export const MILEX_MEDIAN = 2.3;
+/** 照合の資料（v42） */
+export const MILEX_SRC = { title: 'SIPRI Trends in World Military Expenditure, 2025（表1）', url: 'https://www.sipri.org/sites/default/files/2026-04/2604_milex_2025.pdf#page=2', db: 'https://www.sipri.org/databases/milex', year: 2025 };
 
 // ======================= 年次の処理（ゲームの調整値） =======================
 /** 平時の予算：目標GDP比との差を毎年この割合ずつ縮める */

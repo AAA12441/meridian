@@ -138,6 +138,7 @@ export const DEEP_LINKS: (NavItem & { parent: string })[] = [
   { path: '/world/geo/conflict', label: '紛争・戦争', parent: '世界情勢', icon: Flame, keys: '紛争 戦争 国際危機' },
   { path: '/world/geo/mil', label: '軍事力', parent: '世界情勢', icon: Shield, keys: '軍事力 軍事費 兵員 現役 予備役 戦車 戦闘機 艦艇 核弾頭 ランキング 防衛費' },
   { path: '/world/geo/peace', label: '和平・復興', parent: '世界情勢', icon: Handshake, keys: '和平 停戦 復興 交渉' },
+  { path: '/world/geo/terr', label: '領土と講和', parent: '世界情勢', icon: Handshake, keys: '領土 占領 割譲 講和 条約 賠償 凍結 領土台帳 奪還' },
   { path: '/world/geo/diplo', label: '外交関係', parent: '世界情勢', icon: Users, keys: '外交 二国間 関係 同盟' },
   { path: '/world/geo/settings', label: '世界情勢の設定', parent: '世界情勢', icon: Siren, keys: '発生頻度 紛争 設定' },
   { path: '/bank/deposit', label: '預金', parent: '銀行', icon: Wallet, desc: '普通預金・定期預金', keys: '貯金 定期 預ける 利息' },

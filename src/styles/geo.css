@@ -72,3 +72,38 @@ html[data-theme='light'] {
 .arm-brief { display: block; }
 .panel.arm .ktiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .panel.arm table, .panel .mil-tbl { display: block; overflow-x: auto; max-width: 100%; }
+
+/* v42：戦争の要約・差分図・領土台帳 */
+.war-ch { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.war-ch li { padding-left: 10px; border-left: 3px solid var(--line); }
+.war-ch li.k-occ, .war-ch li.k-cede { border-left-color: var(--down); }
+.war-ch li.k-ret { border-left-color: var(--accent); }
+.war-ch li.k-join { border-left-color: var(--warn); }
+.war-bar-wrap { display: grid; gap: 4px; }
+.war-bar-l { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.war-bar-l .tiny { text-align: center; flex: 1; }
+.war-bar { position: relative; height: 12px; border-radius: 6px; background: var(--warn); overflow: hidden; }
+.war-bar > i { display: block; height: 100%; background: var(--blue); }
+.war-bar > b { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--panel); }
+.war-parts tr.off { opacity: 0.6; }
+.war-parts td:nth-child(4) { white-space: normal; min-width: 12em; }
+.war-map { margin: 0; display: grid; gap: 4px; }
+.war-map svg { width: 100%; max-height: 220px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; }
+.wm-c { fill: var(--panel-3); stroke: var(--panel); stroke-width: 0.25; }
+.wm-c.s-a, .wm-sw.s-a { fill: var(--blue); background: var(--blue); }
+.wm-c.s-b, .wm-sw.s-b { fill: var(--warn); background: var(--warn); }
+.wm-c.s-a, .wm-c.s-b { fill-opacity: 0.55; }
+.wm-r { fill: var(--panel); stroke: var(--sub); stroke-width: 0.3; }
+.wm-r.k-occ { stroke: var(--down); stroke-width: 0.6; }
+.wm-r.k-ceded { fill: var(--down); }
+.wm-r.k-frozen { fill: var(--sub); }
+.wm-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--line); }
+.wm-sw.k-occ { background: repeating-linear-gradient(45deg, var(--down) 0 2px, var(--panel) 2px 4px); }
+.wm-sw.k-ceded { background: var(--down); }
+.wm-sw.k-frozen { background: var(--sub); }
+.war-plist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.war-plist > li { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; display: grid; gap: 2px; }
+.war-plist > li.dir { border-left: 3px solid var(--down); }
+.war-plist > li.off { opacity: 0.6; }
+.war-p1 { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+.panel .war-tr td, .panel .war-tr td:nth-child(2) { white-space: nowrap; }

@@ -56,7 +56,7 @@ export function MilRank({ g }: { g: GeoState }) {
       </div>
       <div class="seg mil-seg" role="group" aria-label="並べ替え">{(Object.keys(SORT_NAME) as SortKey[]).map((k) => <button class={key === k ? 'on' : ''} aria-pressed={key === k} onClick={() => setKey(k)}>{SORT_NAME[k]}</button>)}</div>
       {key === 'total' && <p class="tiny sub">「総合」はゲーム独自の参考指数（現役{IDX_W.act}・予備役{IDX_W.res}・主力戦車{IDX_W.mbt}・戦闘機{IDX_W.ftr}・実質軍事支出の5年平均{IDX_W.spend}・財政持続性{IDX_W.fisc}。全ての国で同じ項目と重み）。正式な指数に入れる就役戦闘艦艇は艦種別の内訳がそろわないため、現在は全ての国で算出していません。共通の項目が欠ける国は順位を保留します。実効値は社会的疲弊を反映した値です。</p>}
-      {key === 'spend' && <p class="tiny sub">軍事費はGDP比×ゲーム内のGDP（米ドル）。照合用の6か国（米・中・露・独・印・日）はSIPRI 2025のGDP比、ほかの国はゲーム推計（比較可能な国の中央値と兵員の規模から）。支出の順位は軍事力の順位ではありません。</p>}
+      {key === 'spend' && <p class="tiny sub">軍事費はGDP比×ゲーム内のGDP（米ドル）。照合用の40か国はSIPRI 2025（暦年・当年価格）のGDP比、ほかの国はゲーム推計（資料のある40か国の中央値と兵員の規模から）。角括弧の推計値は資料側の推計です。支出の順位は軍事力の順位ではありません。</p>}
       <section class="panel">
         <table class="tbl geo-tbl mil-tbl"><thead><tr><th>順位</th><th>国</th><th>{key === 'total' ? '実効値' : '当年末'}</th><th>前年差</th><th>推移</th></tr></thead>
           <tbody>{ranked.map((r) => <Row r={r} />)}</tbody>

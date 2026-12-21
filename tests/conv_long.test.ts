@@ -90,10 +90,11 @@ describe('コンビニ経営：収益モデル', () => {
     const g = new Game(newState('normal', 6), new SeededRng(3));
     g.guardMs = 0; g.s.cash = 1e9;
     const st = g.conv.openStore('standard', 'office', { contract: 'A', hireStaff: true }).store!; // 仕入れをしない
-    for (let i = 0; i < 8 * 700 && st.open; i++) g.step();
+    // v42：世界情勢（戦争の地理の重み）で経済の道筋が変わり、この種では閉店が約350日目→約790日目になった。放置で閉店する性質を確かめる試験なので期間を1,000日に
+    for (let i = 0; i < 8 * 1000 && st.open; i++) g.step();
     expect(st.open).toBe(false);
     expect(g.s.conv.stats.closedLoss).toBeGreaterThan(0);
-  }, 120000);
+  }, 300000);
   test('ダッシュボードの集計：損益分岐点・評価・利益が変わった原因', () => {
     const g = chain(8);
     for (let i = 0; i < 8 * 60; i++) g.step();

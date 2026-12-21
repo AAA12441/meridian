@@ -1,3 +1,4 @@
+import { applyTerrViews } from '../geopolitics/war/terr';
 import { geoLite } from '../geopolitics/replaced';
 // 追加の国・地域の経済シミュレーション（v18。詳細22か国以外の177か国・地域）
 // ・処理レベル：標準（毎日）と簡易（5日ごと。同じ式を5日分まとめて進める）。プレイヤーが事業を持つ国・出来事が起きている国は標準に上げる。
@@ -410,6 +411,8 @@ export interface CountryView {
   phase: Phase;
   tour: number;
   pol: LitePol[];
+  /** v42：領土の変更（割譲・占領）を反映する前の人口・GDP。変更がなければ無し */
+  raw?: [number, number];
 }
 
 /** 一覧・ランキング・地図用に、すべての国を同じ形で読む */
@@ -447,6 +450,7 @@ export function viewAll(w: WxState): CountryView[] {
       });
     }
   }
+  applyTerrViews(out, w.geo?.war);
   return out;
 }
 
