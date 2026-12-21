@@ -275,6 +275,19 @@ export interface AssetPoint { t: number; v: number }
 /** 資産の内訳の推移（1日1点・円・整数）。c 現金 s 株式 f 投資信託 b 国債・金 k 事業（コンビニ） e 不動産 o その他（拘束中・未受取の賞金） d 負債 */
 export interface AssetMixPoint { t: number; c: number; s: number; f: number; b: number; k: number; e: number; o: number; d: number }
 
+/** 画面スタイル：simple＝シンプル表示（主要な情報を中心に、詳しい情報は開いて見る）、standard＝スタンダード表示（従来の画面） */
+export type DisplayStyle = 'simple' | 'standard';
+/** 画面の表示の状態（セーブ枠ごと）。ゲームの計算には使わない */
+export interface UiState {
+  style?: DisplayStyle;
+  /** 「最初にやってみよう」を閉じた */
+  starterOff?: boolean;
+  /** 「最初にやってみよう」で、見たことのある画面（search・chart・assets） */
+  tried?: string[];
+  /** 「最初にやってみよう」を始めた日（時間を進めたかの判定） */
+  d0?: number;
+}
+
 export interface GameState {
   version: number;
   /** v33（セーブ v39）：遊び方。無い・'endless' は無限モード（従来どおり）。'lifetime' は人生モード（新規開始で選んだときだけ） */
@@ -285,6 +298,9 @@ export interface GameState {
   startCash?: number;
   /** v16：重要な判断（未対応のカードはセーブに残り、ロード後も表示される） */
   dq?: import('./decide').DecisionState;
+  /** v43（セーブ v46）：画面の表示（セーブ枠ごと）。style＝画面スタイル（無い旧セーブはスタンダード）。
+   *  ゲームの進行・お金には使わない（画面だけが読む） */
+  ui?: UiState;
   bonds?: import('./bonds').BondState;
   estate?: import('./estate').EstateState;
   lottery?: import('./lottery').LotteryState;

@@ -1,3 +1,5 @@
+import { isSimple } from '../display';
+import { WorldSummaryPanel } from './simple/Hub';
 import { CONV_ENABLED } from '../../engine/features';
 import { useMemo, useState } from 'preact/hooks';
 import { Briefcase, CalendarClock, ChevronRight, Globe2, Newspaper, Radio, Search, SlidersHorizontal, Store as StoreIcon, Zap } from 'lucide-preact';
@@ -283,6 +285,7 @@ export function NewsPage() {
         <div class="nm-brand"><span class="nm-short">{MEDIA_SHORT}</span><span class="nm-name">{MEDIA}</span></div>
         <div class="nm-sub"><span>{dayLabel(day)}</span><span>経済ニュース</span><span class="hide-sm">見出しをタップすると、背景・予想される影響・関連銘柄を確認できます</span></div>
       </div>
+      {isSimple() && <WorldSummaryPanel max={3} link />}
       {breaking.length > 0 && (
         <div class="nw-breaking" role="region" aria-label="速報">
           <span class="nw-live"><Radio size={13} />速報</span>

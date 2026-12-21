@@ -1,4 +1,5 @@
 // 会社ごとの経営画面（タブ：概要・財務・事業・人事・投資/研究開発・資金調達・株主・株式上場・M&A・経営方針・ニュース）
+import { isSimple } from '../../display';
 import { convLinked } from '../../../engine/features';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
@@ -39,6 +40,26 @@ const TABS = [
 /** 旧タブ（研究開発・M&A・ニュース）はまとめたタブの中に表示する */
 const TAB_ALIAS: Record<string, string> = { rd: 'biz', ma: 'ipo', news: 'ov' };
 
+/** シンプル表示：会社の要点（売上・利益・保有資金・経営状態・注意が必要な項目）を1段で。詳しい内容は下のタブ */
+function FirmSimpleStrip({ f, alerts }: { f: Firm; alerts: number }) {
+  const m = metrics(f);
+  const state = f.ap > 0 ? { t: '資金不足', c: 'neg' } : (f.lossMonths ?? 0) >= 6 ? { t: '赤字が続いています', c: 'warn' } : m.op < 0 ? { t: '赤字', c: 'warn' } : { t: '順調', c: 'ok' };
+  const demands = f.demands.filter((d) => d.status === 'open').length;
+  return (
+    <section class="panel sp-firm" aria-label="経営の要点">
+      <dl class="sp-firm-kv">
+        <div><dt>売上（年）</dt><dd class="num">{yo(m.rev)}</dd></div>
+        <div><dt>営業利益（年）</dt><dd class={cls('num', tn(m.op))}>{m.op > 0 ? '▲ ' : m.op < 0 ? '▼ ' : ''}{yo(m.op)}</dd></div>
+        <div><dt>保有資金（会社の現金）</dt><dd class={cls('num', f.cash < 0 && 'down')}>{yo(f.cash)}</dd></div>
+        <div><dt>経営状態</dt><dd><span class={cls('hf-st', state.c)}>{state.t}</span></dd></div>
+      </dl>
+      {(alerts > 0 || demands > 0 || f.ap > 0) ? (
+        <a class="sp-firm-alert" href={hrefOf(`/firm/${f.id}`)}><AlertTriangle aria-hidden="true" /><span>注意が必要な項目：{[f.ap > 0 && '支払いの資金が足りません', alerts > 0 && `承認・判断 ${alerts}件`, demands > 0 && `株主の要求 ${demands}件`].filter(Boolean).join('・')}</span></a>
+      ) : <p class="tiny sub">いま注意が必要な項目はありません。下のタブから事業・財務・人事・資金調達などを開けます。</p>}
+    </section>
+  );
+}
+
 export function FirmPage({ id, tab }: { id: string; tab: string }) {
   rev.value;
   const sim = F();
@@ -74,6 +95,7 @@ export function FirmPage({ id, tab }: { id: string; tab: string }) {
         </div>
         <div class="fm-head-v"><span class="l">企業価値{f.listing.status === 'listed' ? '（時価総額）' : '（推定）'}<Q id="value" /></span><b class="num">{yo(f.value)}</b></div>
       </header>
+      {isSimple() && !ended && <FirmSimpleStrip f={f} alerts={alerts} />}
       <nav class="wx-tabs fm-tabs" ref={ref} aria-label="会社の経営メニュー">
         {TABS.map((t) => { const on = (TAB_ALIAS[tab] ?? (TABS.some((x) => x.id === tab) ? tab : 'ov')) === t.id; return <a href={hrefOf(`/firm/${f.id}${t.id === 'ov' ? '' : `/${t.id}`}`)} class={cls(on && 'on')} aria-current={on ? 'page' : undefined}><t.icon />{t.label}{t.id === 'ov' && alerts > 0 && <span class="fm-dot">{alerts}</span>}</a>; })}
       </nav>
