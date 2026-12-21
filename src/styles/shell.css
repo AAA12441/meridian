@@ -97,6 +97,23 @@ button.gb-chip { cursor: pointer; }
   .gb-date small { display: none; }
 }
 
+/* スマホの時間の操作（再開/停止・速さ・翌月。v41.0 までと同じ3つ）を1段に収める */
+.gbar .speed-m { flex: none; }
+@media (max-width: 480px) {
+  .gbar .gb-inner { gap: 4px; }
+  .gb-date small { display: none; }
+  .gbar .tb-search, .gb-bell { width: 36px; height: 40px; }
+  .gbar .speed-m button { min-width: 36px !important; }
+  .gbar .speed-m .speed-pick { min-width: 44px !important; }
+  .gbar .speed-m .skip .lbl { display: none; }
+}
+@media (max-width: 360px) {
+  .gb-m:first-child { display: none; }
+  .gbar .tb-search, .gb-bell { width: 34px; }
+  .gbar .speed-m button { min-width: 34px !important; padding: 0 4px !important; }
+  .gbar .speed-m .speed-pick { min-width: 40px !important; }
+}
+
 /* ---------- 左のメニュー（PC） ---------- */
 .side-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
 .side-top .brand { flex: 1; min-width: 0; }
@@ -220,7 +237,6 @@ html[data-theme='light'] .side .side-sec.here > .side-sec-h { color: #fff; }
 .side-top .brand { padding-right: 0; }
 .ux-searchbar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; text-align: left; }
 .ux-kbd { font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px solid currentColor; border-radius: 4px; opacity: .6; flex: none; }
-@media (max-width: 360px) { .gb-date small { display: inline; font-size: 11px; } }
 
 /* 設定：項目への移動と、元に戻せない操作の区画 */
 .set-jump { position: sticky; top: calc(var(--top) + 4px); z-index: 4; background: var(--bg); padding: 4px 0; }

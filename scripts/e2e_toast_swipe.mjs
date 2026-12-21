@@ -18,7 +18,7 @@ for (const [W, H] of [[390, 844], [1280, 900]]) {
   pg.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   await pg.goto(BASE + '?debug&startpick'); await pg.waitForTimeout(1500);
   await pg.click('.start-pick .dq-choice:has-text("5,000万円")'); await pg.click('.start-pick .btn.gold'); await pg.waitForTimeout(600);
-  await pg.locator(mob ? '.gb-tbtn' : '.speed button[aria-label="1倍速"]').first().click();
+  await pg.locator(mob ? '.speed-m button' : '.speed button[aria-label="1倍速"]').first().click();
   for (let i = 0; i < 4 && await pg.locator('.overlay').count(); i++) { const ru = pg.locator('.modal.rankup .btn.gold'); if (await ru.count()) await ru.click(); else await pg.keyboard.press('Escape'); await pg.waitForTimeout(250); }
   const cdp = mob ? await c.newCDPSession(pg) : null;
   const swipe = async (sel, dx, dy = 0) => {
