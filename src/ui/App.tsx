@@ -271,7 +271,7 @@ function TopBar() {
         <SearchButton />
         <NotifyButton />
         {!mob && <span class="tb-mute"><MuteButton /></span>}
-        {mob && <PrimaryTimeButton />}
+        {mob && <MobileSpeed onPick={() => setPick(true)} />}
       </div>
       {money && <MoneySheet onClose={() => setMoney(false)} />}
       {pick && <SpeedSheet onClose={() => setPick(false)} />}
@@ -279,16 +279,26 @@ function TopBar() {
   );
 }
 
-/** スマホの時間の主ボタン：停止中は再開、進行中は停止、判断待ちは「回答」、翌月までの進行中は中止 */
-function PrimaryTimeButton() {
-  const st = timeStatus();
+/** スマホの時間の操作（v41.0 までと同じ形）：再開/一時停止・速さの選択（シート）・翌月の3つ */
+function MobileSpeed({ onPick }: { onPick: () => void }) {
+  rev.value;
   const sp = settings.value.speed;
-  if (st.kind === 'decision') return <button class="gb-tbtn k-decision" onClick={() => { decisionMinimized.value = false; }} aria-label={`${st.text}。判断の画面を開く`}><span>回答</span></button>;
-  if (st.kind === 'skip') return <button class="gb-tbtn k-skip" onClick={() => skipToNextMonth()} aria-label={`${st.text}。押すと中止`}><X aria-hidden="true" /></button>;
-  if (st.kind === 'inactive' || st.kind === 'start') return <button class="gb-tbtn" disabled aria-label={st.text}><Pause aria-hidden="true" /></button>;
-  return sp === 0
-    ? <button class="gb-tbtn k-play" onClick={() => setSettings({ speed: resumeSpeedOf() })} aria-label={`再開（${speedName(resumeSpeedOf())}）`} title={`再開（${speedName(resumeSpeedOf())}）`}><Play aria-hidden="true" /></button>
-    : <button class="gb-tbtn" onClick={() => setSettings({ speed: 0 })} aria-label="一時停止" title="一時停止"><Pause aria-hidden="true" /></button>;
+  const held = decisionsBlocking.value.length > 0;
+  const sk = skipProgress.value;
+  const rs = resumeSpeedOf();
+  const label = `時間の速さ（いま${held ? '判断待ちで停止中' : sp === 0 ? '停止中' : speedName(sp)}）`;
+  return (
+    <div class={cls('speed speed-m', held && 'is-held')} role="group" aria-label={label}>
+      {sp === 0
+        ? <button class="on" onClick={() => setSettings({ speed: rs })} aria-pressed="true" aria-label={`再開（${speedName(rs)}）`} title="再開"><Play /></button>
+        : <button class={cls(held && 'held')} onClick={() => setSettings({ speed: 0 })} aria-pressed="false" aria-label="一時停止" title="一時停止"><Pause /></button>}
+      <button class={cls('speed-pick', sp > 1 && 'on')} onClick={onPick} aria-haspopup="dialog" aria-label={`速さを選ぶ（いま${sp > 1 ? `${sp}倍速` : sp === 0 ? '停止中' : '通常'}）`}>{sp > 1 ? `${sp}x` : '1x'}<ChevronDown /></button>
+      <button class={cls('skip', sk !== null && 'on')} disabled={held && sk === null} onClick={() => skipToNextMonth()} aria-pressed={sk !== null}
+        aria-label={sk !== null ? `${skipLabel.value || '翌月'}まで進めています（${Math.round(sk * 100)}%）。押すと中止` : '翌月の1日まで進める'}>
+        {sk !== null ? `${Math.round(sk * 100)}%` : <><SkipForward /><span class="lbl">翌月</span></>}
+      </button>
+    </div>
+  );
 }
 
 /** 速さを選ぶシート（スマホ）。いまの速さと再開したときの速さを分けて示す */
