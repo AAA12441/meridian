@@ -23,429 +23,429 @@
    {
     "name": "small/residential/C",
     "open": true,
-    "avgMonthlyOp": -232933,
-    "max": 282569,
-    "min": -786159,
+    "avgMonthlyOp": -23351,
+    "max": 282566,
+    "min": -268572,
     "lossMonths": 0.75,
-    "dailySales": 418901
+    "dailySales": 459563
    },
    {
     "name": "small/regional/A",
     "open": true,
-    "avgMonthlyOp": 187714,
-    "max": 522745,
-    "min": -200751,
-    "lossMonths": 0.08333333333333333,
-    "dailySales": 453649
+    "avgMonthlyOp": 325103,
+    "max": 554155,
+    "min": 192081,
+    "lossMonths": 0,
+    "dailySales": 431809
    },
    {
     "name": "standard/residential/A",
     "open": true,
-    "avgMonthlyOp": 334544,
-    "max": 826605,
-    "min": -167696,
-    "lossMonths": 0.16666666666666666,
-    "dailySales": 703952
+    "avgMonthlyOp": 553198,
+    "max": 1013285,
+    "min": 184587,
+    "lossMonths": 0,
+    "dailySales": 728397
    },
    {
     "name": "standard/suburb/A",
     "open": true,
-    "avgMonthlyOp": 445647,
-    "max": 851407,
-    "min": -327265,
-    "lossMonths": 0.16666666666666666,
-    "dailySales": 632812
+    "avgMonthlyOp": 532639,
+    "max": 851402,
+    "min": 348078,
+    "lossMonths": 0,
+    "dailySales": 645829
    },
    {
     "name": "standard/student/C",
     "open": true,
-    "avgMonthlyOp": 159129,
-    "max": 411649,
-    "min": -40786,
-    "lossMonths": 0.16666666666666666,
-    "dailySales": 704015
+    "avgMonthlyOp": 397048,
+    "max": 566474,
+    "min": 257848,
+    "lossMonths": 0,
+    "dailySales": 751795
    },
    {
     "name": "standard/office/A",
-    "open": false,
-    "avgMonthlyOp": -294352,
-    "max": 113206,
-    "min": -440186,
-    "lossMonths": 0.9166666666666666,
-    "dailySales": 210467
+    "open": true,
+    "avgMonthlyOp": -71754,
+    "max": 150437,
+    "min": -447095,
+    "lossMonths": 0.4166666666666667,
+    "dailySales": 654582
    },
    {
     "name": "standard/downtown/A",
     "open": false,
-    "avgMonthlyOp": -517954,
-    "max": -210788,
-    "min": -866207,
+    "avgMonthlyOp": -369298,
+    "max": -63599,
+    "min": -675296,
     "lossMonths": 1,
-    "dailySales": 249555
+    "dailySales": 267641
    },
    {
     "name": "standard/highway/A",
     "open": true,
-    "avgMonthlyOp": 586692,
-    "max": 1424459,
-    "min": -658204,
-    "lossMonths": 0.16666666666666666,
-    "dailySales": 635975
+    "avgMonthlyOp": 1192517,
+    "max": 1499966,
+    "min": 653702,
+    "lossMonths": 0,
+    "dailySales": 820120
    },
    {
     "name": "large/residential/A",
     "open": true,
-    "avgMonthlyOp": 1222681,
-    "max": 1891852,
-    "min": 565962,
+    "avgMonthlyOp": 1165162,
+    "max": 1716161,
+    "min": 502533,
     "lossMonths": 0,
-    "dailySales": 1144969
+    "dailySales": 1142071
    },
    {
     "name": "large/tourist/C",
     "open": true,
-    "avgMonthlyOp": 670341,
-    "max": 1538050,
-    "min": -874824,
-    "lossMonths": 0.16666666666666666,
-    "dailySales": 1219335
+    "avgMonthlyOp": 1297392,
+    "max": 1653581,
+    "min": 615803,
+    "lossMonths": 0,
+    "dailySales": 1435941
    },
    {
     "name": "urban/station/C",
     "open": true,
-    "avgMonthlyOp": 915686,
-    "max": 1450277,
-    "min": 315086,
+    "avgMonthlyOp": 1413531,
+    "max": 2211749,
+    "min": 589755,
     "lossMonths": 0,
-    "dailySales": 1575431
+    "dailySales": 1772756
    },
    {
     "name": "urban/downtown/C",
     "open": true,
-    "avgMonthlyOp": 1178725,
-    "max": 2341788,
-    "min": 566045,
+    "avgMonthlyOp": 1569526,
+    "max": 2725347,
+    "min": 712250,
     "lossMonths": 0,
-    "dailySales": 1768283
+    "dailySales": 1856141
    },
    {
     "name": "small/industrial/C",
     "open": true,
-    "avgMonthlyOp": -25502,
-    "max": 324821,
-    "min": -511729,
-    "lossMonths": 0.5,
-    "dailySales": 430015
+    "avgMonthlyOp": 213149,
+    "max": 413878,
+    "min": 92110,
+    "lossMonths": 0,
+    "dailySales": 461301
    },
    {
     "name": "standard/upscale/A",
     "open": true,
-    "avgMonthlyOp": -127435,
-    "max": 298082,
-    "min": -578260,
-    "lossMonths": 0.6666666666666666,
-    "dailySales": 772348
+    "avgMonthlyOp": -31156,
+    "max": 404877,
+    "min": -465064,
+    "lossMonths": 0.5,
+    "dailySales": 780892
    },
    {
     "name": "standard/nightlife/C",
     "open": false,
-    "avgMonthlyOp": -368612,
-    "max": 11216,
-    "min": -807890,
-    "lossMonths": 0.9166666666666666,
-    "dailySales": 624123
+    "avgMonthlyOp": -130551,
+    "max": 11212,
+    "min": -323666,
+    "lossMonths": 0.8333333333333334,
+    "dailySales": 491101
    }
   ],
   "sold": 0,
-  "priceLevel": 1.0259695965938416,
-  "msPerDayFirst": 44.8,
-  "msPerDayLast": 50.5
+  "priceLevel": 1.0242583219627344,
+  "msPerDayFirst": 50.2,
+  "msPerDayLast": 54.3
  },
  "y5": {
   "stores": [
    {
     "name": "small/residential/C",
+    "open": true,
+    "avgMonthlyOp": 44747,
+    "max": 403676,
+    "min": -305719,
+    "lossMonths": 0.4166666666666667,
+    "dailySales": 454934
+   },
+   {
+    "name": "small/regional/A",
+    "open": true,
+    "avgMonthlyOp": 270104,
+    "max": 788321,
+    "min": -313353,
+    "lossMonths": 0.13333333333333333,
+    "dailySales": 436924
+   },
+   {
+    "name": "standard/residential/A",
+    "open": true,
+    "avgMonthlyOp": 445492,
+    "max": 1125607,
+    "min": -304229,
+    "lossMonths": 0.06666666666666667,
+    "dailySales": 680905
+   },
+   {
+    "name": "standard/suburb/A",
+    "open": true,
+    "avgMonthlyOp": 647250,
+    "max": 1379984,
+    "min": 107216,
+    "lossMonths": 0,
+    "dailySales": 621251
+   },
+   {
+    "name": "standard/student/C",
+    "open": true,
+    "avgMonthlyOp": 469755,
+    "max": 981950,
+    "min": -39786,
+    "lossMonths": 0.016666666666666666,
+    "dailySales": 722299
+   },
+   {
+    "name": "standard/office/A",
+    "open": true,
+    "avgMonthlyOp": -57662,
+    "max": 512477,
+    "min": -581155,
+    "lossMonths": 0.65,
+    "dailySales": 649816
+   },
+   {
+    "name": "standard/downtown/A",
     "open": false,
-    "avgMonthlyOp": -17203,
-    "max": 324542,
-    "min": -395917,
-    "lossMonths": 0.18333333333333332,
+    "avgMonthlyOp": -550390,
+    "max": 403240,
+    "min": -696732,
+    "lossMonths": 0.95,
+    "dailySales": 0
+   },
+   {
+    "name": "standard/highway/A",
+    "open": true,
+    "avgMonthlyOp": 1128677,
+    "max": 2217585,
+    "min": 398994,
+    "lossMonths": 0,
+    "dailySales": 824892
+   },
+   {
+    "name": "large/residential/A",
+    "open": true,
+    "avgMonthlyOp": 1393107,
+    "max": 2972453,
+    "min": 381143,
+    "lossMonths": 0,
+    "dailySales": 1082711
+   },
+   {
+    "name": "large/tourist/C",
+    "open": true,
+    "avgMonthlyOp": 1151723,
+    "max": 2341906,
+    "min": 192916,
+    "lossMonths": 0,
+    "dailySales": 1306231
+   },
+   {
+    "name": "urban/station/C",
+    "open": true,
+    "avgMonthlyOp": 1567217,
+    "max": 2818967,
+    "min": 563245,
+    "lossMonths": 0,
+    "dailySales": 1680879
+   },
+   {
+    "name": "urban/downtown/C",
+    "open": true,
+    "avgMonthlyOp": 1580128,
+    "max": 3263543,
+    "min": 330319,
+    "lossMonths": 0,
+    "dailySales": 1687015
+   },
+   {
+    "name": "small/industrial/C",
+    "open": true,
+    "avgMonthlyOp": 202161,
+    "max": 667571,
+    "min": -187520,
+    "lossMonths": 0.15,
+    "dailySales": 432708
+   },
+   {
+    "name": "standard/upscale/A",
+    "open": true,
+    "avgMonthlyOp": 203362,
+    "max": 974012,
+    "min": -489614,
+    "lossMonths": 0.25,
+    "dailySales": 756708
+   },
+   {
+    "name": "standard/nightlife/C",
+    "open": false,
+    "avgMonthlyOp": -29224,
+    "max": 40070,
+    "min": -340451,
+    "lossMonths": 0.23333333333333334,
+    "dailySales": 0
+   }
+  ],
+  "sold": 0,
+  "priceLevel": 1.1258047497893926,
+  "msPerDayFirst": 50.7,
+  "msPerDayLast": 60.3
+ },
+ "saveMB": 8.43,
+ "y10": {
+  "stores": [
+   {
+    "name": "small/residential/C",
+    "open": false,
+    "avgMonthlyOp": -2626,
+    "max": 379914,
+    "min": -346685,
+    "lossMonths": 0.15,
     "dailySales": 0
    },
    {
     "name": "small/regional/A",
     "open": true,
-    "avgMonthlyOp": 244089,
-    "max": 682467,
-    "min": -298924,
-    "lossMonths": 0.16666666666666666,
-    "dailySales": 407877
+    "avgMonthlyOp": 261608,
+    "max": 854540,
+    "min": -223083,
+    "lossMonths": 0.11666666666666667,
+    "dailySales": 399391
    },
    {
     "name": "standard/residential/A",
     "open": true,
-    "avgMonthlyOp": 543399,
-    "max": 1062096,
-    "min": -149003,
-    "lossMonths": 0.05,
-    "dailySales": 687546
+    "avgMonthlyOp": 438022,
+    "max": 1418225,
+    "min": -558783,
+    "lossMonths": 0.14166666666666666,
+    "dailySales": 679302
    },
    {
     "name": "standard/suburb/A",
     "open": true,
-    "avgMonthlyOp": 670170,
-    "max": 1463498,
-    "min": 6610,
-    "lossMonths": 0,
-    "dailySales": 589823
+    "avgMonthlyOp": 426521,
+    "max": 1291040,
+    "min": -624453,
+    "lossMonths": 0.10833333333333334,
+    "dailySales": 607900
    },
    {
     "name": "standard/student/C",
     "open": true,
-    "avgMonthlyOp": 478486,
-    "max": 710831,
-    "min": -23961,
-    "lossMonths": 0.03333333333333333,
-    "dailySales": 721856
+    "avgMonthlyOp": 158000,
+    "max": 745664,
+    "min": -351625,
+    "lossMonths": 0.3333333333333333,
+    "dailySales": 681309
    },
    {
     "name": "standard/office/A",
-    "open": true,
-    "avgMonthlyOp": 60678,
-    "max": 821887,
-    "min": -880592,
-    "lossMonths": 0.43333333333333335,
-    "dailySales": 664916
+    "open": false,
+    "avgMonthlyOp": -329877,
+    "max": 69137,
+    "min": -590177,
+    "lossMonths": 0.975,
+    "dailySales": 0
    },
    {
     "name": "standard/downtown/A",
     "open": false,
-    "avgMonthlyOp": -603969,
-    "max": 186104,
-    "min": -839532,
+    "avgMonthlyOp": -668865,
+    "max": 37821,
+    "min": -835892,
     "lossMonths": 0.9833333333333333,
     "dailySales": 0
    },
    {
     "name": "standard/highway/A",
     "open": true,
-    "avgMonthlyOp": 1093234,
-    "max": 1890990,
-    "min": 113234,
-    "lossMonths": 0,
-    "dailySales": 734540
-   },
-   {
-    "name": "large/residential/A",
-    "open": true,
-    "avgMonthlyOp": 1490588,
-    "max": 2570687,
-    "min": 328419,
-    "lossMonths": 0,
-    "dailySales": 1100367
-   },
-   {
-    "name": "large/tourist/C",
-    "open": true,
-    "avgMonthlyOp": 1052871,
-    "max": 1767155,
-    "min": -82942,
-    "lossMonths": 0.016666666666666666,
-    "dailySales": 1248379
-   },
-   {
-    "name": "urban/station/C",
-    "open": true,
-    "avgMonthlyOp": 1853584,
-    "max": 2919810,
-    "min": 918912,
-    "lossMonths": 0,
-    "dailySales": 1629723
-   },
-   {
-    "name": "urban/downtown/C",
-    "open": true,
-    "avgMonthlyOp": 1741877,
-    "max": 3201724,
-    "min": 623636,
-    "lossMonths": 0,
-    "dailySales": 1646051
-   },
-   {
-    "name": "small/industrial/C",
-    "open": true,
-    "avgMonthlyOp": 148261,
-    "max": 618372,
-    "min": -562805,
-    "lossMonths": 0.26666666666666666,
-    "dailySales": 419642
-   },
-   {
-    "name": "standard/upscale/A",
-    "open": false,
-    "avgMonthlyOp": -281731,
-    "max": 669094,
-    "min": -627294,
-    "lossMonths": 0.9166666666666666,
-    "dailySales": 0
-   },
-   {
-    "name": "standard/nightlife/C",
-    "open": false,
-    "avgMonthlyOp": -43995,
-    "max": 40070,
-    "min": -660385,
-    "lossMonths": 0.21666666666666667,
-    "dailySales": 0
-   }
-  ],
-  "sold": 0,
-  "priceLevel": 1.139930808871643,
-  "msPerDayFirst": 46.6,
-  "msPerDayLast": 37.1
- },
- "saveMB": 7.01,
- "y10": {
-  "stores": [
-   {
-    "name": "small/residential/C",
-    "open": false,
-    "avgMonthlyOp": -11998,
-    "max": 237370,
-    "min": -654329,
-    "lossMonths": 0.15833333333333333,
-    "dailySales": 0
-   },
-   {
-    "name": "small/regional/A",
-    "open": true,
-    "avgMonthlyOp": 317124,
-    "max": 1172577,
-    "min": -289642,
-    "lossMonths": 0.11666666666666667,
-    "dailySales": 433970
-   },
-   {
-    "name": "standard/residential/A",
-    "open": true,
-    "avgMonthlyOp": 576165,
-    "max": 1713430,
-    "min": -554778,
-    "lossMonths": 0.125,
-    "dailySales": 671364
-   },
-   {
-    "name": "standard/suburb/A",
-    "open": true,
-    "avgMonthlyOp": 639621,
-    "max": 1442192,
-    "min": -341603,
-    "lossMonths": 0.09166666666666666,
-    "dailySales": 645147
-   },
-   {
-    "name": "standard/student/C",
-    "open": true,
-    "avgMonthlyOp": 335730,
-    "max": 923092,
-    "min": -154473,
-    "lossMonths": 0.075,
-    "dailySales": 666080
-   },
-   {
-    "name": "standard/office/A",
-    "open": false,
-    "avgMonthlyOp": -342261,
-    "max": 22765,
-    "min": -492115,
-    "lossMonths": 0.9916666666666667,
-    "dailySales": 0
-   },
-   {
-    "name": "standard/downtown/A",
-    "open": false,
-    "avgMonthlyOp": -707853,
-    "max": -50824,
-    "min": -836993,
-    "lossMonths": 1,
-    "dailySales": 0
-   },
-   {
-    "name": "standard/highway/A",
-    "open": true,
-    "avgMonthlyOp": 1123489,
-    "max": 2532150,
-    "min": -126698,
+    "avgMonthlyOp": 1063181,
+    "max": 2468115,
+    "min": -10762,
     "lossMonths": 0.008333333333333333,
-    "dailySales": 751632
+    "dailySales": 691135
    },
    {
     "name": "large/residential/A",
     "open": true,
-    "avgMonthlyOp": 1195049,
-    "max": 3438610,
-    "min": -472423,
+    "avgMonthlyOp": 1049378,
+    "max": 2760337,
+    "min": -223962,
     "lossMonths": 0.025,
-    "dailySales": 1002313
+    "dailySales": 962144
    },
    {
     "name": "large/tourist/C",
     "open": true,
-    "avgMonthlyOp": 408530,
-    "max": 1585029,
-    "min": -529432,
-    "lossMonths": 0.20833333333333334,
-    "dailySales": 1150228
+    "avgMonthlyOp": 724199,
+    "max": 1781662,
+    "min": -603303,
+    "lossMonths": 0.06666666666666667,
+    "dailySales": 1080746
    },
    {
     "name": "urban/station/C",
     "open": true,
-    "avgMonthlyOp": 1491051,
-    "max": 3485128,
-    "min": -185265,
-    "lossMonths": 0.008333333333333333,
-    "dailySales": 1589057
+    "avgMonthlyOp": 1473001,
+    "max": 3668660,
+    "min": 30954,
+    "lossMonths": 0,
+    "dailySales": 1418302
    },
    {
     "name": "urban/downtown/C",
     "open": true,
-    "avgMonthlyOp": 1628993,
-    "max": 3294020,
-    "min": 11033,
+    "avgMonthlyOp": 1555329,
+    "max": 3261928,
+    "min": 82557,
     "lossMonths": 0,
-    "dailySales": 1585614
+    "dailySales": 1594412
    },
    {
     "name": "small/industrial/C",
-    "open": true,
-    "avgMonthlyOp": 102981,
-    "max": 586080,
-    "min": -407192,
-    "lossMonths": 0.325,
-    "dailySales": 438007
+    "open": false,
+    "avgMonthlyOp": 12124,
+    "max": 497641,
+    "min": -355226,
+    "lossMonths": 0.19166666666666668,
+    "dailySales": 0
    },
    {
     "name": "standard/upscale/A",
     "open": false,
-    "avgMonthlyOp": -282978,
-    "max": 469544,
-    "min": -889257,
-    "lossMonths": 0.8833333333333333,
+    "avgMonthlyOp": -271105,
+    "max": 638047,
+    "min": -814885,
+    "lossMonths": 0.875,
     "dailySales": 0
    },
    {
     "name": "standard/nightlife/C",
     "open": false,
-    "avgMonthlyOp": -17015,
-    "max": 0,
-    "min": -423761,
-    "lossMonths": 0.11666666666666667,
+    "avgMonthlyOp": -23839,
+    "max": 148997,
+    "min": -493227,
+    "lossMonths": 0.14166666666666666,
     "dailySales": 0
    }
   ],
   "sold": 0,
-  "priceLevel": 1.3511461558573061,
-  "msPerDayFirst": 46.4,
-  "msPerDayLast": 40.7
+  "priceLevel": 1.350792513670437,
+  "msPerDayFirst": 56.6,
+  "msPerDayLast": 65.2
  }
 }

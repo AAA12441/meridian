@@ -21,43 +21,10 @@
   },
   "withFx": 258
  },
- "y10": {
-  "freq": {
-   "daily": 5.511666666666667,
-   "small": 2.0004166666666667,
-   "mediumPerWeek": 4.319583333333333,
-   "largePerMonth": 1.3166666666666664,
-   "historic": 1,
-   "chained": 421
-  },
-  "byCat": {
-   "energy": 1949,
-   "tech": 1818,
-   "society": 2280,
-   "corporate": 5126,
-   "intl": 1736,
-   "disaster": 1485,
-   "finance": 3513,
-   "consumer": 1593
-  },
-  "kinds": 269,
-  "msPerDay": 7.92,
-  "world": {
-   "g": 2.0862871173407993,
-   "inf": 2.870620993872091,
-   "stkCagr": 5.983890118582202,
-   "crises": 7,
-   "recessions": 21,
-   "synch": 0.30719696969696986
-  },
-  "active": 154,
-  "pending": 15,
-  "arch": 2500
- },
  "save": {
-  "flowKB": 191,
-  "newsKB": 89,
-  "saveMB": 3.48,
-  "compressedKB": 1359
+  "flowKB": 188,
+  "newsKB": 84,
+  "saveMB": 3.79,
+  "compressedKB": 1454
  }
 }

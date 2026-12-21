@@ -1,6 +1,7 @@
 // v33：無限モード（旧セーブ・従来の新規ゲーム）の結果が、人生モードの導入前と一致することの検査
 // tests/fixtures/endless_fp_v32.json は導入前（v32.0.0）のコードで同じ操作をして記録した値。
 // v35：世界情勢の武力紛争の進行（armed.ts・独自の乱数）を変えたので、v35 の無限モードで記録し直した（人生モードの有無で変わらないことの検査は同じ）
+// v42：戦争の地理の重み（Lv1〜3 の相手の選び方・発端）で世界情勢の道筋が変わったので、v42 の無限モードで記録し直した
 // 記録し直す（導入前のコードで）：FP_OUT=tests/fixtures/endless_fp_v32.json npx vitest run tests/lifetime_endless_fp.test.ts
 import { expect, test } from 'vitest';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
