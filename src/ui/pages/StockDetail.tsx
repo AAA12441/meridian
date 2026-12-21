@@ -24,6 +24,7 @@ import { REASON_NAME } from '../../engine/corporate';
 import { AdviceBox } from '../components/Advice';
 import { cls, pct, pctPlain, px, qty as fq, short, signedYen, tone, yen } from '../format';
 import { sfx } from '../sfx';
+import { isSimple } from '../display';
 
 /** 板の行をタップした価格を注文パネルに渡す */
 const bookPick = signal<{ price: number; n: number } | null>(null);
@@ -42,6 +43,9 @@ function OrderPanel({ c }: { c: Company }) {
   const g = game;
   const [side, setSide] = useState<Side>('buy');
   const [type, setType] = useState<'market' | 'limit' | 'stop'>('market');
+  // シンプル表示：成行を基本に、指値・逆指値は「注文方法を変更」から（板から価格を選んだときは開く）
+  const simple = isSimple();
+  const [typeOpen, setTypeOpen] = useState(false);
   const [qtyStr, setQty] = useState('');
   const [priceStr, setPrice] = useState('');
   const [err, setErr] = useState('');
@@ -57,7 +61,7 @@ function OrderPanel({ c }: { c: Company }) {
   useEffect(() => {
     const b = bookPick.value;
     if (!b) return;
-    setType('limit'); setPrice(String(b.price)); setErr('');
+    setType('limit'); setTypeOpen(true); setPrice(String(b.price)); setErr('');
     document.getElementById('order-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [bookPick.value?.n]);
   const stepQty = (d: number) => setQty(String(Math.max(0, (Number.isFinite(qty) ? qty : 0) + d)));
@@ -100,11 +104,13 @@ function OrderPanel({ c }: { c: Company }) {
           <button class={cls('b', side === 'buy' && 'on')} onClick={() => { setSide('buy'); setErr(''); }} aria-pressed={side === 'buy'}>買う</button>
           <button class={cls('s', side === 'sell' && 'on')} onClick={() => { setSide('sell'); setErr(''); }} aria-pressed={side === 'sell'}>売る</button>
         </div>
-        <div class="seg" role="group" aria-label="注文方法" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)' }}>
+        {simple && !typeOpen ? (
+          <div class="sp-ordtype"><span class="small">注文方法：<b>{type === 'market' ? '成行' : type === 'limit' ? '指値' : '逆指値'}</b></span><button class="btn sm ghost" aria-expanded={false} onClick={() => setTypeOpen(true)}>注文方法を変更</button></div>
+        ) : <div class="seg" role="group" aria-label="注文方法" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)' }}>
           {([['market', '成行'], ['limit', '指値'], ['stop', '逆指値']] as ['market' | 'limit' | 'stop', string][]).map(([t, l]) => (
             <button class={cls(type === t && 'on')} onClick={() => { setType(t); setErr(''); if (t !== 'market' && !priceStr) setPrice(String(Math.round(c.price))); }} aria-pressed={type === t} disabled={!listed && t !== 'market'}>{l}</button>
           ))}
-        </div>
+        </div>}
         <p class="tiny sub">{typeHelp}</p>
         {type !== 'market' && (
           <div class="field">
@@ -180,6 +186,21 @@ function OrderPanel({ c }: { c: Company }) {
   );
 }
 
+/** シンプル表示：銘柄の詳しい情報をタブにまとめる（選んだタブだけを描く） */
+function SimpleStockMore({ tabs }: { tabs: { k: string; label: string; el: preact.ComponentChildren }[] }) {
+  const [k, setK] = useKept<string | null>('sd:simple-tab', null);
+  const cur = tabs.find((t) => t.k === k);
+  return (
+    <section class="span-12 sp-stock-more" aria-label="詳しい情報">
+      <h2 class="hub-h">詳しい情報</h2>
+      <div class="chips sp-tabs" role="tablist" aria-label="詳しい情報">
+        {tabs.map((t) => <button role="tab" aria-selected={k === t.k} class={cls('chip', k === t.k && 'on')} onClick={() => setK(k === t.k ? null : t.k)}>{t.label}</button>)}
+      </div>
+      {cur ? <div class="grid g-12 sp-tab-body" role="tabpanel" aria-label={cur.label}>{cur.el}</div> : <p class="tiny sub">見たい項目を選ぶと開きます（企業情報・業績・配当・ニュース・板など）。</p>}
+    </section>
+  );
+}
+
 /** この銘柄の売却で確定した損益（取引記録の範囲） */
 const realizedOf = (cid: string) => Math.round(game.s.trades.filter((t) => t.companyId === cid && t.realized !== undefined).reduce((a, t) => a + (t.realized ?? 0), 0));
 
@@ -223,9 +244,12 @@ export function StockDetail({ id }: { id: string }) {
   const c = game.company(id);
   // チャートの期間と形は、銘柄を移っても・戻っても同じにする
   const [period, setPeriod] = useKept<string>('sd:period', '3m');
-  const [mode, setMode] = useKept<'candle' | 'line'>('sd:mode', 'candle');
-  const [ma, setMa] = useState(true);
-  const [showRsi, setRsi] = useState(true);
+  const [mode, setMode] = useKept<'candle' | 'line'>(isSimple() ? 'sd:mode:simple' : 'sd:mode', isSimple() ? 'line' : 'candle');
+  // シンプル表示は基本のチャート（線・指標なし）から。移動平均・RSI・MACDなどは「チャートの設定」で
+  const simple = isSimple();
+  const [chartOpts, setChartOpts] = useState(false);
+  const [ma, setMa] = useState(() => !isSimple());
+  const [showRsi, setRsi] = useState(() => !isSimple());
   const [showMacd, setMacd] = useState(false);
   const [showTrades, setShowTrades] = useState(true);
   const [showNews, setShowNews] = useState(true);
@@ -278,70 +302,19 @@ export function StockDetail({ id }: { id: string }) {
   const heldPl = held ? held.shares * c.price - held.cost : 0;
   const ba = bidAsk(c, game.s.economy);
 
-  return (
-    <div class="stack">
-      <div class="quote-head">
-        <CoLogo c={c} size={44} />
-        <div>
-          <div class="row"><h1>{c.name}</h1><button class={cls('icon-btn', fav && 'fav-on')} onClick={() => toggleFavorite(c.id)} aria-label={fav ? 'お気に入りから外す' : 'お気に入りに追加'} aria-pressed={fav}><Star fill={fav ? 'currentColor' : 'none'} /></button></div>
-          <div class="row wrap small sub"><span class="mono">{c.ticker}</span>
-            <a class="wx-cty" href={hrefOf(`/world/country/${c.cty ?? 'mizuho'}`)}><Flag spec={COUNTRY_MAP[c.cty ?? 'mizuho'].flag} size={16} />{COUNTRY_MAP[c.cty ?? 'mizuho'].short}</a>
-            {c.ind ? <a href={hrefOf(`/world/industry/${c.ind}`)} class="link">{INDUSTRY_MAP[c.ind].name}<span class="tag" style={{ marginLeft: 4 }}>{STAGE_NAME[game.wx.industry(c.ind).stage]}</span></a> : <span>{sec.name}</span>}{c.action && <span class={cls('tag', c.action.kind === 'bankrupt' || c.action.kind === 'standards' ? 'neg' : 'gold')}>上場廃止予定</span>}{c.pf && <a class="tag gold" href={hrefOf(`/firm/${c.pf}`)}>あなたの会社（経営画面へ）</a>}</div>
-        </div>
-        <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
-          <div class="px"><FlashNum value={c.price} text={px(c.price)} /></div>
-          <div class={cls('chg', tone(ch))}>{ch >= 0 ? '+' : ''}{px(c.price - c.prevClose)}（{pct(ch)}）</div>
-          {!isHome(c) && (() => { const d = COUNTRY_MAP[c.cty!]; const fx = game.wx.fx(c.cty); return <div class="small sub num" title="円建て株価は現地の株価と為替の両方で動きます">現地 {d.ccy.sym}{px(c.price / fx)}・1{d.ccy.name}＝{fx >= 10 ? fx.toFixed(2) : fx.toFixed(4)}円</div>; })()}
-          {limitState(c) && <span class={cls('tag', limitState(c) === 'up' ? 'pos' : 'neg')}>{limitState(c) === 'up' ? 'ストップ高' : 'ストップ安'}</span>}
-          {held && <div class={cls('small num', tone(heldPl))}>取得来 {pct(heldPl / held.cost, 2)}（{signedYen(Math.round(heldPl))}）</div>}
-        </div>
-      </div>
-      <ActionBanner c={c} />
-      {!isHome(c) && <div class="wx-note small"><Building2 size={14} /><span>海外銘柄です。株価は円換算で表示・売買し、円建ての値動きには<b>現地の株価</b>と<b>為替（{COUNTRY_MAP[c.cty!].ccy.name}／円）</b>の両方が含まれます。</span></div>}
-      <div class="grid g-12">
-        <section class="panel span-9">
-          <div class="chart-toolbar">
-            <div class="seg" role="group" aria-label="期間">
-              {PERIODS.map((x) => <button class={cls(period === x.k && 'on')} onClick={() => setPeriod(x.k)} aria-pressed={period === x.k}>{x.label}</button>)}
-            </div>
-            <div class="seg" role="group" aria-label="チャート種別">
-              <button class={cls(mode === 'candle' && 'on')} onClick={() => setMode('candle')} aria-pressed={mode === 'candle'}>ローソク足</button>
-              <button class={cls(mode === 'line' && 'on')} onClick={() => setMode('line')} aria-pressed={mode === 'line'}>ライン</button>
-            </div>
-            <div class="chips">
-              <button class={cls('chip', ma && 'on')} onClick={() => setMa(!ma)} aria-pressed={ma}>移動平均</button>
-              <button class={cls('chip', showRsi && 'on')} onClick={() => setRsi(!showRsi)} aria-pressed={showRsi}>RSI</button>
-              <button class={cls('chip', showMacd && 'on')} onClick={() => setMacd(!showMacd)} aria-pressed={showMacd}>MACD</button>
-              <button class={cls('chip', showTrades && 'on')} onClick={() => setShowTrades(!showTrades)} aria-pressed={showTrades}>売買位置</button>
-              <button class={cls('chip', showNews && 'on')} onClick={() => setShowNews(!showNews)} aria-pressed={showNews}>ニュース</button>
-            </div>
-          </div>
-          <div class="chart-box">
-            <div class="chart-legend">
-              {shown && <>
-                <span>始 <b>{px(shown.o)}</b></span><span>高 <b>{px(shown.h)}</b></span><span>安 <b>{px(shown.l)}</b></span><span>終 <b>{px(shown.c)}</b></span>
-                {!intraday && <span>出来高 <b>{short(shown.v)}</b></span>}
-                {ma && <><span style={{ color: '#e8c547' }}>MA5</span><span style={{ color: '#5b8def' }}>MA25</span><span style={{ color: '#a77bff' }}>MA75</span></>}
-              </>}
-            </div>
-            <StockChart key={c.id} bars={bars} mode={mode} intraday={intraday} visible={p.n} ma={ma} showRsi={showRsi} showMacd={showMacd} markers={markers} costLine={showTrades && game.s.holdings[c.id]?.shares ? game.s.holdings[c.id].cost / game.s.holdings[c.id].shares : null} resetKey={`${c.id}:${period}`} onHover={setHover} />
-          </div>
-        </section>
-        <div class="span-3 stack">
-          <OrderPanel c={c} />
-          <Position c={c} />
-            <AdviceBox ctx={{ kind: 'stock', cid: c.id }} />
-        </div>
-        <StockThemePanel cid={c.id} />
-        <StockGroupPanel cid={c.id} />
+  const bookPanel = (
         <section class="panel span-6">
           <div class="panel-head"><h2><ListOrdered />板情報</h2><span class="tiny sub">売気配 {px(ba.ask)}・買気配 {px(ba.bid)}</span></div>
           <div class="panel-body"><OrderBook c={c} bid={ba.bid} ask={ba.ask} tick={game.s.tick} orders={game.s.orders} onPick={(p) => (bookPick.value = { price: p, n: Date.now() })} /></div>
         </section>
+  );
+  const salesPanel = (
         <section class="panel span-6">
           <div class="panel-head"><h2><Clock />歩み値</h2><span class="tiny sub">当日 始{px(c.dayOpen)} 高{px(c.dayHigh)} 安{px(c.dayLow)}・出来高 {short(c.dayVolume)}株・売買代金 {short(c.dayVolume * c.price)}円</span></div>
           <div class="panel-body"><TimeSales c={c} /></div>
         </section>
+  );
+  const infoPanel = (
         <section class="panel span-6">
           <div class="panel-head"><h2><Building2 />企業情報</h2><span class="tiny sub">{sec.feature}</span></div>
           <div class="panel-body">
@@ -370,13 +343,89 @@ export function StockDetail({ id }: { id: string }) {
             </div>
           </div>
         </section>
-        <DividendPanel c={c} />
-        <CompanyProfilePanel c={c} />
-        <FinancialsPanel c={c} />
+  );
+  const newsPanel = (
         <section class="panel span-6">
           <div class="panel-head"><h2><Newspaper />関連ニュース</h2></div>
           {news.length ? <NewsList items={news} /> : <Empty>この銘柄に関するニュースはまだありません。</Empty>}
         </section>
+  );
+
+  return (
+    <div class="stack">
+      <div class="quote-head">
+        <CoLogo c={c} size={44} />
+        <div>
+          <div class="row"><h1>{c.name}</h1><button class={cls('icon-btn', fav && 'fav-on')} onClick={() => toggleFavorite(c.id)} aria-label={fav ? 'お気に入りから外す' : 'お気に入りに追加'} aria-pressed={fav}><Star fill={fav ? 'currentColor' : 'none'} /></button></div>
+          <div class="row wrap small sub"><span class="mono">{c.ticker}</span>
+            <a class="wx-cty" href={hrefOf(`/world/country/${c.cty ?? 'mizuho'}`)}><Flag spec={COUNTRY_MAP[c.cty ?? 'mizuho'].flag} size={16} />{COUNTRY_MAP[c.cty ?? 'mizuho'].short}</a>
+            {c.ind ? <a href={hrefOf(`/world/industry/${c.ind}`)} class="link">{INDUSTRY_MAP[c.ind].name}<span class="tag" style={{ marginLeft: 4 }}>{STAGE_NAME[game.wx.industry(c.ind).stage]}</span></a> : <span>{sec.name}</span>}{c.action && <span class={cls('tag', c.action.kind === 'bankrupt' || c.action.kind === 'standards' ? 'neg' : 'gold')}>上場廃止予定</span>}{c.pf && <a class="tag gold" href={hrefOf(`/firm/${c.pf}`)}>あなたの会社（経営画面へ）</a>}</div>
+        </div>
+        <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
+          <div class="px"><FlashNum value={c.price} text={px(c.price)} /></div>
+          <div class={cls('chg', tone(ch))}>{ch >= 0 ? '+' : ''}{px(c.price - c.prevClose)}（{pct(ch)}）</div>
+          {!isHome(c) && (() => { const d = COUNTRY_MAP[c.cty!]; const fx = game.wx.fx(c.cty); return <div class="small sub num" title="円建て株価は現地の株価と為替の両方で動きます">現地 {d.ccy.sym}{px(c.price / fx)}・1{d.ccy.name}＝{fx >= 10 ? fx.toFixed(2) : fx.toFixed(4)}円</div>; })()}
+          {limitState(c) && <span class={cls('tag', limitState(c) === 'up' ? 'pos' : 'neg')}>{limitState(c) === 'up' ? 'ストップ高' : 'ストップ安'}</span>}
+          {held && <div class={cls('small num', tone(heldPl))}>取得来 {pct(heldPl / held.cost, 2)}（{signedYen(Math.round(heldPl))}）</div>}
+        </div>
+      </div>
+      <ActionBanner c={c} />
+      {!isHome(c) && <div class="wx-note small"><Building2 size={14} /><span>海外銘柄です。株価は円換算で表示・売買し、円建ての値動きには<b>現地の株価</b>と<b>為替（{COUNTRY_MAP[c.cty!].ccy.name}／円）</b>の両方が含まれます。</span></div>}
+      <div class="grid g-12">
+        <section class="panel span-9">
+          <div class="chart-toolbar">
+            <div class="seg" role="group" aria-label="期間">
+              {PERIODS.map((x) => <button class={cls(period === x.k && 'on')} onClick={() => setPeriod(x.k)} aria-pressed={period === x.k}>{x.label}</button>)}
+            </div>
+            {simple && <button class="btn sm ghost" aria-expanded={chartOpts} onClick={() => setChartOpts(!chartOpts)}>{chartOpts ? 'チャートの設定を閉じる' : 'チャートの設定（移動平均・RSI・MACDなど）'}</button>}
+            {(!simple || chartOpts) && <>
+            <div class="seg" role="group" aria-label="チャート種別">
+              <button class={cls(mode === 'candle' && 'on')} onClick={() => setMode('candle')} aria-pressed={mode === 'candle'}>ローソク足</button>
+              <button class={cls(mode === 'line' && 'on')} onClick={() => setMode('line')} aria-pressed={mode === 'line'}>ライン</button>
+            </div>
+            <div class="chips">
+              <button class={cls('chip', ma && 'on')} onClick={() => setMa(!ma)} aria-pressed={ma}>移動平均</button>
+              <button class={cls('chip', showRsi && 'on')} onClick={() => setRsi(!showRsi)} aria-pressed={showRsi}>RSI</button>
+              <button class={cls('chip', showMacd && 'on')} onClick={() => setMacd(!showMacd)} aria-pressed={showMacd}>MACD</button>
+              <button class={cls('chip', showTrades && 'on')} onClick={() => setShowTrades(!showTrades)} aria-pressed={showTrades}>売買位置</button>
+              <button class={cls('chip', showNews && 'on')} onClick={() => setShowNews(!showNews)} aria-pressed={showNews}>ニュース</button>
+            </div>
+            </>}
+          </div>
+          <div class="chart-box">
+            <div class="chart-legend">
+              {shown && <>
+                <span>始 <b>{px(shown.o)}</b></span><span>高 <b>{px(shown.h)}</b></span><span>安 <b>{px(shown.l)}</b></span><span>終 <b>{px(shown.c)}</b></span>
+                {!intraday && <span>出来高 <b>{short(shown.v)}</b></span>}
+                {ma && <><span style={{ color: '#e8c547' }}>MA5</span><span style={{ color: '#5b8def' }}>MA25</span><span style={{ color: '#a77bff' }}>MA75</span></>}
+              </>}
+            </div>
+            <StockChart key={c.id} bars={bars} mode={mode} intraday={intraday} visible={p.n} ma={ma} showRsi={showRsi} showMacd={showMacd} markers={markers} costLine={showTrades && game.s.holdings[c.id]?.shares ? game.s.holdings[c.id].cost / game.s.holdings[c.id].shares : null} resetKey={`${c.id}:${period}`} onHover={setHover} />
+          </div>
+        </section>
+        <div class="span-3 stack">
+          <OrderPanel c={c} />
+          <Position c={c} />
+            <AdviceBox ctx={{ kind: 'stock', cid: c.id }} />
+        </div>
+        {simple ? <SimpleStockMore tabs={[
+          { k: 'info', label: '企業情報', el: <>{infoPanel}<CompanyProfilePanel c={c} /></> },
+          { k: 'fin', label: '業績・財務', el: <FinancialsPanel c={c} /> },
+          { k: 'div', label: '配当', el: <DividendPanel c={c} /> },
+          { k: 'news', label: 'ニュース', el: newsPanel },
+          { k: 'book', label: '板・歩み値', el: <>{bookPanel}{salesPanel}</> },
+          { k: 'theme', label: 'テーマ・グループ', el: <><StockThemePanel cid={c.id} /><StockGroupPanel cid={c.id} /></> },
+        ]} /> : <>
+        <StockThemePanel cid={c.id} />
+        <StockGroupPanel cid={c.id} />
+        {bookPanel}
+        {salesPanel}
+        {infoPanel}
+        <DividendPanel c={c} />
+        <CompanyProfilePanel c={c} />
+        <FinancialsPanel c={c} />
+        {newsPanel}
+        </>}
       </div>
       <div class="mobile-cta">
         {(['b', 's'] as const).map((k) => (

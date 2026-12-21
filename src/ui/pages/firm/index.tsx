@@ -11,6 +11,7 @@ import { metrics, steadyMargin } from '../../../engine/firm/model';
 import type { FirmIndId, PolicyId } from '../../../engine/firm/types';
 import { ConfirmHost, F, FirmMark, KV, ListChip, ManInput, Sec, StageChip, act, pc, tn, yo } from './parts';
 import { FirmPage } from './firm';
+import { SimpleFold } from '../../components/SimpleFold';
 import { AdviceBox } from '../../components/Advice';
 
 export function FirmApp({ path }: { path: string }) {
@@ -37,6 +38,7 @@ function FirmHome() {
         </div>
         <a class="btn gold lg" href={hrefOf('/firm/new')}><Plus />会社を設立する</a>
       </header>
+      <SimpleFold id="firm-totals" title="出資・役員報酬・配当の累計" sub="自分の会社の株式の評価額と、これまでのお金の出入り">
       <div class="kpis fm-kpis">
         <div class="kpi"><div class="label">自分の会社の株式（非上場分の評価額）</div><div class="value">{yo(sim.assets())}</div></div>
         <div class="kpi"><div class="label">これまでの出資額</div><div class="value">{yo(pers.invested)}</div></div>
@@ -45,6 +47,7 @@ function FirmHome() {
         <div class="kpi"><div class="label">株式売却代金の累計</div><div class="value">{yo(pers.sales)}</div></div>
         {pers.guaranteePaid > 0 && <div class="kpi"><div class="label">個人保証で支払った額</div><div class="value down">{yo(pers.guaranteePaid)}</div></div>}
       </div>
+      </SimpleFold>
       {offers.length > 0 && (
         <Sec title={<><Handshake />他社からの提案</>}>
           <ul class="fm-list">

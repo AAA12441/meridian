@@ -14,6 +14,9 @@ import { CountryLink, HBar, Level, MiniLine, PhaseTag, Stat, cho, cpx, fxv, lagV
 import { Flag } from '../../components/wx/Flag';
 import { NewsList } from '../News';
 import { OutlookPanel, RiskPanel } from './MacroPanels';
+import { isSimple } from '../../display';
+import { SimpleFold } from '../../components/SimpleFold';
+import { WorldSummaryPanel } from '../simple/Hub';
 
 const MAJOR: CountryId[] = ['armelia', 'huaron', 'mizuho', 'eisen', 'indra', 'albion', 'lumiere', 'hanseong'];
 const KEY_COMMS = ['crude', 'gold', 'copper', 'natgas', 'wheat', 'lithium'] as const;
@@ -52,6 +55,7 @@ export function WorldDashboard() {
         <div class="wx-masthead"><Newspaper /><span>{MEDIA}</span></div>
       </div>
 
+      {isSimple() && <WorldSummaryPanel />}
       <div class="wx-kpis k8">
         <Stat label="世界GDP（名目）" value={cho(st.gdp)} sub={<>円換算・{w.countries.length}か国計</>} />
         <Stat label="実質成長率" value={sp(st.growth)} tone={toneOf(st.growth - 1)} sub={prevQ ? <>前四半期 {sp(prevQ.g)}</> : 'GDP加重平均'} spark={wh.length >= 2 && <MiniLine data={[...wh.map((x) => x.g), st.growth]} w={64} h={22} color="var(--gold)" />} />
@@ -62,6 +66,7 @@ export function WorldDashboard() {
         <Stat label="市場センチメント" value={st.senti > 0.3 ? '強気' : st.senti > 0.08 ? 'やや強気' : st.senti < -0.3 ? '弱気' : st.senti < -0.08 ? 'やや弱気' : '中立'} tone={toneOf(st.senti, 0.08)} sub={<span class="wx-senti"><i style={{ left: `${(Math.max(-1, Math.min(1, st.senti)) + 1) * 50}%` }} /></span>} />
         <Stat label="地政学リスク" value={st.tension > 0.6 ? '高い' : st.tension > 0.35 ? 'やや高い' : '落ち着いている'} tone={st.tension > 0.6 ? 'down' : ''} sub={<Level v={st.tension} tone={st.tension > 0.6 ? 'neg' : 'neu'} />} />
       </div>
+      <SimpleFold id="world-detail" title="世界地図・各国・為替・資源・産業の詳しい状況" sub="地図・主要国の景気・為替・資源価格・産業・経済カレンダー">
 
       <div class="grid g-12">
         {!isMobile.value ? (
@@ -205,6 +210,7 @@ export function WorldDashboard() {
           {cal.length ? <CalList items={cal.slice(0, 8)} /> : <Empty>予定はありません。</Empty>}
         </section>
       </div>
+      </SimpleFold>
     </>
   );
 }

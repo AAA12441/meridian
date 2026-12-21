@@ -78,6 +78,11 @@ import { PageBar, SearchButton, SearchHost, Sheet, lastIn, useSearchKey } from '
 import { recordUse, setUi, uiPrefs } from './prefs';
 import { featureOf } from './nav';
 import { InboxPage } from './pages/Inbox';
+import { isSimple, markTried } from './display';
+import { SimpleHome } from './pages/simple/Home';
+import { SimpleHub } from './pages/simple/Hub';
+import { SIMPLE_SECTIONS, simpleGroups, simpleSectionOf, type SimpleSecId } from './nav';
+import { LayoutGrid as LayoutGridIcon } from 'lucide-preact';
 import { HelpPage } from './pages/Help';
 import { backable, homeAlerts, themeNow } from './store';
 
@@ -93,6 +98,11 @@ function BrandMark() {
 }
 
 function Sidebar() {
+  if (isSimple()) return <SimpleSidebar />;
+  return <StdSidebar />;
+}
+
+function StdSidebar() {
   const cur = route.value;
   rev.value;
   const orders = game.s.orders.length;
@@ -360,6 +370,7 @@ const SEC_ICON: Record<SectionId, any> = { home: LayoutDashboard, invest: Candle
 function BottomNav() {
   const cur = route.value;
   rev.value;
+  if (isSimple()) return <SimpleBottomNav />;
   const sec = sectionOf(cur);
   useEffect(() => { if (!cur.startsWith('/hub/') && cur !== '/more') lastIn[sec] = cur; }, [cur, sec]);
   const alerts = homeAlerts.value;
@@ -374,6 +385,71 @@ function BottomNav() {
           </a>
         );
       })}
+    </nav>
+  );
+}
+
+const SIMPLE_ICON: Record<SimpleSecId, any> = { home: LayoutDashboard, invest: CandlestickChart, biz: Factory, assets: Wallet, other: Menu };
+
+/** シンプル表示の下部ナビ：ホーム／投資／経営／資産／その他（押すとその分類のハブ） */
+function SimpleBottomNav() {
+  const cur = route.value;
+  const sec = simpleSectionOf(cur);
+  const alerts = homeAlerts.value;
+  return (
+    <nav class="bottom-nav" aria-label="メインメニュー">
+      {SIMPLE_SECTIONS.map((it) => {
+        const Icon = SIMPLE_ICON[it.id];
+        const on = sec === it.id;
+        return (
+          <a href={hrefOf(it.path)} class={cls(on && 'on')} aria-current={on ? 'page' : undefined} aria-label={`${it.label}（${it.desc}）${it.id === 'home' && alerts > 0 ? `・対応が必要な事項 ${alerts}件` : ''}`} onClick={(e) => { e.preventDefault(); sfx.play('click'); navigate(it.path); }}>
+            <span class="bn-ico" aria-hidden="true"><Icon />{it.id === 'home' && alerts > 0 && <span class="bn-badge">{alerts > 9 ? '9+' : alerts}</span>}</span><span class="bn-lbl" aria-hidden="true">{it.label}</span>
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** シンプル表示のPCメニュー：5つの分類。いまの分類だけ広げ、主な機能とふつうの機能を並べる（専門的な機能は分類のページの「詳しい機能」に） */
+function SimpleSidebar() {
+  const cur = route.value;
+  rev.value;
+  const sec = simpleSectionOf(cur);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const inbox = inboxUnread.value;
+  const all = SIMPLE_SECTIONS.flatMap((x) => (x.id === 'home' ? [] : simpleGroups(x.id).flatMap((g) => g.items)));
+  const act = activeItem(all, cur);
+  return (
+    <nav class="side side-simple" aria-label="メインメニュー">
+      <div class="side-top">
+        <a class="brand" href={hrefOf('/')}>
+          <BrandMark />
+          <div><div class="brand-name">MERIDIAN</div><div class="brand-sub">経済シミュレーション</div></div>
+        </a>
+      </div>
+      <div class="side-search"><SearchButton big /></div>
+      {SIMPLE_SECTIONS.map((x) => {
+        const Icon = SIMPLE_ICON[x.id];
+        const here = sec === x.id;
+        if (x.id === 'home') return <a href={hrefOf('/')} class={cls('nav-item side-simple-h', cur === '/' && 'active')} aria-current={cur === '/' ? 'page' : undefined}><Icon /><span class="nav-lbl">ホーム</span>{inbox > 0 && <span class="badge dot" title="未読の重要な通知">{inbox}</span>}</a>;
+        const isOpen = open[x.id] ?? here;
+        const items = simpleGroups(x.id).flatMap((g) => g.items).filter((it) => tierOf(it) < 3);
+        return (
+          <div class={cls('side-sec', here && 'here')}>
+            <div class="side-simple-row">
+              <a href={hrefOf(x.path)} class={cls('nav-item side-simple-h', cur === x.path && 'active')} aria-current={cur === x.path ? 'page' : undefined}><Icon /><span class="nav-lbl">{x.label}</span></a>
+              <button class="icon-btn" aria-expanded={isOpen} aria-label={`${x.label}の機能を${isOpen ? '閉じる' : '開く'}`} onClick={() => setOpen({ ...open, [x.id]: !isOpen })}>{isOpen ? <ChevronDown /> : <ChevronRight />}</button>
+            </div>
+            {isOpen && items.map((it) => (
+              <a href={hrefOf(it.path)} class={cls('nav-item nav-sub', act === it.path && 'active')} aria-current={act === it.path ? 'page' : undefined}><it.icon /><span class="nav-lbl">{it.label}</span></a>
+            ))}
+            {isOpen && <a href={hrefOf(x.path)} class="nav-more">{x.label}のすべての機能</a>}
+          </div>
+        );
+      })}
+      <a href={hrefOf('/more')} class={cls('nav-item', cur === '/more' && 'active')}><LayoutGridIcon /><span class="nav-lbl">すべての機能</span></a>
+      <div class="side-foot">ゲーム内の架空通貨のみを使用します。換金はできません。</div>
     </nav>
   );
 }
@@ -520,7 +596,7 @@ function Page() {
   if (parts[0] === 'groups') return <GroupsApp path={r} />;
   if (parts[0] === 'z') return <ZApp path={r} />;
   switch (r) {
-    case '/': return <Dashboard />;
+    case '/': return isSimple() ? <SimpleHome /> : <Dashboard />;
     case '/market': return <Market />;
     case '/stocks': return <StocksHub />;
     case '/stocks/search': return <StockSearch />;
@@ -548,8 +624,10 @@ function Page() {
     case '/history': return <HistoryPage />;
     case '/settings': return <SettingsPage />;
     case '/more': return <MorePage />;
-    case '/hub/invest': return <InvestHub />;
-    case '/hub/biz': return <BizHub />;
+    case '/hub/invest': return isSimple() ? <SimpleHub sec="invest" /> : <InvestHub />;
+    case '/hub/biz': return isSimple() ? <SimpleHub sec="biz" /> : <BizHub />;
+    case '/hub/assets': return <SimpleHub sec="assets" />;
+    case '/hub/other': return <SimpleHub sec="other" />;
     case '/hub/world': return <WorldHub />;
     case '/inbox': return <InboxPage />;
     case '/help': return <HelpPage />;
@@ -576,11 +654,14 @@ export function App() {
   useSearchKey();
   // 最初に開いた画面も「最近使った機能」に入れる
   useEffect(() => { recordUse(featureOf(route.value)); }, []);
+  // 「最初にやってみよう」：見た画面を記録する（シンプル表示で出しているときだけ。お金・進行には関わらない）
+  useEffect(() => { markTried(game.s, route.value); }, [route.value]);
+  const simple = isSimple();
   // v24：開発者専用のデバッグパネル（npm run dev のときだけ読み込む。公開ビルドでは import.meta.env.DEV が false になり、コードごと取り除かれる）
   const [Dev, setDev] = useState<null | (() => preact.JSX.Element)>(null);
   useEffect(() => { if (import.meta.env.DEV) import('./debug/DevPanel').then((m) => setDev(() => m.DevPanel)); }, []);
   return (
-    <div class={cls('app', uiPrefs.value.side === 'rail' && 'side-rail')}>
+    <div class={cls('app', !simple && uiPrefs.value.side === 'rail' && 'side-rail', simple && 'disp-simple')} data-disp={simple ? 'simple' : 'standard'}>
       <Sidebar />
       <div class="main">
         <TopBar />

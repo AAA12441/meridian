@@ -1,4 +1,6 @@
 // v20：株式投資のメニュー（タイル12種）・全銘柄の検索・スクリーナー・ランキング・業種／国から探す・上場と廃止・標準銘柄の詳細
+import { isSimple } from '../../display';
+import { SimpleFold } from '../../components/SimpleFold';
 import { useMemo, useState } from 'preact/hooks';
 import {
   Search, SlidersHorizontal, Trophy, CandlestickChart, Briefcase, Star, Gem, Layers, Globe, Rocket, Boxes, Factory, ShoppingCart, ArrowLeft,
@@ -64,15 +66,20 @@ function RowTable({ rows, metric, empty, keep }: { rows: StockRow[]; metric?: { 
   const [limit, setLimit] = keep ? [limitK, setLimitK] : [limitL, setLimitL];
   const favs = settings.value.favorites;
   const held = game.s.holdings;
+  // シンプル表示：最初は銘柄名・株価・前日比・お気に入り・保有の印だけ。「詳細表示」で業種・時価総額・PER・配当も出す
+  const [sd, setSd] = useKept<boolean>('rows:simple-detail', false);
+  const simple = isSimple();
   if (!rows.length) return <Empty>{empty ?? '条件に合う銘柄が見つかりません。'}</Empty>;
   const show = rows.slice(0, limit);
+  const mcls = metric ? '' : 'sd';
   return (
     <div class="table-wrap">
-      <table class="t market-table">
+      {simple && <div class="sp-table-opt"><span class="tiny sub">{sd ? '業種・時価総額・PER・配当を表示中' : '銘柄名・株価・前日比を表示中'}</span><button class="btn sm ghost" aria-pressed={sd} onClick={() => setSd(!sd)}>{sd ? '簡単な表示に戻す' : '詳細表示'}</button></div>}
+      <table class={cls('t market-table', simple && sd && 'show-sd')}>
         <thead><tr>
           <th style={{ width: 36 }}><span class="sr">お気に入り</span></th>
-          <th>銘柄</th><th class="hide-sm">業種</th><th class="num">株価</th><th class="num">前日比</th>
-          <th class="num">{metric?.label ?? '時価総額'}</th><th class="num hide-sm">PER</th><th class="num hide-sm">配当</th>
+          <th>銘柄</th><th class="hide-sm sd">業種</th><th class="num">株価</th><th class="num">前日比</th>
+          <th class={cls('num', mcls)}>{metric?.label ?? '時価総額'}</th><th class="num hide-sm sd">PER</th><th class="num hide-sm sd">配当</th>
         </tr></thead>
         <tbody>
           {show.map((r) => {
@@ -85,12 +92,12 @@ function RowTable({ rows, metric, empty, keep }: { rows: StockRow[]; metric?: { 
                   <div class="tk"><span aria-hidden="true">{flagEmoji(r.iso)}</span> {r.ticker}{h && <span class="tag pos" style={{ marginLeft: 6 }}>保有</span>}{r.distressed && <span class="tag neg" style={{ marginLeft: 6 }}>経営危機</span>}</div>
                   <div class="nm ellipsis">{r.name}</div>
                 </div></div></td>
-                <td class="sub small hide-sm">{r.subName}</td>
+                <td class="sub small hide-sm sd">{r.subName}</td>
                 <td class="num">{px(r.price)}</td>
-                <td class={cls('num', tone(r.chg))}>{pct(r.chg)}</td>
-                <td class="num">{metric ? metric.f(r) : `${short(r.cap)}円`}</td>
-                <td class="num hide-sm">{r.per !== null ? r.per.toFixed(1) : '―'}</td>
-                <td class="num hide-sm">{r.yld > 0 ? pctPlain(r.yld, 2) : '―'}</td>
+                <td class={cls('num', tone(r.chg))}>{simple && <span aria-hidden="true">{r.chg > 0 ? '▲' : r.chg < 0 ? '▼' : ''}</span>}{pct(r.chg)}</td>
+                <td class={cls('num', mcls)}>{metric ? metric.f(r) : `${short(r.cap)}円`}</td>
+                <td class="num hide-sm sd">{r.per !== null ? r.per.toFixed(1) : '―'}</td>
+                <td class="num hide-sm sd">{r.yld > 0 ? pctPlain(r.yld, 2) : '―'}</td>
               </tr>
             );
           })}
@@ -342,6 +349,7 @@ export function LStockDetail({ i }: { i: number }) {
         <p class="small" style={{ marginTop: 10 }}>{d.biz}を手がける{sub.name}の企業。{x.sur !== undefined && `前回の決算は市場予想を${x.sur >= 0 ? '上回り' : '下回り'}ました（差 ${pct(x.sur, 1)}）。`}</p>
         <p class="tiny sub">標準銘柄は1日1回まとめて値動きを計算します。「売買する」を押すと詳しい銘柄に切り替わり、時間ごとの値動き・注文・配当の受け取りが使えます（切り替えは元に戻りません）。</p>
       </div></section>
+      <SimpleFold id="lstock-more" title="財務・指標・競合・取引先" sub="PER・PBR・ROE・売上・利益など">
       <section class="panel"><div class="panel-head"><h2>財務・指標</h2><span class="tiny sub">円換算・年間。健全度・格付けは推定</span></div><div class="panel-body">
         <dl class="dl" style={{ margin: 0 }}>
           {row('時価総額', `${short(f.cap)}円`)}{row('売上高', `${short(x.rev)}円`)}
@@ -367,6 +375,7 @@ export function LStockDetail({ i }: { i: number }) {
         <div class="chips">{rel(d.clients).map((r) => <a class="chip" href={hrefOf(`/lstock/${r.idx}`)}>{flagEmoji(r.iso)} {r.name}</a>)}{!rel(d.clients).length && <span class="tiny sub">なし</span>}</div>
         <p class="tiny sub" style={{ marginTop: 8 }}>取引先の決算が大きく外れると、この会社の株価にも少し響きます。</p>
       </div></section>
+      </SimpleFold>
     </div>
   );
 }

@@ -69,7 +69,7 @@ import { tagCompany } from './wx/seed';
 import { detailOf } from './wx/world/registry';
 import type { CountryId, IndustryId } from './wx/types';
 
-export const SAVE_VERSION = 45;
+export const SAVE_VERSION = 46;
 export const MAX_TRADES = 500;
 export const MAX_CASINO = 500;
 export const MAX_ASSET_POINTS = 720;

@@ -213,7 +213,7 @@ function BizCards() {
 const RANGES = [{ k: '1m', l: '1か月', n: 20 }, { k: '3m', l: '3か月', n: 60 }, { k: '1y', l: '1年', n: 240 }, { k: 'all', l: '全期間', n: 0 }];
 
 /** 総資産と推移・内訳 */
-function Hero({ compact }: { compact?: boolean } = {}) {
+export function Hero({ compact }: { compact?: boolean } = {}) {
   rev.value;
   const g = game;
   const s = g.s;
@@ -565,7 +565,7 @@ function HomeTop() {
 }
 
 /** 幅に合わせて伸びる小さな推移（純資産）。目安の線なので軸は出さない（詳しくは「資産推移と資産構成」のカード） */
-function HomeSpark({ data }: { data: number[] }) {
+export function HomeSpark({ data }: { data: number[] }) {
   if (data.length < 2) return <div class="hm-spark" aria-hidden="true" />;
   let min = Infinity, max = -Infinity;
   for (const v of data) { if (v < min) min = v; if (v > max) max = v; }
@@ -580,7 +580,7 @@ function HomeSpark({ data }: { data: number[] }) {
 }
 
 /** 判断待ちで止まっているとき、ホームの最上部に理由と最優先の1件を出す（ほかの場所の帯は出さない） */
-function HomePause() {
+export function HomePause() {
   rev.value;
   const b = decisionsBlocking.value;
   if (!b.length) return null;
@@ -637,7 +637,7 @@ function IncomeTiles() {
 }
 
 /** 対応が必要な事項（緊急→重要→予定の順。上位だけ表示し、残りは通知の一覧へ） */
-function ActionCenter() {
+export function ActionCenter() {
   rev.value;
   // 時間を止めている判断はホームの最上部と判断の画面に出すので、ここでは重ねて出さない
   const blockKeys = new Set(decisionsBlocking.value.map((d) => `decide:${d.key}`));

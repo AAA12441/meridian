@@ -5,9 +5,10 @@ import { Download, HardDrive, RotateCcw, SlidersHorizontal, Upload, Volume2 } fr
 import { DIFFICULTY } from '../../engine/data';
 import type { Difficulty } from '../../engine/types';
 import { DCAT_NAME, type DCat } from '../../engine/decide';
-import { SlotPanel } from '../components/SaveSlots';
+import { SlotPanel, StylePicker } from '../components/SaveSlots';
+import { dispStyle } from '../display';
 import { START_OPTIONS } from '../../engine/data';
-import { slotNow, DEFAULT_PAUSE, exportSave, game, importSave, newGame, resetSave, rev, saveNow, setSettings, settings, toast } from '../store';
+import { setDisplayStyle, slotNow, DEFAULT_PAUSE, exportSave, game, importSave, newGame, resetSave, rev, saveNow, setSettings, settings, toast } from '../store';
 import { Modal, Toggle } from '../components/common';
 import { SCENARIOS } from '../../engine/wx/scenarios';
 import { AudioPanel } from '../components/audio';
@@ -26,7 +27,7 @@ function UiSection() {
     <section class="panel span-6">
       <div class="panel-head"><h2><LayoutGrid />メニューとお気に入り</h2></div>
       <div class="panel-body stack" style={{ gap: 10 }}>
-        <div class="row" style={{ justifyContent: 'space-between' }}><span><b class="small">表示の詳しさ</b><br /><span class="tiny sub">かんたん：説明つき・専門的な機能は折りたたむ／詳細：すべてを一覧</span></span><ModeSwitch /></div>
+        <div class="row" style={{ justifyContent: 'space-between' }}><span><b class="small">機能一覧の説明</b><br /><span class="tiny sub">メニュー・分類の機能一覧だけの設定です（画面全体は上の「画面スタイル」）。かんたん：説明つき・専門的な機能は折りたたむ／詳細：すべてを一覧。この端末に保存します</span></span><ModeSwitch /></div>
         <p class="tiny sub">お気に入り {p.favs.length}件・最近使った機能 {p.recent.length}件。この端末だけに保存します（セーブデータには入りません）。</p>
         <button class={cls('btn sm', sure && 'sell')} onClick={() => { if (!sure) { setSure(true); setTimeout(() => setSure(false), 4000); return; } resetUiPrefs(); setSure(false); toast('お気に入りと使用履歴を最初の状態に戻しました', 'neu'); }}>
           {sure ? 'もう一度押すと最初の状態に戻します' : 'お気に入り・使用履歴を最初に戻す'}
@@ -49,6 +50,7 @@ export function SettingsPage() {
   rev.value;
   const s = settings.value;
   const pz = s.pause ?? DEFAULT_PAUSE;
+  const styleNow = dispStyle.value;
   const file = useRef<HTMLInputElement>(null);
   const [confirm, setConfirm] = useState<null | { kind: 'new'; d: Difficulty } | { kind: 'reset' }>(null);
   const [err, setErr] = useState('');
@@ -87,7 +89,7 @@ export function SettingsPage() {
     <div class="stack">
       <div class="page-head"><div><h1>設定・セーブデータ</h1><p>見た目・時間の進み方・通知・操作の補助・セーブデータを管理します</p></div></div>
       <nav class="chips-row set-jump" aria-label="設定の項目">
-        {[['set-view', '表示と通知'], ['set-motion', '演出・操作の補助'], ['set-sound', 'サウンド'], ['set-save', 'セーブデータ'], ['set-danger', 'ニューゲーム・初期化']].map(([id, l]) => (
+        {[['set-style', '画面スタイル'], ['set-view', '表示と通知'], ['set-motion', '演出・操作の補助'], ['set-sound', 'サウンド'], ['set-save', 'セーブデータ'], ['set-danger', 'ニューゲーム・初期化']].map(([id, l]) => (
           <button class="chip" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: settings.value.reduceMotion ? 'auto' : 'smooth', block: 'start' })}>{l}</button>
         ))}
       </nav>
@@ -95,6 +97,12 @@ export function SettingsPage() {
         <section class="panel span-12" id="set-view">
           <div class="panel-head"><h2><SlidersHorizontal />表示と通知</h2></div>
           <div class="panel-body">
+            <div class="set-row set-style" id="set-style">
+              <div style={{ fontWeight: 600 }}>画面スタイル</div>
+              <div class="small sub" style={{ marginBottom: 8 }}>画面全体の情報量を切り替えます。時間・資産・保有株・注文はそのままで、すぐに切り替わります（このセーブ{slotNow.value}にだけ記憶します）。</div>
+              <StylePicker compact value={styleNow} onChange={(v) => { setDisplayStyle(v); toast(v === 'simple' ? 'シンプル表示にしました' : 'スタンダード表示にしました', 'neu'); }} />
+              {styleNow === 'simple' && game.s.ui?.starterOff && <button class="btn sm ghost" style={{ marginTop: 8 }} onClick={() => { game.s.ui = { ...game.s.ui, starterOff: false }; rev.value++; toast('ホームに「最初にやってみよう」を表示しました', 'neu'); }}>「最初にやってみよう」をもう一度表示</button>}
+            </div>
             <Row title="画面のテーマ" desc="ライト（基本）・ダーク・端末の設定に合わせる。カジノ・宝くじ・競馬は暗い配色のままです">
               <div class="seg speed-seg">{([['light', 'ライト'], ['dark', 'ダーク'], ['auto', '端末に合わせる']] as const).map(([k, l]) => <button class={(s.theme ?? 'light') === k ? 'on' : ''} aria-pressed={(s.theme ?? 'light') === k} onClick={() => setSettings({ theme: k })}>{l}</button>)}</div>
             </Row>

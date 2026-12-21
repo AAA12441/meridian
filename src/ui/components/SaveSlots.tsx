@@ -5,7 +5,7 @@ import { game, rev, slotNow, startPicker, startInSlot, switchSlot, saveNow, toas
 import { slotInfos, deleteSlot, SLOT_COUNT, type SlotMeta } from '../../engine/save';
 import { START_OPTIONS, DIFFICULTY, RANKS } from '../../engine/data';
 import { cls, gameDate, shortYen, yen } from '../format';
-import type { Difficulty } from '../../engine/types';
+import type { Difficulty, DisplayStyle } from '../../engine/types';
 import { Modal } from './common';
 
 const when = (t: number) => {
@@ -77,17 +77,18 @@ export function StartPicker() {
   const p = startPicker.value;
   const [cash, setCash] = useState<number>(START_OPTIONS[0].cash);
   const [diff, setDiff] = useState<Difficulty>('normal');
+  const [style, setStyle] = useState<DisplayStyle>('simple');
   const [used, setUsed] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!p) return;
-    setCash(START_OPTIONS[0].cash); setDiff('normal'); setBusy(false);
+    setCash(START_OPTIONS[0].cash); setDiff('normal'); setStyle('simple'); setBusy(false);
     if (p.first) { setUsed(false); return; }
     void slotInfos().then((xs) => setUsed(!!xs[p.slot - 1]));
   }, [p?.slot, p?.first]);
   if (!p) return null;
   const close = () => { startPicker.value = null; };
-  const start = async () => { if (busy) return; setBusy(true); await startInSlot(p.slot, cash, diff); };
+  const start = async () => { if (busy) return; setBusy(true); await startInSlot(p.slot, cash, diff, undefined, style); };
   return (
     <div class="dq-overlay" role="presentation">
       <div class="dq-modal start-pick" role="dialog" aria-modal="true" aria-labelledby="sp-title">
@@ -112,6 +113,7 @@ export function StartPicker() {
             </div>
             <p class="tiny sub" style={{ marginTop: 6 }}>手数料 {(DIFFICULTY[diff].feeRate * 100).toFixed(2)}%・値動き ×{DIFFICULTY[diff].volMult}・危機 ×{DIFFICULTY[diff].crisisMult}</p>
           </div>
+          <StylePicker value={style} onChange={setStyle} />
           <RealNote />
           {used && <p class="form-err">セーブ{p.slot}には遊んでいるデータがあります。始めると、この枠のデータは上書きされ元に戻せません。</p>}
           {p.first && <p class="tiny sub">あとから「設定 → セーブデータ（3枠）」で、別の枠に違う開始資金のゲームを作れます。</p>}
@@ -122,6 +124,57 @@ export function StartPicker() {
         </footer>
       </div>
     </div>
+  );
+}
+
+/** 画面スタイルの選択（新しく始めるとき）。難易度とは別。シンプル表示をおすすめとして最初に選んでおく */
+export function StylePicker({ value, onChange, compact }: { value: DisplayStyle; onChange: (v: DisplayStyle) => void; compact?: boolean }) {
+  const opts: { k: DisplayStyle; name: string; desc: string; pts: string[]; reco?: boolean }[] = [
+    { k: 'simple', name: 'シンプル表示', reco: true, desc: '必要な情報を中心に、すっきりとした画面で遊べます。', pts: ['初めて遊ぶ人向け', '詳しい情報は必要なときに開く'] },
+    { k: 'standard', name: 'スタンダード表示', desc: 'さまざまな情報を一覧しながら、じっくり遊べます。', pts: ['これまでのMERIDIANの画面', '詳しい分析が好きな人向け'] },
+  ];
+  return (
+    <div class="style-pick">
+      {!compact && <div class="small sub" style={{ marginBottom: 6 }}>画面スタイル</div>}
+      <div class="style-opts" role="radiogroup" aria-label="画面スタイル">
+        {opts.map((o) => (
+          <button type="button" role="radio" aria-checked={value === o.k} class={cls('style-opt', value === o.k && 'on')} onClick={() => onChange(o.k)}>
+            <StylePreview k={o.k} />
+            <span class="style-opt-t">
+              <span class="style-ck" aria-hidden="true">{value === o.k && <Check />}</span>
+              <b>{o.name}</b>{o.reco && <span class="tag gold">おすすめ</span>}
+            </span>
+            <span class="style-opt-d">{o.desc}</span>
+            {!compact && <ul class="style-opt-l">{o.pts.map((x) => <li>{x}</li>)}</ul>}
+          </button>
+        ))}
+      </div>
+      <p class="tiny sub" style={{ marginTop: 6 }}>どちらもすべての機能を利用できます。あとから設定で変更できます。</p>
+    </div>
+  );
+}
+
+/** 画面スタイルの小さな見本（絵だけ。読み上げでは名前と説明を読む） */
+function StylePreview({ k }: { k: DisplayStyle }) {
+  return k === 'simple' ? (
+    <svg class="style-prev" viewBox="0 0 120 72" aria-hidden="true">
+      <rect x="1" y="1" width="118" height="70" rx="6" class="sp-bg" />
+      <rect x="10" y="9" width="34" height="4" rx="2" class="sp-mute" />
+      <rect x="10" y="17" width="58" height="9" rx="2" class="sp-strong" />
+      <polyline points="10,40 30,36 48,38 66,30 86,32 110,22" class="sp-line" />
+      <rect x="10" y="49" width="23" height="15" rx="3" class="sp-btn" /><rect x="36" y="49" width="23" height="15" rx="3" class="sp-btn" />
+      <rect x="62" y="49" width="23" height="15" rx="3" class="sp-btn" /><rect x="88" y="49" width="22" height="15" rx="3" class="sp-btn" />
+    </svg>
+  ) : (
+    <svg class="style-prev" viewBox="0 0 120 72" aria-hidden="true">
+      <rect x="1" y="1" width="118" height="70" rx="6" class="sp-bg" />
+      <rect x="6" y="6" width="18" height="60" rx="2" class="sp-mute" />
+      <rect x="28" y="6" width="40" height="7" rx="2" class="sp-strong" />
+      <rect x="72" y="6" width="42" height="7" rx="2" class="sp-mute" />
+      <polyline points="28,30 38,24 48,27 58,20 68,22" class="sp-line" />
+      {[0, 1, 2].map((i) => <rect x={72 + i * 14} y="17" width="12" height="13" rx="2" class="sp-btn" />)}
+      {[0, 1, 2, 3].map((i) => <rect x="28" y={36 + i * 8} width="86" height="5" rx="1.5" class="sp-mute" />)}
+    </svg>
   );
 }
 

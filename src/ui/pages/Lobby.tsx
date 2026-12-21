@@ -15,6 +15,8 @@ import { JackpotBoard } from '../components/Jackpot';
 import { JP_MAP, jpRtp } from '../../engine/jackpot';
 import { cwNowTotal, ensureCw, type CwGame } from '../../engine/casinoWorld';
 import { art } from '../casinoArt';
+import { isSimple } from '../display';
+import { SimpleFold } from '../components/SimpleFold';
 
 function RouletteArt() {
   const n = 37;
@@ -66,6 +68,7 @@ const short = (v: number) => (v >= 1e8 ? `${(Math.round(v / 1e6) / 100).toLocale
 
 export function Lobby() {
   rev.value;
+  const simple = isSimple();
   const s = game.s;
   const st = s.stats;
   const cw = ensureCw(s);
@@ -121,6 +124,24 @@ export function Lobby() {
         </div>
       </div>
 
+      {simple ? <>
+      <JackpotBoard compact />
+      <SimpleFold id="casino-today" title="今日のカジノの様子" sub="利用者・売上・最近の大当たり（ゲーム内の架空の利用者）">
+      <div class="lb-today" aria-label="今日のカジノ（ゲーム内の架空の利用者）">
+        <div><span class="tiny sub">いまの利用者</span><b class="num"><Users size={13} /> {cwNowTotal(cw).toLocaleString('ja-JP')}人</b></div>
+        <div><span class="tiny sub">今日の売上（賭け金）</span><b class="num">{short(cw.today.sales)}</b></div>
+        <div><span class="tiny sub">今日の営業利益</span><b class={cls('num', tone(todayProfit))}>{short(Math.abs(todayProfit)).replace(/^/, todayProfit < 0 ? '−' : '')}</b></div>
+        <div><span class="tiny sub">昨日の来場者</span><b class="num">{yday ? `${yday.visitors.toLocaleString('ja-JP')}人` : '—'}</b></div>
+      </div>
+
+      <div class="lb-news">
+        {lastJp && <p>🏆 <b>{JP_MAP[lastJp.tier].name}</b> {yen(lastJp.amount)}　{lastJp.who === 'player' ? 'あなた' : lastJp.name.replace(/（.*）$/, '')}・{dayLabel(lastJp.day)}</p>}
+        {latest && <p>✨ {latest.npc.flag} {latest.npc.name}（{latest.npc.wealth}）が{latest.label}で <b>{yen(latest.amount)}</b>・{dayLabel(latest.day)}</p>}
+        <p class="tiny mute">ほかの利用者はゲーム内の架空の人物です。利用者数は景気・失業率・賃金・観光客・時間帯で変わりますが、当たる確率は変わりません。</p>
+      </div>
+
+      </SimpleFold>
+      </> : <>
       <div class="lb-today" aria-label="今日のカジノ（ゲーム内の架空の利用者）">
         <div><span class="tiny sub">いまの利用者</span><b class="num"><Users size={13} /> {cwNowTotal(cw).toLocaleString('ja-JP')}人</b></div>
         <div><span class="tiny sub">今日の売上（賭け金）</span><b class="num">{short(cw.today.sales)}</b></div>
@@ -135,6 +156,7 @@ export function Lobby() {
         <p class="tiny mute">ほかの利用者はゲーム内の架空の人物です。利用者数は景気・失業率・賃金・観光客・時間帯で変わりますが、当たる確率は変わりません。</p>
       </div>
 
+      </>}
       <div class="seg lb-tabs" role="tablist" aria-label="ゲームの種類">
         {([['all', 'すべて'], ['table', 'テーブル'], ['slot', 'スロット']] as const).map(([k, l]) => <button role="tab" aria-selected={tab === k} class={cls(tab === k && 'on')} onClick={() => pickTab(k)}>{l}</button>)}
       </div>
@@ -150,6 +172,7 @@ export function Lobby() {
             <div class="lb-info">
               <h3>{g.name}</h3>
               <p class="lb-rule">{g.rule}</p>
+              {simple && <span class="btn sm gold lb-play" aria-hidden="true">遊ぶ</span>}
               <div class="lb-meta">
                 <span>賭け金 <b>{short(g.min)}〜{short(g.max)}</b></span>
                 <span>RTP <b>{(g.rtp * 100).toFixed(1)}%</b></span>
@@ -160,6 +183,14 @@ export function Lobby() {
           </div>
         ))}
       </div>
+
+      {simple && (
+        <SimpleFold id="casino-rtp" title="賭け金の範囲・還元率（RTP）の一覧" sub="ゲームごとの賭け金・理論還元率・変動の大きさ">
+          <div class="table-wrap"><table class="t"><thead><tr><th>ゲーム</th><th class="num">賭け金</th><th class="num">RTP</th><th>変動</th></tr></thead><tbody>
+            {games.map((g) => <tr><td>{g.name}</td><td class="num">{short(g.min)}〜{short(g.max)}</td><td class="num">{(g.rtp * 100).toFixed(1)}%</td><td>{g.vol}</td></tr>)}
+          </tbody></table></div>
+        </SimpleFold>
+      )}
 
       <div class="lobby-ext">
         <button class="ext-card lottery" onClick={() => navigate('/lottery')}>

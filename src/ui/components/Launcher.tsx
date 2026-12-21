@@ -7,6 +7,8 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Search, Star, X, LayoutGrid, Clock, Sparkles, Bell, ArrowRight, History as HistoryIcon, Plus, Check, SlidersHorizontal } from 'lucide-preact';
+import { SIMPLE_SECTIONS, simpleGroups, simpleSectionOf, type SimpleSecId } from '../nav';
+import { isSimple } from '../display';
 import { ALL_ITEMS, NAV_GROUPS, SECTIONS, featureOf, itemByPath, parentOf, sectionOf, tierOf, titleOf, type NavItem, type SectionId } from '../nav';
 import { backable, featureBadges, game, hrefOf, navigate, prevRoute, rev, route, searchOpen, toast, toastAct } from '../store';
 import { uiPrefs, toggleFav, moveFav, restoreFav, isFav, frequent, favSuggestions, dismissSuggestion, rememberSearch, setUi } from '../prefs';
@@ -192,8 +194,11 @@ export function PageBar() {
   const [sheet, setSheet] = useState(false);
   useEffect(() => setSheet(false), [cur]);
   if (cur === '/' || cur === '/more' || cur.startsWith('/hub/')) return null;
+  const simple = isSimple();
   const sec = sectionOf(cur);
-  const secDef = SECTIONS.find((x) => x.id === sec)!;
+  // シンプル表示は5分類（ホーム／投資／経営／資産／その他）で戻る先と切り替えシートを作る
+  const ssec = simpleSectionOf(cur);
+  const secDef = simple ? SIMPLE_SECTIONS.find((x) => x.id === ssec)! : SECTIONS.find((x) => x.id === sec)!;
   const par = parentOf(cur);
   // v41.1：アプリの中で移動してきたときは、直前の画面へ戻る（Z の投稿 → 銘柄 → 戻ると Z の同じ位置）。
   // 直接開いたとき（共有したURL・お気に入り・通知）は、一覧（親の画面）か分類のハブへ
@@ -211,7 +216,7 @@ export function PageBar() {
         {feat && <button class={cls('icon-btn pb-fav', fav && 'on')} aria-pressed={fav} aria-label={fav ? `${title}をお気に入りから外す` : `${title}をお気に入りに追加`} onClick={() => (fav ? removeFav(feat) : addFav(feat))}><Star /></button>}
         <button class="icon-btn pb-switch" onClick={() => setSheet(true)} aria-label={`${secDef.label}のほかの機能`} aria-haspopup="dialog"><LayoutGrid /></button>
       </div>
-      {sheet && <SectionSheet sec={sec} onClose={() => setSheet(false)} />}
+      {sheet && (simple ? <SimpleSectionSheet sec={ssec} onClose={() => setSheet(false)} /> : <SectionSheet sec={sec} onClose={() => setSheet(false)} />)}
     </>
   );
 }
@@ -240,6 +245,29 @@ function SectionSheet({ sec, onClose }: { sec: SectionId; onClose: () => void })
           <FeatureGrid label={g.label} items={g.items.filter((it) => tierOf(it) < 3 || uiPrefs.value.mode === 'detail')} desc={false} onPick={onClose} />
         </section>
       ))}
+      <div class="row" style={{ gap: 8, marginTop: 8 }}>
+        <a class="btn block" href={hrefOf(secDef.path)} onClick={onClose}><LayoutGrid />{secDef.label}のトップ</a>
+        <button class="btn block" onClick={() => { onClose(); searchOpen.value = ''; }}><Search />検索</button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** シンプル表示の分類のほかの機能（主な機能とふつうの機能。専門的な機能は分類のページの「詳しい機能」） */
+function SimpleSectionSheet({ sec, onClose }: { sec: SimpleSecId; onClose: () => void }) {
+  const secDef = SIMPLE_SECTIONS.find((x) => x.id === sec)!;
+  const groups = sec === 'home' ? [] : simpleGroups(sec);
+  return (
+    <Sheet label={`${secDef.label}の機能`} title={`${secDef.label}の機能`} onClose={onClose}>
+      {groups.map((g) => {
+        const items = g.items.filter((it) => tierOf(it) < 3);
+        return items.length ? (
+          <section class="hub-grp">
+            <h3 class="hub-h">{g.label}</h3>
+            <FeatureGrid label={g.label} items={items} desc={false} onPick={onClose} />
+          </section>
+        ) : null;
+      })}
       <div class="row" style={{ gap: 8, marginTop: 8 }}>
         <a class="btn block" href={hrefOf(secDef.path)} onClick={onClose}><LayoutGrid />{secDef.label}のトップ</a>
         <button class="btn block" onClick={() => { onClose(); searchOpen.value = ''; }}><Search />検索</button>

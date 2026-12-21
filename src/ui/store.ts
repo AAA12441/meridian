@@ -1,3 +1,4 @@
+import { syncDisp, styleOf, writeStyle, type DisplayStyle } from './display';
 import { CONV_ENABLED } from '../engine/features';
 import { computed, signal } from '@preact/signals';
 import { newsImpact, type NewsImpact } from '../engine/newsImpact';
@@ -158,6 +159,7 @@ function attach(g: Game) {
   g.decisionsOn = true;
   g.pausePolicy = pausePolicy;
   unsub = g.on(onEvent);
+  syncDisp(g.s); // 画面スタイルはセーブ枠ごと（旧セーブはスタンダード）
   rev.value++;
   refreshAlerts(true);
   refreshDecisions();
@@ -494,8 +496,10 @@ export function navigate(path: string) {
 }
 
 /** 新しいゲーム（v38：人生モード・国家運営モードの終了で、遊び方は無限モードだけ） */
-export async function newGame(difficulty: Difficulty, scenario?: string, startCash = game?.s.startCash ?? START_CASH) {
+export async function newGame(difficulty: Difficulty, scenario?: string, startCash = game?.s.startCash ?? START_CASH, style: DisplayStyle = styleOf(game?.s)) {
   const st = newState(difficulty, undefined, scenario, startCash);
+  // 画面スタイル：選んだもの（省略時はいまの表示のまま）。スタンダードは旧セーブと同じく項目を作らない
+  if (style === 'simple') st.ui = { style: 'simple', d0: 0 };
   attach(new Game(st));
   rankUp.value = null;
   bankrupt.value = false;
@@ -532,13 +536,23 @@ export async function switchSlot(n: number): Promise<boolean> {
   return true;
 }
 /** 指定した枠で新しいゲームを始める（その枠の進行は上書きされる） */
-export async function startInSlot(n: number, startCash: number, difficulty: Difficulty = 'normal', scenario?: string) {
+export async function startInSlot(n: number, startCash: number, difficulty: Difficulty = 'normal', scenario?: string, style?: DisplayStyle) {
   if (tabInactive.value) return;
   if (n !== currentSlot()) { await saveGame(game.s, true); setSlot(n); }
   slotNow.value = n;
   startPicker.value = null;
   if (!settings.value.realNotice) setSettings({ realNotice: true });
-  await newGame(difficulty, scenario, startCash);
+  await newGame(difficulty, scenario, startCash, style);
+}
+
+/** プレイ中に画面スタイルを変える（時間・資産・注文・入力中の画面はそのまま。いまの枠にだけ保存する） */
+export function setDisplayStyle(st: DisplayStyle) {
+  if (!game) return;
+  const changed = writeStyle(game.s, st);
+  if (st === 'simple' && game.s.ui && game.s.ui.d0 === undefined) game.s.ui.d0 = game.day;
+  if (!changed) return;
+  rev.value++;
+  if (!tabInactive.value) void saveNow();
 }
 
 export function exportSave(): string { return serialize(game.s); }

@@ -260,9 +260,57 @@ export function parentOf(cur: string): { path: string; label: string } | null {
 
 /** 画面の名前（現在地の表示用） */
 export function titleOf(cur: string): string {
-  if (cur.startsWith('/hub/')) return SECTIONS.find((s) => s.path === cur)?.label ?? 'ホーム';
+  if (cur.startsWith('/hub/')) return SECTIONS.find((s) => s.path === cur)?.label ?? SIMPLE_SECTIONS.find((s) => s.path === cur)?.label ?? 'ホーム';
   if (cur === '/more') return 'メニュー';
   const all = [...ALL_ITEMS, ...DEEP_LINKS];
   const it = all.find((x) => x.path === activeItem(all, cur));
   return it?.label ?? 'ホーム';
+}
+
+// ---------------------------------------------------------------- シンプル表示の分類（v43）
+// シンプル表示の下部ナビ・PCのメニュー・分類ハブは、ここの5分類（ホーム／投資／経営／資産／その他）で作る。
+// 中身は上の NAV_GROUPS・DEEP_LINKS から path ごとに振り分けるので、画面を足しても漏れない（tests/display_style.test.ts が全機能の到達を検査）
+export type SimpleSecId = 'home' | 'invest' | 'biz' | 'assets' | 'other';
+export const SIMPLE_SECTIONS: { id: SimpleSecId; label: string; path: string; desc: string }[] = [
+  { id: 'home', label: 'ホーム', path: '/', desc: '資産と今日の出来事' },
+  { id: 'invest', label: '投資', path: '/hub/invest', desc: '株式・投資信託・ETF・積立' },
+  { id: 'biz', label: '経営', path: '/hub/biz', desc: '会社経営・個人事業・不動産・仕事' },
+  { id: 'assets', label: '資産', path: '/hub/assets', desc: '保有資産・銀行・配当・取引履歴' },
+  { id: 'other', label: 'その他', path: '/hub/other', desc: '娯楽・世界経済・ニュース・設定' },
+];
+
+/** シンプル表示での分類（画面の path から） */
+export function simpleSectionOf(cur: string): SimpleSecId {
+  if (cur === '/') return 'home';
+  if (cur === '/hub/invest') return 'invest';
+  if (cur === '/hub/biz') return 'biz';
+  if (cur === '/hub/assets') return 'assets';
+  if (cur === '/hub/other' || cur === '/hub/world' || cur === '/more') return 'other';
+  if (cur === '/bank/corp') return 'biz';
+  if (cur === '/bank/cb') return 'other';
+  if (under(cur, ['/dividend/stocks'])) return 'invest';
+  if (under(cur, ['/portfolio', '/bank', '/dividend', '/history'])) return 'assets';
+  if (under(cur, ['/market', '/stock', '/stocks', '/lstock', '/etf', '/funds', '/fund', '/bonds', '/sectors', '/venture'])) return 'invest';
+  if (under(cur, ['/firm', '/conv', '/solo', '/career', '/learn', '/estate'])) return 'biz';
+  return 'other';
+}
+
+/** 分類の中の見出し（元の分類名をシンプル表示の分類に合わせて言い換える） */
+const SIMPLE_GROUP_LABEL: Record<string, string> = {
+  'money:invest': '投資信託・債券・ベンチャー', 'money:assets': '資産・お金の管理', 'money:biz': '不動産',
+  'home:other': 'アドバイザー・通知', 'world:other': '世界経済', 'news:other': 'ニュース・予定', 'fun:other': '遊ぶ（娯楽）', 'misc:other': '記録・設定・ヘルプ',
+  'firm:biz': '会社・事業', 'career:biz': '仕事・キャリア', 'learn:biz': '学習・資格', 'stocks:invest': '株式',
+};
+export interface SimpleGroup { id: string; label: string; items: (NavItem & { group: string })[] }
+/** シンプル表示の分類ごとの機能（見出しごと）。ハブ・PCのメニュー・分類の切り替えシートで使う */
+export function simpleGroups(sec: SimpleSecId): SimpleGroup[] {
+  const out: SimpleGroup[] = [];
+  for (const g of NAV_GROUPS) {
+    const items = g.items.filter((it) => it.path !== '/' && simpleSectionOf(it.path) === sec).map((it) => ({ ...it, group: g.label }));
+    if (!items.length) continue;
+    out.push({ id: `${g.id}:${sec}`, label: SIMPLE_GROUP_LABEL[`${g.id}:${sec}`] ?? g.label, items });
+  }
+  // 不動産は会社経営の後、娯楽はその他の先頭（よく使う順）
+  if (sec === 'other') out.sort((a, b) => Number(b.id.startsWith('fun:')) - Number(a.id.startsWith('fun:')));
+  return out;
 }
