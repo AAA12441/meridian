@@ -11,6 +11,16 @@ import { hash01, initC, stepC, type Involve, type SocCtx } from './society';
 import type { ArmSt, DomCause, DomEv, DomLv, GeoC, GeoEv, GeoHist, GeoSettings, GeoState, GeoView, IntlEv, IntlLv, Outcome, RespId } from './types';
 import { armSummary, isArmed, ledgerDay, openArm, partiesOf, rngArm, stepArmedDom, stepArmedIntl, totals, type ArmHooks } from './armed';
 import { ensureMil, milDay, milWar, type MilState } from './military/mil';
+import { adoptWar, civilStep, evaluate, forceOf, newWarState, resentOf, terrChange, warEnd, warOpen, warStep, warYear, type WarHost } from './war/sim';
+import { geoKind, geoW, GEO_W } from './war/geo';
+/** Lv2→Lv3 の地理の重みの全体の倍率（ゲームの仮定。遠隔地の対立が多い Lv1〜2 から、近い国どうしが武力紛争になりやすくする） */
+const ESC_GEO = 1.6;
+/** Lv1〜2（外交危機・経済制裁）の地理の弱い重み（遠方どうしの通商・外交の対立は起こりうる。ゲームの仮定） */
+const GEO_SOFT = { land: 1, near: 0.8, far: 0.4 } as const;
+/** 国境・領土に関わる発端（陸上の隣国・近海の国どうしだけ） */
+const BORDER_CAUSE = new Set(['領有権をめぐる対立', '国境地帯の緊張', '水資源をめぐる対立', '少数民族をめぐる対立', '漁業権をめぐる対立']);
+import type { WarState } from './war/types';
+import { WORLD_MAP } from '../world/registry';
 
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -46,6 +56,8 @@ export function ensureGeo(w: { geo?: GeoState }, seed: number, day: number): Geo
   if (!w.geo) w.geo = newGeo(seed, day);
   const g = w.geo;
   g.tn ??= 0.3; g.ev ??= []; g.rec ??= []; g.rel ??= {}; g.hist ??= []; g.pulse ??= {}; g.cnt ??= {}; g.sent ??= {}; g.stat ??= { d: day, wk: [] };
+  // v42：戦争の情報・領土台帳（旧セーブは初期の領土から。過去の戦争を再抽選しない）
+  g.war ??= newWarState((seed * 2654435761 ^ g.start) >>> 0);
   return g;
 }
 
@@ -53,6 +65,7 @@ interface Ctx {
   g: GeoState; day: number; r: SeededRng; set: GeoSettings; h: GeoHost; V: Map<string, GeoView>; pol: PolState | undefined;
   comp: CompOf; ramp: number; ten: number; inv: Map<string, Involve>;
   /** v35：武力紛争の乱数（g.ars）・軍事力の台帳 */ ra: SeededRng; mil: MilState | undefined; hk?: ArmHooks;
+  /** v42：戦争の状態・その乱数（ws.rs）・処理の読み取り口 */ ws: WarState; wr: SeededRng; wh?: WarHost;
 }
 
 const name = (ctx: Ctx, iso: string) => ctx.V.get(iso)?.name ?? iso;
@@ -76,7 +89,9 @@ export function geoDay(g: GeoState, day: number, h: GeoHost): void {
   const comp: CompOf = (iso) => pol?.c[iso]?.comp ?? 1;
   const ra = rngArm(g);
   const mil = ensureMil(g, (g.start * 2654435761 ^ g.rs[0]) >>> 0, day, views);
-  const ctx: Ctx = { g, day, r, set, h, V, pol, comp, ramp: clamp((day - g.start) / GRACE, 0.15, 1), ten: g.tn, inv: involvement(g), ra, mil };
+  g.war ??= newWarState((g.start * 2654435761 ^ g.rs[1]) >>> 0);
+  const wr = new SeededRng(g.war.rs);
+  const ctx: Ctx = { g, day, r, set, h, V, pol, comp, ramp: clamp((day - g.start) / GRACE, 0.15, 1), ten: g.tn, inv: involvement(g), ra, mil, ws: g.war, wr };
   humanToll(ctx);
   g.tn = Math.round((g.tn + (geoTension(g, h.tension()) - g.tn) * 0.05) * 1e4) / 1e4;
   const soc: SocCtx = { energyYoY: h.energyYoY(), foodYoY: h.foodYoY(), tension: ctx.ten };
@@ -91,6 +106,8 @@ export function geoDay(g: GeoState, day: number, h: GeoHost): void {
     if (e.d1 !== null && e.ph !== 'easing') continue;
     // 旧セーブで進行中の武力紛争：移行日から集計する（過去の死者は作らない）
     if (isArmed(e) && e.d1 === null && !g.arm?.[e.id]) openArm(g, e, day, ra, 1);
+    // v42：旧セーブで進行中の国際の武力紛争（目的は推定・遡って割譲しない）
+    if (e.t === 'i' && e.lv >= 3 && e.d1 === null && !ctx.ws.w[e.id]) adoptWar(ctx.ws, e, day);
     if ((day + e.id) % STEP !== 0) continue;
     if (e.t === 'd') stepDom(ctx, e); else stepIntl(ctx, e);
   }
@@ -102,6 +119,7 @@ export function geoDay(g: GeoState, day: number, h: GeoHost): void {
   // 4b) v35：武力紛争の人的被害・経済損失の台帳（毎日1回）と、年次の軍事力（年の境目に1回）
   ledgerDay(g, day, { V, mil, recPg: (iso, ev) => { const x = g.rec.find((y) => y.iso === iso && y.ev === ev); return x ? x.pg : null; }, gdpConst: (iso) => { const c = mil.c[iso]; return c ? c.g0 * c.ri : (V.get(iso)?.gdpUsd ?? 0); } }, ra);
   if (Math.floor(day / YEAR) > mil.y) milDay(mil, day, milCtx(ctx));
+  warYear(warHost(ctx));
   // 5) 外交関係の戻り・終わった出来事の整理・集計（月1回）
   if ((day - g.start) % MONTH === 0) {
     const act = new Set<string>();
@@ -120,7 +138,28 @@ export function geoDay(g: GeoState, day: number, h: GeoHost): void {
   if (pol) for (const [iso, c] of Object.entries(g.c)) { const pc = pol.c[iso]; if (pc) { pc.gx = c.gx; pc.gm = c.gm; } }
   g.rs = r.s;
   g.ars = ra.s;
+  g.war.rs = wr.s;
 }
+
+/** v42：戦争の処理への読み取り口（日ごとに1つ） */
+function warHost(ctx: Ctx): WarHost {
+  if (ctx.wh) return ctx.wh;
+  ctx.wh = {
+    day: ctx.day, g: ctx.g, ws: ctx.ws, r: ctx.wr, V: ctx.V, mil: ctx.mil, comp: ctx.comp, set: ctx.set, ten: ctx.ten,
+    name: (iso) => name(ctx, iso),
+    log: (e, t) => logE(e, ctx.day, t),
+    news: (e, title, body, imp, tone) => { ctx.h.news({ title, body, imp, tone, isos: (e.t === 'i' ? [...e.a, ...e.b] : [e.iso]).slice(0, 6), cat: 'crisis', ev: e.id }); if (ctx.set.notify && imp >= 3) notifyOnce(ctx, `w${e.id}:${title}`, title, tone === 'neg' ? 'neg' : 'pos', `/world/geo/e/${e.id}`); },
+    shock: (iso, s, fx) => ctx.h.shock(iso, s, fx),
+    approve: (iso, d, why) => approve(ctx, iso, d, why),
+    appr: (iso) => pcOf(ctx, iso)?.appr ?? 45,
+    partners: (iso) => ctx.h.partnersOf(iso),
+    reExpose: (e) => { nameIntl(ctx, e); exposure(ctx, e); },
+    addParty: (e, iso) => { e.g0[iso] ??= govKey(pcOf(ctx, iso)); e.k0[iso] ??= ctx.h.stkLevel(iso); },
+  };
+  return ctx.wh;
+}
+/** 領土の集計の元の値（領土の変更を反映する前の人口・GDP・税率） */
+const rawOf = (ctx: Ctx) => (iso: string) => { const v = ctx.V.get(iso); return v ? { pop: v.pop0 ?? v.pop ?? 1, gdp: v.gdp0 ?? v.gdpUsd, tax: WORLD_MAP[iso]?.tax ?? 20 } : undefined; };
 
 // ============================================================ v35：武力紛争・軍事力の接続 ============================================================
 /** 年次の軍事力に渡す読み取り（前年末の状態） */
@@ -191,6 +230,7 @@ function armHooks(ctx: Ctx): ArmHooks {
     govChanged: (e) => (e.t === 'd' ? govKey(pcOf(ctx, e.iso)) !== e.g0 : [...e.a, ...e.b].some((iso) => govKey(pcOf(ctx, iso)) !== e.g0[iso])),
     appr: (iso) => pcOf(ctx, iso)?.appr ?? 45,
     crisis: (e, iso, lv) => withR(() => crisisCheck(ctx, e, iso, lv, e.t === 'd' ? 'dom' : 'esc', 1)),
+    force: (e) => { const f = forceOf(warHost(ctx), e); return f ? { a: f.share, b: 1 - f.share } : null; },
   };
   return ctx.hk;
 }
@@ -350,7 +390,7 @@ function stepDom(ctx: Ctx, e: DomEv) {
   const { r, day, set } = ctx;
   const c = ctx.g.c[e.iso];
   if (!c) { endDom(ctx, e, 'fade'); return; }
-  if (e.lv === 6) { stepArmedDom(armHooks(ctx), e, ctx.g.arm?.[e.id] ?? armOpen(ctx, e)); return; }
+  if (e.lv === 6) { civilStep(warHost(ctx), e); stepArmedDom(armHooks(ctx), e, ctx.g.arm?.[e.id] ?? armOpen(ctx, e)); return; }
   const calm = e.resp ? RESP_FX[e.resp].calm : 1;
   const md = meanDur(DOM_DUR[e.lv]);
   const dm = Math.pow(disMult(c.dis), 0.6) / 1; // 不満度が高いほど悪化しやすい
@@ -430,7 +470,10 @@ function pickPair(ctx: Ctx, lv: IntlLv): [string, string] | null {
   const wA = cands.map((v) => { const c = g.c[v.iso]; return Math.pow(v.gdpUsd, lv <= 2 ? 0.45 : 0.25) * (lv >= 3 ? (1 + (100 - (c?.st ?? 50)) / 40) * (1 + (c?.is ?? 0) / 50) : 1) * (v.iso === 'JP' && lv >= 3 ? 0.4 : 1); });
   for (let tries = 0; tries < 6; tries++) {
     const a = cands[pickW(r, wA)].iso;
-    const bs = partnerCands(a).filter((b) => ctx.V.has(b));
+    // v42：武力紛争（Lv3〜）は地域の外の関係国（関係を保存した国・割譲後の反発がある国）も候補に入れる
+    const bset = new Set(partnerCands(a));
+    if (lv >= 3) for (const k of [...Object.keys(g.rel), ...Object.keys(ctx.ws.rs2)]) { const [p, q] = k.split('|'); if (p === a) bset.add(q); else if (q === a) bset.add(p); }
+    const bs = [...bset].filter((b) => ctx.V.has(b) && WORLD_MAP[b]?.kind === 's').sort();
     if (!bs.length) continue;
     const reg = ctx.V.get(a)!.region;
     const wB = bs.map((b) => {
@@ -439,8 +482,19 @@ function pickPair(ctx: Ctx, lv: IntlLv): [string, string] | null {
       if (rr && rr.cool > day && rr.lv >= lv) return 0;
       if (lv >= 3 && rel.v > 25) return 0;
       const vb = ctx.V.get(b)!;
-      return Math.exp(-(rel.v + 20) / 22) * (lv >= 3 && vb.region === reg ? 3 : 1) * (b === 'JP' && lv >= 3 ? 0.4 : 1) * Math.pow(vb.gdpUsd, 0.15) * (1 + rel.tn / 40);
+      // 地理の重み（Lv3〜。陸上で隣接1・近海0.7・その他0.15。同じ地域の3倍とは重ねない）・割譲後の反発
+      const gw = lv >= 3 ? 1 + resentOf(ctx.ws, a, b) / 40 : GEO_SOFT[geoKind(a, b)];
+      void reg;
+      return Math.exp(-(rel.v + 20) / 22) * gw * (b === 'JP' && lv >= 3 ? 0.4 : 1) * Math.pow(vb.gdpUsd, 0.15) * (1 + rel.tn / 40);
     });
+    // v42：武力紛争（Lv3〜）は地理の区分ごとに重みを配る（陸上で隣接1・近海0.7・遠隔地0.15。区分の中は従来の重み）。
+    // 候補の数が多い遠隔地が数の多さで選ばれすぎないよう、区分ごとの合計で割る（乱数を引く回数は変えない）
+    if (lv >= 3) {
+      const kinds = bs.map((b) => geoKind(a, b));
+      const sum: Record<string, number> = {};
+      wB.forEach((x, i) => { sum[kinds[i]] = (sum[kinds[i]] ?? 0) + x; });
+      for (let i = 0; i < wB.length; i++) if (wB[i] > 0) wB[i] = wB[i] / sum[kinds[i]] * GEO_W[kinds[i]];
+    }
     if (!wB.some((x) => x > 0)) continue;
     const b = bs[pickW(r, wB)];
     if (g.ev.some((e) => e.t === 'i' && e.d1 === null && ((e.a.includes(a) && e.b.includes(b)) || (e.a.includes(b) && e.b.includes(a))))) continue;
@@ -460,7 +514,9 @@ function openIntl(ctx: Ctx, lv: IntlLv) {
   const pr = pickPair(ctx, lv);
   if (!pr) return;
   const [a, b] = pr;
-  const cause = lv === 2 ? ['通商政策の対立', '技術の輸出規制をめぐる対立', '外交官の追放', '人権問題をめぐる対立'][Math.floor(r.next() * 4)] : INTL_CAUSES[Math.floor(r.next() * INTL_CAUSES.length)];
+  // v42：国境・領土に関わる発端は隣国・近海の国どうしだけ（乱数を引く回数は変えない）
+  const cl = geoKind(a, b) === 'far' ? INTL_CAUSES.filter((c) => !BORDER_CAUSE.has(c)) : INTL_CAUSES;
+  const cause = lv === 2 ? ['通商政策の対立', '技術の輸出規制をめぐる対立', '外交官の追放', '人権問題をめぐる対立'][Math.floor(r.next() * 4)] : cl[Math.floor(r.next() * cl.length)];
   const rel = relOf(g, a, b, ctx.comp);
   const e: IntlEv = {
     id: g.nid++, t: 'i', nm: '', cause, lv, mx: lv, a: [a], b: [b], rel: [], reg: [], d0: day, d1: null, nd: day + span(r, INTL_DUR[lv][0], INTL_DUR[lv][1]),
@@ -480,7 +536,7 @@ function openIntl(ctx: Ctx, lv: IntlLv) {
   bumpRel(g, a, b, -[0, 8, 18, 25, 35, 45, 55, 65][lv], -[0, 5, 12, 15, 20, 25, 30, 35][lv], [0, 10, 12, 22, 30, 40, 45, 55][lv], e.id);
   logE(e, day, lv === 2 ? `${names(ctx, e.a)}が${names(ctx, e.b)}に経済制裁（${SANC_NAME[e.sc]}）` : `${e.cause}から${INTL_NAME[lv]}が発生`);
   g.ev.push(e);
-  if (lv >= 3) armOpen(ctx, e);
+  if (lv >= 3) { armOpen(ctx, e); warOpen(warHost(ctx), e); }
   intlNews(ctx, e, 'start');
   if (lv >= 3) for (const iso of [...e.a, ...e.b]) approve(ctx, iso, r.next() * 4, '危機の発生直後の一時的な支持の集まり');
   if (lv === 2) for (const iso of e.b) approve(ctx, iso, -(1 + r.next() * 3), '経済制裁');
@@ -545,7 +601,12 @@ function stepIntl(ctx: Ctx, e: IntlEv) {
     if (!e.sc) { e.ph = 'ended'; finishIntl(ctx, e); }
     return;
   }
-  if (e.lv >= 3) { stepArmedIntl(armHooks(ctx), e, ctx.g.arm?.[e.id] ?? armOpen(ctx, e)); return; }
+  if (e.lv >= 3) {
+    const ar = ctx.g.arm?.[e.id] ?? armOpen(ctx, e);
+    warStep(warHost(ctx), e, ar, STEP);
+    stepArmedIntl(armHooks(ctx), e, ar);
+    return;
+  }
   const lv = e.lv;
   const md = meanDur(INTL_DUR[lv]);
   // 経済的負担・疲弊・交渉の進み
@@ -566,6 +627,8 @@ function stepIntl(ctx: Ctx, e: IntlEv) {
   if (lv === 5) P *= Math.max(sideGdp(e.a), sideGdp(e.b)) >= 800 ? 1 : 0.25;
   if (lv === 6 && Math.min(sideGdp(e.a), sideGdp(e.b)) < 2000) P = 0;
   if (lv === 2) P *= e.sc >= 3 ? 1.2 : 0.8;
+  // v42：武力紛争（Lv3）への拡大は地理で重み付け（陸上の隣国1・近海0.7・遠隔地0.15。割譲後の反発で上がる）。乱数の使い方は変えない
+  if (lv === 2) P *= ESC_GEO * geoW(e.a[0], e.b[0]) * (1 + resentOf(ctx.ws, e.a[0], e.b[0]) / 40);
   const hz = lv < 7 && INTL_ON(set, nl) && e.ph !== 'ceasefire' ? 1 - Math.pow(1 - clamp(P, 0, 0.95), STEP / md) : 0;
   if (r.next() < hz) { escalateIntl(ctx, e); return; }
   // 交渉・停戦・終結
@@ -590,15 +653,14 @@ function escalateIntl(ctx: Ctx, e: IntlEv) {
   e.pri = e.ph === 'spread' && e.log.some((x) => x[1] === '長期化') ? 0.3 : 0.1;
   if (e.lv === 2 && !e.sc) { e.sc = 1 + Math.floor(r.next() * 2); e.sT = 'b'; }
   if (e.lv >= 4 && e.sc < e.lv - 2) { e.sc = Math.min(5, e.lv - 2); }
-  if (e.lv >= 6) {
-    // 多国間：関係の近い国が両側に加わる
-    for (const side of [e.a, e.b]) {
-      const lead = side[0];
-      const add = partnerCands(lead).filter((x) => !e.a.includes(x) && !e.b.includes(x) && (ctx.V.get(x)?.gdpUsd ?? 0) > 200 && relOf(g, lead, x, ctx.comp).v > 50).slice(0, e.lv >= 7 ? 5 : 2);
-      side.push(...add);
-    }
-    for (const iso of [...e.a, ...e.b]) { e.g0[iso] ??= govKey(pcOf(ctx, iso)); e.k0[iso] ??= ctx.h.stkLevel(iso); }
+  // v42：武力紛争になったら戦争の情報を作る（経済制裁の同調国は自動で参戦させない）。
+  // 多国間・世界規模への拡大では、第三国の参加をすぐに再評価する（関係国を自動で加えない。理由と規模を記録して参加する）
+  if (e.lv >= 3) {
+    const wh = warHost(ctx);
+    const w = ctx.ws.w[e.id] ?? warOpen(wh, e);
+    if (e.lv >= 6) evaluate(wh, e, w, true);
   }
+  void relOf; void g;
   nameIntl(ctx, e);
   exposure(ctx, e);
   bumpRel(g, e.a[0], e.b[0], -12, -8, 12, e.id);
@@ -631,7 +693,11 @@ function endIntl(ctx: Ctx, e: IntlEv, force?: Outcome) {
   logE(e, day, `終結：${OUT_NAME[out]}`);
   const ar = ctx.g.arm?.[e.id];
   if (ar && ar.a1 === null) { ar.a1 = day; ar.cs = 0; ar.ms.push([day, `終結：${OUT_NAME[out]}`]); }
-  // 政治の評価（終了時の1回だけ）
+  // v42：講和条約（既定は国境の維持。割譲は条件がそろったときだけ。条約 id で再実行しない）
+  const tr = e.mx >= 3 && ctx.ws.w[e.id] ? warEnd(warHost(ctx), e, out, ar, rawOf(ctx)) : null;
+  const tc = terrChange(tr);
+  if (tr && ar) ar.ms.push([day, `講和：${tr.terms.length}項目`]);
+  // 政治の評価（終了時の1回だけ。領土の喪失・獲得もここで一度だけ渡す）
   for (const iso of parties) {
     const side = e.a.includes(iso) ? 'a' : 'b';
     const won = (out === 'winA' && side === 'a') || (out === 'winB' && side === 'b');
@@ -647,9 +713,10 @@ function endIntl(ctx: Ctx, e: IntlEv, force?: Outcome) {
     else if (out === 'compromise' || out === 'ceasefire') d = -1 + r.next() * 4;
     else if (out === 'frozen') d = -r.next() * 3;
     d -= ft * 0.15 + Math.max(0, (e.bd[iso] ?? 0) - 3) * 0.8; // 長期化・経済的損失は成果があっても支持を下げる
+    if (tc.lost.has(iso)) d -= 6 + r.next() * 6; else if (tc.gain.has(iso)) d += 1 + r.next() * 3;
     approve(ctx, iso, d, `${e.nm}の${OUT_NAME[out]}`);
     if (e.mx >= 1) {
-      const m = lost ? 1 : won ? 0.15 : out === 'compromise' || out === 'frozen' ? 0.4 : 0.25;
+      const m = (lost ? 1 : won ? 0.15 : out === 'compromise' || out === 'frozen' ? 0.4 : 0.25) * (tc.lost.has(iso) ? 1.5 : 1);
       crisisCheck(ctx, e, iso, e.mx, 'end', m * (1 + ft / 100));
     }
   }

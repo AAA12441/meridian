@@ -207,6 +207,8 @@ export interface ArmHooks {
   govChanged(e: GeoEv): boolean;
   appr(iso: string): number;
   crisis(e: GeoEv, iso: string, lv: number): void;
+  /** v42：戦争ごとの実効戦力（a 側の割合 a・b 側 b。合計1）。無ければ国全体の比較（旧来） */
+  force?(e: IntlEv): { a: number; b: number } | null;
 }
 
 function sidesW(h: ArmHooks, e: GeoEv, ar: ArmSt): [number, number] {
@@ -319,7 +321,8 @@ export function stepArmedIntl(h: ArmHooks, e: IntlEv, ar: ArmSt): void {
     const sig = 1 / (1 + Math.exp(-(minW - 50) / 10));
     C.push([perDays((P_SETTLE[lv] ?? 0.03) * sig * (ar.lg ? 1.5 : 0.7), 30, dt), () => { ar.ms.push([day, '停戦を経ずに収束']); h.endIntl(e); }]);
     // 一方の陣営の崩れ（比較できる軍事力があれば使う。乏しければ既存の抽象判定へ両陣営とも戻す）
-    const ss = h.mil ? sideStrength(h.mil, e.a, e.b, (i) => g.c[i]?.ft ?? 0) : null;
+    // v42：参戦国の配分・到着・稼働・継続可能率を反映した実効戦力（戦況の変化の確率に作用し、勝敗を固定しない）
+    const ss = (h.force ? h.force(e) : null) ?? (h.mil ? sideStrength(h.mil, e.a, e.b, (i) => g.c[i]?.ft ?? 0) : null);
     const sa = ss ? ss.a : e.a.reduce((s, i) => s + Math.sqrt(h.V.get(i)?.gdpUsd ?? 1) * ((g.c[i]?.st ?? 50) / 100) * (1 - (g.c[i]?.ft ?? 0) / 150), 0);
     const sb = ss ? ss.b : e.b.reduce((s, i) => s + Math.sqrt(h.V.get(i)?.gdpUsd ?? 1) * ((g.c[i]?.st ?? 50) / 100) * (1 - (g.c[i]?.ft ?? 0) / 150), 0);
     const share = sa / Math.max(1e-9, sa + sb);

@@ -1,0 +1,300 @@
+{
+ "note": "戦争 v42 の分布（ゲーム内の架空のシミュレーション。係数はゲームの仮定）",
+ "date": "2026-12-21",
+ "rows": [
+  {
+   "seed": 1,
+   "Y": 50,
+   "ms": 222113,
+   "geoMsPerDay": 18.062,
+   "wars": 141,
+   "warsPerDecade": 28.2,
+   "ended": 137,
+   "byMax": {
+    "lv3": 95,
+    "lv4": 36,
+    "lv5": 10,
+    "lv6": 0,
+    "lv7": 0
+   },
+   "openKind": {
+    "land": 40,
+    "near": 60,
+    "far": 41
+   },
+   "startKinds": {
+    "lv2_far": 163,
+    "lv1_far": 892,
+    "lv1_land": 56,
+    "lv3_land": 34,
+    "lv1_near": 47,
+    "lv2_land": 15,
+    "lv3_near": 55,
+    "lv2_near": 15,
+    "lv3_far": 34,
+    "lv4_near": 3,
+    "lv4_far": 3,
+    "lv4_land": 4
+   },
+   "combatJoins": 9,
+   "remoteJoinShare": 1,
+   "nearJoinShare": 0,
+   "durationDays": {
+    "p25": 36,
+    "median": 56,
+    "p75": 123,
+    "max": 841
+   },
+   "outcomes": {
+    "mediated": 38,
+    "winB": 21,
+    "compromise": 24,
+    "regime": 18,
+    "winA": 24,
+    "peace": 9,
+    "early": 3
+   },
+   "ceasefireShare": 0.066,
+   "frozenShare": 0,
+   "stalemateShare": 0,
+   "relapseShare": 0.022,
+   "treaties": 137,
+   "cessionTreaties": 0,
+   "cessionShare": 0,
+   "frozenTreaties": 0,
+   "swaps": 0,
+   "regionsCeded": 0,
+   "cededTop3": [],
+   "top3Share": null,
+   "occupiedMax": 1,
+   "occupiedRegionYears": 4,
+   "withdrawReasons": {
+    "撤退・縮小（関係・情勢の変化）": 17,
+    "撤退・縮小（財政難）": 6,
+    "撤退・縮小（国内の反対）": 1
+   },
+   "countryYearsFiscalLow": 305,
+   "counters": {
+    "mot_territory": 40,
+    "mot_interest": 68,
+    "role_econ": 395,
+    "mot_crisis": 18,
+    "mot_alliance": 15,
+    "role_arms": 42,
+    "farOpen": 41,
+    "joinLim": 9,
+    "joinFar": 9,
+    "med": 30,
+    "rep": 7,
+    "occupy": 5,
+    "role_sanc": 2
+   },
+   "saveBytes": {
+    "geo": 382790,
+    "war": 29488,
+    "ledgerRegions": 15
+   }
+  },
+  {
+   "seed": 2,
+   "Y": 50,
+   "ms": 213314,
+   "geoMsPerDay": 17.348,
+   "wars": 145,
+   "warsPerDecade": 29,
+   "ended": 145,
+   "byMax": {
+    "lv3": 93,
+    "lv4": 36,
+    "lv5": 16,
+    "lv6": 0,
+    "lv7": 0
+   },
+   "openKind": {
+    "near": 55,
+    "far": 34,
+    "land": 56
+   },
+   "startKinds": {
+    "lv1_far": 878,
+    "lv4_near": 6,
+    "lv1_near": 46,
+    "lv2_far": 156,
+    "lv3_near": 48,
+    "lv2_near": 4,
+    "lv3_far": 27,
+    "lv3_land": 53,
+    "lv1_land": 58,
+    "lv2_land": 10,
+    "lv4_land": 1,
+    "lv4_far": 1
+   },
+   "combatJoins": 4,
+   "remoteJoinShare": 1,
+   "nearJoinShare": 0,
+   "durationDays": {
+    "p25": 34,
+    "median": 59,
+    "p75": 130,
+    "max": 933
+   },
+   "outcomes": {
+    "regime": 25,
+    "mediated": 40,
+    "compromise": 12,
+    "winA": 29,
+    "early": 8,
+    "winB": 20,
+    "peace": 11
+   },
+   "ceasefireShare": 0.083,
+   "frozenShare": 0,
+   "stalemateShare": 0,
+   "relapseShare": 0.021,
+   "treaties": 145,
+   "cessionTreaties": 1,
+   "cessionShare": 0.007,
+   "frozenTreaties": 0,
+   "swaps": 0,
+   "regionsCeded": 1,
+   "cededTop3": [
+    [
+     "PG",
+     1
+    ]
+   ],
+   "top3Share": 1,
+   "occupiedMax": 3,
+   "occupiedRegionYears": 18.6,
+   "withdrawReasons": {
+    "撤退・縮小（関係・情勢の変化）": 16,
+    "撤退・縮小（財政難）": 2,
+    "撤退・縮小（国内の反対）": 1
+   },
+   "countryYearsFiscalLow": 286,
+   "counters": {
+    "mot_territory": 42,
+    "role_econ": 287,
+    "med": 25,
+    "mot_crisis": 21,
+    "mot_interest": 65,
+    "farOpen": 34,
+    "occupy": 21,
+    "mot_alliance": 17,
+    "role_arms": 28,
+    "joinLim": 4,
+    "joinFar": 4,
+    "rep": 6,
+    "role_sanc": 2,
+    "cede": 1
+   },
+   "saveBytes": {
+    "geo": 394977,
+    "war": 21729,
+    "ledgerRegions": 30
+   }
+  },
+  {
+   "seed": 3,
+   "Y": 50,
+   "ms": 231633,
+   "geoMsPerDay": 18.841,
+   "wars": 127,
+   "warsPerDecade": 25.4,
+   "ended": 127,
+   "byMax": {
+    "lv3": 82,
+    "lv4": 31,
+    "lv5": 13,
+    "lv6": 1,
+    "lv7": 0
+   },
+   "openKind": {
+    "near": 48,
+    "land": 48,
+    "far": 31
+   },
+   "startKinds": {
+    "lv1_far": 906,
+    "lv2_far": 147,
+    "lv1_near": 56,
+    "lv1_land": 72,
+    "lv3_near": 43,
+    "lv2_land": 11,
+    "lv4_land": 3,
+    "lv3_land": 40,
+    "lv4_far": 2,
+    "lv2_near": 8,
+    "lv3_far": 27,
+    "lv4_near": 5
+   },
+   "combatJoins": 12,
+   "remoteJoinShare": 0.75,
+   "nearJoinShare": 0.083,
+   "durationDays": {
+    "p25": 33,
+    "median": 55,
+    "p75": 140,
+    "max": 1063
+   },
+   "outcomes": {
+    "mediated": 27,
+    "peace": 9,
+    "winA": 22,
+    "compromise": 23,
+    "winB": 28,
+    "regime": 10,
+    "early": 8
+   },
+   "ceasefireShare": 0.087,
+   "frozenShare": 0,
+   "stalemateShare": 0,
+   "relapseShare": 0.024,
+   "treaties": 127,
+   "cessionTreaties": 1,
+   "cessionShare": 0.008,
+   "frozenTreaties": 0,
+   "swaps": 0,
+   "regionsCeded": 1,
+   "cededTop3": [
+    [
+     "GM",
+     1
+    ]
+   ],
+   "top3Share": 1,
+   "occupiedMax": 7,
+   "occupiedRegionYears": 25.8,
+   "withdrawReasons": {
+    "撤退・縮小（財政難）": 5,
+    "撤退・縮小（関係・情勢の変化）": 25,
+    "撤退・縮小（国内の反対）": 4
+   },
+   "countryYearsFiscalLow": 233,
+   "counters": {
+    "mot_interest": 64,
+    "mot_territory": 36,
+    "role_econ": 334,
+    "role_arms": 57,
+    "med": 33,
+    "joinLim": 13,
+    "joinFar": 12,
+    "farOpen": 31,
+    "joinFull": 2,
+    "withdraw": 5,
+    "mot_alliance": 12,
+    "role_sanc": 3,
+    "mot_crisis": 15,
+    "occupy": 24,
+    "rep": 3,
+    "repDef": 1,
+    "cede": 1
+   },
+   "saveBytes": {
+    "geo": 412185,
+    "war": 26307,
+    "ledgerRegions": 35
+   }
+  }
+ ]
+}
