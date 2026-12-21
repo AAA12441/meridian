@@ -12,7 +12,7 @@ import { cls, signedYen, tone, yen, short } from '../format';
 import { sfx } from '../sfx';
 import { haptic } from '../haptics';
 import { useRolling } from './Jackpot';
-import { slotArt } from '../casinoArt';
+import { artRev, markArtFailed, slotArt } from '../casinoArt';
 
 export const CHIPS = [100, 500, 1000, 5000, 10000, 50000, 100000, 1000000, 5000000, 10000000];
 const CHIP_COLORS: Record<number, string> = {
@@ -140,13 +140,15 @@ const ICONS: Record<string, Partial<Record<Sym, any>>> = {
 
 export function SlotSymbol({ t, s }: { t: ThemeDef; s: Sym }) {
   const pal = t.palette;
+  artRev.value; // 読み込みに失敗した絵柄は従来の図で描き直す
   const img = slotArt(t.id, s);
   if (img) {
     // v26.6：機種ごとの絵柄（画像）。ワイルド・スキャッター・ボーナスは文字を重ねる
+    // v43.1：読み込みに失敗したら空白のマスにせず、下の図（SVG）に切り替える
     const tag = s === 'W' ? 'WILD' : s === 'S' ? 'SCATTER' : s === 'B' ? 'BONUS' : '';
     return (
-      <span class={cls('symbol', 'symbol-img', tag && 'tagged')} role="img" aria-label={t.symbolNames[s]}>
-        <img src={img} alt="" draggable={false} />
+      <span class={cls('symbol', 'symbol-img', tag && 'tagged')} role="img" aria-label={t.symbolNames[s]} data-art={`slot_${t.id}_${s}`}>
+        <img src={img} alt="" draggable={false} decoding="sync" onError={() => markArtFailed(`slot_${t.id}_${s}`)} />
         {tag && <b style={{ color: pal.glow, borderColor: pal.accent }}>{tag}</b>}
       </span>
     );

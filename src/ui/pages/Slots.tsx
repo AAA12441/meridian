@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { FastForward, Minus, Plus, Square, Repeat } from 'lucide-preact';
 import {
   LINE_BETS, PAYLINES, THEMES, THEME_MAP, computeRtp, estimateStats,
-  spinSlot, strips, windowAt, type SpinResult, type Sym, type ThemeDef,
+  SYMS, spinSlot, strips, windowAt, type SpinResult, type Sym, type ThemeDef,
 } from '../../casino/slots';
 import { randInt } from '../../engine/rng';
 import { JP_RATE_TOTAL, JP_TIERS, WHEEL_JP_FULL_BET, jpChance, jpRtp, playerSpinJp, wheelJp, type JpTier } from '../../engine/jackpot';
@@ -13,6 +13,7 @@ import { cls, short, yen } from '../format';
 import { sfx } from '../sfx';
 import { haptic } from '../haptics';
 import { play as playSfx, reelSpin, type LoopHandle } from '../../audio/sounds';
+import { preloadArt } from '../casinoArt';
 
 const statsCache = new Map<string, { hitRate: number; sd: number }>();
 function themeStats(t: ThemeDef) {
@@ -130,7 +131,7 @@ export function Slots({ theme: tid }: { theme?: string }) {
     return () => window.clearInterval(id);
   }, [res, busy, anim]);
   // テーマ変更時はリールを初期化
-  useEffect(() => { setGrid(st.map((s, i) => windowAt(s, (i * 7) % s.length))); setRes(null); setBanner(null); setAuto(0); }, [t.id]);
+  useEffect(() => { setGrid(st.map((s, i) => windowAt(s, (i * 7) % s.length))); setRes(null); setBanner(null); setAuto(0); preloadArt(SYMS.map((x) => `slot_${t.id}_${x}`)); }, [t.id]);
   // 画面を離れたら保留中の払い戻しを確定
   useEffect(() => () => {
     mounted.current = false; autoRef.current = 0;

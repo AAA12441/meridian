@@ -5,6 +5,7 @@ import { CLASSICS, CLASSIC_MAP, CLINES, CLINE_BETS, CSYM_NAME, computeClassic, c
 import { game, navigate, settings } from '../store';
 import { CasinoHeader, GameHistory, casinoBet } from '../components/casino';
 import { ClassicSymbol } from '../components/ClassicSymbols';
+import { preloadArt } from '../casinoArt';
 import { CasinoToggles } from '../components/Jackpot';
 import { cls, yen } from '../format';
 import { sfx } from '../sfx';
@@ -34,7 +35,7 @@ export function ClassicSlot({ id }: { id?: string }) {
   const totalBet = lineBet * CLINES.length;
   sfx.theme = m.sound;
 
-  useEffect(() => { setGrid(st.map((s, i) => cwindow(s, (i * 5) % s.length))); setRes(null); setBanner(null); }, [m.id]);
+  useEffect(() => { setGrid(st.map((s, i) => cwindow(s, (i * 5) % s.length))); setRes(null); setBanner(null); preloadArt((Object.keys(CSYM_NAME) as CSym[]).filter((x) => x !== 'X').map((x) => `cl_${x}`)); }, [m.id]);
   // 画面を離れたら：アニメーション・音を止め、保留中の払い戻しを確定（二重には払わない）
   useEffect(() => () => {
     mounted.current = false;
@@ -138,7 +139,8 @@ export function ClassicSlot({ id }: { id?: string }) {
   const rules = (
     <div class="stack small">
       <p>3リール×3段・5ライン（横3本・斜め2本）固定。総ベット＝ライン賭け金×5。1ラインで最も高い役を1つだけ支払います（ライン賭け金×倍率）。プログレッシブジャックポットの対象外のかわりに、基本の還元率が高めです。</p>
-      {m.wildMult > 1 && <p><b>ワイルド（金貨）</b>：空白以外のシンボルの代わりになり、代わりになった1枚ごとに配当が{m.wildMult}倍になります（2枚で{m.wildMult ** 2}倍）。3枚揃いは専用の役です。</p>}
+      <p class="row" style={{ gap: 6, alignItems: 'center' }}><span class="cs-mini cs-blank-key"><ClassicSymbol s="X" /></span><span><b>空白</b>：絵柄のない止まり位置です（ハズレ）。リールには細い線と◇の印で表示します。</span></p>
+      {m.wildMult > 1 && <p><b>ワイルド（WILD の星）</b>：空白以外のシンボルの代わりになり、代わりになった1枚ごとに配当が{m.wildMult}倍になります（2枚で{m.wildMult ** 2}倍）。3枚揃いは専用の役です。</p>}
       <table class="t"><thead><tr><th>役</th><th>並び</th><th class="num">倍率</th><th class="num">1ラインの確率</th></tr></thead><tbody>
         {m.rules.map((r, i) => (
           <tr>
